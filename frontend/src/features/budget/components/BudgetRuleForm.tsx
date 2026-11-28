@@ -34,12 +34,14 @@ export interface AppliedRule {
 }
 
 export default function BudgetRuleForm({
+  tripId,
   memberCount,
   tripDays,
   initialCurrency,
   onApply,
   onClose,
 }: {
+  tripId: number // 환율 조회(1억 확인)용
   memberCount: number // 여행 인원 (자동)
   tripDays: number // 일수 기본값 = 여행 일수
   initialCurrency: string
@@ -60,7 +62,7 @@ export default function BudgetRuleForm({
   useEffect(() => {
     if (currency === 'KRW') return
     let ignore = false
-    getExchangeRate(currency)
+    getExchangeRate(tripId, currency)
       .then((r) => {
         if (!ignore) setRates((prev) => ({ ...prev, [currency]: r.ratePerOne }))
       })
@@ -68,7 +70,7 @@ export default function BudgetRuleForm({
     return () => {
       ignore = true
     }
-  }, [currency])
+  }, [tripId, currency])
   const perOne = rates[currency] ?? null
 
   const base = parseAmountInput(baseText)

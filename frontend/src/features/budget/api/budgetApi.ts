@@ -1,18 +1,7 @@
 // 경비 서버 호출 (BUD-01-01 목록, BUD-01-02 추가, BUD-01-04 수정·삭제, BUD-02-03 메모, BUD-03 합계, BUD-04 환율)
-// 지금은 가짜 데이터(mockData.ts)를 돌려준다. 화면 파일은 이 파일의 함수만 부른다.
-// TODO(D): contracts/budget.yaml과 서버 API가 생기면
-//          1) 아래 타입을 yaml에 맞추고
-//          2) 각 함수 안쪽을 shared/api/client.ts 호출로 바꾸고
-//          3) mockData.ts를 지운다. (화면 파일은 고치지 않아도 됨)
-import {
-  mockAddBudgetItem,
-  mockDeleteBudgetItem,
-  mockGetBudgetList,
-  mockGetBudgetSummary,
-  mockGetExchangeRate,
-  mockUpdateBudgetItem,
-  mockUpdateBudgetMemo,
-} from '../mockData.ts'
+// 약속: contracts/budget.yaml. 화면 파일은 이 파일의 함수만 부른다. 모든 주소는 로그인 필요(401이면 client.ts가 로그인 화면으로 보냄).
+// 실패하면 ApiError(shared/api/client)가 나가고, message에 서버 안내 문구(기능정의서 문구)가 들어 있다.
+import { api } from '../../../shared/api/client'
 
 // 경비 구분 (BUDGET_ITEM.SCOPE)
 export type BudgetScope = 'COMMON' | 'PERSONAL'
@@ -127,37 +116,37 @@ export interface ExchangeRate {
 
 // ---- 서버 호출 함수 ----
 
-// BUD-01-01 여행 경비 목록 (공통·개인 모두)
+// BUD-01-01 여행 경비 목록 (공통·개인 모두) + 경비 탭이 쓰는 여행 정보
 export function getBudgetList(tripId: number): Promise<BudgetListResponse> {
-  return mockGetBudgetList(tripId)
+  return api.get<BudgetListResponse>(`/api/trips/${tripId}/budget-items`)
 }
 
 // BUD-03-01·03·04 경비 합계 (공통 경비 합계, 내 1인 경비, 부분 합계)
 export function getBudgetSummary(tripId: number): Promise<BudgetSummaryResponse> {
-  return mockGetBudgetSummary(tripId)
+  return api.get<BudgetSummaryResponse>(`/api/trips/${tripId}/budget-summary`)
 }
 
-// BUD-01-02 경비 항목 추가. 실패하면 Error.message에 서버 안내 문구가 들어 있음
+// BUD-01-02 경비 항목 추가 (예산 기준 계산이면 금액은 서버가 계산)
 export function addBudgetItem(tripId: number, request: BudgetItemRequest): Promise<BudgetItem> {
-  return mockAddBudgetItem(tripId, request)
+  return api.post<BudgetItem>(`/api/trips/${tripId}/budget-items`, request)
 }
 
-// BUD-01-04 경비 항목 수정. 실패하면 Error.message에 서버 안내 문구 ("이미 삭제된 경비예요." 등)
+// BUD-01-04 경비 항목 수정 ("이미 삭제된 경비예요." 등은 서버 문구)
 export function updateBudgetItem(tripId: number, itemId: number, request: BudgetItemRequest): Promise<BudgetItem> {
-  return mockUpdateBudgetItem(tripId, itemId, request)
+  return api.put<BudgetItem>(`/api/trips/${tripId}/budget-items/${itemId}`, request)
 }
 
 // BUD-01-04 경비 항목 삭제
-export function deleteBudgetItem(tripId: number, itemId: number): Promise<void> {
-  return mockDeleteBudgetItem(tripId, itemId)
+export async function deleteBudgetItem(tripId: number, itemId: number): Promise<void> {
+  await api.delete<null>(`/api/trips/${tripId}/budget-items/${itemId}`)
 }
 
 // BUD-02-03 펼친 칸 메모 저장 (공통 경비만, null이면 삭제)
 export function updateBudgetMemo(tripId: number, itemId: number, memo: string | null): Promise<BudgetItem> {
-  return mockUpdateBudgetMemo(tripId, itemId, memo)
+  return api.patch<BudgetItem>(`/api/trips/${tripId}/budget-items/${itemId}/memo`, { memo })
 }
 
-// BUD-04-03 환율 위젯: 여행 도시 통화의 오늘 환율 (모든 여행이 같은 오늘 환율을 씀)
-export function getExchangeRate(currency: string): Promise<ExchangeRate> {
-  return mockGetExchangeRate(currency)
+// BUD-04-03 환율 위젯·BUD-01-02 1억 확인: 그 통화의 오늘 환율 (모든 여행이 같은 오늘 환율을 씀)
+export function getExchangeRate(tripId: number, currency: string): Promise<ExchangeRate> {
+  return api.get<ExchangeRate>(`/api/trips/${tripId}/exchange-rates/${encodeURIComponent(currency)}`)
 }

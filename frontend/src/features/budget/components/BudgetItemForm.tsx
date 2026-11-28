@@ -99,7 +99,7 @@ export default function BudgetItemForm({
   useEffect(() => {
     if (currency === 'KRW') return
     let ignore = false
-    getExchangeRate(currency)
+    getExchangeRate(tripId, currency)
       .then((r) => {
         // 환율이 늦게 와서 이미 쓴 금액이 1억을 넘어도 숫자는 그대로 두고 [저장]만 막음
         if (!ignore) setRates((prev) => ({ ...prev, [currency]: r.ratePerOne }))
@@ -108,7 +108,7 @@ export default function BudgetItemForm({
     return () => {
       ignore = true
     }
-  }, [currency])
+  }, [tripId, currency])
   const perOne = rates[currency] ?? null
 
   // 금액 칸: 천 단위 쉼표 자동, 통화 자릿수까지만.
@@ -329,6 +329,7 @@ export default function BudgetItemForm({
       {/* BUD-02-01 예산 기준 계산 창 (D-13, 추가 창 위에 뜸) */}
       {ruleOpen && (
         <BudgetRuleForm
+          tripId={tripId}
           memberCount={memberCount}
           tripDays={tripDays}
           initialCurrency={currency}

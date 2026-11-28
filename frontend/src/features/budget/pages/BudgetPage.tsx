@@ -150,7 +150,7 @@ export default function BudgetPage() {
 
       {widgetCurrency && (
         <aside className="budget-aside">
-          <ExchangeRateWidget currency={widgetCurrency} />
+          <ExchangeRateWidget tripId={tripId} currency={widgetCurrency} />
         </aside>
       )}
 

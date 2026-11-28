@@ -12,6 +12,7 @@ import {
   type BudgetTotal,
   type CurrencyAmount,
 } from '../api/budgetApi.ts'
+import { useAuth } from '../../auth/hooks/useAuth'
 import { Button } from '../../../shared/components/Button'
 import { Input } from '../../../shared/components/Input'
 import { useToast } from '../../../shared/hooks/useToast'
@@ -476,11 +477,16 @@ function PersonalSection({
   const canEdit = data.myRole !== 'VIEWER' // 조회 참여자는 개인 경비도 입력 불가
 
   // 내 카드가 맨 앞, 다른 참여자는 개인 경비가 있을 때만 카드 표시
-  const me = data.participants.find((p) => p.memberId === data.myMemberId)
-  const others = data.participants.filter(
-    (p) => p.memberId !== data.myMemberId && itemsOf(p.memberId).length > 0,
-  )
-  const cards = [...(me ? [me] : []), ...others]
+  // TODO(A에 요청): 참여자 닉네임(participants)은 A의 ParticipantService·MemberService가 생기면 서버가 채운다.
+  //   그 전까지는 비어 오므로, 내 카드는 로그인 정보(useAuth)의 닉네임으로, 다른 참여자는 "참여자"로 보여 준다.
+  const { member } = useAuth()
+  const named = (memberId: number): BudgetParticipant =>
+    data.participants.find((p) => p.memberId === memberId) ??
+    { memberId, nickname: memberId === data.myMemberId ? (member?.nickname ?? '') : '참여자' }
+  const me = named(data.myMemberId)
+  const otherIds = [...new Set(personalItems.map((i) => i.createdBy).filter((id): id is number => id !== null))]
+  const others = otherIds.filter((id) => id !== data.myMemberId).map(named)
+  const cards = [me, ...others]
   const myTotal = formatCurrencyAmounts(myPersonal) // 서버가 계산한 내 개인 경비 합계(BUD-03-03)
 
   return (

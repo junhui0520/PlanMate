@@ -120,12 +120,12 @@ function RateField({
 type RateState = { status: 'loading' } | { status: 'error' } | { status: 'done'; rate: ExchangeRate }
 
 // BUD-04-03 경비 탭에만 표시. 국내 여행(원화)은 위젯을 보여주지 않음(부르는 쪽에서 판단)
-export default function ExchangeRateWidget({ currency }: { currency: string }) {
+export default function ExchangeRateWidget({ tripId, currency }: { tripId: number; currency: string }) {
   const [state, setState] = useState<RateState>({ status: 'loading' })
 
   useEffect(() => {
     let ignore = false
-    getExchangeRate(currency)
+    getExchangeRate(tripId, currency)
       .then((rate) => {
         if (!ignore) setState({ status: 'done', rate })
       })
@@ -135,7 +135,7 @@ export default function ExchangeRateWidget({ currency }: { currency: string }) {
     return () => {
       ignore = true
     }
-  }, [currency])
+  }, [tripId, currency])
 
   if (state.status === 'loading') return null // 스피너 없이 불러온 뒤 표시
 
