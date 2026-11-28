@@ -5,11 +5,13 @@
  * - 검색 결과에서 고른 도시만 선택된다(직접 타이핑한 글자는 도시가 아님)
  * - 선택하면 칸에 "도쿄 · 일본", 칸 아래에 "현지 시간 UTC+9 · 지도: 구글"
  * - 다시 입력하면 선택이 풀리고 다른 도시를 검색한다(생성 전까지 바꿀 수 있음)
+ * - 검색 실패·도시 정보(시간대) 실패는 안내 메시지로 보여 준다 (Figma B-02 상태 창)
  */
 import { useEffect, useId, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Input } from '../../../shared/components/Input';
 import { useDebounce } from '../../../shared/hooks/useDebounce';
+import { useToast } from '../../../shared/hooks/useToast';
 import { searchCities, selectCity } from '../api/tripApi';
 import type { CityResponse, CitySearchResponse, MapProvider } from '../api/tripApi';
 import './CitySearch.css';
@@ -49,13 +51,13 @@ function cityLabel(cityName: string, countryName: string): string {
 
 export function CitySearch({ city, onCityChange }: CitySearchProps) {
   const listId = useId();
+  const toast = useToast();
   const [keyword, setKeyword] = useState(city ? cityLabel(city.nameKo, city.countryName) : '');
   // 마지막으로 받은 검색 결과와 그 검색어. results가 null이면 검색 실패
   const [found, setFound] = useState<{ keyword: string; results: CitySearchResponse[] | null }>();
   const [open, setOpen] = useState(false); // 결과 목록을 펼쳤는지
   const [activeIndex, setActiveIndex] = useState(-1); // 키보드로 고른 줄 (-1 = 없음)
   const [selecting, setSelecting] = useState(false); // 도시 정보 받아 오는 중
-  const [selectError, setSelectError] = useState<string>();
 
   // 입력을 멈추고 0.3초 뒤의 검색어
   const debouncedKeyword = useDebounce(keyword.trim());
@@ -70,10 +72,12 @@ export function CitySearch({ city, onCityChange }: CitySearchProps) {
         if (!controller.signal.aborted) setFound({ keyword: debouncedKeyword, results });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setFound({ keyword: debouncedKeyword, results: null });
+        if (controller.signal.aborted) return;
+        setFound({ keyword: debouncedKeyword, results: null });
+        toast.show({ type: 'error', message: '도시를 검색하지 못했어요. 다시 시도해 주세요.' });
       });
     return () => controller.abort();
-  }, [debouncedKeyword, city]);
+  }, [debouncedKeyword, city, toast]);
 
   // 지금 검색 상태는 따로 저장하지 않고 값으로 계산한다
   // - 아직 0.3초가 안 지났거나 지금 검색어의 결과가 아직 안 왔으면 '검색 중'
@@ -93,7 +97,6 @@ export function CitySearch({ city, onCityChange }: CitySearchProps) {
     setKeyword(value);
     setOpen(true);
     setActiveIndex(-1);
-    setSelectError(undefined);
     if (city) onCityChange(null);
   };
 
@@ -102,14 +105,13 @@ export function CitySearch({ city, onCityChange }: CitySearchProps) {
     setOpen(false);
     setKeyword(cityLabel(result.cityName, result.countryName));
     setSelecting(true);
-    setSelectError(undefined);
     try {
       const info = await selectCity(result.googlePlaceId);
       onCityChange({ ...info, countryName: result.countryName });
     } catch {
       // 시간대를 못 받으면 그 도시로는 만들 수 없다 (생성 버튼 비활성)
       onCityChange(null);
-      setSelectError('도시 정보를 불러오지 못했어요. 다시 시도해 주세요.');
+      toast.show({ type: 'error', message: '도시 정보를 불러오지 못했어요. 다시 시도해 주세요.' });
     } finally {
       setSelecting(false);
     }
@@ -132,7 +134,8 @@ export function CitySearch({ city, onCityChange }: CitySearchProps) {
     }
   };
 
-  const showList = open && !city && keyword.trim() !== '' && search.status !== 'idle';
+  // 검색 실패는 목록 대신 안내 메시지로 보여 주므로 목록을 펼치지 않는다
+  const showList = open && !city && (search.status === 'searching' || search.status === 'done');
   const hint = city
     ? `현지 시간 ${formatUtcOffset(city.utcOffset)} · 지도: ${MAP_LABEL[city.mapProvider]}`
     : selecting
@@ -149,7 +152,6 @@ export function CitySearch({ city, onCityChange }: CitySearchProps) {
         maxChars={MAX_KEYWORD}
         readOnly={selecting}
         hint={hint}
-        error={selectError}
         onKeyDown={handleKeyDown}
         // 다시 누르면 글자 전체가 선택돼서 바로 다른 도시를 입력할 수 있다
         onFocus={(event) => {
@@ -168,9 +170,6 @@ export function CitySearch({ city, onCityChange }: CitySearchProps) {
       {showList && (
         <ul id={listId} className="trip-city-search__list" role="listbox">
           {search.status === 'searching' && <li className="trip-city-search__status">검색 중...</li>}
-          {search.status === 'error' && (
-            <li className="trip-city-search__status">도시를 검색하지 못했어요. 다시 시도해 주세요.</li>
-          )}
           {search.status === 'done' && results.length === 0 && (
             <li className="trip-city-search__status">일치하는 도시가 없어요.</li>
           )}
