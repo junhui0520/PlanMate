@@ -30,6 +30,7 @@ info:
       - 로그인 없이 열어야 하는 API는 A 파트에 요청한다(SecurityConfig).
     - **CSRF** (ACC-07): POST·PUT·PATCH·DELETE는 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더로 보낸다.
       화면은 shared/api/client.ts가 자동으로 붙인다. 없거나 맞지 않으면 403 CSRF_TOKEN_INVALID.
+    - 요청 제한(429): 화면이 다시 가능한 시각을 보여 줘야 하면 `Retry-After` 헤더(남은 초, 올림, 최소 1)를 붙인다. 서버는 `BusinessException(ErrorCode, Duration)`으로 던지고, CORS로 노출돼 화면이 읽을 수 있다. 붙는지는 기능별 yaml에 적는다.
 
 servers:
   - url: http://localhost:8080
