@@ -77,6 +77,8 @@ public enum ErrorCode {
     BUDGET_EDIT_FORBIDDEN(HttpStatus.FORBIDDEN, "이 경비를 고칠 권한이 없어요."),
     // BUD-02-01 예산 기준 계산
     BUDGET_BASE_AMOUNT_REQUIRED(HttpStatus.BAD_REQUEST, "기준 금액을 입력해 주세요."),
+    // BUD-04-03 환율 위젯: 그 통화의 저장된 환율이 없음
+    EXCHANGE_RATE_NOT_FOUND(HttpStatus.NOT_FOUND, "환율 정보를 불러오지 못했어요."),
 
     ;
 
