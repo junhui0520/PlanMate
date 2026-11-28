@@ -358,6 +358,77 @@ a {
   font-weight: var(--font-weight-bold);
 }
 
+/* ===== 로그인·가입 화면 (features/auth, Figma A-01: 가운데 정렬 카드 폭 400) ===== */
+.pm-auth {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-8) 0;
+}
+
+.pm-auth__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: var(--auth-card-width);
+}
+
+.pm-auth__title {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.pm-auth__wide {
+  width: 100%;
+}
+
+.pm-auth__links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.pm-auth__divider {
+  border: none;
+  border-top: 1px solid var(--color-border);
+}
+
+.pm-auth__social {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* 비밀번호 칸: 눈 버튼을 입력칸 오른쪽 안에 둔다 (PasswordInput.tsx, ACC-02-01) */
+.pm-auth__password {
+  position: relative;
+}
+
+.pm-auth__password .pm-field__input {
+  padding-right: var(--space-8);
+}
+
+.pm-auth__eye {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.pm-auth__eye:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
 /* ===== 빈 상태 (EmptyState.tsx) ===== */
 .pm-empty {
   display: flex;
