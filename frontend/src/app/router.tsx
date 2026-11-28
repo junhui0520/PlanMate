@@ -14,6 +14,8 @@ import { createBrowserRouter, Navigate } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import BudgetPage from '../features/budget/pages/BudgetPage';
 import { EmptyState } from '../shared/components/EmptyState';
+import { LoginPage } from '../features/auth/pages/LoginPage';
+import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
 import { AdminLayout } from './layouts/AdminLayout';
 import { MainLayout } from './layouts/MainLayout';
 import type { MainLayoutHandle } from './layouts/MainLayout';
@@ -36,14 +38,14 @@ const router = createBrowserRouter([
     element: <MainLayout />,
     children: [
       { index: true, element: <RoutePlaceholder screen="MAIN-01·02" title="메인" pageFile="trip/pages/MainPage.tsx" part="B" /> },
-      { path: 'login', element: <RoutePlaceholder screen="A-01" title="로그인" pageFile="auth/pages/LoginPage.tsx" part="A" /> },
+      { path: 'login', element: <LoginPage /> },
       { path: 'signup', element: <RoutePlaceholder screen="A-02" title="회원가입" pageFile="auth/pages/SignupPage.tsx" part="A" /> },
       { path: 'signup/social', element: <RoutePlaceholder screen="A-03" title="소셜 최초 가입" pageFile="auth/pages/SocialSignupPage.tsx" part="A" /> },
       { path: 'password/find', element: <RoutePlaceholder screen="A-04" title="비밀번호 찾기" pageFile="auth/pages/PasswordFindPage.tsx" part="A" /> },
       { path: 'password/reset', element: <RoutePlaceholder screen="A-05" title="새 비밀번호 설정" pageFile="auth/pages/PasswordResetPage.tsx" part="A" /> },
       { path: 'invite/:token', element: <RoutePlaceholder screen="A-11·12" title="초대 참여" pageFile="participant/pages/InviteJoinPage.tsx" part="A" /> },
       { path: 'trips', element: <RoutePlaceholder screen="B-01" title="내 여행 목록" pageFile="trip/pages/TripListPage.tsx" part="B" /> },
-      { path: 'trips/new', element: <RoutePlaceholder screen="B-02" title="여행 만들기" pageFile="trip/pages/TripCreatePage.tsx" part="B" /> },
+      { path: 'trips/new', element: <TripCreatePage /> },
       { path: 'trips/trash', element: <RoutePlaceholder screen="B-11" title="휴지통" pageFile="trip/pages/TrashPage.tsx" part="B" /> },
       { path: 'trips/:tripId', element: <RoutePlaceholder screen="B-03" title="여행 화면(일정·후보·체크리스트 탭)" pageFile="schedule/pages/TripDetailPage.tsx" part="B" /> },
       { path: 'trips/:tripId/budget', element: <BudgetPage /> },

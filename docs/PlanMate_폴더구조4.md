@@ -50,7 +50,8 @@ PlanMate/
 │   │   │   │   ├── EmailVerificationService.java     # 인증번호 발송·확인 (ACC-01-02·03, ACC-04-02)
 │   │   │   │   ├── LoginService.java                 # 로그인·로그아웃 (ACC-02)
 │   │   │   │   ├── OAuthService.java                 # 소셜 인증·최초 가입, state는 서버 세션에 저장 (ACC-03)
-│   │   │   │   └── PasswordService.java              # 비밀번호 변경·재설정 (ACC-04)
+│   │   │   │   ├── PasswordService.java              # 비밀번호 변경·재설정 (ACC-04)
+│   │   │   │   └── AuthHasher.java                   # 인증번호·가입 확인값·IP 해시 (HMAC-SHA256, 비밀키는 환경 변수, ACC-01-02·03)
 │   │   │   ├── client/
 │   │   │   │   ├── MailClient.java                   # 인증번호 메일 보내기
 │   │   │   │   └── OAuthClient.java                  # 카카오·네이버·구글·Apple 인증 서버 호출
@@ -60,7 +61,9 @@ PlanMate/
 │   │   │   ├── dto/
 │   │   │   │   ├── SignupRequest.java                # 가입 입력값
 │   │   │   │   ├── VerificationSendRequest.java      # 인증번호 받기 입력값
+│   │   │   │   ├── VerificationSendResponse.java     # 인증번호 받기 결과 (요청 ID·유효 시간·재발송 대기)
 │   │   │   │   ├── VerificationConfirmRequest.java   # 인증번호 확인 입력값
+│   │   │   │   ├── VerificationConfirmResponse.java  # 인증번호 확인 결과 (가입 확인값·유효 시간)
 │   │   │   │   ├── LoginRequest.java                 # 로그인 입력값
 │   │   │   │   ├── LoginResponse.java                # 로그인 결과
 │   │   │   │   ├── SocialSignupRequest.java          # 소셜 최초 가입 입력값
@@ -513,6 +516,7 @@ PlanMate/
 │       │   │   ├── components/
 │       │   │   │   ├── TripCard.tsx                  # 여행 카드 한 개
 │       │   │   │   ├── TripForm.tsx                  # 제목·인원·기간 입력 (생성·수정 같이 사용)
+│       │   │   │   ├── PeriodPicker.tsx              # 기간 달력 (여행 만들기·정보 수정·기간 변경 같이 사용, TRP-01-01·03-01·03-03)
 │       │   │   │   ├── CitySearch.tsx                # 도시 검색·선택
 │       │   │   │   ├── TripEditModal.tsx             # 여행 정보 수정 창
 │       │   │   │   └── PeriodChangeModal.tsx         # 기간 변경 확인 창

@@ -37,13 +37,22 @@ export class ApiError extends Error {
   status: number;
   code: string | null; // ErrorCode 이름 (예: 'INVALID_INPUT'), 본문이 없으면 null
   fieldErrors: FieldErrorData[];
+  // 429일 때 Retry-After 헤더의 남은 초(1 이상 정수). 없거나 다른 상태면 null (ACC-01-02 "(오후 02:05부터 가능)")
+  retryAfterSeconds: number | null;
 
-  constructor(status: number, code: string | null, fieldErrors: FieldErrorData[], message: string) {
+  constructor(
+    status: number,
+    code: string | null,
+    fieldErrors: FieldErrorData[],
+    message: string,
+    retryAfterSeconds: number | null = null,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.fieldErrors = fieldErrors;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -59,10 +68,10 @@ interface RequestOptions {
 
 const baseUrl: string | undefined = import.meta.env.VITE_API_BASE_URL;
 
-// TODO(ACC-07·ACC-02): 로그인 화면 이동(허용된 주소로만 복귀)은 pjh/security·pjh/login에서 등록
+// 401 LOGIN_REQUIRED일 때 부를 함수. features/auth/hooks/useAuth의 useUnauthorizedRedirect가 등록(ACC-02-01·ACC-07-01).
 let unauthorizedHandler: ((error: ApiError) => void) | null = null;
 
-/** 401 응답일 때 부를 함수 등록 (null이면 해제) */
+/** 401 LOGIN_REQUIRED 응답일 때 부를 함수 등록 (null이면 해제) */
 export function setUnauthorizedHandler(handler: ((error: ApiError) => void) | null): void {
   unauthorizedHandler = handler;
 }
@@ -102,18 +111,27 @@ function isAbort(error: unknown, signal?: AbortSignal): boolean {
   return signal?.aborted === true || (error instanceof DOMException && error.name === 'AbortError');
 }
 
-// 실패를 던진다. 401이면 등록된 함수를 먼저 부른다
+// 실패를 던진다. 401 LOGIN_REQUIRED면 등록된 함수를 먼저 부른다 (로그인 실패 401 LOGIN_FAILED에는 부르지 않음)
 function fail(error: ApiError): never {
-  if (error.status === 401 && unauthorizedHandler) {
+  if (error.status === 401 && error.code === 'LOGIN_REQUIRED' && unauthorizedHandler) {
     unauthorizedHandler(error);
   }
   throw error;
 }
 
+// 429 응답의 Retry-After(남은 초). 1 이상 정수가 아니면 null
+function readRetryAfter(res: Response): number | null {
+  if (res.status !== 429) return null;
+  const value = res.headers.get('Retry-After');
+  if (!value || !/^\d+$/.test(value.trim())) return null;
+  const seconds = Number(value.trim());
+  return seconds >= 1 ? seconds : null;
+}
+
 /*
  * CSRF (ACC-07): POST·PUT·PATCH·DELETE에 XSRF-TOKEN 쿠키 값을 X-XSRF-TOKEN 헤더로 붙인다. GET에는 붙이지 않는다.
  * 쿠키가 없으면(첫 화면에서 바로 로그인, 로그인·로그아웃 뒤 쿠키가 지워진 경우) GET /api/auth/csrf로 한 번 발급받는다.
- * TODO(ACC-02): pjh/login에서 GET /api/auth/csrf(204)를 AuthController·contracts/auth.yaml에 추가. 그 전에도 /api/auth/** 응답(404 포함)에 XSRF-TOKEN 쿠키가 발급됨을 확인함(2026-11-26)
+ * GET /api/auth/csrf(204)는 contracts/auth.yaml 참고
  * 화면과 API 도메인이 다르면 document.cookie로 읽을 수 없음 — 배포 구조 확정 시 /api/auth/csrf 응답 본문으로 토큰 받는 방식 검토 (AGENTS_A §2)
  */
 const CSRF_COOKIE = 'XSRF-TOKEN';
@@ -226,12 +244,13 @@ async function request<T>(method: HttpMethod, path: string, options: RequestOpti
 
   // 본문이 없거나 JSON이 아님
   if (!isApiResponse(parsed)) {
-    return fail(new ApiError(res.status, null, [], ''));
+    return fail(new ApiError(res.status, null, [], '', readRetryAfter(res)));
   }
 
   if (!res.ok || !parsed.success) {
     const errorData = isErrorData(parsed.data) ? parsed.data : null;
-    return fail(new ApiError(res.status, errorData?.code ?? null, errorData?.fieldErrors ?? [], parsed.message ?? ''));
+    return fail(new ApiError(res.status, errorData?.code ?? null, errorData?.fieldErrors ?? [], parsed.message ?? '',
+      readRetryAfter(res)));
   }
 
   return parsed.data as T;
