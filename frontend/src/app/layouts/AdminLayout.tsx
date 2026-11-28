@@ -1,5 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router';
 import { Button } from '../../shared/components/Button';
+import { useAuth, useLogoutButton, useUnauthorizedRedirect } from '../../features/auth/hooks/useAuth';
 import { SideMenu } from './MainLayout';
 import type { SideMenuItem } from './MainLayout';
 
@@ -11,23 +12,19 @@ const ADMIN_MENU: SideMenuItem[] = [
   { label: '1:1 문의 관리', to: '/admin/inquiries', isActive: (pathname) => pathname.startsWith('/admin/inquiries') },
 ];
 
-// TODO(ACC-07-03): pjh/security에서 로그인한 관리자 닉네임으로 교체
-function useAdminName(): string | null {
-  return null;
-}
-
 /**
  * 관리자 화면 공통 틀: 관리자 GNB + 관리자 메뉴 + 본문.
- * TODO(ACC-07-03): 관리자 보호(AdminAccessChecker 연동)는 pjh/security에서 경로 묶음 단위로 감싼다.
+ * 보호는 서버(ADMIN_ONLY·LOGIN_REQUIRED) + 첫 API 응답으로(결정 8, 라우트 보호 없음) (ACC-07-03)
  */
 export function AdminLayout() {
-  const adminName = useAdminName();
+  // 로그인한 관리자 닉네임 (ACC-02-01)
+  const { member } = useAuth();
+  // 401 LOGIN_REQUIRED → 로그인 화면 (ACC-07-01)
+  useUnauthorizedRedirect();
+  // 로그아웃 (ACC-02-02)
+  const { pending: loggingOut, onLogout } = useLogoutButton();
   const { pathname } = useLocation();
   const adminActive = pathname.startsWith('/admin');
-
-  const handleLogout = () => {
-    // TODO(ACC-02-02): 로그아웃 (pjh/login)
-  };
 
   return (
     <div className="pm-layout">
@@ -47,8 +44,8 @@ export function AdminLayout() {
             </Link>
           </nav>
           <div className="pm-gnb__right">
-            <span>{adminName ? `관리자 · ${adminName}` : '관리자'}</span>
-            <Button variant="text" onClick={handleLogout}>
+            <span>{member ? `관리자 · ${member.nickname}` : '관리자'}</span>
+            <Button variant="text" onClick={onLogout} loading={loggingOut}>
               로그아웃
             </Button>
           </div>
