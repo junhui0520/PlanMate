@@ -65,6 +65,20 @@ public enum ErrorCode {
     // ===== C 파트 (place·ai·route) =====
 
     // ===== D 파트 (community·budget) =====
+    // BUD-01-02 경비 항목 추가 (기능정의서 '예외·오류 안내 문구' 그대로)
+    BUDGET_NAME_REQUIRED(HttpStatus.BAD_REQUEST, "항목명을 입력해 주세요."),
+    BUDGET_AMOUNT_REQUIRED(HttpStatus.BAD_REQUEST, "금액을 입력하거나 '가격 확인 전'을 선택해 주세요."),
+    BUDGET_AMOUNT_NEGATIVE(HttpStatus.BAD_REQUEST, "0 이상으로 입력해 주세요."),
+    BUDGET_COMMON_LIMIT(HttpStatus.CONFLICT, "공통 경비는 최대 200개까지 추가할 수 있어요."),
+    BUDGET_PERSONAL_LIMIT(HttpStatus.CONFLICT, "개인 경비는 최대 200개까지 추가할 수 있어요."),
+    BUDGET_COMMON_EDIT_FORBIDDEN(HttpStatus.FORBIDDEN, "공통 경비는 편집 권한이 있어야 추가할 수 있어요."),
+    // BUD-01-04 경비 항목 수정·삭제
+    BUDGET_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "이미 삭제된 경비예요."),
+    BUDGET_EDIT_FORBIDDEN(HttpStatus.FORBIDDEN, "이 경비를 고칠 권한이 없어요."),
+    // BUD-02-01 예산 기준 계산
+    BUDGET_BASE_AMOUNT_REQUIRED(HttpStatus.BAD_REQUEST, "기준 금액을 입력해 주세요."),
+    // BUD-04-03 환율 위젯: 그 통화의 저장된 환율이 없음
+    EXCHANGE_RATE_NOT_FOUND(HttpStatus.NOT_FOUND, "환율 정보를 불러오지 못했어요."),
 
     ;
 
