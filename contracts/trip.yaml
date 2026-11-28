@@ -6,8 +6,8 @@ info:
   description: |
     여행 생성·목록·수정·삭제 API 약속. 기준: 세부기능정의서 v33 TRP-01~05, DB설계서 v7 TRIP·TRIP_DAY·CITY.
     응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
-    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장)
-    - 다른 기능(TRP-02~05)은 만들 때 이 파일에 더한다.
+    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장), TRP-02-01 내 여행 목록·검색
+    - 다른 기능(TRP-02-02~05)은 만들 때 이 파일에 더한다.
 
     ## 이 파일에서 쓰는 B 파트 에러 코드
     | 상수 | HTTP 상태 | 문구 | 기능 ID |
@@ -194,6 +194,97 @@ paths:
                     message: "도시 정보를 불러오지 못했어요. 다시 시도해 주세요."
 
   /api/trips:
+    get:
+      tags: [trip]
+      operationId: getMyTrips
+      summary: "TRP-02-01 내 여행 목록·검색"
+      description: |
+        내가 지금 참여 중인(TRIP_MEMBER에 내 행이 있는, 역할 OWNER·EDITOR·VIEWER 모두) 활성(TRIP.STATUS = ACTIVE) 여행을 10개씩 돌려준다.
+        휴지통·영구 삭제된 여행, 참여가 끝난(나가기·내보내기) 여행은 나오지 않는다.
+        - 탭: '오늘'은 각 여행 도시의 현지 날짜(CITY.TIMEZONE)로 정한다.
+          - ALL: 아래 두 탭의 여행 모두
+          - UPCOMING: 종료일 >= 오늘 (진행 중 포함)
+          - PAST: 종료일 < 오늘
+        - 정렬: 만든 시각(CREATED_AT) 내림차순 -> 같으면 여행 ID 내림차순
+        - 이어 받기: 지금까지 받은 마지막 카드의 tripId를 after로 보내면 그 다음 10개를 준다.
+          불러오는 사이 여행이 생기거나 빠져도 같은 카드가 두 번 나오지 않는다 (PUB-03-01 규칙과 동일).
+        - 검색(q): 여행 제목, 도시명 한글(NAME_KO)·영문(NAME_EN) 중 하나라도 부분 일치, 영문 대소문자 구분 없음, 메모 제외. 탭 조건과 함께 적용(AND).
+        - totalElements: 지금 탭·검색 조건에 맞는 전체 여행 수 (검색 결과 개수 표시에 쓴다)
+        - 제목 옆 "n/3"은 이 API가 아니라 GET /api/trips/creation-check로 표시한다 (200이면 activeTripCount, 409면 3).
+        권한: 로그인 회원 본인(이용 제한 회원 포함).
+      parameters:
+        - name: tab
+          in: query
+          required: false
+          description: "탭. 없으면 ALL"
+          schema:
+            type: string
+            enum: [ALL, UPCOMING, PAST]
+            default: ALL
+        - name: q
+          in: query
+          required: false
+          description: "검색어. 앞뒤 공백 제거 후 1~50자. 없거나 공백만 있으면 검색하지 않고 목록을 준다. 50자 초과면 400 INVALID_INPUT"
+          schema:
+            type: string
+            maxLength: 50
+        - name: after
+          in: query
+          required: false
+          description: "지금까지 받은 마지막 카드의 tripId. 없으면 첫 10개. TRIP에 없는 여행이면 400 INVALID_INPUT"
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: page
+          in: query
+          required: false
+          description: "몇 번째 요청인지(0부터). 서버는 응답 page에 그대로 돌려준다"
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: "여행 카드 10개 (size = 10)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: './common.yaml#/components/schemas/PageResponse'
+                          - type: object
+                            properties:
+                              content:
+                                type: array
+                                items:
+                                  $ref: '#/components/schemas/TripListResponse'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data:
+                      content:
+                        - tripId: 12
+                          title: "도쿄 3박 4일 가족여행"
+                          cityName: "도쿄"
+                          startDate: "2026-12-20"
+                          endDate: "2026-12-23"
+                          peopleCount: 4
+                          myRole: "OWNER"
+                          traveling: false
+                      page: 0
+                      size: 10
+                      totalElements: 1
+                      totalPages: 1
+                      hasNext: false
+                    message: null
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
     post:
       tags: [trip]
       operationId: createTrip
@@ -451,6 +542,40 @@ components:
       properties:
         tripId:
           $ref: './common.yaml#/components/schemas/Id'
+
+    TripListResponse:
+      type: object
+      description: |
+        TRP-02-01 내 여행 카드 한 장.
+        화면 표시: 첫 줄 제목 + 오른쪽 끝 "4명", 아래 줄 도시 · 기간("2026.10.20(월) ~ 10.22(수) · 3일") · 내 역할 배지 · 여행 중 배지
+      required: [tripId, title, cityName, startDate, endDate, peopleCount, myRole, traveling]
+      properties:
+        tripId:
+          $ref: './common.yaml#/components/schemas/Id'
+        title:
+          type: string
+          maxLength: 50
+          description: "여행 제목 (TITLE). 화면은 HTML로 해석하지 않고 글자 그대로 표시"
+        cityName:
+          type: string
+          maxLength: 100
+          description: "도시명 한글 (CITY.NAME_KO)"
+        startDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        endDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        peopleCount:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: "여행 인원 (PEOPLE_COUNT)"
+        myRole:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+          description: "내 역할 (TRIP_MEMBER.ROLE). 화면 배지: OWNER = 소유자, EDITOR = 편집, VIEWER = 조회"
+        traveling:
+          type: boolean
+          description: "진행 중인지 (시작일 <= 여행 도시 현지 오늘 <= 종료일). true면 \"여행 중\" 배지"
 
   responses:
     TripLimitExceeded:
