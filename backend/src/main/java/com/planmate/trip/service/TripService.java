@@ -4,11 +4,15 @@ import com.planmate.common.duplicate.DuplicateRequestChecker;
 import com.planmate.common.duplicate.RequestLog;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.response.PageResponse;
 import com.planmate.common.util.DateTimeUtil;
+import com.planmate.participant.entity.TripMember;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.dto.TripCreateRequest;
 import com.planmate.trip.dto.TripCreateResponse;
 import com.planmate.trip.dto.TripCreationCheckResponse;
+import com.planmate.trip.dto.TripListResponse;
+import com.planmate.trip.dto.TripSearchRequest;
 import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
 import com.planmate.trip.entity.TripDay;
@@ -22,12 +26,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
  * 여행 생성·목록·검색·상세·정보 수정 (TRP-01~03).
- * 지금은 TRP-01 여행 생성만 있다. D 파트 공개 여행 복제(PUB-07)도 create를 쓴다.
+ * 지금은 TRP-01 여행 생성, TRP-02-01 내 여행 목록이 있다. D 파트 공개 여행 복제(PUB-07)도 create를 쓴다.
  */
 @Service
 @RequiredArgsConstructor
@@ -37,6 +44,13 @@ public class TripService {
     static final int MAX_ACTIVE_TRIPS = 3;
     // TRP-01-01 여행 기간 최대 일수 (11/13 결정)
     static final int MAX_TRIP_DAYS = 7;
+    // TRP-02-01 목록 한 번에 10개
+    static final int LIST_PAGE_SIZE = 10;
+    // TRP-02-01 검색어 최대 글자 수
+    static final int KEYWORD_MAX = 50;
+
+    /** TRP-02-01 목록 탭 */
+    private enum Tab { ALL, UPCOMING, PAST }
 
     private final TripRepository tripRepository;
     private final TripDayRepository tripDayRepository;
@@ -103,6 +117,142 @@ public class TripService {
                         trip.getStartDate(),
                         trip.getEndDate(),
                         cityService.getCity(trip.getCityId()).getCountryCode().trim())); // CHAR(2)
+    }
+
+    /**
+     * TRP-02-01 내 여행 목록·검색. 내가 지금 참여 중인 활성 여행만, 10개씩.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<TripListResponse> getMyTrips(TripSearchRequest req, Long memberId) {
+        // 내가 참여 중인 여행 ID와 내 역할. TRIP_MEMBER는 A 테이블이라 A의 ParticipantService에서 받는다
+        // TODO(A에 요청): Map<Long, TripMember.Role> myRoles = participantService.findMyTripRoles(memberId);
+        Map<Long, TripMember.Role> myRoles = Map.of();
+        return listTrips(req, myRoles);
+    }
+
+    /*
+     * TRP-02-01 목록 만들기 (참여 관계를 받은 뒤의 부분. 테스트에서 바로 부르려고 package-private).
+     * 활성 여행은 한 회원당 최대 3개(TRP-01-01)라 내 여행을 모두 읽은 뒤 코드에서 거른다.
+     * 탭의 '오늘'이 여행마다 도시 시간대에 따라 달라서 DB 쿼리보다 코드에서 거르는 편이 단순하다.
+     */
+    PageResponse<TripListResponse> listTrips(TripSearchRequest req, Map<Long, TripMember.Role> myRoles) {
+        // 1) 조건 검사
+        Tab tab = readTab(req.tab());
+        String keyword = readKeyword(req.q());
+        int page = readPage(req.page());
+        // 이어 받기 기준 = 마지막 카드. 그사이 휴지통으로 갔어도 TRIP 행은 남아 있어 기준으로 쓸 수 있다
+        Trip after = req.after() == null ? null
+                : tripRepository.findById(req.after())
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+
+        // 2) 내 활성 여행 중 탭·검색 조건에 맞는 여행 (만든 시각 최신순 -> 여행 ID 큰 순)
+        List<Trip> matched = new ArrayList<>();
+        Map<Long, City> cities = new HashMap<>();
+        if (!myRoles.isEmpty()) {
+            List<Trip> trips = tripRepository.findByTripIdInAndStatusOrderByCreatedAtDescTripIdDesc(
+                    myRoles.keySet(), Trip.Status.ACTIVE);
+            for (Trip trip : trips) {
+                City city = cities.computeIfAbsent(trip.getCityId(), cityService::getCity);
+                if (matchesTab(tab, trip, city) && matchesKeyword(keyword, trip, city)) {
+                    matched.add(trip);
+                }
+            }
+        }
+
+        // 3) 마지막 카드 다음 것만 남긴다 (그사이 여행이 생기거나 빠져도 같은 카드가 두 번 나오지 않음)
+        List<Trip> rest = after == null ? matched
+                : matched.stream().filter(trip -> comesAfter(trip, after)).toList();
+
+        // 4) 10개 + 다음이 있는지
+        boolean hasNext = rest.size() > LIST_PAGE_SIZE;
+        List<TripListResponse> content = rest.stream()
+                .limit(LIST_PAGE_SIZE)
+                .map(trip -> toListResponse(trip, cities.get(trip.getCityId()), myRoles.get(trip.getTripId())))
+                .toList();
+
+        // totalElements = 지금 탭·검색 조건에 맞는 전체 수 (검색 결과 개수 표시용)
+        long total = matched.size();
+        int totalPages = (int) ((total + LIST_PAGE_SIZE - 1) / LIST_PAGE_SIZE);
+        return new PageResponse<>(content, page, LIST_PAGE_SIZE, total, totalPages, hasNext);
+    }
+
+    // TRP-02-01 탭 값. 없으면 ALL, 모르는 값이면 INVALID_INPUT
+    private Tab readTab(String tab) {
+        if (tab == null) {
+            return Tab.ALL;
+        }
+        try {
+            return Tab.valueOf(tab);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+    }
+
+    // TRP-02-01 검색어: 앞뒤 공백 제거 후 1~50자(이모지 1자). 없거나 공백만이면 검색하지 않음(null)
+    private String readKeyword(String q) {
+        if (q == null || q.isBlank()) {
+            return null;
+        }
+        String keyword = q.strip();
+        if (keyword.codePointCount(0, keyword.length()) > KEYWORD_MAX) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        return keyword.toLowerCase(Locale.ROOT); // 영문 대소문자 구분 없이 비교
+    }
+
+    // 몇 번째 요청인지. 없으면 0, 음수면 INVALID_INPUT
+    private int readPage(Integer page) {
+        if (page == null) {
+            return 0;
+        }
+        if (page < 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        return page;
+    }
+
+    /*
+     * TRP-02-01 탭 구분. '오늘'은 여행 도시 현지 날짜.
+     * 예) 종료일 11/29, 서울은 11/30이지만 호놀룰루는 아직 11/29 -> 호놀룰루 여행은 '다가오는 여행'
+     */
+    private boolean matchesTab(Tab tab, Trip trip, City city) {
+        LocalDate localToday = DateTimeUtil.todayIn(city.getTimezone());
+        boolean upcoming = !trip.getEndDate().isBefore(localToday); // 종료일 >= 오늘 (진행 중 포함)
+        return switch (tab) {
+            case ALL -> true;
+            case UPCOMING -> upcoming;
+            case PAST -> !upcoming;
+        };
+    }
+
+    // TRP-02-01 검색: 제목·도시명 한글·영문 중 하나라도 부분 일치 (keyword는 이미 소문자)
+    private boolean matchesKeyword(String keyword, Trip trip, City city) {
+        if (keyword == null) {
+            return true;
+        }
+        return contains(trip.getTitle(), keyword)
+                || contains(city.getNameKo(), keyword)
+                || contains(city.getNameEn(), keyword);
+    }
+
+    private boolean contains(String text, String lowerKeyword) {
+        return text != null && text.toLowerCase(Locale.ROOT).contains(lowerKeyword);
+    }
+
+    // 정렬(만든 시각 최신순 -> 여행 ID 큰 순)에서 trip이 마지막 카드(after)보다 뒤에 오는지
+    private boolean comesAfter(Trip trip, Trip after) {
+        int byTime = trip.getCreatedAt().compareTo(after.getCreatedAt());
+        if (byTime != 0) {
+            return byTime < 0; // 더 먼저 만든 여행이 뒤에 온다
+        }
+        return trip.getTripId() < after.getTripId();
+    }
+
+    private TripListResponse toListResponse(Trip trip, City city, TripMember.Role myRole) {
+        LocalDate localToday = DateTimeUtil.todayIn(city.getTimezone());
+        boolean traveling = !trip.getStartDate().isAfter(localToday) && !trip.getEndDate().isBefore(localToday);
+        return new TripListResponse(trip.getTripId(), trip.getTitle(), city.getNameKo(),
+                trip.getStartDate(), trip.getEndDate(), trip.getPeopleCount(), myRole, traveling);
     }
 
     /*
