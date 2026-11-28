@@ -90,3 +90,85 @@ export function formatAdminListDate(dateTime: string, now: Date = new Date()): s
 export function toIsoDate(date: Date): string {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
+
+/*
+ * ===== 여행 날짜·기간 (기준값 '날짜 표시'·'여행 화면 안 날짜'·'기간 표시') =====
+ * 날짜는 서버와 같은 'YYYY-MM-DD' 문자열로 주고받는다.
+ * 더하기·빼기는 Date.UTC 숫자로 계산해서 브라우저 시간대·서머타임 영향을 받지 않는다.
+ * "시작일은 현지 오늘~1년 후" 같은 여행 규칙은 trip 쪽에 둔다.
+ */
+
+const DAY_MS = 86_400_000;
+
+// 'YYYY-MM-DD'만 받는다 (시각이 붙은 값·형식이 다른 값은 null)
+function parseDateOnly(date: string): LocalParts | null {
+  return DATE_PATTERN.test(date) ? parseParts(date) : null;
+}
+
+function toUtcTime(parts: LocalParts): number {
+  return Date.UTC(parts.year, parts.month - 1, parts.day);
+}
+
+function fromUtcTime(time: number): string {
+  const date = new Date(time);
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
+}
+
+/**
+ * 여행 화면 안 날짜 (기준값 '날짜 표시'): 올해면 "11.20(금)", 올해가 아니면 "2027.01.03(일)".
+ * 형식이 다르면 받은 값 그대로
+ */
+export function formatDateShort(date: string, now: Date = new Date()): string {
+  const parts = parseDateOnly(date);
+  if (!parts) return date;
+  const full = formatDate(date);
+  return parts.year === now.getFullYear() ? full.slice(5) : full;
+}
+
+/**
+ * 기간 표시 (기준값 '기간 표시'): "2026.11.20(금) ~ 11.23(월) · 4일".
+ * 연도가 바뀌면 종료일에도 연도: "2026.12.30(수) ~ 2027.01.02(토) · 4일". 형식이 다르면 "시작 ~ 종료"
+ */
+export function formatPeriod(startDate: string, endDate: string): string {
+  const start = parseDateOnly(startDate);
+  const end = parseDateOnly(endDate);
+  if (!start || !end) return `${startDate} ~ ${endDate}`;
+  const endText = start.year === end.year ? formatDate(endDate).slice(5) : formatDate(endDate);
+  return `${formatDate(startDate)} ~ ${endText} · ${countDays(startDate, endDate)}일`;
+}
+
+/** 양 끝을 포함한 일수: countDays('2026-11-20', '2026-11-23') = 4. 형식이 다르면 0 */
+export function countDays(startDate: string, endDate: string): number {
+  const start = parseDateOnly(startDate);
+  const end = parseDateOnly(endDate);
+  if (!start || !end) return 0;
+  return Math.round((toUtcTime(end) - toUtcTime(start)) / DAY_MS) + 1;
+}
+
+/** 그 도시(IANA 시간대)의 오늘 'YYYY-MM-DD' (서버 DateTimeUtil.todayIn과 같은 뜻). 예: todayIn('Asia/Tokyo') */
+export function todayIn(timeZone: string): string {
+  // en-CA 형식이 YYYY-MM-DD라서 그대로 쓴다
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+    new Date(),
+  );
+}
+
+/** n일 뒤(음수면 앞): addDays('2026-11-30', 1) = '2026-12-01'. 형식이 다르면 받은 값 그대로 */
+export function addDays(date: string, days: number): string {
+  const parts = parseDateOnly(date);
+  if (!parts) return date;
+  return fromUtcTime(toUtcTime(parts) + days * DAY_MS);
+}
+
+/**
+ * n년 뒤: addYears('2026-11-20', 1) = '2027-11-20'.
+ * 그 해에 없는 날은 그 달 마지막 날: addYears('2028-02-29', 1) = '2029-02-28' (서버 LocalDate.plusYears와 같음).
+ * 형식이 다르면 받은 값 그대로
+ */
+export function addYears(date: string, years: number): string {
+  const parts = parseDateOnly(date);
+  if (!parts) return date;
+  const year = parts.year + years;
+  const lastDay = new Date(Date.UTC(year, parts.month, 0)).getUTCDate(); // 그 달의 마지막 날
+  return `${year}-${pad2(parts.month)}-${pad2(Math.min(parts.day, lastDay))}`;
+}
