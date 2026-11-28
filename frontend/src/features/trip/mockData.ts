@@ -1,7 +1,13 @@
 /*
  * 가짜 데이터 (개발용). api/tripApi.ts의 USE_MOCK이 true일 때만 쓴다.
  * TODO(B): 로그인(ACC-02)과 도시 검색 client(C)가 생기면 이 파일을 지운다.
+ *
+ * 여행 만들기 실패 화면 확인용: 제목에 아래 글자를 넣으면 서버가 그 오류를 돌려준 것처럼 한다
+ * - "[3개]": 활성 여행 3개 초과 (409 TRIP_LIMIT_EXCEEDED)
+ * - "[실패]": 저장 실패 (500 TRIP_CREATE_FAILED)
+ * - "[기간]": 시작일 범위 오류 (400 TRIP_START_DATE_OUT_OF_RANGE)
  */
+import { ApiError } from '../../shared/api/client';
 import type {
   CityResponse,
   CitySearchResponse,
@@ -51,5 +57,14 @@ export async function mockSelectCity(googlePlaceId: string): Promise<CityRespons
 export async function mockCreateTrip(request: TripCreateRequest): Promise<TripCreateResponse> {
   await wait(800);
   console.info('[mock] 여행 생성 요청', request);
+  if (request.title.includes('[3개]')) {
+    throw new ApiError(409, 'TRIP_LIMIT_EXCEEDED', [], '참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 기존 여행을 삭제하거나 나가면 더 만들 수 있어요.');
+  }
+  if (request.title.includes('[실패]')) {
+    throw new ApiError(500, 'TRIP_CREATE_FAILED', [], '여행을 만들지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
+  if (request.title.includes('[기간]')) {
+    throw new ApiError(400, 'TRIP_START_DATE_OUT_OF_RANGE', [], '시작일은 오늘부터 1년 후까지 고를 수 있어요.');
+  }
   return { tripId: 1 };
 }
