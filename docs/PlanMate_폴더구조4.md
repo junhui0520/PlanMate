@@ -513,6 +513,7 @@ PlanMate/
 │       │   │   ├── components/
 │       │   │   │   ├── TripCard.tsx                  # 여행 카드 한 개
 │       │   │   │   ├── TripForm.tsx                  # 제목·인원·기간 입력 (생성·수정 같이 사용)
+│       │   │   │   ├── PeriodPicker.tsx              # 기간 달력 (여행 만들기·정보 수정·기간 변경 같이 사용, TRP-01-01·03-01·03-03)
 │       │   │   │   ├── CitySearch.tsx                # 도시 검색·선택
 │       │   │   │   ├── TripEditModal.tsx             # 여행 정보 수정 창
 │       │   │   │   └── PeriodChangeModal.tsx         # 기간 변경 확인 창

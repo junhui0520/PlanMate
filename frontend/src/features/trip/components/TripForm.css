@@ -1,0 +1,45 @@
+/* 여행 제목·인원·기간 입력 (Figma B-02). 값은 shared/styles/variables.css */
+.trip-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.trip-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* ----- 여행 인원 [-] [1] [+] ----- */
+.trip-form__stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.trip-form__step {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font-size: var(--font-size-lg);
+  cursor: pointer;
+}
+
+.trip-form__step:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.trip-form__people {
+  width: 64px;
+  text-align: center;
+}
+
+/* ----- 제출 버튼 ----- */
+.trip-form__submit {
+  width: 100%;
+  margin-top: var(--space-3);
+}

@@ -1,0 +1,215 @@
+/*
+ * 여행 기간 칸 + 달력 (TRP-01-01, Figma B-02). 여행 만들기·정보 수정·기간 변경 같이 사용 (TRP-01-01·03-01·03-03).
+ * 날짜 표시·계산은 shared/utils/date.ts를 쓰고, 여행 규칙(시작일 범위, 최대 7일)은 여기서 정한다.
+ */
+import { useEffect, useId, useRef, useState } from 'react';
+import { addDays, addYears, countDays, formatDate, formatDateShort, formatPeriod } from '../../../shared/utils/date';
+import './PeriodPicker.css';
+
+/** 여행 기간 최대 일수 (TRP-01-01, 11/13 결정) */
+const MAX_TRIP_DAYS = 7;
+
+/** 기간. 날짜는 서버와 같은 "YYYY-MM-DD" 글자 */
+export interface Period {
+  start: string | null;
+  end: string | null;
+}
+
+// 달력 한 달의 칸. 1일 앞의 빈칸은 null. 예) 2026년 12월은 1일이 화요일이라 앞에 빈칸 2개
+function monthCells(year: number, month: number): (string | null)[] {
+  const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(); // 0 = 일요일
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const cells: (string | null)[] = Array.from({ length: firstWeekday }, () => null);
+  for (let day = 1; day <= lastDay; day++) cells.push(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+  return cells;
+}
+
+// 동작
+// - 칸을 누르면 달력 하나가 열린다
+// - 시작일 -> 종료일 순서로 누르면 사이 날짜가 이어서 표시되고, 칸에 기간이 채워진다
+// - 시작일: 여행지 현지 오늘 ~ 1년 후 밖은 선택 불가
+// - 종료일: 시작일보다 앞선 날짜와 시작일 + 6일 이후는 선택 불가
+// - 기간을 다 고른 뒤 다른 날짜를 누르면 그 날짜부터 다시 고른다(종료일은 비움)
+// - 종료일을 골라도 달력은 열려 있다(잘못 눌렀으면 바로 다시 고를 수 있게).
+//   닫기: 달력 바깥 클릭, ESC, 기간 칸 다시 누르기
+
+interface PeriodPickerProps {
+  period: Period;
+  onPeriodChange: (period: Period) => void;
+  localToday: string | null;
+  error?: string;
+}
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+function yearMonthOf(iso: string): { year: number; month: number } {
+  return { year: Number(iso.slice(0, 4)), month: Number(iso.slice(5, 7)) };
+}
+
+export function PeriodPicker({ period, onPeriodChange, localToday, error }: PeriodPickerProps) {
+  const fieldId = useId();
+  const wrapperRef = useRef<HTMLDivElement>(null); // 기간 칸 + 달력 전체
+  const fieldRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [viewMonth, setViewMonth] = useState<{ year: number; month: number } | null>(null);
+
+  // 달력이 열려 있는 동안만: 바깥을 누르거나 ESC를 누르면 닫는다
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      // 누른 곳이 기간 칸·달력 안이 아니면 닫기
+      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        fieldRef.current?.focus(); // 키보드 사용자가 길을 잃지 않게 기간 칸으로 돌아간다
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    // 달력이 닫히거나 화면을 떠나면 등록한 것을 지운다
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  const { start, end } = period;
+  const disabled = localToday === null;
+  const choosingEnd = start !== null && end === null; // 시작일만 고른 상태 = 이제 종료일 차례
+
+  // 고를 수 있는 날짜 범위
+  const startMax = localToday ? addYears(localToday, 1) : null; // 1년 후 = 다음 해 같은 날짜
+  const endMax = start ? addDays(start, MAX_TRIP_DAYS - 1) : null; // 시작일 + 6일
+
+  // 보고 있는 달 (처음엔 시작일이 있는 달, 없으면 오늘이 있는 달)
+  const shown = viewMonth ?? yearMonthOf(start ?? localToday ?? '2000-01-01');
+  // 달 이동 범위: 오늘이 있는 달 ~ (1년 후 + 6일)이 있는 달
+  const monthIndex = (ym: { year: number; month: number }) => ym.year * 12 + ym.month - 1;
+  const firstIndex = localToday ? monthIndex(yearMonthOf(localToday)) : monthIndex(shown);
+  const lastIndex = startMax ? monthIndex(yearMonthOf(addDays(startMax, MAX_TRIP_DAYS - 1))) : monthIndex(shown);
+  const moveMonth = (diff: number) => {
+    const index = monthIndex(shown) + diff;
+    setViewMonth({ year: Math.floor(index / 12), month: (index % 12) + 1 });
+  };
+
+  // 이 날짜를 지금 누를 수 있는지
+  const isSelectable = (iso: string): boolean => {
+    if (choosingEnd) return start !== null && endMax !== null && iso >= start && iso <= endMax;
+    return localToday !== null && startMax !== null && iso >= localToday && iso <= startMax;
+  };
+
+  const handleDayClick = (iso: string) => {
+    if (choosingEnd) {
+      onPeriodChange({ start, end: iso }); // 기간 완성 -> 칸에 바로 반영 (달력은 열어 둔다)
+    } else {
+      onPeriodChange({ start: iso, end: null }); // 새 시작일 (종료일은 비움)
+    }
+  };
+
+  // 회색 띠: 시작일은 오른쪽 절반, 종료일은 왼쪽 절반, 사이 날짜는 칸 전체 (당일치기는 띠 없음)
+  const bandClass = (iso: string): string => {
+    if (!start || !end || start === end) return '';
+    if (iso === start) return 'is-band-start';
+    if (iso === end) return 'is-band-end';
+    if (iso > start && iso < end) return 'is-band';
+    return '';
+  };
+
+  const fieldText = start && end ? formatPeriod(start, end) : start ? `${formatDate(start)} ~` : '';
+  const summary =
+    start && end ? `${formatDateShort(start)} ~ ${formatDateShort(end)} · ${countDays(start, end)}일` : start ? `${formatDateShort(start)} ~` : '';
+
+  return (
+    <div className="trip-period" ref={wrapperRef}>
+      <label className="pm-field__label" htmlFor={fieldId}>
+        여행 기간
+      </label>
+      <button
+        id={fieldId}
+        ref={fieldRef}
+        type="button"
+        className="trip-period__field"
+        disabled={disabled}
+        aria-expanded={open}
+        aria-invalid={error ? true : undefined}
+        onClick={() => {
+          setViewMonth(null); // 열 때마다 시작일(없으면 오늘)이 있는 달부터
+          setOpen((value) => !value);
+        }}
+      >
+        <span>{fieldText}</span>
+        <CalendarIcon />
+      </button>
+      {error && <p className="pm-field__error">{error}</p>}
+
+      {open && !disabled && (
+        <div className="trip-period__calendar">
+          <p className="trip-period__summary">{summary}</p>
+          <div className="trip-period__nav">
+            <button type="button" onClick={() => moveMonth(-1)} disabled={monthIndex(shown) <= firstIndex} aria-label="이전 달">
+              &lt;
+            </button>
+            <strong>
+              {shown.year}년 {shown.month}월
+            </strong>
+            <button type="button" onClick={() => moveMonth(1)} disabled={monthIndex(shown) >= lastIndex} aria-label="다음 달">
+              &gt;
+            </button>
+          </div>
+          <div className="trip-period__grid">
+            {WEEKDAYS.map((weekday) => (
+              <span key={weekday} className="trip-period__weekday">
+                {weekday}
+              </span>
+            ))}
+            {monthCells(shown.year, shown.month).map((iso, index) =>
+              iso === null ? (
+                <span key={`blank-${index}`} />
+              ) : (
+                // 바깥 칸: 시작일~종료일 사이를 잇는 회색 띠 / 안쪽 버튼: 날짜 동그라미
+                <div key={iso} className={['trip-period__cell', bandClass(iso)].filter(Boolean).join(' ')}>
+                  <button
+                    type="button"
+                    className={['trip-period__day', iso === start || iso === end ? 'is-edge' : ''].filter(Boolean).join(' ')}
+                    disabled={!isSelectable(iso)}
+                    aria-pressed={iso === start || iso === end}
+                    onClick={() => handleDayClick(iso)}
+                  >
+                    {Number(iso.slice(8))}
+                  </button>
+                </div>
+              ),
+            )}
+          </div>
+          <p className="trip-period__guide">
+            시작일 → 종료일 순서로 누르면 사이 날짜가 이어서 표시되고, 입력 칸에 기간이 채워져요. 시작일은 오늘부터 1년
+            후까지, 기간은 최대 7일까지 고를 수 있어요.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 달력 아이콘 (기간 칸 오른쪽). 글자 대신 그림이라 화면 읽기 프로그램에는 숨긴다(칸 이름은 '여행 기간' 라벨)
+function CalendarIcon() {
+  return (
+    <svg
+      className="trip-period__icon"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </svg>
+  );
+}
