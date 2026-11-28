@@ -1,0 +1,43 @@
+/* PUB-04-01·03 공개 여행 상세 (와이어프레임 D-02). 값은 shared/styles/variables.css */
+.post-detail {
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+  padding: var(--space-7) var(--space-8);
+}
+
+/* 위: 제목·정보 왼쪽, 버튼 오른쪽 */
+.post-detail__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.post-detail__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.post-detail__meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.post-detail__actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+.post-bookmark {
+  padding-inline: var(--space-3);
+}
+
+/* 소개: 줄바꿈 그대로 */
+.post-detail__intro {
+  margin: var(--space-3) 0 0;
+  font-size: var(--font-size-md);
+  white-space: pre-line;
+}

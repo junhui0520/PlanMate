@@ -13,6 +13,8 @@
 import { createBrowserRouter, Navigate } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import BudgetPage from '../features/budget/pages/BudgetPage';
+import CommunityListPage from '../features/community/pages/CommunityListPage';
+import PostDetailPage from '../features/community/pages/PostDetailPage';
 import { EmptyState } from '../shared/components/EmptyState';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
@@ -50,8 +52,8 @@ const router = createBrowserRouter([
       { path: 'trips/:tripId', element: <RoutePlaceholder screen="B-03" title="여행 화면(일정·후보·체크리스트 탭)" pageFile="schedule/pages/TripDetailPage.tsx" part="B" /> },
       { path: 'trips/:tripId/budget', element: <BudgetPage /> },
       { path: 'trips/:tripId/share', element: <RoutePlaceholder screen="D-08" title="공개 미리보기" pageFile="community/pages/PostCreatePage.tsx" part="D" /> },
-      { path: 'community', element: <RoutePlaceholder screen="D-01" title="커뮤니티" pageFile="community/pages/CommunityListPage.tsx" part="D" /> },
-      { path: 'community/:postId', element: <RoutePlaceholder screen="D-02·03·14" title="공개 여행 상세" pageFile="community/pages/PostDetailPage.tsx" part="D" /> },
+      { path: 'community', element: <CommunityListPage /> },
+      { path: 'community/:postId', element: <PostDetailPage /> },
       {
         path: 'mypage',
         handle: { sideMenu: 'mypage' } satisfies MainLayoutHandle,

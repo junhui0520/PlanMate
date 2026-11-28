@@ -79,6 +79,8 @@ public enum ErrorCode {
     BUDGET_BASE_AMOUNT_REQUIRED(HttpStatus.BAD_REQUEST, "기준 금액을 입력해 주세요."),
     // BUD-04-03 환율 위젯: 그 통화의 저장된 환율이 없음
     EXCHANGE_RATE_NOT_FOUND(HttpStatus.NOT_FOUND, "환율 정보를 불러오지 못했어요."),
+    // PUB-04-01 공개 상세: 비공개·관리자 숨김·원래 여행 휴지통·없는 게시물
+    PUBLIC_POST_NOT_VISIBLE(HttpStatus.NOT_FOUND, "볼 수 없는 게시물이에요."),
 
     ;
 
