@@ -3,6 +3,7 @@ package com.planmate.budget.service;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +13,10 @@ import com.planmate.budget.client.KoreaEximClient.KoreaEximRate;
 import com.planmate.budget.dto.ExchangeRateResponse;
 import com.planmate.budget.entity.ExchangeRate;
 import com.planmate.budget.repository.ExchangeRateRepository;
+import com.planmate.common.exception.BusinessException;
+import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.security.AccountStatusChecker;
+import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -31,6 +36,8 @@ public class ExchangeRateService {
 
 	private final KoreaEximClient koreaEximClient;
 	private final ExchangeRateRepository exchangeRateRepository;
+	private final AccountStatusChecker accountStatusChecker; // A: 로그인 회원
+	private final TripAccessChecker tripAccessChecker; // A: 여행 참여자·휴지통 검사
 
 	/**
 	 * BUD-04-01 하루 1번: 오늘 발표 환율을 받아 저장한다. 저장한 통화 수를 돌려준다.
@@ -74,6 +81,25 @@ public class ExchangeRateService {
 		return exchangeRateRepository.findLatestPerCurrency().stream()
 				.map(ExchangeRateResponse::from)
 				.toList();
+	}
+
+	/**
+	 * BUD-04-03 환율 위젯·BUD-01-02 1억 확인용: 그 통화의 오늘 환율(표의 가장 최근 행).
+	 * 권한: 로그인한 이 여행의 참여자, 휴지통 여행은 막음 (기능정의서 권한 '여행 참여자').
+	 * 통화 코드는 영문 3자리(소문자도 받음), 아니면 INVALID_INPUT. 저장된 환율이 없으면 "환율 정보를 불러오지 못했어요."
+	 */
+	@Transactional(readOnly = true)
+	public ExchangeRateResponse getTodayRate(Long tripId, String currency) {
+		Long memberId = accountStatusChecker.requireLoginMemberId();
+		tripAccessChecker.requireParticipant(tripId, memberId);
+		String code = currency == null ? "" : currency.strip().toUpperCase(Locale.ROOT);
+		if (!code.matches("[A-Z]{3}")) {
+			throw new BusinessException(ErrorCode.INVALID_INPUT);
+		}
+		return getTodayRates().stream()
+				.filter(rate -> rate.currency().equals(code))
+				.findFirst()
+				.orElseThrow(() -> new BusinessException(ErrorCode.EXCHANGE_RATE_NOT_FOUND));
 	}
 
 	/**

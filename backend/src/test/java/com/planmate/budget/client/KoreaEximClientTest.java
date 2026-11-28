@@ -22,6 +22,8 @@ import com.planmate.budget.client.KoreaEximClient.RawRate;
 import com.planmate.budget.dto.ExchangeRateResponse;
 import com.planmate.budget.repository.ExchangeRateRepository;
 import com.planmate.budget.service.ExchangeRateService;
+import com.planmate.common.security.AccountStatusChecker;
+import com.planmate.common.security.TripAccessChecker;
 
 /**
  * BUD-04-01 한국수출입은행 환율 받아 오기 확인.
@@ -88,7 +90,8 @@ class KoreaEximClientTest {
 
 	// 받아 오기만 시험하므로 저장소는 가짜(Mock)로 둔다 (DB를 건드리지 않음)
 	private static ExchangeRateService serviceWithoutDb() {
-		return new ExchangeRateService(new KoreaEximClient(readApiKey()), mock(ExchangeRateRepository.class));
+		return new ExchangeRateService(new KoreaEximClient(readApiKey()), mock(ExchangeRateRepository.class),
+				mock(AccountStatusChecker.class), mock(TripAccessChecker.class));
 	}
 
 	private static void printRate(List<ExchangeRateResponse> rates, String currency) {

@@ -6,8 +6,8 @@ info:
   description: |
     예상 경비·환율 API 약속. 기준: 세부기능정의서 v33 BUD-01~04, DB설계서 v7 BUDGET_ITEM.
     - 응답·오류 모양은 `./common.yaml`을 따른다(ApiResponse, ErrorResponse, 공통 응답들).
-    - 지금 있는 API: BUD-01-01 목록, BUD-03 합계, BUD-01-02 추가(BUD-02-01 예산 기준 포함), BUD-01-04 수정·삭제, BUD-02-03 메모.
-      BUD-04-03 환율 위젯 주소는 화면 연결 때 더한다.
+    - 지금 있는 API: BUD-01-01 목록, BUD-03 합계, BUD-01-02 추가(BUD-02-01 예산 기준 포함), BUD-01-04 수정·삭제, BUD-02-03 메모,
+      BUD-04-03 환율(위젯·1억 확인).
     - 모두 로그인이 필요하다. 권한은 A의 TripAccessChecker로 저장 직전에 다시 확인한다
       (참여자 아님·휴지통 여행이면 RESOURCE_NOT_ACCESSIBLE 404).
     - POST·PUT·PATCH·DELETE는 CSRF 헤더가 필요하다(common.yaml, 화면은 shared/api/client.ts가 붙임).
@@ -217,6 +217,42 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/BudgetSummaryResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/trips/{tripId}/exchange-rates/{currency}:
+    get:
+      summary: "BUD-04-03 그 통화의 오늘 환율 (환율 위젯·BUD-01-02 1억 확인)"
+      description: |
+        표(EXCHANGE_RATE)의 그 통화 가장 최근 행. 모든 여행이 같은 오늘 환율을 쓴다(여행별 저장 없음, 은행 API를 부르지 않음).
+        통화 코드는 영문 3자리(소문자도 받음), 아니면 INVALID_INPUT. 저장된 환율이 없으면 404 EXCHANGE_RATE_NOT_FOUND "환율 정보를 불러오지 못했어요."
+        권한: 로그인 + 이 여행의 참여자 + 휴지통 아님(기능정의서 권한 '여행 참여자').
+      tags: [budget]
+      parameters:
+        - $ref: '#/components/parameters/TripId'
+        - name: currency
+          in: path
+          required: true
+          description: "통화 코드 3자리 (예: JPY)"
+          schema:
+            type: string
+            pattern: '^[A-Za-z]{3}$'
+      responses:
+        '200':
+          description: "오늘 환율"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ExchangeRateResponse'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
         '404':
@@ -496,3 +532,23 @@ components:
               description: "내 개인 경비 합계"
               items:
                 $ref: '#/components/schemas/CurrencyAmount'
+
+    ExchangeRateResponse:
+      type: object
+      description: "BUD-04-01·03 환율 한 통화 (위젯: \"[100] 엔 = [910] 원 · 11.03 기준\")"
+      required: [currency, baseDate, rate, unit, ratePerOne]
+      properties:
+        currency:
+          type: string
+          example: "JPY"
+        baseDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        rate:
+          type: number
+          description: "단위당 원화 (100엔 = 910원이면 910)"
+        unit:
+          type: integer
+          enum: [1, 100]
+        ratePerOne:
+          type: number
+          description: "1단위당 원화 (9.1)"

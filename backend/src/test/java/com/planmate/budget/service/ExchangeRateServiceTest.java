@@ -3,6 +3,7 @@ package com.planmate.budget.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -22,11 +23,18 @@ import com.planmate.budget.client.KoreaEximClient.KoreaEximRate;
 import com.planmate.budget.dto.ExchangeRateResponse;
 import com.planmate.budget.entity.ExchangeRate;
 import com.planmate.budget.repository.ExchangeRateRepository;
+import com.planmate.common.exception.BusinessException;
+import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.security.AccountStatusChecker;
+import com.planmate.common.security.TripAccessChecker;
 
 /**
  * BUD-04-01 환율 저장 규칙 확인. 은행 API와 DB는 가짜(Mock)로 둔다.
  */
 class ExchangeRateServiceTest {
+
+	private AccountStatusChecker account;
+	private TripAccessChecker tripAccess;
 
 	private KoreaEximClient client;
 	private ExchangeRateRepository repository;
@@ -39,7 +47,10 @@ class ExchangeRateServiceTest {
 	void setUp() {
 		client = mock(KoreaEximClient.class);
 		repository = mock(ExchangeRateRepository.class);
-		service = new ExchangeRateService(client, repository);
+		account = mock(AccountStatusChecker.class);
+		when(account.requireLoginMemberId()).thenReturn(1L);
+		tripAccess = mock(TripAccessChecker.class);
+		service = new ExchangeRateService(client, repository, account, tripAccess);
 	}
 
 	@Test
@@ -115,4 +126,46 @@ class ExchangeRateServiceTest {
 		verify(client, never()).fetchRates(any()); // 화면이 볼 때는 은행 API를 부르지 않음
 	}
 
+	// ---- BUD-04-03 환율 위젯 주소 ----
+
+	@Test
+	void 위젯은_그_통화의_오늘_환율을_준다_소문자도_받는다() {
+		when(repository.findLatestPerCurrency()).thenReturn(List.of(
+				new ExchangeRate("JPY", LocalDate.of(2026, 11, 25), new BigDecimal("910"), 100),
+				new ExchangeRate("USD", LocalDate.of(2026, 11, 25), new BigDecimal("1343.6"), 1)));
+
+		ExchangeRateResponse r = service.getTodayRate(7L, "jpy");
+
+		assertEquals("JPY", r.currency());
+		assertEquals(0, new BigDecimal("9.1").compareTo(r.ratePerOne()));
+		verify(tripAccess).requireParticipant(7L, 1L); // 여행 참여자만
+	}
+
+	@Test
+	void 저장된_환율이_없으면_환율_정보를_불러오지_못했어요() {
+		when(repository.findLatestPerCurrency()).thenReturn(List.of());
+
+		BusinessException e = assertThrows(BusinessException.class, () -> service.getTodayRate(7L, "VND"));
+
+		assertEquals(ErrorCode.EXCHANGE_RATE_NOT_FOUND, e.getErrorCode());
+		assertEquals("환율 정보를 불러오지 못했어요.", ErrorCode.EXCHANGE_RATE_NOT_FOUND.getMessage());
+	}
+
+	@Test
+	void 통화_코드가_3자리_영문이_아니면_INVALID_INPUT() {
+		BusinessException e = assertThrows(BusinessException.class, () -> service.getTodayRate(7L, "JP1"));
+
+		assertEquals(ErrorCode.INVALID_INPUT, e.getErrorCode());
+	}
+
+	@Test
+	void 참여자가_아니거나_휴지통_여행이면_막는다() {
+		doThrow(new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE))
+				.when(tripAccess).requireParticipant(7L, 1L);
+
+		BusinessException e = assertThrows(BusinessException.class, () -> service.getTodayRate(7L, "JPY"));
+
+		assertEquals(ErrorCode.RESOURCE_NOT_ACCESSIBLE, e.getErrorCode());
+		verify(repository, never()).findLatestPerCurrency();
+	}
 }
