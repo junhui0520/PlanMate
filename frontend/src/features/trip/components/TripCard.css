@@ -1,0 +1,57 @@
+/* 내 여행 카드 (Figma B-01). 값은 shared/styles/variables.css */
+.trip-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.trip-card:hover {
+  border-color: var(--color-border-strong);
+}
+
+.trip-card__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.trip-card__row--sub {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+/* 제목이 길면 한 줄에서 말줄임 */
+.trip-card__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.trip-card__people {
+  flex: none;
+  font-size: var(--font-size-md);
+}
+
+/* 내 역할 배지: 테두리 / "여행 중": 검정 채움 */
+.trip-card__badge {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+}
+
+.trip-card__badge--strong {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}

@@ -1,5 +1,5 @@
 /*
- * 여행 서버 호출 (TRP-01 여행 만들기). 약속: contracts/trip.yaml
+ * 여행 서버 호출 (TRP-01 여행 만들기, TRP-02-01 내 여행 목록). 약속: contracts/trip.yaml
  * 화면 파일은 이 파일의 함수만 부른다(서버 주소·모양을 화면에 흩어 놓지 않기 위해).
  *
  * 지금은 USE_MOCK = true라서 가짜 데이터(../mockData.ts)를 돌려준다.
@@ -7,7 +7,14 @@
  *          (화면 파일은 고치지 않아도 됨)
  */
 import { api } from '../../../shared/api/client';
-import { mockCheckTripCreatable, mockCreateTrip, mockSearchCities, mockSelectCity } from '../mockData';
+import type { PageResponse } from '../../../shared/api/client';
+import {
+  mockCheckTripCreatable,
+  mockCreateTrip,
+  mockGetMyTrips,
+  mockSearchCities,
+  mockSelectCity,
+} from '../mockData';
 
 const USE_MOCK = true;
 
@@ -57,6 +64,35 @@ export interface TripCreateResponse {
   tripId: number;
 }
 
+/** TRP-02-01 목록 탭: 전체 / 다가오는 여행(진행 중 포함) / 지난 여행 */
+export type TripTab = 'ALL' | 'UPCOMING' | 'PAST';
+
+/** 여행 안에서 내 역할 (TRIP_MEMBER.ROLE) */
+export type TripRole = 'OWNER' | 'EDITOR' | 'VIEWER';
+
+/** TRP-02-01 검색어 최대 글자 수 */
+export const TRIP_SEARCH_MAX = 50;
+
+/** TRP-02-01 목록 조건 (GET /api/trips 매개변수) */
+export interface TripListQuery {
+  tab: TripTab;
+  q?: string; // 검색어 (없으면 검색하지 않음)
+  after?: number; // 지금까지 받은 마지막 카드의 tripId (없으면 첫 10개)
+  page?: number; // 몇 번째 요청인지(0부터)
+}
+
+/** TRP-02-01 여행 카드 한 장 */
+export interface TripListResponse {
+  tripId: number;
+  title: string;
+  cityName: string; // 도시명 한글
+  startDate: string; // "YYYY-MM-DD" (현지 날짜)
+  endDate: string;
+  peopleCount: number;
+  myRole: TripRole;
+  traveling: boolean; // 진행 중이면 true -> "여행 중" 배지
+}
+
 // ===== 서버 호출 함수 =====
 
 /** TRP-01-01 생성 가능 확인. 이미 3개면 ApiError(code = 'TRIP_LIMIT_EXCEEDED', 409) */
@@ -81,4 +117,10 @@ export function selectCity(googlePlaceId: string): Promise<CityResponse> {
 export function createTrip(request: TripCreateRequest): Promise<TripCreateResponse> {
   if (USE_MOCK) return mockCreateTrip(request);
   return api.post<TripCreateResponse>('/api/trips', request);
+}
+
+/** TRP-02-01 내 여행 목록·검색 (10개씩) */
+export function getMyTrips(query: TripListQuery): Promise<PageResponse<TripListResponse>> {
+  if (USE_MOCK) return mockGetMyTrips(query);
+  return api.get<PageResponse<TripListResponse>>('/api/trips', { ...query });
 }
