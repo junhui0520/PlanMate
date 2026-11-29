@@ -67,6 +67,11 @@ PlanMate/
 │   │   │   │   ├── LoginRequest.java                 # 로그인 입력값
 │   │   │   │   ├── LoginResponse.java                # 로그인 결과
 │   │   │   │   ├── SocialSignupRequest.java          # 소셜 최초 가입 입력값
+│   │   │   │   ├── OAuthStartRequest.java            # 소셜 로그인 시작 입력값 (돌아갈 주소)
+│   │   │   │   ├── OAuthStartResponse.java           # 소셜 로그인 시작 결과 (제공자 인증 주소)
+│   │   │   │   ├── OAuthCallbackRequest.java         # 소셜 콜백 입력값 (인가 코드·state)
+│   │   │   │   ├── OAuthCallbackResponse.java        # 소셜 로그인 결과 (로그인됨·가입 필요, 회원, 돌아갈 주소)
+│   │   │   │   ├── SocialSignupInfoResponse.java     # 소셜 가입 대기 정보 (제공자·제안 닉네임)
 │   │   │   │   ├── PasswordChangeRequest.java        # 비밀번호 변경 입력값
 │   │   │   │   └── PasswordResetRequest.java         # 비밀번호 재설정 입력값
 │   │   │   └── entity/
