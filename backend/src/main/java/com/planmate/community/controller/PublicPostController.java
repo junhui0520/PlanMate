@@ -1,22 +1,34 @@
 package com.planmate.community.controller;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.planmate.common.response.ApiResponse;
 import com.planmate.common.response.PageResponse;
+import com.planmate.community.dto.MyPostResponse;
+import com.planmate.community.dto.PostCreateRequest;
+import com.planmate.community.dto.PostCreateResponse;
 import com.planmate.community.dto.PostDetailResponse;
 import com.planmate.community.dto.PostListResponse;
+import com.planmate.community.dto.PostPreviewResponse;
 import com.planmate.community.dto.PostSearchRequest;
+import com.planmate.community.dto.PostShareStatusResponse;
+import com.planmate.community.dto.PostUpdateRequest;
 import com.planmate.community.service.PublicPostQueryService;
+import com.planmate.community.service.PublicPostService;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 공개 목록·검색·정렬·상세 요청 받기 (PUB-03·04). 약속: contracts/community.yaml
- * 규칙 검사는 서비스가 한다.
+ * 공유·게시·비공개·목록·상세 요청 받기 (PUB-01~04). 약속: contracts/community.yaml
+ * 로그인·권한·규칙 검사는 서비스가 한다.
  * TODO(A에 요청): 목록·상세 GET은 비회원도 봐야 한다(SecurityConfig 허용 전까지는 로그인 필요).
  */
 @RestController
@@ -24,6 +36,7 @@ import lombok.RequiredArgsConstructor;
 public class PublicPostController {
 
     private final PublicPostQueryService publicPostQueryService;
+    private final PublicPostService publicPostService;
 
     // PUB-03-01·02·03 공개 여행 목록·검색·정렬 (10개씩, 마지막 카드 기준 이어 받기)
     @GetMapping("/api/community/posts")
@@ -41,5 +54,44 @@ public class PublicPostController {
     @GetMapping("/api/community/posts/{postId}")
     public ApiResponse<PostDetailResponse> getPublicPostDetail(@PathVariable Long postId) {
         return ApiResponse.ok(publicPostQueryService.getPublicPostDetail(postId));
+    }
+
+    // PUB-01-01 공유하기 상태 (버튼·입력 칸)
+    @GetMapping("/api/trips/{tripId}/post")
+    public ApiResponse<PostShareStatusResponse> getShareStatus(@PathVariable Long tripId) {
+        return ApiResponse.ok(publicPostService.getShareStatus(tripId));
+    }
+
+    // PUB-01-02 공개 미리보기
+    @GetMapping("/api/trips/{tripId}/post-preview")
+    public ApiResponse<PostPreviewResponse> getPreview(@PathVariable Long tripId) {
+        return ApiResponse.ok(publicPostService.getPreview(tripId));
+    }
+
+    // PUB-01-03 게시
+    @PostMapping("/api/trips/{tripId}/post")
+    public ApiResponse<PostCreateResponse> publish(@PathVariable Long tripId, @Valid @RequestBody PostCreateRequest request) {
+        return ApiResponse.ok(publicPostService.publish(tripId, request));
+    }
+
+    // PUB-02-04 내 게시글 (10개씩)
+    @GetMapping("/api/community/my-posts")
+    public ApiResponse<PageResponse<MyPostResponse>> getMyPosts(
+            @RequestParam(required = false) Long after,
+            @RequestParam(required = false) Integer page) {
+        return ApiResponse.ok(publicPostService.getMyPosts(after, page));
+    }
+
+    // PUB-02-05 공개용 제목·소개 수정 (응답은 고친 뒤의 공개 상세)
+    @PutMapping("/api/community/posts/{postId}/info")
+    public ApiResponse<PostDetailResponse> updateInfo(@PathVariable Long postId, @Valid @RequestBody PostUpdateRequest request) {
+        return ApiResponse.ok(publicPostService.updateInfo(postId, request));
+    }
+
+    // PUB-02-02 비공개 전환 (응답 data 없음)
+    @PatchMapping("/api/community/posts/{postId}/private")
+    public ApiResponse<Void> makePrivate(@PathVariable Long postId) {
+        publicPostService.makePrivate(postId);
+        return ApiResponse.ok();
     }
 }

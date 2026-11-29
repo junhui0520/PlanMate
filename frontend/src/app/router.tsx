@@ -14,6 +14,8 @@ import { createBrowserRouter, Navigate } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import BudgetPage from '../features/budget/pages/BudgetPage';
 import CommunityListPage from '../features/community/pages/CommunityListPage';
+import MyPostsPage from '../features/community/pages/MyPostsPage';
+import PostCreatePage from '../features/community/pages/PostCreatePage';
 import PostDetailPage from '../features/community/pages/PostDetailPage';
 import { EmptyState } from '../shared/components/EmptyState';
 import { LoginPage } from '../features/auth/pages/LoginPage';
@@ -52,7 +54,7 @@ const router = createBrowserRouter([
       { path: 'trips/trash', element: <RoutePlaceholder screen="B-11" title="휴지통" pageFile="trip/pages/TrashPage.tsx" part="B" /> },
       { path: 'trips/:tripId', element: <RoutePlaceholder screen="B-03" title="여행 화면(일정·후보·체크리스트 탭)" pageFile="schedule/pages/TripDetailPage.tsx" part="B" /> },
       { path: 'trips/:tripId/budget', element: <BudgetPage /> },
-      { path: 'trips/:tripId/share', element: <RoutePlaceholder screen="D-08" title="공개 미리보기" pageFile="community/pages/PostCreatePage.tsx" part="D" /> },
+      { path: 'trips/:tripId/share', element: <PostCreatePage /> },
       { path: 'community', element: <CommunityListPage /> },
       { path: 'community/:postId', element: <PostDetailPage /> },
       {
@@ -64,7 +66,7 @@ const router = createBrowserRouter([
           { path: 'withdrawal', element: <RoutePlaceholder screen="A-09" title="회원 탈퇴" pageFile="member/pages/WithdrawalPage.tsx" part="A" /> },
           { path: 'saved-places', element: <RoutePlaceholder screen="E-01" title="내 보관함" pageFile="savedplace/pages/SavedPlacePage.tsx" part="A(원래 E)" /> },
           { path: 'bookmarks', element: <RoutePlaceholder screen="D-09" title="내 북마크" pageFile="community/pages/MyBookmarksPage.tsx" part="D" /> },
-          { path: 'posts', element: <RoutePlaceholder screen="D-10" title="내 게시글" pageFile="community/pages/MyPostsPage.tsx" part="D" /> },
+          { path: 'posts', element: <MyPostsPage /> },
         ],
       },
       {

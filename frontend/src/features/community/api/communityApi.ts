@@ -1,8 +1,9 @@
-// 커뮤니티 서버 호출 (PUB-03 공개 목록·검색·정렬, PUB-04 공개 상세). 약속: contracts/community.yaml
+// 커뮤니티 서버 호출 (PUB-01 공유·게시, PUB-02 내 게시물, PUB-03 공개 목록·검색·정렬, PUB-04 공개 상세). 약속: contracts/community.yaml
 // 화면 파일은 이 파일의 함수만 부른다. 실패하면 ApiError(shared/api/client)가 나가고 message에 서버 안내 문구가 들어 있다.
+// 공유·게시·내 게시물은 로그인 필요.
 // TODO(A에 요청): 목록·상세는 비회원도 봐야 한다. SecurityConfig에서 열어 주기 전까지는 로그인이 필요하다
 //                 (401이면 client.ts가 로그인 화면으로 보냄).
-import { api, type PageResponse } from '../../../shared/api/client'
+import { api, ApiError, type PageResponse } from '../../../shared/api/client'
 
 // 정렬: 최신순 / 좋아요순 (PUB-03-03)
 export type PostSort = 'LATEST' | 'LIKES'
@@ -69,7 +70,7 @@ export function getCityOptions(): Promise<CityOption[]> {
 // 보는 사람 기준 표시 값 (PUB-04-03 버튼). 비회원이면 모두 false
 export interface PostViewer {
   loggedIn: boolean
-  mine: boolean // 내 게시물
+  mine: boolean // 내 게시물 → [제목·소개 수정]·[비공개 전환]
   liked: boolean // 채워진 [좋아요] (좋아요 PR에서 채움)
   bookmarked: boolean // 채워진 책갈피 (북마크 PR에서 채움)
   communityWritable: boolean // false(이용 제한 회원) → 버튼 모두 비활성
@@ -129,4 +130,85 @@ export const POST_NOT_VISIBLE = 'PUBLIC_POST_NOT_VISIBLE'
  */
 export function getPublicPostDetail(postId: number): Promise<PostDetail> {
   return api.get<PostDetail>(`/api/community/posts/${postId}`)
+}
+
+// ---- PUB-01 공유하기·미리보기·게시 (여행 소유자) ----
+
+// 이 여행의 게시 상태: NONE 처음 / PUBLIC 공개 중(공유하기 비활성) / PRIVATE 비공개로 바꿈 / ADMIN_HIDDEN 관리자 비공개
+export type ShareState = 'NONE' | 'PUBLIC' | 'PRIVATE' | 'ADMIN_HIDDEN'
+export interface ShareStatus {
+  status: ShareState
+  postId: number | null
+  title: string | null // PRIVATE이면 예전 공개용 제목 (입력 칸에 넣음)
+  intro: string | null
+}
+
+/** PUB-01-01 공유하기 상태: GET /api/trips/{tripId}/post */
+export function getShareStatus(tripId: number): Promise<ShareStatus> {
+  return api.get<ShareStatus>(`/api/trips/${tripId}/post`)
+}
+
+// 공개 미리보기 (공개 허용 값만, 제목·소개는 화면이 들고 있음)
+export interface PostPreview {
+  cityName: string | null // TODO(B)
+  mapProvider: 'KAKAO' | 'GOOGLE' | null // TODO(B)
+  days: number
+  authorNickname: string | null // TODO(A)
+  schedule: PublicDay[] // TODO(B·C)
+}
+
+/** PUB-01-02 공개 미리보기: GET /api/trips/{tripId}/post-preview */
+export function getPostPreview(tripId: number): Promise<PostPreview> {
+  return api.get<PostPreview>(`/api/trips/${tripId}/post-preview`)
+}
+
+export interface PostInfoRequest {
+  title: string // 1~40자
+  intro: string | null // 0~100자
+}
+
+export interface PublishRequest extends PostInfoRequest {
+  requestKey: string // 같은 요청 두 번 처리 방지 (게시 동작 1번마다 새로, 다시 시도할 때는 같은 값)
+}
+
+/** PUB-01-03 게시: POST /api/trips/{tripId}/post */
+export function publishPost(tripId: number, req: PublishRequest): Promise<{ postId: number }> {
+  return api.post<{ postId: number }>(`/api/trips/${tripId}/post`, req)
+}
+
+// ---- PUB-02 내 게시물 (여행 소유자) ----
+
+/** PUB-02-05 공개용 제목·소개 수정: PUT /api/community/posts/{postId}/info (고친 뒤의 상세) */
+export function updatePostInfo(postId: number, req: PostInfoRequest): Promise<PostDetail> {
+  return api.put<PostDetail>(`/api/community/posts/${postId}/info`, req)
+}
+
+/** PUB-02-02 비공개 전환: PATCH /api/community/posts/{postId}/private */
+export async function makePostPrivate(postId: number): Promise<void> {
+  await api.patch<null>(`/api/community/posts/${postId}/private`)
+}
+
+// PUB-02-04 내 게시글 카드 한 개. 상태: PUBLIC "공개" / PRIVATE "비공개" / ADMIN_HIDDEN "관리자 비공개"
+export interface MyPostItem {
+  postId: number
+  tripId: number // [공개 전환] → 그 여행의 공유하기 흐름
+  title: string
+  status: Exclude<ShareState, 'NONE'>
+  publishedAt: string
+  updatedAt: string | null
+  likeCount: number
+  commentCount: number
+  communityWritable: boolean // false(이용 제한 회원) → 버튼 비활성
+}
+
+export const MY_POST_PAGE_SIZE = 10 // PUB-02-04 10개씩
+
+/** PUB-02-04 내 게시글: GET /api/community/my-posts (게시·수정 시각 최신순) */
+export function getMyPosts(after?: number, page = 0): Promise<PageResponse<MyPostItem>> {
+  return api.get<PageResponse<MyPostItem>>('/api/community/my-posts', { after, page })
+}
+
+/** 실패 안내 문구: 서버가 보낸 규칙 위반 문구(이용 제한·소유자 아님 등)가 있으면 그 문구, 없으면 기능의 실패 문구 */
+export function failMessage(e: unknown, fallback: string): string {
+  return e instanceof ApiError && e.code !== null && e.message ? e.message : fallback
 }
