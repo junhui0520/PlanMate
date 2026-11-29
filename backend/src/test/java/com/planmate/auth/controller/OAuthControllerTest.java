@@ -1,5 +1,6 @@
 package com.planmate.auth.controller;
 
+import com.planmate.auth.client.OAuthClient;
 import com.planmate.auth.dto.SocialSignupInfoResponse;
 import com.planmate.auth.dto.SocialSignupRequest;
 import com.planmate.auth.repository.LoginAttemptRepository;
@@ -17,6 +18,7 @@ import com.planmate.common.security.SessionPolicyFilter;
 import com.planmate.member.entity.Member;
 import com.planmate.member.entity.Member.Provider;
 import com.planmate.member.repository.MemberRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +36,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.ResultMatcher;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -81,22 +85,21 @@ class OAuthControllerTest {
     // ===== 제공자 경로 =====
 
     @Test
-    void start_성공하면_인증_주소를_돌려주고_세션을_만든다() throws Exception {
-        given(oauthService.start(eq(Provider.KAKAO), eq("/trips"), any(HttpSession.class)))
+    void start_성공하면_인증_주소를_돌려준다() throws Exception {
+        // 세션 만들기는 서비스가 키를 확인한 뒤에 한다 (OAuthServiceTest, 아래 직접 호출 테스트)
+        given(oauthService.start(eq(Provider.KAKAO), eq("/trips"), any(HttpServletRequest.class)))
                 .willReturn("https://kauth.kakao.com/oauth/authorize?x=1");
 
-        MvcResult result = postJson("/api/auth/oauth/kakao/start", "{\"returnTo\":\"/trips\"}")
+        postJson("/api/auth/oauth/kakao/start", "{\"returnTo\":\"/trips\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.authorizationUrl").value("https://kauth.kakao.com/oauth/authorize?x=1"))
-                .andExpect(jsonPath("$.message").isEmpty())
-                .andReturn();
-        assertThat(result.getRequest().getSession(false)).isNotNull();
+                .andExpect(jsonPath("$.message").isEmpty());
     }
 
     @Test
     void start_본문이_없어도_된다() throws Exception {
-        given(oauthService.start(eq(Provider.GOOGLE), isNull(), any(HttpSession.class))).willReturn("https://g.example");
+        given(oauthService.start(eq(Provider.GOOGLE), isNull(), any(HttpServletRequest.class))).willReturn("https://g.example");
 
         mockMvc.perform(post("/api/auth/oauth/google/start").with(csrf()))
                 .andExpect(status().isOk())
@@ -126,7 +129,7 @@ class OAuthControllerTest {
 
     @Test
     void 키가_없는_제공자의_start는_그_제공자_문구() throws Exception {
-        given(oauthService.start(eq(Provider.NAVER), any(), any(HttpSession.class)))
+        given(oauthService.start(eq(Provider.NAVER), any(), any(HttpServletRequest.class)))
                 .willThrow(new BusinessException(ErrorCode.NAVER_LOGIN_FAILED));
 
         postJson("/api/auth/oauth/naver/start", "{}")
@@ -226,6 +229,18 @@ class OAuthControllerTest {
      * MockMvc에서는 csrf() 후처리기가 공유 CsrfFilter의 저장소를 세션 방식으로 바꿔 두어,
      * 앞 테스트 순서에 따라 CSRF 필터가 세션을 만든다(실제 서버는 쿠키 저장소라 만들지 않음, bootRun + curl로 확인).
      */
+    @Test
+    void 키가_없는_제공자의_start는_세션을_만들지_않는다() {
+        // 실제 서비스 + 키 없는 OAuthClient(가짜 기본값 isConfigured=false)
+        OAuthService realService = new OAuthService(mock(OAuthClient.class), memberRepository, authHasher);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/oauth/naver/start");
+
+        assertThatThrownBy(() -> new OAuthController(realService, null).start("naver", null, request))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NAVER_LOGIN_FAILED));
+        assertThat(request.getSession(false)).isNull();
+    }
+
     @Test
     void GET_signup_세션이_없으면_서비스에_null을_넘기고_세션을_만들지_않는다() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/auth/oauth/signup");

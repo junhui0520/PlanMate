@@ -42,13 +42,13 @@ public class OAuthController {
     private final OAuthService oauthService;
     private final LoginService loginService;
 
-    /** 소셜 인증 시작 (ACC-03-01). state를 세션에 두려고 세션을 만든다 */
+    /** 소셜 인증 시작 (ACC-03-01). 키가 있을 때만 서비스가 세션을 만들어 state를 둔다 */
     @PostMapping("/" + PROVIDER_PATH + "/start")
     public ApiResponse<OAuthStartResponse> start(@PathVariable String provider,
                                                  @Valid @RequestBody(required = false) OAuthStartRequest request,
                                                  HttpServletRequest httpRequest) {
         String returnTo = request == null ? null : request.returnTo();
-        String url = oauthService.start(toProvider(provider), returnTo, httpRequest.getSession(true));
+        String url = oauthService.start(toProvider(provider), returnTo, httpRequest);
         return ApiResponse.ok(new OAuthStartResponse(url));
     }
 

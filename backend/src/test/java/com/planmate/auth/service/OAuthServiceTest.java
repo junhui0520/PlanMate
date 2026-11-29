@@ -20,6 +20,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -57,11 +58,14 @@ class OAuthServiceTest {
     private final AuthHasher authHasher = new AuthHasher("test-secret");
     private OAuthService service;
     private MockHttpSession session;
+    private MockHttpServletRequest request;
 
     @BeforeEach
     void setUp() {
         service = new OAuthService(oauthClient, memberRepository, authHasher);
         session = new MockHttpSession();
+        request = new MockHttpServletRequest();
+        request.setSession(session);
     }
 
     // ===== start =====
@@ -93,8 +97,30 @@ class OAuthServiceTest {
     void start_키가_없으면_그_제공자_실패이고_세션에_저장하지_않는다() {
         given(oauthClient.isConfigured(Provider.GOOGLE)).willReturn(false);
 
-        assertDenied(() -> service.start(Provider.GOOGLE, null, session), ErrorCode.GOOGLE_LOGIN_FAILED);
+        assertDenied(() -> service.start(Provider.GOOGLE, null, request), ErrorCode.GOOGLE_LOGIN_FAILED);
         assertThat(session.getAttribute(OAuthService.STATE_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void start_키가_없으면_세션을_새로_만들지_않는다() {
+        given(oauthClient.isConfigured(Provider.NAVER)).willReturn(false);
+        MockHttpServletRequest noSession = new MockHttpServletRequest();
+
+        assertDenied(() -> service.start(Provider.NAVER, "/trips", noSession), ErrorCode.NAVER_LOGIN_FAILED);
+        assertThat(noSession.getSession(false)).isNull();
+        verify(oauthClient, never()).buildAuthorizationUrl(any(), anyString());
+    }
+
+    @Test
+    void start_키가_있으면_세션이_없을_때_새로_만들어_state를_둔다() {
+        given(oauthClient.isConfigured(Provider.KAKAO)).willReturn(true);
+        given(oauthClient.buildAuthorizationUrl(eq(Provider.KAKAO), anyString())).willReturn("https://auth.example/authorize");
+        MockHttpServletRequest noSession = new MockHttpServletRequest();
+
+        service.start(Provider.KAKAO, null, noSession);
+
+        assertThat(noSession.getSession(false)).isNotNull();
+        assertThat(noSession.getSession(false).getAttribute(OAuthService.STATE_ATTRIBUTE)).isInstanceOf(OAuthState.class);
     }
 
     @Test
@@ -331,7 +357,7 @@ class OAuthServiceTest {
     private String start(Provider provider, String returnTo) {
         given(oauthClient.isConfigured(provider)).willReturn(true);
         given(oauthClient.buildAuthorizationUrl(eq(provider), anyString())).willReturn("https://auth.example/authorize");
-        String url = service.start(provider, returnTo, session);
+        String url = service.start(provider, returnTo, request);
         assertThat(url).isEqualTo("https://auth.example/authorize");
         ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
         verify(oauthClient, org.mockito.Mockito.atLeastOnce()).buildAuthorizationUrl(eq(provider), captor.capture());
