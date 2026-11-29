@@ -6,8 +6,8 @@ info:
   description: |
     여행 생성·목록·수정·삭제 API 약속. 기준: 세부기능정의서 v33 TRP-01~05, DB설계서 v7 TRIP·TRIP_DAY·CITY.
     응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
-    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장), TRP-02-01 내 여행 목록·검색, TRP-02-02 여행 상세 진입, TRP-03-01 여행 정보 수정, TRP-03-03 기간 변경 확정
-    - 다른 기능(TRP-02-03, TRP-05)은 만들 때 이 파일에 더한다.
+    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장), TRP-02-01 내 여행 목록·검색, TRP-02-02 여행 상세 진입, TRP-03-01 여행 정보 수정, TRP-03-03 기간 변경 확정, TRP-05-01 여행 삭제
+    - 다른 기능(TRP-02-03, TRP-05-02~05)은 만들 때 이 파일에 더한다.
 
     ## 이 파일에서 쓰는 B 파트 에러 코드
     | 상수 | HTTP 상태 | 문구 | 기능 ID |
@@ -20,6 +20,8 @@ info:
     | CITY_INFO_FAILED | 502 | 도시 정보를 불러오지 못했어요. 다시 시도해 주세요. | TRP-01-02 |
     | TRIP_CREATE_FAILED | 500 | 여행을 만들지 못했어요. 잠시 후 다시 시도해 주세요. | TRP-01-03 |
     | TRIP_PERIOD_CHANGE_FAILED | 500 | 기간을 바꾸지 못했어요. 다시 시도해 주세요. | TRP-03-03 |
+    | TRIP_DELETE_OWNER_ONLY | 403 | 여행 삭제는 소유자만 할 수 있어요. | TRP-05-01 |
+    | TRIP_DELETE_FAILED | 500 | 삭제하지 못했어요. 다시 시도해 주세요. | TRP-05-01 |
 
 servers:
   - url: http://localhost:8080
@@ -208,6 +210,63 @@ paths:
                 $ref: './common.yaml#/components/schemas/ErrorResponse'
         '404':
           description: "들어갈 수 없는 여행 (RESOURCE_NOT_ACCESSIBLE)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+
+    delete:
+      tags: [trip]
+      operationId: moveTripToTrash
+      summary: "TRP-05-01 여행 삭제 (휴지통 이동)"
+      description: |
+        소유자가 여행을 휴지통으로 옮긴다. 상태 TRASHED, 삭제 시각 기록. 영구 삭제 시각 = 삭제 시각 + 7일(168시간)로 계산한다(따로 저장하지 않음).
+        바로 일어나는 일:
+        - 참여자 접근 막힘 (휴지통 여행은 GET /api/trips/{tripId}에서 RESOURCE_NOT_ACCESSIBLE)
+        - 공개 게시물 노출 중단 (공개 여부는 바꾸지 않음. D가 휴지통 여부를 보고 숨김)
+        - 초대 링크 사용 중단 (A)
+        - 소유자·참여자의 여행 개수에서 빠짐
+        - 소유자를 뺀 참여자에게 삭제 알림 (A 알림함)
+        화면 (TRP-05-01):
+        - 여행 설정 창 [일반] > [여행 삭제] -> 확인 창 "삭제하면 참여자 n명이 이 여행을 볼 수 없고, 공개 중이면 공개 목록에서도 내려가요. 7일 안에 복원할 수 있어요." [취소] [삭제]
+        - 성공: 내 여행 목록으로 이동 + "휴지통으로 이동 완료. 7일 안에 복원할 수 있어요." (3초)
+        - '7일 안에 ...' 문장은 복원 기능(TRP-05-03)이 생기기 전에는 빼고 표시
+        권한: 소유자 (이용 제한 회원 포함). 편집·조회 참여자는 TRIP_DELETE_OWNER_ONLY
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: "휴지통으로 옮김 (data 없음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data: null
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: "소유자가 아님 (TRIP_DELETE_OWNER_ONLY \"여행 삭제는 소유자만 할 수 있어요.\"). CSRF 오류도 403"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: "없는 여행·이미 휴지통·참여가 끝난 여행 (RESOURCE_NOT_ACCESSIBLE)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '500':
+          description: "저장 실패 (TRIP_DELETE_FAILED \"삭제하지 못했어요. 다시 시도해 주세요.\")"
           content:
             application/json:
               schema:
