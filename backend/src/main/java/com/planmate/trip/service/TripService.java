@@ -5,12 +5,14 @@ import com.planmate.common.duplicate.RequestLog;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.response.PageResponse;
+import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.participant.entity.TripMember;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.dto.TripCreateRequest;
 import com.planmate.trip.dto.TripCreateResponse;
 import com.planmate.trip.dto.TripCreationCheckResponse;
+import com.planmate.trip.dto.TripDetailResponse;
 import com.planmate.trip.dto.TripListResponse;
 import com.planmate.trip.dto.TripSearchRequest;
 import com.planmate.trip.entity.City;
@@ -34,7 +36,7 @@ import java.util.Optional;
 
 /**
  * 여행 생성·목록·검색·상세·정보 수정 (TRP-01~03).
- * 지금은 TRP-01 여행 생성, TRP-02-01 내 여행 목록이 있다. D 파트 공개 여행 복제(PUB-07)도 create를 쓴다.
+ * 지금은 TRP-01 여행 생성, TRP-02-01 내 여행 목록, TRP-02-02 상세 진입이 있다. D 파트 공개 여행 복제(PUB-07)도 create를 쓴다.
  */
 @Service
 @RequiredArgsConstructor
@@ -56,6 +58,7 @@ public class TripService {
     private final TripDayRepository tripDayRepository;
     private final CityService cityService;
     private final DuplicateRequestChecker duplicateRequestChecker;
+    private final TripAccessChecker tripAccessChecker;
 
     /**
      * TRP-01-01 '새 여행 만들기'를 누르면 생성 화면을 열기 전에 개수를 확인한다.
@@ -146,6 +149,23 @@ public class TripService {
         // TODO(A에 요청): Map<Long, TripMember.Role> myRoles = participantService.findMyTripRoles(memberId);
         Map<Long, TripMember.Role> myRoles = Map.of();
         return listTrips(req, myRoles);
+    }
+
+    /**
+     * TRP-02-02 여행 상세 진입. 열 때마다 참여 관계·여행 상태를 다시 확인한다(목록을 받은 뒤 바뀌었을 수 있음).
+     * 없는 여행·참여가 끝난 여행·휴지통 여행이면 A의 TripAccessChecker가 RESOURCE_NOT_ACCESSIBLE(404)을 던진다.
+     */
+    @Transactional(readOnly = true)
+    public TripDetailResponse getDetail(Long tripId, Long memberId) {
+        // TODO(A에 요청): 휴지통 여행을 참여자("소유자가 삭제한 여행이에요.")·소유자(휴지통 화면으로 안내)로 나누려면
+        //  이 여행의 내 역할을 주는 함수가 필요하다 (ParticipantService). 지금은 세 경우 모두 RESOURCE_NOT_ACCESSIBLE
+        TripMember.Role myRole = tripAccessChecker.requireParticipant(tripId, memberId);
+
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+        City city = cityService.getCity(trip.getCityId());
+        List<TripDay> days = tripDayRepository.findByTripIdOrderByDayNoAsc(tripId);
+        return TripDetailResponse.of(trip, city, myRole, days);
     }
 
     /*
