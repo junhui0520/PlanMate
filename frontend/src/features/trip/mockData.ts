@@ -6,14 +6,23 @@
  * - "[3개]": 활성 여행 3개 초과 (409 TRIP_LIMIT_EXCEEDED)
  * - "[실패]": 저장 실패 (500 TRIP_CREATE_FAILED)
  * - "[기간]": 시작일 범위 오류 (400 TRIP_START_DATE_OUT_OF_RANGE)
+ *
+ * 내 여행 목록 화면 확인용
+ * - MOCK_TRIP_COUNT를 바꾸면 내 여행 수가 바뀐다.
+ *   0: 여행 없음 화면 / 2: 2/3, [새 여행 만들기]로 생성 화면 이동 / 3: 3/3, 개수 초과 안내 창 / 12: 무한 스크롤
+ * - 검색어에 "[실패]"를 넣으면 목록 조회 실패 (500)
  */
 import { ApiError } from '../../shared/api/client';
+import type { PageResponse } from '../../shared/api/client';
+import { addDays, todayIn } from '../../shared/utils/date';
 import type {
   CityResponse,
   CitySearchResponse,
   TripCreateRequest,
   TripCreateResponse,
   TripCreationCheckResponse,
+  TripListQuery,
+  TripListResponse,
 } from './api/tripApi';
 
 // 서버를 부른 것처럼 잠깐 기다린다 (버튼 '...중' 표시를 눈으로 확인하려고)
@@ -31,9 +40,75 @@ const MOCK_CITIES: (CitySearchResponse & Omit<CityResponse, 'cityId'>)[] = [
   { googlePlaceId: 'mock-honolulu', cityName: '호놀룰루', countryName: '미국', nameKo: '호놀룰루', nameEn: 'Honolulu', countryCode: 'US', timezone: 'Pacific/Honolulu', utcOffset: '-10:00', mapProvider: 'GOOGLE', centerLat: 21.3099, centerLng: -157.8581 },
 ];
 
+// 내 여행 수 (위 설명 참고). 실제 서버에서는 활성 여행이 최대 3개라 12는 화면 확인용
+const MOCK_TRIP_COUNT: 0 | 2 | 3 | 12 = 3;
+
 export async function mockCheckTripCreatable(): Promise<TripCreationCheckResponse> {
   await wait();
-  return { activeTripCount: 1, maxTripCount: 3 };
+  if (MOCK_TRIP_COUNT >= 3) {
+    throw new ApiError(409, 'TRIP_LIMIT_EXCEEDED', [], '참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 기존 여행을 삭제하거나 나가면 더 만들 수 있어요.');
+  }
+  return { activeTripCount: MOCK_TRIP_COUNT, maxTripCount: 3 };
+}
+
+// 가짜 내 여행 (날짜는 서울 오늘 기준으로 만든다). 배열 앞쪽이 최근에 만든 여행
+function mockTrips(): (TripListResponse & { nameEn: string })[] {
+  const today = todayIn('Asia/Seoul');
+  const base: (TripListResponse & { nameEn: string })[] = [
+    // 진행 중 (어제 ~ 내일) -> '다가오는 여행' + "여행 중"
+    { tripId: 3, title: '제주 2박 3일', cityName: '제주', nameEn: 'Jeju', startDate: addDays(today, -1), endDate: addDays(today, 1), peopleCount: 3, myRole: 'OWNER', traveling: true },
+    // 다가오는 여행
+    { tripId: 2, title: '도쿄 3박 4일 가족여행', cityName: '도쿄', nameEn: 'Tokyo', startDate: addDays(today, 20), endDate: addDays(today, 23), peopleCount: 4, myRole: 'EDITOR', traveling: false },
+    // 지난 여행
+    { tripId: 1, title: '부산 당일치기', cityName: '부산', nameEn: 'Busan', startDate: addDays(today, -30), endDate: addDays(today, -30), peopleCount: 2, myRole: 'VIEWER', traveling: false },
+  ];
+  if (MOCK_TRIP_COUNT <= 3) return base.slice(0, MOCK_TRIP_COUNT);
+  // 12개: 다가오는 여행을 더 만든다 (ID가 클수록 최근)
+  const extra = Array.from({ length: MOCK_TRIP_COUNT - 3 }, (_, i) => ({
+    tripId: 100 - i,
+    title: `오사카 여행 ${i + 1}`,
+    cityName: '오사카',
+    nameEn: 'Osaka',
+    startDate: addDays(today, 40 + i),
+    endDate: addDays(today, 41 + i),
+    peopleCount: 1,
+    myRole: 'OWNER' as const,
+    traveling: false,
+  }));
+  return [...extra, ...base];
+}
+
+// TRP-02-01 서버와 같은 규칙: 탭·검색(제목·도시명 한·영, 대소문자 무시) -> 마지막 카드 다음부터 10개
+export async function mockGetMyTrips(query: TripListQuery): Promise<PageResponse<TripListResponse>> {
+  await wait(600);
+  const keyword = (query.q ?? '').trim().toLowerCase();
+  if (keyword.includes('[실패]')) {
+    throw new ApiError(500, 'INTERNAL_SERVER_ERROR', [], '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
+  const today = todayIn('Asia/Seoul');
+  const matched = mockTrips()
+    .filter((t) => {
+      const upcoming = t.endDate >= today; // "YYYY-MM-DD"는 글자 비교로 날짜 순서를 알 수 있음
+      if (query.tab === 'UPCOMING' && !upcoming) return false;
+      if (query.tab === 'PAST' && upcoming) return false;
+      return (
+        keyword === '' ||
+        t.title.toLowerCase().includes(keyword) ||
+        t.cityName.includes(keyword) ||
+        t.nameEn.toLowerCase().includes(keyword)
+      );
+    })
+    .map(({ nameEn: _nameEn, ...card }) => card);
+  const start = query.after === undefined ? 0 : matched.findIndex((t) => t.tripId === query.after) + 1;
+  const rest = matched.slice(start);
+  return {
+    content: rest.slice(0, 10),
+    page: query.page ?? 0,
+    size: 10,
+    totalElements: matched.length,
+    totalPages: Math.ceil(matched.length / 10),
+    hasNext: rest.length > 10,
+  };
 }
 
 // 도시명(한·영)·국가명에 검색어가 들어 있으면 결과, 최대 3개
