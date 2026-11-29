@@ -22,7 +22,6 @@ import com.planmate.common.util.DateTimeUtil;
  * PUBLIC_POST (공개 게시물). schema.sql 그대로 전체 칼럼. 여행당 1개(UQ_PUBLIC_POST_01).
  * TRIP·MEMBER와 @ManyToOne으로 묶지 않고 ID 값만 들고 있는다 (AGENTS §6).
  * 공개 일정은 따로 복사하지 않고 원래 여행의 현재 일정에서 읽는다 (PUB-01-03).
- * 관리자 숨김 함수는 신고 PR(PUB-09)에서 더한다.
  * 사진(POST_IMAGE_URL)은 형식·크기·저장 위치가 정해지지 않아 아직 쓰지 않는다(항상 비움 → 기본 배경). TODO(팀 결정)
  */
 @Entity
@@ -113,6 +112,19 @@ public class PublicPost {
         this.postTitle = title;
         this.postIntro = intro;
         this.updatedAt = DateTimeUtil.now();
+    }
+
+    /**
+     * PUB-09-02·ADM-02-03 관리자 비공개. 공개 여부(IS_PUBLIC)와는 따로 두는 값이라 IS_PUBLIC은 그대로 둔다.
+     * 숨기면 목록·상세·북마크·복제에서 막히고, 소유자가 다시 공개하거나 제목 수정으로 우회할 수 없다.
+     */
+    public void hideByAdmin() {
+        this.adminHidden = true;
+    }
+
+    /** PUB-09-02·ADM-02-04 관리자 비공개 해제. 소유자가 비공개로 바꿔 둔 게시물은 비공개 그대로(IS_PUBLIC 안 건드림) */
+    public void unhideByAdmin() {
+        this.adminHidden = false;
     }
 
     /** PUB-05-01 좋아요 수 +1 (게시물 행을 잠근 뒤 부른다) */

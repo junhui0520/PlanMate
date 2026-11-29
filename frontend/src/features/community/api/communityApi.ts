@@ -1,6 +1,6 @@
-// 커뮤니티 서버 호출 (PUB-01 공유·게시, PUB-02 내 게시물, PUB-03 공개 목록·검색·정렬, PUB-04 공개 상세, PUB-05 좋아요, PUB-06 북마크, PUB-07 복제, PUB-08 댓글). 약속: contracts/community.yaml
+// 커뮤니티 서버 호출 (PUB-01 공유·게시, PUB-02 내 게시물, PUB-03 공개 목록·검색·정렬, PUB-04 공개 상세, PUB-05 좋아요, PUB-06 북마크, PUB-07 복제, PUB-08 댓글, PUB-09 신고). 약속: contracts/community.yaml
 // 화면 파일은 이 파일의 함수만 부른다. 실패하면 ApiError(shared/api/client)가 나가고 message에 서버 안내 문구가 들어 있다.
-// 공유·게시·내 게시물·좋아요·북마크·복제·댓글 쓰기는 로그인 필요.
+// 공유·게시·내 게시물·좋아요·북마크·복제·댓글 쓰기·신고는 로그인 필요.
 // TODO(A에 요청): 목록·상세·댓글 목록은 비회원도 봐야 한다. SecurityConfig에서 열어 주기 전까지는 로그인이 필요하다
 //                 (401이면 client.ts가 로그인 화면으로 보냄).
 import { api, ApiError, type PageResponse } from '../../../shared/api/client'
@@ -320,6 +320,28 @@ export function checkClonable(postId: number): Promise<CloneCheck> {
  */
 export function cloneToMyTrip(postId: number, req: CloneRequest): Promise<{ tripId: number }> {
   return api.post<{ tripId: number }>(`/api/community/posts/${postId}/clone`, req)
+}
+
+// ---- PUB-09-01 신고 접수 (로그인 필요) ----
+
+// 사유: 스팸·광고 / 욕설·괴롭힘 / 개인정보 노출 / 부적절한 닉네임 / 기타(직접 입력)
+export type ReportReason = 'SPAM' | 'ABUSE' | 'PRIVACY' | 'NICKNAME' | 'ETC'
+
+export interface ReportRequest {
+  reason: ReportReason
+  detail: string | null // 기타일 때만 1~300자
+}
+
+export const REPORT_DETAIL_MAX = 300
+
+/** PUB-09-01 게시물 신고: POST /api/community/posts/{postId}/reports */
+export function reportPost(postId: number, req: ReportRequest): Promise<{ reportId: number }> {
+  return api.post<{ reportId: number }>(`/api/community/posts/${postId}/reports`, req)
+}
+
+/** PUB-09-01 댓글 신고: POST /api/community/comments/{commentId}/reports */
+export function reportComment(commentId: number, req: ReportRequest): Promise<{ reportId: number }> {
+  return api.post<{ reportId: number }>(`/api/community/comments/${commentId}/reports`, req)
 }
 
 /** 실패 안내 문구: 서버가 보낸 규칙 위반 문구(이용 제한·소유자 아님 등)가 있으면 그 문구, 없으면 기능의 실패 문구 */

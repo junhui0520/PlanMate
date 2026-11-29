@@ -1,7 +1,7 @@
 // PUB-08 공개 댓글 영역 (와이어프레임 D-02 아래): 목록(PUB-08-02) + 입력칸(PUB-08-01) + 본인 댓글 수정·삭제(PUB-08-03·04)
 // - 오래된 순 20개, 아래 끝까지 내리면 다음 20개
 // - 한 줄: 닉네임 · 내용 · 작성 시각(오른쪽 끝), 고쳤으면 시각 아래 "수정됨"(시각과 같은 글자 모양)
-// - 내 댓글은 오른쪽 [···] → [수정] [삭제] (남의 댓글 [신고]는 신고 PR(PUB-09-01)에서 더함)
+// - 내 댓글은 오른쪽 [···] → [수정] [삭제], 남의 댓글은 [···] → [신고](로그인 회원, PUB-09-01)
 // - 내용은 글자로만 표시한다(HTML·스크립트 실행 안 함, 링크 자동 실행 안 함)
 // 정한 내용(11/27): 입력칸은 피그마 그림대로 목록 아래.
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -20,6 +20,7 @@ import {
   type CommentItem,
 } from '../api/communityApi.ts'
 import CommentForm from './CommentForm.tsx'
+import ReportModal from './ReportModal.tsx'
 import './CommentList.css'
 
 type ListState =
@@ -76,6 +77,7 @@ export default function CommentList({ postId, loggedIn }: { postId: number; logg
   const [editingId, setEditingId] = useState<number | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<CommentItem | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [reportId, setReportId] = useState<number | null>(null) // PUB-09-01 신고할 댓글
   const sentinelRef = useRef<HTMLDivElement>(null)
 
   // 처음 20개
@@ -240,7 +242,9 @@ export default function CommentList({ postId, loggedIn }: { postId: number; logg
                           { label: '삭제', onClick: () => setDeleteTarget(c) },
                         ]}
                       />
-                    ) : null /* 남의 댓글 [신고]는 신고 PR(PUB-09-01)에서 더한다 */}
+                    ) : (
+                      loggedIn && <CommentMenu items={[{ label: '신고', onClick: () => setReportId(c.commentId) }]} />
+                    )}
                   </span>
                 </>
               )}
@@ -267,6 +271,8 @@ export default function CommentList({ postId, loggedIn }: { postId: number; logg
           </Button>
         </div>
       )}
+
+      {reportId !== null && <ReportModal target={{ type: 'COMMENT', id: reportId }} onClose={() => setReportId(null)} />}
 
       <ConfirmDialog
         open={deleteTarget !== null}

@@ -83,7 +83,7 @@ public enum ErrorCode {
     PUBLIC_POST_NOT_VISIBLE(HttpStatus.NOT_FOUND, "볼 수 없는 게시물이에요."),
     // PUB-05-01 좋아요: 이용 제한 회원
     LIKE_RESTRICTED(HttpStatus.FORBIDDEN, "이용 제한 중에는 좋아요를 누를 수 없어요."),
-    // PUB-02-02 비공개 전환·PUB-02-05 제목 수정·PUB-05-02 좋아요 취소·PUB-06-01 북마크·PUB-08-04 댓글 삭제: 이용 제한 회원
+    // PUB-02-02 비공개 전환·PUB-02-05 제목 수정·PUB-05-02 좋아요 취소·PUB-06-01 북마크·PUB-08-04 댓글 삭제·PUB-09-01 신고: 이용 제한 회원
     //   (공통 COMMUNITY_RESTRICTED와 문구가 달라 따로 둠)
     COMMUNITY_FEATURE_RESTRICTED(HttpStatus.FORBIDDEN, "이용 제한 중에는 커뮤니티 기능을 쓸 수 없어요."),
     // PUB-06-01 북마크 회원당 200개
@@ -106,6 +106,8 @@ public enum ErrorCode {
     CLONE_RESTRICTED(HttpStatus.FORBIDDEN, "이용 제한 중에는 복제할 수 없어요."),
     // PUB-07-02 복제 실패 (지금은 B의 원래 여행 도시 ID 조회가 없을 때, 서버 오류 500 대신 이 문구로)
     CLONE_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "여행을 복제하지 못했어요. 다시 시도해 주세요."),
+    // PUB-09-01 같은 회원이 같은 대상을 처리 전에 다시 신고
+    REPORT_DUPLICATE(HttpStatus.CONFLICT, "이미 접수된 신고예요."),
 
     ;
 
