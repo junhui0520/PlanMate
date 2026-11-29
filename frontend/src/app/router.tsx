@@ -14,6 +14,7 @@ import { createBrowserRouter, Navigate } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { EmptyState } from '../shared/components/EmptyState';
 import { LoginPage } from '../features/auth/pages/LoginPage';
+import { SignupPage } from '../features/auth/pages/SignupPage';
 import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
 import { AdminLayout } from './layouts/AdminLayout';
 import { MainLayout } from './layouts/MainLayout';
@@ -38,7 +39,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <RoutePlaceholder screen="MAIN-01·02" title="메인" pageFile="trip/pages/MainPage.tsx" part="B" /> },
       { path: 'login', element: <LoginPage /> },
-      { path: 'signup', element: <RoutePlaceholder screen="A-02" title="회원가입" pageFile="auth/pages/SignupPage.tsx" part="A" /> },
+      { path: 'signup', element: <SignupPage /> },
       { path: 'signup/social', element: <RoutePlaceholder screen="A-03" title="소셜 최초 가입" pageFile="auth/pages/SocialSignupPage.tsx" part="A" /> },
       { path: 'password/find', element: <RoutePlaceholder screen="A-04" title="비밀번호 찾기" pageFile="auth/pages/PasswordFindPage.tsx" part="A" /> },
       { path: 'password/reset', element: <RoutePlaceholder screen="A-05" title="새 비밀번호 설정" pageFile="auth/pages/PasswordResetPage.tsx" part="A" /> },

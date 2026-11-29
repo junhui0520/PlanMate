@@ -429,6 +429,87 @@ a {
   cursor: not-allowed;
 }
 
+/* 회원가입 카드 폭 480 (Figma A-02) */
+.pm-auth__card--wide {
+  max-width: var(--auth-card-width-wide);
+}
+
+/* 입력칸 + 오른쪽 버튼 한 줄: 이메일 줄·인증번호 줄 (ACC-01-02·03) */
+.pm-auth__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pm-auth__row > .pm-field__input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* 이메일 [아이디] @ [도메인] [드롭박스] (EmailInput.tsx, ACC-01-01) */
+.pm-auth__email {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pm-auth__email > .pm-field__input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.pm-auth__at {
+  color: var(--color-text-sub);
+}
+
+.pm-auth__select {
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+}
+
+.pm-auth__select:focus {
+  outline: none;
+  border-color: var(--color-border-strong);
+}
+
+.pm-auth__select:disabled {
+  background: var(--color-bg-sub);
+  color: var(--color-text-disabled);
+}
+
+/* 필수 동의 테두리 상자 + 체크박스 (ACC-01-01) */
+.pm-auth__agree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.pm-auth__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-md);
+  cursor: pointer;
+}
+
+.pm-auth__check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
 /* ===== 빈 상태 (EmptyState.tsx) ===== */
 .pm-empty {
   display: flex;
