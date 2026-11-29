@@ -6,7 +6,7 @@ import com.planmate.community.entity.PublicPost;
 
 /**
  * PUB-03-01 공개 목록 카드 한 개 (contracts/community.yaml PostListResponse).
- * 카드: 사진 / 제목 / "도쿄 · 3일" / "지은 · 좋아요 12 · 수정 10.28"
+ * 카드: 사진 / 제목 / "도쿄 · 3일" / "여행자 · 좋아요 12 · 수정 10.28"
  */
 public record PostListResponse(
         Long postId,

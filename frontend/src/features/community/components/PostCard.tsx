@@ -1,5 +1,5 @@
 // PUB-03-01 공개 여행 카드 한 개 (와이어프레임 D-01)
-// 위: 대표 사진(없으면 기본 배경) / 제목(최대 2줄) / "도쿄 · 3일" / "지은 · 좋아요 12 · 수정 10.28"
+// 위: 대표 사진(없으면 기본 배경) / 제목(최대 2줄) / "도쿄 · 3일" / "여행자 · 좋아요 12 · 수정 10.28"
 import { Link } from 'react-router'
 import { formatRecordedAt } from '../../../shared/utils/date'
 import type { PostListItem } from '../api/communityApi.ts'

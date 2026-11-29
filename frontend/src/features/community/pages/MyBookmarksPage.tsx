@@ -21,7 +21,7 @@ type ListState =
 
 const LOAD_FAILED = '목록을 불러오지 못했어요. 다시 시도해 주세요.' // PUB-06-02 실패
 
-// 카드 한 개: 제목 / "오사카 · 1일" / "민수 · 좋아요 30" (공개 목록 카드와 같은 글자, 사진 없음)
+// 카드 한 개: 제목 / "오사카 · 1일" / "여행자 · 좋아요 30" (공개 목록 카드와 같은 글자, 사진 없음)
 function BookmarkCard({ item, busy, onRemove }: { item: MyBookmarkItem; busy: boolean; onRemove: () => void }) {
   const icon = (
     <BookmarkButton bookmarked disabled={false} busy={busy} className="bookmark-card__icon" onClick={onRemove} />
