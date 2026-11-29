@@ -24,7 +24,8 @@ import {
   mockSelectCity,
 } from '../mockData';
 
-const USE_MOCK = true;
+// 다른 화면(여행 화면의 실시간 연결 등)도 가짜 데이터인지 알아야 해서 export
+export const USE_MOCK = true;
 
 // ===== 서버와 주고받는 모양 (contracts/trip.yaml components/schemas와 같다) =====
 

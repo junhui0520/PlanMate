@@ -6,6 +6,8 @@
  *   일정 탭은 이 화면이 직접 그리고, 다른 탭은 router.tsx의 하위 화면을 <Outlet />에 넣는다.
  *   하위 화면은 useOutletContext<TripDetailOutletContext>()로 여행 정보를 받을 수 있다.
  * - 들어갈 수 없음(404): 창 "이 여행에 더 이상 접근할 수 없어요." [확인] -> 내 여행 목록
+ * - 실시간 (COL-06-01): 열어 둔 동안 이 여행에 들어가서, 다른 참여자가 제목·인원·기간을 바꾸면 다시 조회한다.
+ *   참여가 끝나면(나가기·내보내기·휴지통) 접근 불가 창, 끊겼다 다시 붙으면 다시 조회
  */
 import { useEffect, useState } from 'react';
 import { NavLink, useNavigate, useOutlet, useParams } from 'react-router';
@@ -16,9 +18,12 @@ import { Loading } from '../../../shared/components/Loading';
 import { Modal } from '../../../shared/components/Modal';
 import { useToast } from '../../../shared/hooks/useToast';
 import { formatPeriod, todayIn } from '../../../shared/utils/date';
-import { formatUtcOffset, getTripDetail } from '../../trip/api/tripApi';
+import { SyncStatus } from '../../collab/components/SyncStatus';
+import { useTripSync } from '../../collab/hooks/useTripSync';
+import { formatUtcOffset, getTripDetail, USE_MOCK } from '../../trip/api/tripApi';
 import type { TripDetailResponse } from '../../trip/api/tripApi';
 import { TripEditModal } from '../../trip/components/TripEditModal';
+import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
 import { DayTabs } from '../components/DayTabs';
 import './TripDetailPage.css';
 
@@ -104,6 +109,30 @@ export function TripDetailPage() {
     }
   }, [failed, toast]);
 
+  // 실시간 (COL-06-01). 가짜 데이터일 때는 서버에 그 여행이 없어서 연결하지 않는다 (MOCK_SYNC_PREVIEW로 미리 보기)
+  const syncTripId = !loading && state?.status === 'done' ? state.trip.tripId : null;
+  useTripSync(
+    syncTripId,
+    {
+      onChanged: (message) => {
+        // 위쪽 제목·기간·인원과 날짜 탭에 쓰는 값이 바뀌었으면 조용히 다시 조회 (빈 카드 없이)
+        if (message.changeType === 'TRIP_INFO' || message.changeType === 'TRIP_PERIOD') refreshTrip();
+      },
+      onAccessEnded: () => setState({ status: 'noAccess', key }),
+      onRejoined: () => refreshTrip(), // 끊긴 동안 바뀐 것까지 다시 받기
+    },
+    !USE_MOCK || MOCK_SYNC_PREVIEW,
+  );
+
+  // 화면을 비우지 않고 여행 정보만 다시 받기 (실패하면 지금 화면 유지, 들어갈 수 없으면 접근 불가 창)
+  const refreshTrip = () => {
+    getTripDetail(tripId)
+      .then((next) => setState({ status: 'done', key, trip: next }))
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.code === 'RESOURCE_NOT_ACCESSIBLE') setState({ status: 'noAccess', key });
+      });
+  };
+
   // 고른 날짜 (어느 여행에서 고른 건지 같이 기억해서, 다른 여행으로 바뀌면 처음 날짜로)
   const [picked, setPicked] = useState<{ tripId: number; dayNo: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false); // 여행 설정 창
@@ -117,6 +146,8 @@ export function TripDetailPage() {
 
   return (
     <section className="trip-detail">
+      {/* 실시간 연결 끊김·다시 연결됨·불안정 안내 */}
+      <SyncStatus />
       {loading && <Loading count={3} />}
 
       {trip && (

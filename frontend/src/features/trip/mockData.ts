@@ -27,6 +27,10 @@
 
 // 회원 메인 미리 보기 (true면 로그인하지 않아도 회원 메인을 보여 준다)
 export const MOCK_MEMBER_PREVIEW = false;
+
+// 실시간 연결 미리 보기 (true면 가짜 데이터여도 여행 화면이 /api/ws에 연결을 시도한다)
+// 서버를 끈 채로 켜면 "연결이 끊겼어요. 다시 연결하는 중..." -> 1·2·4·8·16·30초 재시도 -> "연결이 불안정해요." 순서를 볼 수 있다
+export const MOCK_SYNC_PREVIEW = false;
 import { ApiError } from '../../shared/api/client';
 import type { PageResponse } from '../../shared/api/client';
 import { addDays, todayIn } from '../../shared/utils/date';
