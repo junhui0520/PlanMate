@@ -10,6 +10,7 @@ import com.planmate.common.util.DateTimeUtil;
 import com.planmate.member.entity.Member;
 import com.planmate.member.entity.Member.Provider;
 import com.planmate.member.repository.MemberRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -66,11 +67,13 @@ public class OAuthService {
     /**
      * (1) 소셜 인증 시작 (ACC-03-01 2). 키가 없는 제공자는 그 제공자만 실패.
      * 새 state(32바이트 난수, Base64 URL 패딩 없음)를 해시로 세션에 저장(이전 state는 덮어씀)하고 인증 주소를 돌려준다.
+     * 세션은 키가 있을 때만 만든다(키 없는 제공자 시작은 빈 세션을 남기지 않음).
      */
-    public String start(Provider provider, String returnTo, HttpSession session) {
+    public String start(Provider provider, String returnTo, HttpServletRequest request) {
         if (!oauthClient.isConfigured(provider)) {
             throw loginFailed(provider, "NOT_CONFIGURED");
         }
+        HttpSession session = request.getSession(true);
         byte[] random = new byte[STATE_BYTES];
         secureRandom.nextBytes(random);
         String state = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
