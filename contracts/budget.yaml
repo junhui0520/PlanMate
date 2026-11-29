@@ -4,7 +4,7 @@ info:
   title: "PlanMate 예상 경비 API (D 파트)"
   version: "0.3.0"
   description: |
-    예상 경비·환율 API 약속. 기준: 세부기능정의서 v33 BUD-01~04, DB설계서 v7 BUDGET_ITEM.
+    예상 경비·환율 API 약속. 기준: 세부기능정의서 v34 BUD-01~04, DB설계서 v8 BUDGET_ITEM.
     - 응답·오류 모양은 `./common.yaml`을 따른다(ApiResponse, ErrorResponse, 공통 응답들).
     - 지금 있는 API: BUD-01-01 목록, BUD-03 합계, BUD-01-02 추가(BUD-02-01 예산 기준 포함), BUD-01-04 수정·삭제, BUD-02-03 메모,
       BUD-04-03 환율(위젯·1억 확인).
