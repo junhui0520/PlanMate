@@ -6,8 +6,8 @@ info:
   description: |
     여행 생성·목록·수정·삭제 API 약속. 기준: 세부기능정의서 v33 TRP-01~05, DB설계서 v7 TRIP·TRIP_DAY·CITY.
     응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
-    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장), TRP-02-01 내 여행 목록·검색, TRP-02-02 여행 상세 진입
-    - 다른 기능(TRP-02-03~05)은 만들 때 이 파일에 더한다.
+    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장), TRP-02-01 내 여행 목록·검색, TRP-02-02 여행 상세 진입, TRP-03-01 여행 정보 수정, TRP-03-03 기간 변경 확정
+    - 다른 기능(TRP-02-03, TRP-05)은 만들 때 이 파일에 더한다.
 
     ## 이 파일에서 쓰는 B 파트 에러 코드
     | 상수 | HTTP 상태 | 문구 | 기능 ID |
@@ -19,6 +19,7 @@ info:
     | CITY_SEARCH_FAILED | 502 | 도시를 검색하지 못했어요. 다시 시도해 주세요. | TRP-01-02 |
     | CITY_INFO_FAILED | 502 | 도시 정보를 불러오지 못했어요. 다시 시도해 주세요. | TRP-01-02 |
     | TRIP_CREATE_FAILED | 500 | 여행을 만들지 못했어요. 잠시 후 다시 시도해 주세요. | TRP-01-03 |
+    | TRIP_PERIOD_CHANGE_FAILED | 500 | 기간을 바꾸지 못했어요. 다시 시도해 주세요. | TRP-03-03 |
 
 servers:
   - url: http://localhost:8080
@@ -149,6 +150,142 @@ paths:
                       code: "RESOURCE_NOT_ACCESSIBLE"
                       fieldErrors: []
                     message: "이미 삭제되었거나 볼 수 없는 내용이에요."
+
+    patch:
+      tags: [trip]
+      operationId: updateTripInfo
+      summary: "TRP-03-01 여행 정보 수정 (제목·인원)"
+      description: |
+        여행 설정 창 [일반] > 여행 정보 수정의 제목·인원을 바로 저장한다. 기간은 PUT /api/trips/{tripId}/period(TRP-03-03)로 따로 바꾼다.
+        - 제목·인원을 둘 다 보낸다(바꾸지 않은 칸은 지금 값 그대로). 규칙은 여행 만들기와 같다(TripCreateRequest 표)
+        - 도시는 바꿀 수 없다(칸 없음)
+        - 성공해도 안내 메시지는 없다(기준값 '성공 안내 메시지'). 화면 위쪽 제목·인원을 응답 값으로 바로 바꾼다
+        - 다른 참여자 화면에는 TRIP_INFO로 전파 (contracts/collab.yaml)
+        - 인원이 바뀌면 D 파트가 '1인당 금액' 경비 항목을 다시 계산한다(BUD-03-04, D와 정하는 중)
+        권한: 소유자·편집 참여자 (조회 참여자는 EDIT_PERMISSION_DENIED "편집 권한이 없어요.")
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripUpdateRequest'
+            examples:
+              OK:
+                value:
+                  title: "도쿄 3박 4일 가족여행"
+                  peopleCount: 5
+      responses:
+        '200':
+          description: "바뀐 여행 정보"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/TripDetailResponse'
+        '400':
+          description: "입력값 오류 (INVALID_INPUT). fieldErrors의 field(title·peopleCount) 칸 아래에 message를 표시"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: "편집 권한 없음 (EDIT_PERMISSION_DENIED \"편집 권한이 없어요.\"). CSRF 오류도 403"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: "들어갈 수 없는 여행 (RESOURCE_NOT_ACCESSIBLE)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+
+  /api/trips/{tripId}/period:
+    put:
+      tags: [trip]
+      operationId: changeTripPeriod
+      summary: "TRP-03-03 기간 변경 확정 (일정 비우기)"
+      description: |
+        새 기간을 저장하면서 이 여행의 방문 항목을 모두 일정에서 뺀다(날짜만 옮기고 일수가 같아도). 한 번에 전부 성공하거나 전부 취소한다.
+        - 장소는 공동 후보에 남고, 메모는 방문 항목과 함께 삭제, 고정은 모두 풀린다(11/23 결정)
+        - 일차(TRIP_DAY)를 새 기간으로 다시 만든다
+        - 기간이 지금과 같으면 아무것도 바꾸지 않고 지금 정보를 돌려준다
+        - 기간 규칙은 여행 만들기와 같다(TripCreateRequest 표). 단, 시작일을 바꾸지 않았으면 시작일 범위는 검사하지 않는다
+        화면 순서 (TRP-03-01·03):
+        1) 여행 정보 수정에서 기간을 바꾸고 [저장]
+        2) 지금 일정에 방문 항목이 있으면 확인 창 "기간을 바꿀까요? 일정에 있는 장소 n개가 모두 일정에서 빠져요. 장소는 후보에 남고 메모는 삭제되며, 고정 설정은 풀려요. 후보 탭에서 다시 일정에 넣어 주세요." [취소] [변경]. 0개면 확인 창 없이 바로
+        3) 성공하면 "기간 변경 완료" 안내(3초)
+        권한: 소유자·편집 참여자 (조회 참여자는 EDIT_PERMISSION_DENIED "편집 권한이 없어요.")
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripPeriodChangeRequest'
+            examples:
+              OK:
+                value:
+                  startDate: "2026-12-25"
+                  endDate: "2026-12-26"
+      responses:
+        '200':
+          description: "바뀐 여행 정보 (새 일차 목록 포함)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/TripDetailResponse'
+        '400':
+          description: |
+            입력값 오류. 화면은 기간 칸 아래에 message를 표시한다.
+            INVALID_INPUT(날짜가 없거나 형식이 틀림), TRIP_END_DATE_BEFORE_START, TRIP_PERIOD_TOO_LONG, TRIP_START_DATE_OUT_OF_RANGE (문구는 위 표)
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: "편집 권한 없음 (EDIT_PERMISSION_DENIED \"편집 권한이 없어요.\"). CSRF 오류도 403"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: "들어갈 수 없는 여행 (RESOURCE_NOT_ACCESSIBLE, GET /api/trips/{tripId}와 같음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '500':
+          description: "저장 실패 (TRIP_PERIOD_CHANGE_FAILED \"기간을 바꾸지 못했어요. 다시 시도해 주세요.\"). 일정은 그대로"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
 
   /api/cities/search:
     get:
@@ -707,6 +844,32 @@ components:
                 description: "일차 번호 (DAY_NO)"
               dayDate:
                 $ref: './common.yaml#/components/schemas/LocalDate'
+
+    TripUpdateRequest:
+      type: object
+      description: "TRP-03-01 여행 정보 수정 입력. 제목·인원 규칙은 TripCreateRequest와 같다"
+      required: [title, peopleCount]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: "여행 제목. 앞뒤 공백 제거 후 1~50자(이모지 1자), 공백만 불가, 제어문자는 공백 1칸으로 바꿔 저장"
+        peopleCount:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: "여행 인원 (참여자 수와 별개)"
+
+    TripPeriodChangeRequest:
+      type: object
+      description: "TRP-03-03 새 기간 (현지 날짜)"
+      required: [startDate, endDate]
+      properties:
+        startDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        endDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
 
   responses:
     TripLimitExceeded:

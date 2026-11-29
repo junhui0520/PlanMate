@@ -1,0 +1,105 @@
+package com.planmate.trip.service;
+
+import com.planmate.common.duplicate.DuplicateRequestChecker;
+import com.planmate.common.exception.BusinessException;
+import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.security.TripAccessChecker;
+import com.planmate.participant.entity.TripMember.Role;
+import com.planmate.trip.dto.TripDetailResponse;
+import com.planmate.trip.dto.TripUpdateRequest;
+import com.planmate.trip.entity.City;
+import com.planmate.trip.entity.Trip;
+import com.planmate.trip.repository.TripDayRepository;
+import com.planmate.trip.repository.TripRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.lenient;
+
+/**
+ * TRP-03-01 여행 정보 수정(제목·인원), RTE-01-01 이동수단 변경 확인.
+ */
+@ExtendWith(MockitoExtension.class)
+class TripServiceEditTest {
+
+    private static final Long MEMBER_ID = 1L;
+    private static final Long TRIP_ID = 12L;
+    private static final Long TOKYO_ID = 3L;
+
+    @Mock
+    private TripRepository tripRepository;
+    @Mock
+    private TripDayRepository tripDayRepository;
+    @Mock
+    private CityService cityService;
+    @Mock
+    private DuplicateRequestChecker duplicateRequestChecker;
+    @Mock
+    private TripAccessChecker tripAccessChecker;
+
+    @InjectMocks
+    private TripService tripService;
+
+    private final City tokyo = City.register("place-tokyo", "도쿄", "Tokyo", "JP", "Asia/Tokyo",
+            new BigDecimal("35.6764000"), new BigDecimal("139.6500000"));
+
+    @Test
+    void 제목과_인원을_바꾸고_바뀐_여행_정보를_돌려준다() {
+        Trip trip = givenTrip();
+
+        TripDetailResponse detail = tripService.updateInfo(TRIP_ID, MEMBER_ID, new TripUpdateRequest("  도쿄 가족여행\n2탄 ", 5));
+
+        // 줄바꿈은 공백 1칸, 앞뒤 공백은 지움 (TRP-01-01 규칙과 같음)
+        assertThat(trip.getTitle()).isEqualTo("도쿄 가족여행 2탄");
+        assertThat(trip.getPeopleCount()).isEqualTo(5);
+        assertThat(trip.getUpdatedBy()).isEqualTo(MEMBER_ID);
+        assertThat(detail.title()).isEqualTo("도쿄 가족여행 2탄");
+        assertThat(detail.peopleCount()).isEqualTo(5);
+    }
+
+    @Test
+    void 조회_참여자가_고치려고_하면_편집_권한_없음() {
+        willThrow(new BusinessException(ErrorCode.EDIT_PERMISSION_DENIED))
+                .given(tripAccessChecker).requireEditor(TRIP_ID, MEMBER_ID);
+
+        assertThatThrownBy(() -> tripService.updateInfo(TRIP_ID, MEMBER_ID, new TripUpdateRequest("새 제목", 4)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.EDIT_PERMISSION_DENIED);
+    }
+
+    @Test
+    void 이동수단을_자동차로_바꾼다() {
+        Trip trip = Trip.create("도쿄 여행", TOKYO_ID, LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 22), 4, MEMBER_ID);
+        given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(trip));
+
+        tripService.changeTravelMode(TRIP_ID, MEMBER_ID, Trip.TravelMode.CAR);
+
+        assertThat(trip.getTravelMode()).isEqualTo(Trip.TravelMode.CAR);
+        assertThat(trip.getUpdatedBy()).isEqualTo(MEMBER_ID);
+    }
+
+    // 도쿄 3일 여행 4명 + 상세 응답에 필요한 가짜 값
+    private Trip givenTrip() {
+        Trip trip = Trip.create("도쿄 여행", TOKYO_ID, LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 22), 4, MEMBER_ID);
+        ReflectionTestUtils.setField(trip, "tripId", TRIP_ID);
+        given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(trip));
+        lenient().when(tripAccessChecker.requireParticipant(TRIP_ID, MEMBER_ID)).thenReturn(Role.EDITOR);
+        lenient().when(cityService.getCity(TOKYO_ID)).thenReturn(tokyo);
+        lenient().when(tripDayRepository.findByTripIdOrderByDayNoAsc(TRIP_ID)).thenReturn(List.of());
+        return trip;
+    }
+}

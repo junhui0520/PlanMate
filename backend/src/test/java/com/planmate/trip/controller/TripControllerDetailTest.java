@@ -8,6 +8,7 @@ import com.planmate.trip.dto.CityResponse;
 import com.planmate.trip.dto.TripDetailResponse;
 import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
+import com.planmate.trip.service.TripPeriodService;
 import com.planmate.trip.service.TripService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +43,9 @@ class TripControllerDetailTest {
 
     @MockitoBean
     private TripService tripService;
+
+    @MockitoBean
+    private TripPeriodService tripPeriodService; // 컨트롤러가 들고 있어서 가짜로 둠 (이 테스트에서는 안 씀)
 
     @MockitoBean
     private AccountStatusChecker accountStatusChecker;
