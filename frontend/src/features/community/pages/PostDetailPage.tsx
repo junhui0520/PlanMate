@@ -1,8 +1,9 @@
 // PUB-04-01 공개 여행 상세 (/community/:postId, 와이어프레임 D-02)
 // 위: 제목·작성자·도시·일수·좋아요·게시(수정) 시각·소개
 // 가운데: N일차 탭 → 왼쪽 장소 목록(구간 한 줄, 누르면 상세 펼침) / 오른쪽 지도(PUB-04-02)
-// 내 게시물이면 [제목·소개 수정](PUB-02-05)·[비공개 전환](PUB-02-02)
-// 좋아요·북마크·복제·신고 버튼(PUB-04-03)과 아래 댓글(PUB-08)은 각 기능 PR에서 더한다.
+// 오른쪽 버튼(PUB-04-03): [좋아요](PUB-05), 남의 게시물이면 북마크(PUB-06),
+//   내 게시물이면 [제목·소개 수정](PUB-02-05)·[비공개 전환](PUB-02-02)
+// 복제·신고 버튼과 아래 댓글(PUB-08)은 각 기능 PR에서 더한다.
 // 일정 부분은 PublicSchedule (TODO(B 일정 화면 부품으로 교체)는 그 파일에)
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
@@ -15,13 +16,19 @@ import { Modal } from '../../../shared/components/Modal'
 import { useToast } from '../../../shared/hooks/useToast'
 import { formatRecordedAt } from '../../../shared/utils/date'
 import {
+  bookmarkPost,
   failMessage,
   getPublicPostDetail,
+  likePost,
   makePostPrivate,
   POST_NOT_VISIBLE,
   type PostDetail,
+  unbookmarkPost,
+  unlikePost,
   updatePostInfo,
 } from '../api/communityApi.ts'
+import BookmarkButton from '../components/BookmarkButton.tsx'
+import LikeButton from '../components/LikeButton.tsx'
 import PostInfoForm from '../components/PostInfoForm.tsx'
 import PublicSchedule from '../components/PublicSchedule.tsx'
 import { hasPostTitle, isPostInfoChanged, toPostInfoRequest, type PostInfo } from '../utils/postInfo.ts'
@@ -114,6 +121,50 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
   const { viewer } = post
   const locked = viewer.loggedIn && !viewer.communityWritable // 이용 제한 회원: 버튼 모두 비활성
 
+  // PUB-05 좋아요: 누르면 바로 채우고 ±1, 처리 중 잠금, 실패하면 되돌리고 안내
+  // 비회원이 누르면 서버가 401을 주고 client.ts가 로그인 화면으로 보낸다(로그인 후 이 게시물로 돌아옴, 동작은 다시 눌러야 함)
+  const [like, setLike] = useState({ liked: viewer.liked, count: post.likeCount })
+  const [likeBusy, setLikeBusy] = useState(false)
+  const toggleLike = async () => {
+    const before = like
+    const adding = !before.liked
+    if (viewer.loggedIn) setLike({ liked: adding, count: Math.max(0, before.count + (adding ? 1 : -1)) })
+    setLikeBusy(true)
+    try {
+      const res = await (adding ? likePost(post.postId) : unlikePost(post.postId))
+      setLike({ liked: res.liked, count: res.likeCount }) // 서버 값으로 맞춤
+    } catch (e) {
+      setLike(before) // 원래대로
+      if (!(e instanceof ApiError && e.status === 401)) {
+        toast.show({
+          message: failMessage(e, adding ? '좋아요를 누르지 못했어요.' : '좋아요를 취소하지 못했어요.'),
+          type: 'error',
+        })
+      }
+    } finally {
+      setLikeBusy(false)
+    }
+  }
+
+  // PUB-06-01 북마크: 처리 중 잠금, 성공하면 채우고 "북마크 완료" / "북마크에서 뺐어요"
+  const [bookmarked, setBookmarked] = useState(viewer.bookmarked)
+  const [bookmarkBusy, setBookmarkBusy] = useState(false)
+  const toggleBookmark = async () => {
+    const adding = !bookmarked
+    setBookmarkBusy(true)
+    try {
+      const res = await (adding ? bookmarkPost(post.postId) : unbookmarkPost(post.postId))
+      setBookmarked(res.bookmarked)
+      toast.show({ message: res.bookmarked ? '북마크 완료' : '북마크에서 뺐어요' })
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401)) {
+        toast.show({ message: failMessage(e, '북마크에 담지 못했어요.'), type: 'error' })
+      }
+    } finally {
+      setBookmarkBusy(false)
+    }
+  }
+
   // PUB-02-05 제목·소개 수정 창
   const [editing, setEditing] = useState(false)
 
@@ -144,7 +195,7 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
     post.authorNickname,
     post.cityName,
     post.days !== null ? `${post.days}일` : null,
-    `좋아요 ${post.likeCount}`,
+    `좋아요 ${like.count}`,
     `게시 ${formatRecordedAt(post.publishedAt)}`,
     post.updatedAt ? `수정 ${formatRecordedAt(post.updatedAt)}` : null,
   ]
@@ -158,17 +209,22 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
           <h1 className="post-detail__title">{post.title}</h1>
           <p className="post-detail__meta">{meta}</p>
         </div>
-        {/* PUB-04-03 내 게시물 버튼 (좋아요·북마크·복제·신고는 각 기능 PR에서 더함) */}
-        {viewer.mine && (
-          <div className="post-detail__actions">
-            <Button variant="secondary" disabled={locked} onClick={() => setEditing(true)}>
-              제목·소개 수정
-            </Button>
-            <Button variant="secondary" disabled={locked} onClick={() => setConfirmPrivate(true)}>
-              비공개 전환
-            </Button>
-          </div>
-        )}
+        {/* PUB-04-03 버튼: 내 게시물이면 [좋아요]·[제목·소개 수정]·[비공개 전환]만 (복제·신고는 각 기능 PR에서 더함) */}
+        <div className="post-detail__actions">
+          <LikeButton count={like.count} liked={like.liked} disabled={locked} busy={likeBusy} onClick={toggleLike} />
+          {viewer.mine ? (
+            <>
+              <Button variant="secondary" disabled={locked} onClick={() => setEditing(true)}>
+                제목·소개 수정
+              </Button>
+              <Button variant="secondary" disabled={locked} onClick={() => setConfirmPrivate(true)}>
+                비공개 전환
+              </Button>
+            </>
+          ) : (
+            <BookmarkButton bookmarked={bookmarked} disabled={locked} busy={bookmarkBusy} onClick={toggleBookmark} />
+          )}
+        </div>
       </header>
       {post.intro && <p className="post-detail__intro">{post.intro}</p>}
 

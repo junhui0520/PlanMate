@@ -81,8 +81,13 @@ public enum ErrorCode {
     EXCHANGE_RATE_NOT_FOUND(HttpStatus.NOT_FOUND, "환율 정보를 불러오지 못했어요."),
     // PUB-04-01 공개 상세: 비공개·관리자 숨김·원래 여행 휴지통·없는 게시물
     PUBLIC_POST_NOT_VISIBLE(HttpStatus.NOT_FOUND, "볼 수 없는 게시물이에요."),
-    // PUB-02-02 비공개 전환·PUB-02-05 제목 수정: 이용 제한 회원 (공통 COMMUNITY_RESTRICTED와 문구가 달라 따로 둠)
+    // PUB-05-01 좋아요: 이용 제한 회원
+    LIKE_RESTRICTED(HttpStatus.FORBIDDEN, "이용 제한 중에는 좋아요를 누를 수 없어요."),
+    // PUB-02-02 비공개 전환·PUB-02-05 제목 수정·PUB-05-02 좋아요 취소·PUB-06-01 북마크: 이용 제한 회원
+    //   (공통 COMMUNITY_RESTRICTED와 문구가 달라 따로 둠)
     COMMUNITY_FEATURE_RESTRICTED(HttpStatus.FORBIDDEN, "이용 제한 중에는 커뮤니티 기능을 쓸 수 없어요."),
+    // PUB-06-01 북마크 회원당 200개
+    BOOKMARK_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "북마크는 최대 200개까지 담을 수 있어요."),
     // PUB-01-01·02·03 공유하기·미리보기·게시, PUB-02-05 제목 수정
     POST_TITLE_REQUIRED(HttpStatus.BAD_REQUEST, "공개용 제목을 입력해 주세요."),
     POST_RESTRICTED(HttpStatus.FORBIDDEN, "이용 제한 중에는 게시할 수 없어요."),

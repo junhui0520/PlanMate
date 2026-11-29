@@ -1,6 +1,6 @@
-// 커뮤니티 서버 호출 (PUB-01 공유·게시, PUB-02 내 게시물, PUB-03 공개 목록·검색·정렬, PUB-04 공개 상세). 약속: contracts/community.yaml
+// 커뮤니티 서버 호출 (PUB-01 공유·게시, PUB-02 내 게시물, PUB-03 공개 목록·검색·정렬, PUB-04 공개 상세, PUB-05 좋아요, PUB-06 북마크). 약속: contracts/community.yaml
 // 화면 파일은 이 파일의 함수만 부른다. 실패하면 ApiError(shared/api/client)가 나가고 message에 서버 안내 문구가 들어 있다.
-// 공유·게시·내 게시물은 로그인 필요.
+// 공유·게시·내 게시물·좋아요·북마크는 로그인 필요.
 // TODO(A에 요청): 목록·상세는 비회원도 봐야 한다. SecurityConfig에서 열어 주기 전까지는 로그인이 필요하다
 //                 (401이면 client.ts가 로그인 화면으로 보냄).
 import { api, ApiError, type PageResponse } from '../../../shared/api/client'
@@ -70,9 +70,9 @@ export function getCityOptions(): Promise<CityOption[]> {
 // 보는 사람 기준 표시 값 (PUB-04-03 버튼). 비회원이면 모두 false
 export interface PostViewer {
   loggedIn: boolean
-  mine: boolean // 내 게시물 → [제목·소개 수정]·[비공개 전환]
-  liked: boolean // 채워진 [좋아요] (좋아요 PR에서 채움)
-  bookmarked: boolean // 채워진 책갈피 (북마크 PR에서 채움)
+  mine: boolean // 내 게시물 → [좋아요]·[제목·소개 수정]·[비공개 전환]만
+  liked: boolean // 채워진 [좋아요]
+  bookmarked: boolean // 채워진 책갈피
   communityWritable: boolean // false(이용 제한 회원) → 버튼 모두 비활성
 }
 
@@ -206,6 +206,55 @@ export const MY_POST_PAGE_SIZE = 10 // PUB-02-04 10개씩
 /** PUB-02-04 내 게시글: GET /api/community/my-posts (게시·수정 시각 최신순) */
 export function getMyPosts(after?: number, page = 0): Promise<PageResponse<MyPostItem>> {
   return api.get<PageResponse<MyPostItem>>('/api/community/my-posts', { after, page })
+}
+
+// ---- PUB-05 좋아요·취소 (로그인 필요) ----
+
+export interface LikeResult {
+  liked: boolean
+  likeCount: number
+}
+
+/** PUB-05-01 좋아요: PUT /api/community/posts/{postId}/like (이미 눌렀으면 그대로 성공) */
+export function likePost(postId: number): Promise<LikeResult> {
+  return api.put<LikeResult>(`/api/community/posts/${postId}/like`)
+}
+
+/** PUB-05-02 좋아요 취소: DELETE /api/community/posts/{postId}/like (없으면 그대로 성공) */
+export function unlikePost(postId: number): Promise<LikeResult> {
+  return api.delete<LikeResult>(`/api/community/posts/${postId}/like`)
+}
+
+// ---- PUB-06 북마크 (로그인 필요) ----
+
+export interface BookmarkResult {
+  bookmarked: boolean
+}
+
+/** PUB-06-01 북마크 저장: PUT /api/community/posts/{postId}/bookmark (회원당 200개) */
+export function bookmarkPost(postId: number): Promise<BookmarkResult> {
+  return api.put<BookmarkResult>(`/api/community/posts/${postId}/bookmark`)
+}
+
+/** PUB-06-01 북마크 해제: DELETE /api/community/posts/{postId}/bookmark */
+export function unbookmarkPost(postId: number): Promise<BookmarkResult> {
+  return api.delete<BookmarkResult>(`/api/community/posts/${postId}/bookmark`)
+}
+
+// PUB-06-02 내 북마크 카드 한 개. 볼 수 없게 된 게시물은 visible = false, post = null
+export interface MyBookmarkItem {
+  bookmarkId: number // 이어 받기 기준
+  postId: number // 해제할 때 씀
+  visible: boolean
+  post: PostListItem | null
+  bookmarkedAt: string
+}
+
+export const BOOKMARK_PAGE_SIZE = 20 // PUB-06-02 20개씩
+
+/** PUB-06-02 내 북마크 목록: GET /api/community/bookmarks (담은 시각 최신순) */
+export function getMyBookmarks(after?: number, page = 0): Promise<PageResponse<MyBookmarkItem>> {
+  return api.get<PageResponse<MyBookmarkItem>>('/api/community/bookmarks', { after, page })
 }
 
 /** 실패 안내 문구: 서버가 보낸 규칙 위반 문구(이용 제한·소유자 아님 등)가 있으면 그 문구, 없으면 기능의 실패 문구 */

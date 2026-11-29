@@ -4,8 +4,11 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -50,6 +53,11 @@ public interface PublicPostRepository extends JpaRepository<PublicPost, Long> {
     // PUB-02-04 내 게시물 전체 수 (휴지통 여부는 서비스가 B에게 물어 뺀다)
     @Query("select p.tripId from PublicPost p where p.authorId = :authorId")
     List<Long> findTripIdsByAuthorId(@Param("authorId") Long authorId);
+
+    // PUB-05·06 좋아요·북마크 처리 중 게시물 행 잠금: 연타·동시 요청이 차례로 처리돼 좋아요 수가 두 번 오르지 않는다
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from PublicPost p where p.postId = :postId")
+    Optional<PublicPost> findByIdForUpdate(@Param("postId") Long postId);
 
     // PUB-03-01·03 최신순 첫 묶음
     @Query("""
