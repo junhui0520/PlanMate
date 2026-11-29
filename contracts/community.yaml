@@ -145,7 +145,7 @@ paths:
                           imageUrl: null
                           cityName: "도쿄"
                           days: 4
-                          authorNickname: "지은"
+                          authorNickname: "여행자"
                           likeCount: 12
                           publishedAt: "2026-10-20T10:00:00"
                           updatedAt: "2026-10-28T14:05:00"
@@ -203,7 +203,7 @@ paths:
                       cityName: "도쿄"
                       mapProvider: "GOOGLE"
                       days: 4
-                      authorNickname: "지은"
+                      authorNickname: "여행자"
                       likeCount: 12
                       publishedAt: "2026-10-20T10:00:00"
                       updatedAt: "2026-10-28T14:05:00"
@@ -723,7 +723,7 @@ components:
   schemas:
     PostListResponse:
       type: object
-      description: "공개 목록 카드 한 개 (PUB-03-01). 카드: 사진 / 제목(최대 2줄) / \"도쿄 · 3일\" / \"지은 · 좋아요 12 · 수정 10.28\""
+      description: "공개 목록 카드 한 개 (PUB-03-01). 카드: 사진 / 제목(최대 2줄) / \"도쿄 · 3일\" / \"여행자 · 좋아요 12 · 수정 10.28\""
       required: [postId, title, imageUrl, cityName, days, authorNickname, likeCount, publishedAt, updatedAt]
       properties:
         postId:
