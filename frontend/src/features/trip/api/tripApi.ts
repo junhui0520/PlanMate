@@ -1,5 +1,5 @@
 /*
- * 여행 서버 호출 (TRP-01 여행 만들기, TRP-02-01 내 여행 목록, TRP-02-02 여행 상세 진입, TRP-03-01·03 정보 수정·기간 변경).
+ * 여행 서버 호출 (TRP-01 여행 만들기, TRP-02-01 내 여행 목록, TRP-02-02 여행 상세 진입, TRP-03-01·03 정보 수정·기간 변경, TRP-05-01 여행 삭제).
  * 약속: contracts/trip.yaml
  * 화면 파일은 이 파일의 함수만 부른다(서버 주소·모양을 화면에 흩어 놓지 않기 위해).
  *
@@ -14,6 +14,7 @@ import {
   mockCreateTrip,
   mockGetMyTrips,
   mockChangeTripPeriod,
+  mockDeleteTrip,
   mockGetTripDetail,
   mockUpdateTripInfo,
   mockSearchCities,
@@ -191,4 +192,10 @@ export function updateTripInfo(tripId: number, request: TripUpdateRequest): Prom
 export function changeTripPeriod(tripId: number, request: TripPeriodChangeRequest): Promise<TripDetailResponse> {
   if (USE_MOCK) return mockChangeTripPeriod(tripId, request);
   return api.put<TripDetailResponse>(`/api/trips/${tripId}/period`, request);
+}
+
+/** TRP-05-01 여행 삭제 = 휴지통으로 옮기기 (소유자만). 소유자가 아니면 ApiError(code = 'TRIP_DELETE_OWNER_ONLY', 403) */
+export function deleteTrip(tripId: number): Promise<void> {
+  if (USE_MOCK) return mockDeleteTrip(tripId);
+  return api.delete<void>(`/api/trips/${tripId}`);
 }
