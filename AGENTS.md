@@ -6,8 +6,8 @@ AI 코딩 도구가 이 레포에서 코드를 쓰기 전에 읽는 팀 공통 �
 
 ## 1. 기준 문서
 
-- 세부기능정의서 v33 (세부 기능 142개): 기능 동작, 검증 규칙, 안내 문구의 기준. `docs/세부기능정의서_v33.xlsx`
-- DB설계서 v7 (테이블 38개): `docs/DB설계서_v7.xlsx`. `backend/src/main/resources/db/schema.sql`이 같은 내용
+- 세부기능정의서 v34 (세부 기능 142개): 기능 동작, 검증 규칙, 안내 문구의 기준. `docs/세부기능정의서_v34.xlsx`
+- DB설계서 v8 (테이블 38개): `docs/DB설계서_v8.xlsx`. `backend/src/main/resources/db/schema.sql`이 같은 내용
 - 폴더 구조: `docs/PlanMate_폴더구조4.md` (클래스·파일 이름도 여기 적힌 그대로 쓴다)
 - API 약속: `contracts/<기능 폴더 이름>.yaml`
 - 문서가 레포에 없으면 사람에게 해당 기능 ID 내용을 달라고 한다.
@@ -145,6 +145,8 @@ E 파트 기능은 A 파트 팀원이 구현한다. 그래서 담당은 A·B·C�
 ## 7. 프론트 규칙
 
 - 서버 호출은 `shared/api/client.ts`를 거친다(서버 주소·로그인 쿠키·공통 에러 처리). 각 기능은 `api/<기능>Api.ts`에 함수로 둔다. POST·PUT·PATCH·DELETE의 CSRF 헤더(`X-XSRF-TOKEN`)는 client.ts가 자동으로 붙인다.
+- 로그인이 필요한 API가 401 `LOGIN_REQUIRED`를 보내면 client.ts가 "로그인이 필요해요." 안내 뒤 `/login?returnTo=지금 주소`로 보낸다. 각 화면에서 401을 따로 처리하거나 로그인 화면으로 직접 보내지 않는다.
+- 로그인 여부·내 정보(memberId·nickname·systemRole)는 `features/auth/hooks/useAuth.ts`로 읽는다(예: 메인 화면의 비회원/회원 분기). `/api/auth/me`를 화면에서 따로 부르지 않는다.
 - `VITE_` 환경변수는 `frontend/.env.local`에 둔다(Vite는 레포 맨 위 .env를 읽지 않는다).
 - 실시간 연결은 `shared/api/websocket.ts`를 거친다.
 - 공통 부품(Button, Input, Modal, ConfirmDialog, Toast, Loading, EmptyState)은 `shared/components` 것을 쓴다. 기능 폴더에 같은 부품을 또 만들지 않는다. 상태 창은 `useToast()`(`shared/hooks/useToast.ts`)로 띄운다.

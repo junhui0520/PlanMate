@@ -358,6 +358,158 @@ a {
   font-weight: var(--font-weight-bold);
 }
 
+/* ===== 로그인·가입 화면 (features/auth, Figma A-01: 가운데 정렬 카드 폭 400) ===== */
+.pm-auth {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-8) 0;
+}
+
+.pm-auth__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: var(--auth-card-width);
+}
+
+.pm-auth__title {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.pm-auth__wide {
+  width: 100%;
+}
+
+.pm-auth__links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.pm-auth__divider {
+  border: none;
+  border-top: 1px solid var(--color-border);
+}
+
+.pm-auth__social {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* 비밀번호 칸: 눈 버튼을 입력칸 오른쪽 안에 둔다 (PasswordInput.tsx, ACC-02-01) */
+.pm-auth__password {
+  position: relative;
+}
+
+.pm-auth__password .pm-field__input {
+  padding-right: var(--space-8);
+}
+
+.pm-auth__eye {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.pm-auth__eye:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+/* 회원가입 카드 폭 480 (Figma A-02) */
+.pm-auth__card--wide {
+  max-width: var(--auth-card-width-wide);
+}
+
+/* 입력칸 + 오른쪽 버튼 한 줄: 이메일 줄·인증번호 줄 (ACC-01-02·03) */
+.pm-auth__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pm-auth__row > .pm-field__input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* 이메일 [아이디] @ [도메인] [드롭박스] (EmailInput.tsx, ACC-01-01) */
+.pm-auth__email {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pm-auth__email > .pm-field__input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.pm-auth__at {
+  color: var(--color-text-sub);
+}
+
+.pm-auth__select {
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+}
+
+.pm-auth__select:focus {
+  outline: none;
+  border-color: var(--color-border-strong);
+}
+
+.pm-auth__select:disabled {
+  background: var(--color-bg-sub);
+  color: var(--color-text-disabled);
+}
+
+/* 필수 동의 테두리 상자 + 체크박스 (ACC-01-01) */
+.pm-auth__agree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.pm-auth__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-md);
+  cursor: pointer;
+}
+
+.pm-auth__check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
 /* ===== 빈 상태 (EmptyState.tsx) ===== */
 .pm-empty {
   display: flex;

@@ -51,6 +51,8 @@
   --layout-max-width: 1280px;
   --gnb-height: 60px;
   --side-menu-width: 220px;
+  --auth-card-width: 400px; /* 로그인 카드 폭 (Figma A-01) */
+  --auth-card-width-wide: 480px; /* 회원가입 카드 폭 (Figma A-02) */
 
   /* 겹침 순서 */
   --z-gnb: 100;

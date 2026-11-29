@@ -1,0 +1,380 @@
+package com.planmate.auth.service;
+
+import com.planmate.auth.client.OAuthClient;
+import com.planmate.auth.client.OAuthClient.OAuthProfile;
+import com.planmate.auth.dto.SocialSignupInfoResponse;
+import com.planmate.auth.dto.SocialSignupRequest;
+import com.planmate.auth.service.OAuthService.OAuthState;
+import com.planmate.auth.service.OAuthService.PendingSignup;
+import com.planmate.auth.service.OAuthService.SocialLoginResult;
+import com.planmate.common.exception.BusinessException;
+import com.planmate.common.exception.ErrorCode;
+import com.planmate.member.entity.Member;
+import com.planmate.member.entity.Member.Provider;
+import com.planmate.member.repository.MemberRepository;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.sql.SQLIntegrityConstraintViolationException;
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+/** ACC-03-01·02 소셜 인증 시작·복귀·최초 가입 (DB·외부 호출 없이) */
+@ExtendWith(MockitoExtension.class)
+class OAuthServiceTest {
+
+    private static final String PROVIDER_USER_ID = "kakao-user-1";
+
+    @Mock
+    private OAuthClient oauthClient;
+
+    @Mock
+    private MemberRepository memberRepository;
+
+    private final AuthHasher authHasher = new AuthHasher("test-secret");
+    private OAuthService service;
+    private MockHttpSession session;
+
+    @BeforeEach
+    void setUp() {
+        service = new OAuthService(oauthClient, memberRepository, authHasher);
+        session = new MockHttpSession();
+    }
+
+    // ===== start =====
+
+    @Test
+    void start는_state_해시와_returnTo_10분_만료를_세션에_저장하고_인증_주소를_돌려준다() {
+        String state = start(Provider.KAKAO, "/trips/3?tab=1");
+
+        OAuthState saved = savedState();
+        assertThat(saved.provider()).isEqualTo(Provider.KAKAO);
+        assertThat(saved.stateHash()).isEqualTo(authHasher.sha256Hex(state)).isNotEqualTo(state);
+        assertThat(saved.returnTo()).isEqualTo("/trips/3?tab=1");
+        assertThat(saved.expiresAt()).isBetween(LocalDateTime.now().plusMinutes(9), LocalDateTime.now().plusMinutes(10));
+        // 32바이트 → Base64 URL 패딩 없이 43자
+        assertThat(state).hasSize(43).matches("^[A-Za-z0-9_-]+$");
+    }
+
+    @Test
+    void start를_다시_부르면_이전_state를_덮어쓴다() {
+        String first = start(Provider.KAKAO, null);
+        String second = start(Provider.NAVER, null);
+
+        assertThat(second).isNotEqualTo(first);
+        assertThat(savedState().provider()).isEqualTo(Provider.NAVER);
+        assertThat(savedState().stateHash()).isEqualTo(authHasher.sha256Hex(second));
+    }
+
+    @Test
+    void start_키가_없으면_그_제공자_실패이고_세션에_저장하지_않는다() {
+        given(oauthClient.isConfigured(Provider.GOOGLE)).willReturn(false);
+
+        assertDenied(() -> service.start(Provider.GOOGLE, null, session), ErrorCode.GOOGLE_LOGIN_FAILED);
+        assertThat(session.getAttribute(OAuthService.STATE_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void returnTo_허용_규칙에_어긋나면_오류_없이_null() {
+        for (String bad : new String[]{"https://evil.example", "//evil.example", "/\\evil", "/trips\\x", "/a\tb",
+                "/login", "/login?x=1", "/signup/social", "/oauth/callback/kakao", "/password", "trips", ""}) {
+            start(Provider.KAKAO, bad);
+            assertThat(savedState().returnTo()).as(bad).isNull();
+        }
+        start(Provider.KAKAO, "/loginx");
+        assertThat(savedState().returnTo()).isEqualTo("/loginx");
+    }
+
+    // ===== callback: state 검사 (일회용) =====
+
+    @Test
+    void callback_세션에_state가_없으면_실패() {
+        assertDenied(() -> service.callback(Provider.KAKAO, "c", "s", session), ErrorCode.KAKAO_LOGIN_FAILED);
+        assertDenied(() -> service.callback(Provider.KAKAO, "c", "s", null), ErrorCode.KAKAO_LOGIN_FAILED);
+        verify(oauthClient, never()).fetchProfile(any(), anyString(), anyString());
+    }
+
+    @Test
+    void callback_state가_틀리면_실패하고_state가_지워져_맞는_값으로_다시_불러도_실패() {
+        String state = start(Provider.KAKAO, null);
+
+        assertDenied(() -> service.callback(Provider.KAKAO, "c", "wrong", session), ErrorCode.KAKAO_LOGIN_FAILED);
+        assertThat(session.getAttribute(OAuthService.STATE_ATTRIBUTE)).isNull();
+        assertDenied(() -> service.callback(Provider.KAKAO, "c", state, session), ErrorCode.KAKAO_LOGIN_FAILED);
+        verify(oauthClient, never()).fetchProfile(any(), anyString(), anyString());
+    }
+
+    @Test
+    void callback_만료된_state는_실패하고_지워진다() {
+        String state = start(Provider.NAVER, null);
+        OAuthState saved = savedState();
+        session.setAttribute(OAuthService.STATE_ATTRIBUTE, new OAuthState(saved.provider(), saved.stateHash(),
+                null, LocalDateTime.now().minusSeconds(1)));
+
+        assertDenied(() -> service.callback(Provider.NAVER, "c", state, session), ErrorCode.NAVER_LOGIN_FAILED);
+        assertThat(session.getAttribute(OAuthService.STATE_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void callback_시작한_제공자와_다르면_그_제공자_실패하고_지워진다() {
+        String state = start(Provider.KAKAO, null);
+
+        assertDenied(() -> service.callback(Provider.GOOGLE, "c", state, session), ErrorCode.GOOGLE_LOGIN_FAILED);
+        assertThat(session.getAttribute(OAuthService.STATE_ATTRIBUTE)).isNull();
+        assertDenied(() -> service.callback(Provider.KAKAO, "c", state, session), ErrorCode.KAKAO_LOGIN_FAILED);
+    }
+
+    // ===== callback: 회원 찾기 =====
+
+    @Test
+    void callback_ACTIVE_회원이면_그_회원과_returnTo를_돌려주고_state를_지운다() {
+        String state = start(Provider.KAKAO, "/trips");
+        Member member = socialMember(Member.Status.ACTIVE);
+        given(oauthClient.fetchProfile(Provider.KAKAO, "code", state)).willReturn(new OAuthProfile(PROVIDER_USER_ID, "닉"));
+        given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID))
+                .willReturn(Optional.of(member));
+
+        SocialLoginResult result = service.callback(Provider.KAKAO, "code", state, session);
+
+        assertThat(result.isSignupRequired()).isFalse();
+        assertThat(result.member()).isSameAs(member);
+        assertThat(result.returnTo()).isEqualTo("/trips");
+        assertThat(session.getAttribute(OAuthService.STATE_ATTRIBUTE)).isNull();
+        assertThat(session.getAttribute(OAuthService.PENDING_SIGNUP_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void callback_WITHDRAWN_회원이면_ACCOUNT_UNAVAILABLE() {
+        String state = start(Provider.KAKAO, null);
+        given(oauthClient.fetchProfile(Provider.KAKAO, "code", state)).willReturn(new OAuthProfile(PROVIDER_USER_ID, null));
+        given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID))
+                .willReturn(Optional.of(socialMember(Member.Status.WITHDRAWN)));
+
+        assertDenied(() -> service.callback(Provider.KAKAO, "code", state, session), ErrorCode.ACCOUNT_UNAVAILABLE);
+    }
+
+    @Test
+    void callback_처음이면_가입_대기를_10분_저장하고_SIGNUP_REQUIRED() {
+        String state = start(Provider.GOOGLE, "/trips/9");
+        given(oauthClient.fetchProfile(Provider.GOOGLE, "code", state))
+                .willReturn(new OAuthProfile("google-sub-1", "Google User"));
+        given(memberRepository.findByProviderAndProviderUserId(Provider.GOOGLE, "google-sub-1")).willReturn(Optional.empty());
+
+        SocialLoginResult result = service.callback(Provider.GOOGLE, "code", state, session);
+
+        assertThat(result.isSignupRequired()).isTrue();
+        assertThat(result.returnTo()).isNull();
+        PendingSignup pending = (PendingSignup) session.getAttribute(OAuthService.PENDING_SIGNUP_ATTRIBUTE);
+        assertThat(pending.provider()).isEqualTo(Provider.GOOGLE);
+        assertThat(pending.providerUserId()).isEqualTo("google-sub-1");
+        assertThat(pending.suggestedNickname()).isEqualTo("Google User");
+        assertThat(pending.returnTo()).isEqualTo("/trips/9");
+        assertThat(pending.expiresAt()).isBetween(LocalDateTime.now().plusMinutes(9), LocalDateTime.now().plusMinutes(10));
+        assertThat(pending.toString()).doesNotContain("google-sub-1");
+        verify(memberRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void callback_제공자_실패는_그대로_전달되고_state는_이미_지워져_있다() {
+        String state = start(Provider.NAVER, null);
+        given(oauthClient.fetchProfile(Provider.NAVER, "code", state))
+                .willThrow(new BusinessException(ErrorCode.NAVER_LOGIN_FAILED));
+
+        assertDenied(() -> service.callback(Provider.NAVER, "code", state, session), ErrorCode.NAVER_LOGIN_FAILED);
+        assertThat(session.getAttribute(OAuthService.STATE_ATTRIBUTE)).isNull();
+    }
+
+    // ===== 가입 대기 조회 =====
+
+    @Test
+    void findPendingSignup_있으면_제공자와_제안_닉네임() {
+        putPending(LocalDateTime.now().plusMinutes(5));
+
+        SocialSignupInfoResponse info = service.findPendingSignup(session);
+
+        assertThat(info.provider()).isEqualTo("KAKAO");
+        assertThat(info.suggestedNickname()).isEqualTo("카카오닉");
+    }
+
+    @Test
+    void findPendingSignup_만료면_null이고_지운다_세션이_없어도_null() {
+        putPending(LocalDateTime.now().minusSeconds(1));
+
+        assertThat(service.findPendingSignup(session)).isNull();
+        assertThat(session.getAttribute(OAuthService.PENDING_SIGNUP_ATTRIBUTE)).isNull();
+        assertThat(service.findPendingSignup(null)).isNull();
+    }
+
+    // ===== signup =====
+
+    @Test
+    void signup_가입_대기가_없거나_만료면_SOCIAL_SIGNUP_EXPIRED() {
+        assertDenied(() -> service.signup(request("여행자"), session), ErrorCode.SOCIAL_SIGNUP_EXPIRED);
+        assertDenied(() -> service.signup(request("여행자"), null), ErrorCode.SOCIAL_SIGNUP_EXPIRED);
+
+        putPending(LocalDateTime.now().minusSeconds(1));
+        assertDenied(() -> service.signup(request("여행자"), session), ErrorCode.SOCIAL_SIGNUP_EXPIRED);
+        verify(memberRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void signup_성공하면_소셜_회원_칸_값과_returnTo_가입_대기는_지운다() {
+        putPending(LocalDateTime.now().plusMinutes(5));
+        given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID)).willReturn(Optional.empty());
+
+        SocialLoginResult result = service.signup(request("여행자_1"), session);
+
+        ArgumentCaptor<Member> captor = ArgumentCaptor.forClass(Member.class);
+        verify(memberRepository).saveAndFlush(captor.capture());
+        Member saved = captor.getValue();
+        assertThat(saved.getProvider()).isEqualTo(Provider.KAKAO);
+        assertThat(saved.getProviderUserId()).isEqualTo(PROVIDER_USER_ID);
+        assertThat(saved.getNickname()).isEqualTo("여행자_1");
+        assertThat(saved.getSystemRole()).isEqualTo(Member.SystemRole.USER);
+        assertThat(saved.getStatus()).isEqualTo(Member.Status.ACTIVE);
+        assertThat(saved.getEmailNormalized()).isNull();
+        assertThat(saved.getPasswordHash()).isNull();
+        assertThat(result.member()).isSameAs(saved);
+        assertThat(result.returnTo()).isEqualTo("/trips");
+        assertThat(session.getAttribute(OAuthService.PENDING_SIGNUP_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void signup_같은_소셜_회원이_이미_있으면_새로_만들지_않고_그_회원() {
+        putPending(LocalDateTime.now().plusMinutes(5));
+        Member existing = socialMember(Member.Status.ACTIVE);
+        given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID))
+                .willReturn(Optional.of(existing));
+
+        SocialLoginResult result = service.signup(request("여행자"), session);
+
+        assertThat(result.member()).isSameAs(existing);
+        verify(memberRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void signup_이미_있는_회원이_WITHDRAWN이면_ACCOUNT_UNAVAILABLE() {
+        putPending(LocalDateTime.now().plusMinutes(5));
+        given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID))
+                .willReturn(Optional.of(socialMember(Member.Status.WITHDRAWN)));
+
+        assertDenied(() -> service.signup(request("여행자"), session), ErrorCode.ACCOUNT_UNAVAILABLE);
+    }
+
+    @Test
+    void signup_동시_처리로_UQ_MEMBER_02_위반이면_다시_찾은_기존_회원() {
+        putPending(LocalDateTime.now().plusMinutes(5));
+        Member raced = socialMember(Member.Status.ACTIVE);
+        given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID))
+                .willReturn(Optional.empty(), Optional.of(raced));
+        willThrow(uniqueViolation("UQ_MEMBER_02")).given(memberRepository).saveAndFlush(any());
+
+        SocialLoginResult result = service.signup(request("여행자"), session);
+
+        assertThat(result.member()).isSameAs(raced);
+        verify(memberRepository, times(2)).findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID);
+    }
+
+    @Test
+    void signup_다른_제약_위반은_그대로_던진다() {
+        putPending(LocalDateTime.now().plusMinutes(5));
+        given(memberRepository.findByProviderAndProviderUserId(eq(Provider.KAKAO), anyString())).willReturn(Optional.empty());
+        DataIntegrityViolationException other = uniqueViolation("UQ_MEMBER_01");
+        willThrow(other).given(memberRepository).saveAndFlush(any());
+
+        assertThatThrownBy(() -> service.signup(request("여행자"), session)).isSameAs(other);
+    }
+
+    // ===== 엔티티·세션 속성 =====
+
+    @Test
+    void createSocialMember에_EMAIL이면_예외() {
+        assertThatThrownBy(() -> Member.createSocialMember(Provider.EMAIL, "x", "여행자"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 세션_속성은_Java_직렬화로_저장_복원된다() throws Exception {
+        PendingSignup pending = new PendingSignup(Provider.NAVER, "id", "닉", "/trips", LocalDateTime.now());
+        OAuthState state = new OAuthState(Provider.NAVER, "hash", null, LocalDateTime.now());
+
+        assertThat(roundTrip(pending)).isEqualTo(pending);
+        assertThat(roundTrip(state)).isEqualTo(state);
+    }
+
+    // ===== 도우미 =====
+
+    // start를 부르고 인증 주소를 만들 때 넘긴 state 원문을 돌려준다
+    private String start(Provider provider, String returnTo) {
+        given(oauthClient.isConfigured(provider)).willReturn(true);
+        given(oauthClient.buildAuthorizationUrl(eq(provider), anyString())).willReturn("https://auth.example/authorize");
+        String url = service.start(provider, returnTo, session);
+        assertThat(url).isEqualTo("https://auth.example/authorize");
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(oauthClient, org.mockito.Mockito.atLeastOnce()).buildAuthorizationUrl(eq(provider), captor.capture());
+        return captor.getValue();
+    }
+
+    private OAuthState savedState() {
+        return (OAuthState) session.getAttribute(OAuthService.STATE_ATTRIBUTE);
+    }
+
+    private void putPending(LocalDateTime expiresAt) {
+        session.setAttribute(OAuthService.PENDING_SIGNUP_ATTRIBUTE,
+                new PendingSignup(Provider.KAKAO, PROVIDER_USER_ID, "카카오닉", "/trips", expiresAt));
+    }
+
+    private static SocialSignupRequest request(String nickname) {
+        return new SocialSignupRequest(nickname, true);
+    }
+
+    private static Member socialMember(Member.Status status) {
+        Member member = Member.createSocialMember(Provider.KAKAO, PROVIDER_USER_ID, "여행자");
+        ReflectionTestUtils.setField(member, "memberId", 1L);
+        ReflectionTestUtils.setField(member, "status", status);
+        return member;
+    }
+
+    private static DataIntegrityViolationException uniqueViolation(String name) {
+        return new DataIntegrityViolationException("could not execute statement",
+                new SQLIntegrityConstraintViolationException("ORA-00001: unique constraint (PLANMATE." + name + ") violated"));
+    }
+
+    private static Object roundTrip(Object value) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+            out.writeObject(value);
+        }
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            return in.readObject();
+        }
+    }
+
+    private static void assertDenied(ThrowingCallable call, ErrorCode expected) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BusinessException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(expected));
+    }
+}

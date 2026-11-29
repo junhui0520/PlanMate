@@ -1,0 +1,84 @@
+/*
+ * 여행 서버 호출 (TRP-01 여행 만들기). 약속: contracts/trip.yaml
+ * 화면 파일은 이 파일의 함수만 부른다(서버 주소·모양을 화면에 흩어 놓지 않기 위해).
+ *
+ * 지금은 USE_MOCK = true라서 가짜 데이터(../mockData.ts)를 돌려준다.
+ * TODO(B): 로그인(ACC-02, A)과 도시 검색 client(C)가 생기면 USE_MOCK을 false로 바꾸고 mockData.ts를 지운다.
+ *          (화면 파일은 고치지 않아도 됨)
+ */
+import { api } from '../../../shared/api/client';
+import { mockCheckTripCreatable, mockCreateTrip, mockSearchCities, mockSelectCity } from '../mockData';
+
+const USE_MOCK = true;
+
+// ===== 서버와 주고받는 모양 (contracts/trip.yaml components/schemas와 같다) =====
+
+/** 지도 제공자. 대한민국 = KAKAO, 그 밖 = GOOGLE */
+export type MapProvider = 'KAKAO' | 'GOOGLE';
+
+/** TRP-01-01 생성 가능 확인 결과 */
+export interface TripCreationCheckResponse {
+  activeTripCount: number; // 내가 참여 중인 활성 여행 수
+  maxTripCount: number; // 최대 개수 (3)
+}
+
+/** TRP-01-02 도시 검색 결과 한 줄. 화면 표시 "도쿄 · 일본" */
+export interface CitySearchResponse {
+  googlePlaceId: string;
+  cityName: string;
+  countryName: string;
+}
+
+/** TRP-01-02 선택한 도시 정보. 칸 아래 "현지 시간 UTC+9 · 지도: 구글" */
+export interface CityResponse {
+  cityId: number;
+  nameKo: string;
+  nameEn: string;
+  countryCode: string; // 예: JP
+  timezone: string; // IANA 이름, 예: Asia/Tokyo
+  utcOffset: string; // 예: +09:00
+  mapProvider: MapProvider;
+  centerLat: number;
+  centerLng: number;
+}
+
+/** TRP-01-03 여행 생성 입력 */
+export interface TripCreateRequest {
+  requestKey: string; // 같은 요청 두 번 처리 방지. 동작 1번에 1개, 다시 시도할 때는 같은 값
+  title: string;
+  cityId: number;
+  startDate: string; // "YYYY-MM-DD" (현지 날짜)
+  endDate: string;
+  peopleCount: number;
+}
+
+/** TRP-01-03 만든 여행 */
+export interface TripCreateResponse {
+  tripId: number;
+}
+
+// ===== 서버 호출 함수 =====
+
+/** TRP-01-01 생성 가능 확인. 이미 3개면 ApiError(code = 'TRIP_LIMIT_EXCEEDED', 409) */
+export function checkTripCreatable(): Promise<TripCreationCheckResponse> {
+  if (USE_MOCK) return mockCheckTripCreatable();
+  return api.get<TripCreationCheckResponse>('/api/trips/creation-check');
+}
+
+/** TRP-01-02 도시 검색 (최대 3개, 없으면 빈 배열). signal로 이전 검색을 취소할 수 있다 */
+export function searchCities(keyword: string, signal?: AbortSignal): Promise<CitySearchResponse[]> {
+  if (USE_MOCK) return mockSearchCities(keyword);
+  return api.get<CitySearchResponse[]>('/api/cities/search', { keyword }, signal);
+}
+
+/** TRP-01-02 도시 선택 (처음 고른 도시면 서버가 등록) */
+export function selectCity(googlePlaceId: string): Promise<CityResponse> {
+  if (USE_MOCK) return mockSelectCity(googlePlaceId);
+  return api.post<CityResponse>('/api/cities', { googlePlaceId });
+}
+
+/** TRP-01-03 여행 생성 */
+export function createTrip(request: TripCreateRequest): Promise<TripCreateResponse> {
+  if (USE_MOCK) return mockCreateTrip(request);
+  return api.post<TripCreateResponse>('/api/trips', request);
+}

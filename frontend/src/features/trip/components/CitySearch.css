@@ -1,0 +1,37 @@
+/* TRP-01-02 도시 검색 칸. 값은 shared/styles/variables.css */
+.trip-city-search {
+  position: relative;
+}
+
+.trip-city-search__list {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  right: 0;
+  z-index: 10;
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.trip-city-search__option,
+.trip-city-search__status {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-md);
+}
+
+.trip-city-search__option {
+  cursor: pointer;
+}
+
+.trip-city-search__option:hover,
+.trip-city-search__option.is-active {
+  background: var(--color-bg-sub);
+}
+
+.trip-city-search__status {
+  color: var(--color-text-sub);
+}

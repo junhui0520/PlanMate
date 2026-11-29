@@ -1,7 +1,7 @@
 # PlanMate 폴더 구조
 
-기준: 세부기능정의서 v33 (세부 기능 142개), DB설계서 v7 (테이블 38개)
-화면 기준: Figma 최종 와이어프레임 다섯번째 페이지 (기능정의서 v28 기준으로 그려짐, 다르면 v33 우선)
+기준: 세부기능정의서 v34 (세부 기능 142개), DB설계서 v8 (테이블 38개)
+화면 기준: Figma 최종 와이어프레임 다섯번째 페이지 (기능정의서 v28 기준으로 그려짐, 다르면 v34 우선)
 백엔드 Spring Boot + JPA + Oracle, 프론트 React + TypeScript
 
 ```
@@ -50,17 +50,20 @@ PlanMate/
 │   │   │   │   ├── EmailVerificationService.java     # 인증번호 발송·확인 (ACC-01-02·03, ACC-04-02)
 │   │   │   │   ├── LoginService.java                 # 로그인·로그아웃 (ACC-02)
 │   │   │   │   ├── OAuthService.java                 # 소셜 인증·최초 가입, state는 서버 세션에 저장 (ACC-03)
-│   │   │   │   └── PasswordService.java              # 비밀번호 변경·재설정 (ACC-04)
+│   │   │   │   ├── PasswordService.java              # 비밀번호 변경·재설정 (ACC-04)
+│   │   │   │   └── AuthHasher.java                   # 인증번호·가입 확인값·IP 해시 (HMAC-SHA256, 비밀키는 환경 변수, ACC-01-02·03)
 │   │   │   ├── client/
 │   │   │   │   ├── MailClient.java                   # 인증번호 메일 보내기
-│   │   │   │   └── OAuthClient.java                  # 카카오·네이버·구글·Apple 인증 서버 호출
+│   │   │   │   └── OAuthClient.java                  # 카카오·네이버·구글 인증 서버 호출
 │   │   │   ├── repository/
 │   │   │   │   ├── EmailVerificationRepository.java  # EMAIL_VERIFICATION (이메일 인증) 넣기·꺼내기
 │   │   │   │   └── LoginAttemptRepository.java       # LOGIN_ATTEMPT (로그인 시도 기록) 넣기·꺼내기
 │   │   │   ├── dto/
 │   │   │   │   ├── SignupRequest.java                # 가입 입력값
 │   │   │   │   ├── VerificationSendRequest.java      # 인증번호 받기 입력값
+│   │   │   │   ├── VerificationSendResponse.java     # 인증번호 받기 결과 (요청 ID·유효 시간·재발송 대기)
 │   │   │   │   ├── VerificationConfirmRequest.java   # 인증번호 확인 입력값
+│   │   │   │   ├── VerificationConfirmResponse.java  # 인증번호 확인 결과 (가입 확인값·유효 시간)
 │   │   │   │   ├── LoginRequest.java                 # 로그인 입력값
 │   │   │   │   ├── LoginResponse.java                # 로그인 결과
 │   │   │   │   ├── SocialSignupRequest.java          # 소셜 최초 가입 입력값
@@ -460,7 +463,7 @@ PlanMate/
 │       │   │   │   ├── EmailInput.tsx                # 아이디 @ 도메인 두 칸 + 도메인 선택
 │       │   │   │   ├── PasswordInput.tsx             # 가림 입력 + 눈 아이콘
 │       │   │   │   ├── VerificationCodeInput.tsx     # 인증번호 6자리 + 05:00 타이머
-│       │   │   │   └── SocialLoginButtons.tsx        # 카카오·네이버·구글·Apple 버튼
+│       │   │   │   └── SocialLoginButtons.tsx        # 카카오·네이버·구글 버튼
 │       │   │   ├── api/
 │       │   │   │   └── authApi.ts                    # 가입·로그인·비밀번호 서버 호출
 │       │   │   └── hooks/
@@ -513,6 +516,7 @@ PlanMate/
 │       │   │   ├── components/
 │       │   │   │   ├── TripCard.tsx                  # 여행 카드 한 개
 │       │   │   │   ├── TripForm.tsx                  # 제목·인원·기간 입력 (생성·수정 같이 사용)
+│       │   │   │   ├── PeriodPicker.tsx              # 기간 달력 (여행 만들기·정보 수정·기간 변경 같이 사용, TRP-01-01·03-01·03-03)
 │       │   │   │   ├── CitySearch.tsx                # 도시 검색·선택
 │       │   │   │   ├── TripEditModal.tsx             # 여행 정보 수정 창
 │       │   │   │   └── PeriodChangeModal.tsx         # 기간 변경 확인 창

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link, Outlet, useLocation, useMatches } from 'react-router';
 import { Button } from '../../shared/components/Button';
+import { useAuth, useLogoutButton, useUnauthorizedRedirect } from '../../features/auth/hooks/useAuth';
 
 /** 경로 묶음의 handle에 달아서 좌측 메뉴를 붙인다. 예: { path: 'mypage', handle: { sideMenu: 'mypage' } } */
 export type MainLayoutHandle = { sideMenu?: 'mypage' | 'cs' };
@@ -31,12 +32,6 @@ const CS_MENU: SideMenuItem[] = [
       (pathname === '/cs/inquiries' || pathname.startsWith('/cs/inquiries/')) && pathname !== '/cs/inquiries/new',
   },
 ];
-
-// TODO(ACC-02-01·ACC-07-01): features/auth/hooks/useAuth로 교체 (pjh/login)
-// 지금은 항상 null이라 비회원 GNB가 보이는 게 정상
-function useGnbMember(): { nickname: string; isAdmin: boolean } | null {
-  return null;
-}
 
 function isMainLayoutHandle(handle: unknown): handle is MainLayoutHandle {
   return (
@@ -97,16 +92,18 @@ export function SideMenu({ title, items }: SideMenuProps) {
 
 /** 일반 화면 공통 틀: GNB + (좌측 메뉴) + 본문 */
 export function MainLayout() {
-  const member = useGnbMember();
+  // 로그인 상태 (ACC-02-01). loading 동안은 GNB 오른쪽·내 여행을 비워 비회원 버튼이 깜빡이지 않게 한다
+  const { status, member, isAdmin } = useAuth();
+  const loading = status === 'loading';
+  // 401 LOGIN_REQUIRED → 로그인 화면 (ACC-07-01)
+  useUnauthorizedRedirect();
+  // 로그아웃 (ACC-02-02)
+  const { pending: loggingOut, onLogout } = useLogoutButton();
   const matches = useMatches();
   const sideMenu = matches
     .map((match) => match.handle)
     .filter(isMainLayoutHandle)
     .at(-1)?.sideMenu;
-
-  const handleLogout = () => {
-    // TODO(ACC-02-02): 로그아웃 (pjh/login)
-  };
 
   return (
     <div className="pm-layout">
@@ -116,7 +113,7 @@ export function MainLayout() {
             <Link to="/" className="pm-gnb__logo">
               LOGO
             </Link>
-            {member && (
+            {!loading && member && (
               <GnbLink to="/trips" activePrefix="/trips">
                 내 여행
               </GnbLink>
@@ -129,11 +126,11 @@ export function MainLayout() {
             </GnbLink>
           </nav>
           <div className="pm-gnb__right">
-            {member ? (
+            {loading ? null : member ? (
               <>
                 {/* TODO(SUP-03-01): features/notification/components/NotificationBell */}
-                {/* ACC-07-03 일반 회원에게 관리자 메뉴 숨김. 실제 판정은 pjh/security */}
-                {member.isAdmin && (
+                {/* ACC-07-03 일반 회원에게 관리자 메뉴 숨김. 실제 판정은 서버(AdminAccessChecker) */}
+                {isAdmin && (
                   <GnbLink to="/admin" activePrefix="/admin">
                     관리자
                   </GnbLink>
@@ -141,7 +138,7 @@ export function MainLayout() {
                 <GnbLink to="/mypage" activePrefix="/mypage">
                   내 정보
                 </GnbLink>
-                <Button variant="text" onClick={handleLogout}>
+                <Button variant="text" onClick={onLogout} loading={loggingOut}>
                   로그아웃
                 </Button>
               </>

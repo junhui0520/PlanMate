@@ -13,4 +13,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     /** 이메일 계정 조회 (ACC-02-01 로그인). PROVIDER·비밀번호 해시 검사는 호출하는 쪽에서 한다 */
     Optional<Member> findByEmailNormalized(String emailNormalized);
+
+    /** 소셜 계정 조회 (ACC-03-01·02). 같은 제공자 + 같은 제공자 회원 ID는 한 회원(UQ_MEMBER_02) */
+    Optional<Member> findByProviderAndProviderUserId(Member.Provider provider, String providerUserId);
 }
