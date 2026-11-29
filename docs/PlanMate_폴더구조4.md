@@ -1,7 +1,7 @@
 # PlanMate 폴더 구조
 
-기준: 세부기능정의서 v33 (세부 기능 142개), DB설계서 v7 (테이블 38개)
-화면 기준: Figma 최종 와이어프레임 다섯번째 페이지 (기능정의서 v28 기준으로 그려짐, 다르면 v33 우선)
+기준: 세부기능정의서 v34 (세부 기능 142개), DB설계서 v8 (테이블 38개)
+화면 기준: Figma 최종 와이어프레임 다섯번째 페이지 (기능정의서 v28 기준으로 그려짐, 다르면 v34 우선)
 백엔드 Spring Boot + JPA + Oracle, 프론트 React + TypeScript
 
 ```
@@ -54,7 +54,7 @@ PlanMate/
 │   │   │   │   └── AuthHasher.java                   # 인증번호·가입 확인값·IP 해시 (HMAC-SHA256, 비밀키는 환경 변수, ACC-01-02·03)
 │   │   │   ├── client/
 │   │   │   │   ├── MailClient.java                   # 인증번호 메일 보내기
-│   │   │   │   └── OAuthClient.java                  # 카카오·네이버·구글·Apple 인증 서버 호출
+│   │   │   │   └── OAuthClient.java                  # 카카오·네이버·구글 인증 서버 호출
 │   │   │   ├── repository/
 │   │   │   │   ├── EmailVerificationRepository.java  # EMAIL_VERIFICATION (이메일 인증) 넣기·꺼내기
 │   │   │   │   └── LoginAttemptRepository.java       # LOGIN_ATTEMPT (로그인 시도 기록) 넣기·꺼내기
@@ -463,7 +463,7 @@ PlanMate/
 │       │   │   │   ├── EmailInput.tsx                # 아이디 @ 도메인 두 칸 + 도메인 선택
 │       │   │   │   ├── PasswordInput.tsx             # 가림 입력 + 눈 아이콘
 │       │   │   │   ├── VerificationCodeInput.tsx     # 인증번호 6자리 + 05:00 타이머
-│       │   │   │   └── SocialLoginButtons.tsx        # 카카오·네이버·구글·Apple 버튼
+│       │   │   │   └── SocialLoginButtons.tsx        # 카카오·네이버·구글 버튼
 │       │   │   ├── api/
 │       │   │   │   └── authApi.ts                    # 가입·로그인·비밀번호 서버 호출
 │       │   │   └── hooks/

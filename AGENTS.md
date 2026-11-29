@@ -6,8 +6,8 @@ AI 코딩 도구가 이 레포에서 코드를 쓰기 전에 읽는 팀 공통 �
 
 ## 1. 기준 문서
 
-- 세부기능정의서 v33 (세부 기능 142개): 기능 동작, 검증 규칙, 안내 문구의 기준. `docs/세부기능정의서_v33.xlsx`
-- DB설계서 v7 (테이블 38개): `docs/DB설계서_v7.xlsx`. `backend/src/main/resources/db/schema.sql`이 같은 내용
+- 세부기능정의서 v34 (세부 기능 142개): 기능 동작, 검증 규칙, 안내 문구의 기준. `docs/세부기능정의서_v34.xlsx`
+- DB설계서 v8 (테이블 38개): `docs/DB설계서_v8.xlsx`. `backend/src/main/resources/db/schema.sql`이 같은 내용
 - 폴더 구조: `docs/PlanMate_폴더구조4.md` (클래스·파일 이름도 여기 적힌 그대로 쓴다)
 - API 약속: `contracts/<기능 폴더 이름>.yaml`
 - 문서가 레포에 없으면 사람에게 해당 기능 ID 내용을 달라고 한다.
