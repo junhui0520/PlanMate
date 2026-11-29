@@ -1,7 +1,7 @@
-// 커뮤니티 서버 호출 (PUB-01 공유·게시, PUB-02 내 게시물, PUB-03 공개 목록·검색·정렬, PUB-04 공개 상세, PUB-05 좋아요, PUB-06 북마크). 약속: contracts/community.yaml
+// 커뮤니티 서버 호출 (PUB-01 공유·게시, PUB-02 내 게시물, PUB-03 공개 목록·검색·정렬, PUB-04 공개 상세, PUB-05 좋아요, PUB-06 북마크, PUB-08 댓글). 약속: contracts/community.yaml
 // 화면 파일은 이 파일의 함수만 부른다. 실패하면 ApiError(shared/api/client)가 나가고 message에 서버 안내 문구가 들어 있다.
-// 공유·게시·내 게시물·좋아요·북마크는 로그인 필요.
-// TODO(A에 요청): 목록·상세는 비회원도 봐야 한다. SecurityConfig에서 열어 주기 전까지는 로그인이 필요하다
+// 공유·게시·내 게시물·좋아요·북마크·댓글 쓰기는 로그인 필요.
+// TODO(A에 요청): 목록·상세·댓글 목록은 비회원도 봐야 한다. SecurityConfig에서 열어 주기 전까지는 로그인이 필요하다
 //                 (401이면 client.ts가 로그인 화면으로 보냄).
 import { api, ApiError, type PageResponse } from '../../../shared/api/client'
 
@@ -255,6 +255,41 @@ export const BOOKMARK_PAGE_SIZE = 20 // PUB-06-02 20개씩
 /** PUB-06-02 내 북마크 목록: GET /api/community/bookmarks (담은 시각 최신순) */
 export function getMyBookmarks(after?: number, page = 0): Promise<PageResponse<MyBookmarkItem>> {
   return api.get<PageResponse<MyBookmarkItem>>('/api/community/bookmarks', { after, page })
+}
+
+// ---- PUB-08 공개 댓글 ----
+
+// 댓글 한 개: 닉네임 · 내용 · 작성 시각, 고쳤으면 "수정됨". 내용은 글자로만 표시(HTML 실행 안 함)
+export interface CommentItem {
+  commentId: number
+  content: string
+  authorNickname: string | null // TODO(A)
+  createdAt: string
+  edited: boolean
+  mine: boolean // 내 댓글이면 [···] [수정] [삭제]
+}
+
+export const COMMENT_PAGE_SIZE = 20 // PUB-08-02 20개씩
+export const COMMENT_MAX = 500 // PUB-08-01 1~500자
+
+/** PUB-08-02 댓글 목록: GET /api/community/posts/{postId}/comments (오래된 순) */
+export function getComments(postId: number, after?: number, page = 0): Promise<PageResponse<CommentItem>> {
+  return api.get<PageResponse<CommentItem>>(`/api/community/posts/${postId}/comments`, { after, page })
+}
+
+/** PUB-08-01 댓글 작성: POST /api/community/posts/{postId}/comments (같은 회원 10초에 1개, 넘으면 429 + Retry-After) */
+export function writeComment(postId: number, content: string): Promise<CommentItem> {
+  return api.post<CommentItem>(`/api/community/posts/${postId}/comments`, { content })
+}
+
+/** PUB-08-03 본인 댓글 수정: PUT /api/community/comments/{commentId} */
+export function editComment(commentId: number, content: string): Promise<CommentItem> {
+  return api.put<CommentItem>(`/api/community/comments/${commentId}`, { content })
+}
+
+/** PUB-08-04 본인 댓글 삭제: DELETE /api/community/comments/{commentId} */
+export async function deleteComment(commentId: number): Promise<void> {
+  await api.delete<null>(`/api/community/comments/${commentId}`)
 }
 
 /** 실패 안내 문구: 서버가 보낸 규칙 위반 문구(이용 제한·소유자 아님 등)가 있으면 그 문구, 없으면 기능의 실패 문구 */

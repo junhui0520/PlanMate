@@ -83,7 +83,7 @@ public enum ErrorCode {
     PUBLIC_POST_NOT_VISIBLE(HttpStatus.NOT_FOUND, "볼 수 없는 게시물이에요."),
     // PUB-05-01 좋아요: 이용 제한 회원
     LIKE_RESTRICTED(HttpStatus.FORBIDDEN, "이용 제한 중에는 좋아요를 누를 수 없어요."),
-    // PUB-02-02 비공개 전환·PUB-02-05 제목 수정·PUB-05-02 좋아요 취소·PUB-06-01 북마크: 이용 제한 회원
+    // PUB-02-02 비공개 전환·PUB-02-05 제목 수정·PUB-05-02 좋아요 취소·PUB-06-01 북마크·PUB-08-04 댓글 삭제: 이용 제한 회원
     //   (공통 COMMUNITY_RESTRICTED와 문구가 달라 따로 둠)
     COMMUNITY_FEATURE_RESTRICTED(HttpStatus.FORBIDDEN, "이용 제한 중에는 커뮤니티 기능을 쓸 수 없어요."),
     // PUB-06-01 북마크 회원당 200개
@@ -96,6 +96,12 @@ public enum ErrorCode {
     POST_TRIP_TRASHED(HttpStatus.CONFLICT, "휴지통에 있는 여행은 게시할 수 없어요."),
     // PUB-02-03 관리자가 비공개로 바꾼 게시물은 소유자가 다시 공유할 수 없음
     POST_ADMIN_HIDDEN(HttpStatus.FORBIDDEN, "관리자가 비공개로 바꾼 게시물이라 다시 공유할 수 없어요."),
+    // PUB-08-01·03·04 공개 댓글
+    COMMENT_RESTRICTED(HttpStatus.FORBIDDEN, "이용 제한 중에는 댓글을 쓸 수 없어요."),
+    COMMENT_EDIT_RESTRICTED(HttpStatus.FORBIDDEN, "이용 제한 중에는 댓글을 고칠 수 없어요."),
+    COMMENT_TOO_FAST(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 등록해 주세요."),
+    COMMENT_EDIT_FORBIDDEN(HttpStatus.FORBIDDEN, "내가 쓴 댓글만 고칠 수 있어요."),
+    COMMENT_DELETE_FORBIDDEN(HttpStatus.FORBIDDEN, "내가 쓴 댓글만 지울 수 있어요."),
 
     ;
 
