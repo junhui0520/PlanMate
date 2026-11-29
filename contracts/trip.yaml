@@ -6,8 +6,8 @@ info:
   description: |
     여행 생성·목록·수정·삭제 API 약속. 기준: 세부기능정의서 v33 TRP-01~05, DB설계서 v7 TRIP·TRIP_DAY·CITY.
     응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
-    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장), TRP-02-01 내 여행 목록·검색, TRP-02-02 여행 상세 진입, TRP-03-01 여행 정보 수정, TRP-03-03 기간 변경 확정, TRP-05-01 여행 삭제
-    - 다른 기능(TRP-02-03, TRP-05-02~05)은 만들 때 이 파일에 더한다.
+    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장), TRP-02-01 내 여행 목록·검색, TRP-02-02 여행 상세 진입, TRP-03-01 여행 정보 수정, TRP-03-03 기간 변경 확정, TRP-05-01 여행 삭제, TRP-05-02 휴지통 목록, TRP-05-03 복원
+    - 다른 기능(TRP-02-03, TRP-05-04·05)은 만들 때 이 파일에 더한다.
 
     ## 이 파일에서 쓰는 B 파트 에러 코드
     | 상수 | HTTP 상태 | 문구 | 기능 ID |
@@ -22,6 +22,8 @@ info:
     | TRIP_PERIOD_CHANGE_FAILED | 500 | 기간을 바꾸지 못했어요. 다시 시도해 주세요. | TRP-03-03 |
     | TRIP_DELETE_OWNER_ONLY | 403 | 여행 삭제는 소유자만 할 수 있어요. | TRP-05-01 |
     | TRIP_DELETE_FAILED | 500 | 삭제하지 못했어요. 다시 시도해 주세요. | TRP-05-01 |
+    | TRIP_RESTORE_EXPIRED | 409 | 보관 기간이 지나 복원할 수 없어요. | TRP-05-03 |
+    | TRIP_RESTORE_LIMIT_EXCEEDED | 409 | 참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요. | TRP-05-03 |
 
 servers:
   - url: http://localhost:8080
@@ -345,6 +347,106 @@ paths:
             application/json:
               schema:
                 $ref: './common.yaml#/components/schemas/ErrorResponse'
+
+  /api/trips/trash:
+    get:
+      tags: [trip]
+      operationId: getTrash
+      summary: "TRP-05-02 휴지통 목록"
+      description: |
+        내가 소유자이고 휴지통에 있는 여행을 삭제 시각 최신순으로 돌려준다(참여자에게는 보이지 않음).
+        영구 삭제 예정 시각(삭제 시각 + 7일)이 지난 여행은 영구 삭제 작업 전이라도 나오지 않는다.
+        목록은 10개씩 나누지 않고 한 번에 준다(소유한 여행이 휴지통에 쌓이는 수가 많지 않음).
+        화면: 비어 있으면 "휴지통이 비어 있어요." + [휴지통 비우기] 비활성
+        권한: 로그인 회원 본인(이용 제한 회원 포함).
+      responses:
+        '200':
+          description: "휴지통 여행 목록 (없으면 빈 배열)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/TrashListResponse'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data:
+                      - tripId: 12
+                        title: "부산 2박 3일"
+                        cityName: "부산"
+                        startDate: "2026-12-05"
+                        endDate: "2026-12-07"
+                        deletedAt: "2026-11-29T21:15:30"
+                        purgeAt: "2026-12-06T21:15:30"
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /api/trips/{tripId}/restore:
+    post:
+      tags: [trip]
+      operationId: restoreTrip
+      summary: "TRP-05-03 여행 복원"
+      description: |
+        휴지통의 여행을 삭제 전 상태(활성)로 되돌린다. 삭제 시각은 비운다.
+        - 영구 삭제 예정 시각(삭제 시각 + 7일)이 지났으면 복원 불가 (작업 주기와 상관없이 예정 시각 기준)
+        - 복원하면 소유자의 활성 여행(참여 중 포함)이 3개를 넘으면 복원 불가 (TRP-01-01 개수 규칙과 같음)
+        - 공개 게시물: 공개 여부를 바꾸지 않았으므로 공개였으면 다시 공개 목록에 보인다(11/05 결정)
+        - 참여 관계: 소유자만 남기고 모두 삭제 (A). 삭제 전 초대 링크는 폐기 상태 그대로. 복원 알림 없음
+        화면 (TRP-05-03): 확인 창 "복원하면 공개였던 여행은 다시 공개돼요. 참여자는 모두 빠지니 새 초대 링크로 다시 초대해야 해요." [취소] [복원]
+        -> 성공하면 내 여행 목록으로 이동 + "복원 완료" (3초)
+        권한: 휴지통 여행의 소유자 (이용 제한 회원 포함). 아니면 RESOURCE_NOT_ACCESSIBLE
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: "복원됨 (data 없음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          description: "휴지통에 없거나 내가 소유자가 아닌 여행 (RESOURCE_NOT_ACCESSIBLE)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: "보관 기간 지남(TRIP_RESTORE_EXPIRED) 또는 여행 개수 초과(TRIP_RESTORE_LIMIT_EXCEEDED). 화면은 message를 안내 메시지로 띄운다"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                TRIP_RESTORE_EXPIRED:
+                  value:
+                    success: false
+                    data:
+                      code: "TRIP_RESTORE_EXPIRED"
+                      fieldErrors: []
+                    message: "보관 기간이 지나 복원할 수 없어요."
+                TRIP_RESTORE_LIMIT_EXCEEDED:
+                  value:
+                    success: false
+                    data:
+                      code: "TRIP_RESTORE_LIMIT_EXCEEDED"
+                      fieldErrors: []
+                    message: "참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요."
 
   /api/cities/search:
     get:
@@ -929,6 +1031,33 @@ components:
           $ref: './common.yaml#/components/schemas/LocalDate'
         endDate:
           $ref: './common.yaml#/components/schemas/LocalDate'
+
+    TrashListResponse:
+      type: object
+      description: |
+        TRP-05-02 휴지통 여행 한 줄. 화면: 제목 / "도시 · 기간" / "삭제 11.03 · 영구 삭제 예정 11.10 오후 07:00" / [복원] [삭제]
+      required: [tripId, title, cityName, startDate, endDate, deletedAt, purgeAt]
+      properties:
+        tripId:
+          $ref: './common.yaml#/components/schemas/Id'
+        title:
+          type: string
+          maxLength: 50
+          description: "여행 제목"
+        cityName:
+          type: string
+          maxLength: 100
+          description: "도시명 한글 (CITY.NAME_KO)"
+        startDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        endDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        deletedAt:
+          $ref: './common.yaml#/components/schemas/LocalDateTime'
+        purgeAt:
+          allOf:
+            - $ref: './common.yaml#/components/schemas/LocalDateTime'
+          description: "영구 삭제 예정 시각 = 삭제 시각 + 7일 (DB에 저장하지 않고 서버가 계산, 11/23 결정)"
 
   responses:
     TripLimitExceeded:

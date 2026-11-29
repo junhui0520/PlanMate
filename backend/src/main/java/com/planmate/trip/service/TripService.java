@@ -370,7 +370,7 @@ public class TripService {
      * TRP-01-01 내가 참여 중인 활성 여행 수 (소유·편집·조회 모두, 휴지통·참여 끝난 여행 제외).
      * TRIP_MEMBER는 A 테이블이라 내 여행 ID 목록은 A의 ParticipantService에서 받는다.
      */
-    private int countActiveTrips(Long memberId) {
+    int countActiveTrips(Long memberId) { // TRP-05-03 복원도 같은 개수 규칙을 써서 package-private
         // TODO(A에 요청): List<Long> myTripIds = participantService.findTripIdsByMember(memberId);
         List<Long> myTripIds = List.of();
         if (myTripIds.isEmpty()) {

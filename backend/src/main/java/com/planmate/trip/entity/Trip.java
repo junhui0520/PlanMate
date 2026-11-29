@@ -138,4 +138,11 @@ public class Trip {
         this.deletedAt = deletedAt;
         this.updatedBy = updatedBy;
     }
+
+    /** TRP-05-03 휴지통에서 복원: 다시 활성, 삭제 시각은 비운다 */
+    public void restore(Long updatedBy) {
+        this.status = Status.ACTIVE;
+        this.deletedAt = null;
+        this.updatedBy = updatedBy;
+    }
 }

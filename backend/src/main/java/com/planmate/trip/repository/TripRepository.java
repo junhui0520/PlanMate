@@ -22,4 +22,10 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
      * 내 여행 ID 목록은 위와 같이 A의 ParticipantService에서 받는다.
      */
     List<Trip> findByTripIdInAndStatusOrderByCreatedAtDescTripIdDesc(Collection<Long> tripIds, Trip.Status status);
+
+    /*
+     * TRP-05-02 휴지통 목록: 주어진 여행들 중 상태가 status인 여행을 삭제 시각 최신순으로.
+     * 내가 소유한 여행 ID 목록은 A의 ParticipantService에서 받는다.
+     */
+    List<Trip> findByTripIdInAndStatusOrderByDeletedAtDesc(Collection<Long> tripIds, Trip.Status status);
 }
