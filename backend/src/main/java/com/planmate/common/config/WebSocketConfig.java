@@ -1,5 +1,6 @@
 package com.planmate.common.config;
 
+import com.planmate.collab.websocket.TripSyncHandler;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;
@@ -15,13 +16,16 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 public class WebSocketConfig implements WebSocketConfigurer {
 
     private final String frontendUrl;
+    private final TripSyncHandler tripSyncHandler;
 
-    public WebSocketConfig(@Value("${planmate.frontend-url}") String frontendUrl) {
+    public WebSocketConfig(@Value("${planmate.frontend-url}") String frontendUrl, TripSyncHandler tripSyncHandler) {
         this.frontendUrl = frontendUrl;
+        this.tripSyncHandler = tripSyncHandler;
     }
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        // TODO(B에 요청): TripSyncHandler 연결 주소 등록 (COL-06-01) — registry.addHandler(tripSyncHandler, "<B가 정할 주소>").setAllowedOrigins(frontendUrl)
+        // B COL-06-01 변경 전파 (contracts/collab.yaml). /api/** 보안 규칙대로 로그인해야 연결된다
+        registry.addHandler(tripSyncHandler, "/api/ws").setAllowedOrigins(frontendUrl);
     }
 }

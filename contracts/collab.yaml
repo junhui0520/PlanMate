@@ -53,8 +53,9 @@ info:
     실제 전송은 커밋이 끝난 뒤에 한다.
     - `publishTripChange(Long tripId, ChangeType type, List<Long> targetIds, Long savedBy)`
       예: D 경비 항목 저장 후 publishTripChange(12L, BUDGET_ITEM, List.of(45L), memberId)
-    - `publishTripChange(Long tripId, ChangeType type, List<VersionedTarget> targets, Long savedBy)`
-      방문 항목·메모처럼 버전이 있는 항목 (COL-06-02 '변경 후 버전')
+    - `publishVersionedChange(Long tripId, ChangeType type, List<ChangedTarget> targets, Long savedBy)`
+      방문 항목·메모처럼 버전이 있는 항목 (COL-06-02 '변경 후 버전'). 예: List.of(new ChangedTarget(301L, 4))
+      (위와 이름이 같으면 자바에서 List<Long>과 List<ChangedTarget>을 구별하지 못해 이름을 나눔)
     - `sendUnreadCount(Long memberId, long unreadCount)`: A 알림 배지. 알림을 저장·읽음 처리한 뒤 A가 부른다
     - `disconnectFromTrip(Long tripId, Long memberId)`: 참여가 끝났을 때(나가기·내보내기·휴지통). 그 사람 화면에 TRIP_ACCESS_ENDED를 보낸다
     이름·입력은 이 약속이 정해지면 그대로 쓴다.
