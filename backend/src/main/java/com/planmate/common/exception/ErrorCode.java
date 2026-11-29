@@ -50,6 +50,12 @@ public enum ErrorCode {
     // ACC-02-01 이메일 로그인 (잘못된 이메일·비밀번호는 같은 오류, 제한 시각은 화면에 안 보여 Retry-After 없음)
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호를 확인해 주세요."),
     LOGIN_ATTEMPTS_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "로그인 시도가 많아요. 잠시 후 다시 시도해 주세요."),
+    // ACC-03-01 소셜 로그인 (제공자마다 따로. 키가 없는 제공자도 이 문구). 취소 문구는 화면이 처리
+    KAKAO_LOGIN_FAILED(HttpStatus.BAD_REQUEST, "카카오 로그인에 실패했어요. 다시 시도해 주세요."),
+    NAVER_LOGIN_FAILED(HttpStatus.BAD_REQUEST, "네이버 로그인에 실패했어요. 다시 시도해 주세요."),
+    GOOGLE_LOGIN_FAILED(HttpStatus.BAD_REQUEST, "구글 로그인에 실패했어요. 다시 시도해 주세요."),
+    // ACC-03-02 소셜 최초 가입 (가입 대기 정보가 없거나 10분이 지남)
+    SOCIAL_SIGNUP_EXPIRED(HttpStatus.BAD_REQUEST, "가입 확인 시간이 지났어요. 로그인을 다시 진행해 주세요."),
 
     // ===== B 파트 (trip·schedule·collab) =====
     // TRP-01-01·03 여행 생성
