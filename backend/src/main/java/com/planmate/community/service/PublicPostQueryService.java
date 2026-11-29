@@ -1,5 +1,6 @@
 package com.planmate.community.service;
 
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -20,7 +21,10 @@ import com.planmate.community.dto.PostDetailResponse;
 import com.planmate.community.dto.PostListResponse;
 import com.planmate.community.dto.PostSearchRequest;
 import com.planmate.community.entity.PublicPost;
+import com.planmate.community.repository.PostBookmarkRepository;
+import com.planmate.community.repository.PostLikeRepository;
 import com.planmate.community.repository.PublicPostRepository;
+import com.planmate.trip.service.TripService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -42,6 +46,9 @@ public class PublicPostQueryService {
     private final PublicPostRepository publicPostRepository;
     private final AccountStatusChecker accountStatusChecker;
     private final ObjectProvider<TripStatusReader> tripStatusReaderProvider;
+    private final PostLikeRepository postLikeRepository;
+    private final PostBookmarkRepository postBookmarkRepository;
+    private final TripService tripService; // B: 원래 여행 시작일·종료일 (상세 일수)
 
     private enum Sort { LATEST, LIKES }
 
@@ -96,14 +103,22 @@ public class PublicPostQueryService {
         PublicPost post = publicPostRepository.findById(postId)
                 .filter(this::isVisible)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PUBLIC_POST_NOT_VISIBLE));
-        return PostDetailResponse.of(post, viewer(post));
+        return PostDetailResponse.of(post, days(post.getTripId()), viewer(post));
     }
 
     /**
      * 공개 게시물로 보이는지: 공개이고, 관리자 숨김이 아니고, 원래 여행이 휴지통에 있지 않음.
+     * 좋아요(PUB-05-01)·북마크 저장(PUB-06-01)·내 북마크 카드(PUB-06-02)도 같은 조건을 쓴다.
      */
     public boolean isVisible(PublicPost post) {
         return post.isOpen() && !isTrashed(post.getTripId());
+    }
+
+    // PUB-04-01 일수 "4일" = 원래 여행 종료일 - 시작일 + 1 (PUB-07-01 복제 창 종료일 계산에도 씀). 못 읽으면 null
+    private Integer days(Long tripId) {
+        return tripService.findBasicInfo(tripId)
+                .map(trip -> (int) ChronoUnit.DAYS.between(trip.startDate(), trip.endDate()) + 1)
+                .orElse(null);
     }
 
     // PUB-04-03 보는 사람 기준 표시 값
@@ -114,9 +129,8 @@ public class PublicPostQueryService {
         }
         Long me = memberId.get();
         boolean mine = me.equals(post.getAuthorId());
-        // 좋아요·북마크 여부는 좋아요·북마크 PR(PUB-05·06)에서 채운다
-        boolean liked = false;
-        boolean bookmarked = false;
+        boolean liked = postLikeRepository.existsByPostIdAndMemberId(post.getPostId(), me); // 채워진 [좋아요]
+        boolean bookmarked = postBookmarkRepository.existsByPostIdAndMemberId(post.getPostId(), me); // 채워진 책갈피
         return new PostDetailResponse.Viewer(true, mine, liked, bookmarked, isCommunityWritable(me));
     }
 
