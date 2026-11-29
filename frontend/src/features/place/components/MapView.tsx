@@ -7,10 +7,10 @@
  * - 핀 번호는 넘겨받은 order 그대로(C가 다시 계산하지 않음). 핀 표시·클릭만으로는 아무것도 저장하지 않는다.
  * - lat·lng가 null인 핀은 오류 없이 핀만 뺀다(위치 미확인).
  *
- * 국내(KAKAO)는 KakaoMap.tsx가 그린다(핀·정보창·범위 맞춤·VIEW 직선 연결).
- * TODO(C): 구글 지도(GoogleMap.tsx, Maps JavaScript API 문서 확인 후), EDIT 모드 경로선(RouteLine.tsx, PLC-03-03)
+ * 국내(KAKAO)는 KakaoMap.tsx, 해외(GOOGLE)는 GoogleMap.tsx가 그린다(핀·정보창·범위 맞춤·VIEW 직선 연결).
+ * TODO(C): EDIT 모드 경로선(RouteLine.tsx, PLC-03-03)
  */
-import { EmptyState } from '../../../shared/components/EmptyState';
+import { GoogleMap } from './GoogleMap';
 import { KakaoMap } from './KakaoMap';
 import './MapView.css';
 
@@ -84,11 +84,7 @@ export function MapView({ provider, segments, ...rest }: MapViewProps) {
   void segments; // TODO(C, PLC-03-03): EDIT 모드 경로선에 쓴다. 지금은 받기만 한다
   return (
     <div className="map-view" aria-label="지도">
-      {provider === 'KAKAO' ? (
-        <KakaoMap {...rest} />
-      ) : (
-        <EmptyState message="구글 지도 · PLC-03-01 · C 파트 구현 예정" />
-      )}
+      {provider === 'KAKAO' ? <KakaoMap {...rest} /> : <GoogleMap {...rest} />}
     </div>
   );
 }

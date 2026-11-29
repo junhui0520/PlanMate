@@ -1,0 +1,278 @@
+/*
+ * 구글 지도 (해외 여행, PLC-03-01·02). MapView가 provider = GOOGLE일 때 쓴다. 다른 화면은 MapView만 쓴다.
+ * Maps JavaScript API 문서 기준: Map(mapDiv, { center, zoom, mapId }) / fitBounds(bounds, padding) /
+ * AdvancedMarkerElement(HTML content, Map ID 필요) / event.addListener. 확대 수준(zoom)은 클수록 확대된다.
+ *
+ * 범위 맞춤·핀 모양·정보창은 카카오 지도와 같다(AGENTS_C.md 3번, MapPins.tsx).
+ * 구글 서비스 약관: 구글 지도의 로고·출처 표시를 가리지 않는다(3.2.2(b)), 구글 장소는 구글 지도에만 표시한다(3.2.3(e)).
+ */
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '../../../shared/components/Button';
+import { EmptyState } from '../../../shared/components/EmptyState';
+import {
+  useGoogleMapScript,
+  type GoogleAdvancedMarker,
+  type GoogleMap as GoogleMapInstance,
+  type GoogleMapsApi,
+  type GoogleMapsEventListener,
+  type GooglePolyline,
+} from '../hooks/useMapScript';
+import {
+  createInfoElement,
+  createPlacePinElement,
+  createVisitPinElement,
+  dayColor,
+  groupVisitPins,
+  pinInfoText,
+  straightLinesByDay,
+  visiblePins,
+} from './MapPins';
+import type { MapPin, MapViewProps, PlacePin, VisitPin } from './MapView';
+
+/*
+ * 구글 확대 수준. AGENTS_C.md "1개면 확대 수준 15"를 그대로 쓴다(구글은 숫자가 클수록 확대).
+ * 도시 전체 보기는 제안값이라 팀 확인 후 바꾼다.
+ */
+const GOOGLE_CITY_ZOOM = 12; // 핀이 없을 때 도시 중심 (zoom 속성이 없을 때)
+const GOOGLE_SINGLE_PIN_ZOOM = 15; // 핀이 1개일 때
+const FIT_PADDING = 40; // 핀 2개 이상일 때 여백(px)
+const FIT_RELEASE_MS = 1000; // 범위 맞춤 뒤 'idle'이 오지 않을 때를 대비해 사용자 조작 감지를 다시 켜는 시간
+const PIN_ANCHOR_TOP = '-50%'; // 핀 가운데를 좌표에 맞춘다(기본값 -100%는 아래 가운데, 카카오 핀과 같게)
+
+type GoogleMapProps = Omit<MapViewProps, 'provider' | 'segments'>;
+
+export function GoogleMap({ mode, center, zoom, pins, selectedDay, highlightedId, onPinClick }: GoogleMapProps) {
+  const centerLat = center.lat;
+  const centerLng = center.lng;
+  const [retryKey, setRetryKey] = useState(0);
+  const [mapFailed, setMapFailed] = useState(false);
+  const script = useGoogleMapScript(retryKey);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<GoogleMapInstance | null>(null);
+  const markersRef = useRef<GoogleAdvancedMarker[]>([]);
+  const linesRef = useRef<GooglePolyline[]>([]);
+  const infoRef = useRef<GoogleAdvancedMarker | null>(null);
+  const userMovedRef = useRef(false);
+  const fittingRef = useRef(false);
+  const lastDayRef = useRef<number | 'ALL' | null>(null);
+  const onPinClickRef = useRef(onPinClick);
+  const firstViewRef = useRef({ center, zoom });
+
+  useEffect(() => {
+    onPinClickRef.current = onPinClick;
+  }, [onPinClick]);
+
+  // 1) 지도 만들기 (스크립트가 준비되면 한 번)
+  useEffect(() => {
+    const container = containerRef.current;
+    if (script.status !== 'ready' || !container) return undefined;
+    const api = script.maps;
+    const first = firstViewRef.current;
+
+    let map: GoogleMapInstance;
+    try {
+      map = new api.Map(container, {
+        center: { lat: first.center.lat, lng: first.center.lng },
+        zoom: first.zoom ?? GOOGLE_CITY_ZOOM,
+        // TODO(C): 실서비스용 Map ID로 바꾸기. DEMO_MAP_ID는 문서상 시험용이고 운영용이 아님(구글 Cloud 콘솔에서 발급, 준희님 프로젝트)
+        mapId: api.Map.DEMO_MAP_ID,
+        disableDefaultUI: true, // 기본 버튼은 끄고
+        zoomControl: true, // 확대·축소 버튼(+ / -)만 켠다
+        clickableIcons: false, // 구글 지도 자체 장소 아이콘을 눌러도 정보창이 뜨지 않게
+      });
+    } catch {
+      setMapFailed(true);
+      return undefined;
+    }
+
+    const markMoved = () => {
+      if (!fittingRef.current) userMovedRef.current = true;
+    };
+    const closeInfo = () => {
+      if (infoRef.current) infoRef.current.map = null;
+      infoRef.current = null;
+    };
+    // 지도 'click'은 핀·정보창을 눌렀을 때는 오지 않는다(Map 레퍼런스)
+    const listeners: GoogleMapsEventListener[] = [
+      api.event.addListener(map, 'dragstart', markMoved),
+      api.event.addListener(map, 'zoom_changed', markMoved),
+      api.event.addListener(map, 'click', closeInfo),
+    ];
+    mapRef.current = map;
+    lastDayRef.current = null;
+
+    return () => {
+      for (const listener of listeners) listener.remove();
+      clearDrawings(markersRef, linesRef, infoRef);
+      mapRef.current = null;
+      container.replaceChildren();
+    };
+  }, [script]);
+
+  // 2) 핀·직선 그리기, 범위 맞춤
+  useEffect(() => {
+    const map = mapRef.current;
+    if (script.status !== 'ready' || !map) return;
+    const api = script.maps;
+
+    clearDrawings(markersRef, linesRef, infoRef);
+    const shown = visiblePins(pins, selectedDay);
+    const visitPins = shown.filter((pin): pin is VisitPin => pin.kind === 'VISIT');
+    const placePins = shown.filter((pin): pin is PlacePin => pin.kind === 'PLACE');
+
+    const openInfo = (pin: MapPin, lat: number, lng: number) => {
+      if (infoRef.current) infoRef.current.map = null;
+      infoRef.current = new api.AdvancedMarkerElement({
+        map,
+        position: { lat, lng },
+        content: createInfoElement(pinInfoText(pin)),
+        zIndex: 30,
+      });
+    };
+
+    for (const group of groupVisitPins(visitPins)) {
+      const highlighted = group.visits.some((visit) => visit.id === highlightedId);
+      const content = createVisitPinElement(group, highlightedId, (visit) => {
+        openInfo(visit, group.lat, group.lng);
+        onPinClickRef.current?.(visit.id);
+      });
+      markersRef.current.push(
+        new api.AdvancedMarkerElement({
+          map,
+          position: { lat: group.lat, lng: group.lng },
+          content,
+          zIndex: highlighted ? 20 : 10,
+          gmpClickable: true,
+          title: group.visits.map((visit) => visit.placeName).join(', '),
+          anchorTop: PIN_ANCHOR_TOP,
+        }),
+      );
+    }
+
+    for (const pin of placePins) {
+      const highlighted = pin.id === highlightedId;
+      const content = createPlacePinElement(pin, highlighted, (selected) => {
+        openInfo(selected, selected.lat as number, selected.lng as number);
+        onPinClickRef.current?.(selected.id);
+      });
+      markersRef.current.push(
+        new api.AdvancedMarkerElement({
+          map,
+          position: { lat: pin.lat as number, lng: pin.lng as number },
+          content,
+          zIndex: highlighted ? 20 : 10,
+          gmpClickable: true,
+          title: pin.placeName,
+          anchorTop: PIN_ANCHOR_TOP,
+        }),
+      );
+    }
+
+    // VIEW(D 공개 화면): 방문 순서대로 직선 연결. 좌표 없는 장소는 건너뜀
+    // TODO(C, PLC-03-03): EDIT 모드 경로선(segments)
+    if (mode === 'VIEW') {
+      for (const line of straightLinesByDay(visitPins)) {
+        linesRef.current.push(
+          new api.Polyline({
+            map,
+            path: line.path,
+            strokeColor: dayColor(line.day),
+            strokeOpacity: 0.8,
+            strokeWeight: 3,
+            zIndex: 1,
+            clickable: false, // 눌러도 반응 없는 연결선(기본값은 true)
+          }),
+        );
+      }
+    }
+
+    if (lastDayRef.current !== selectedDay) {
+      lastDayRef.current = selectedDay;
+      userMovedRef.current = false;
+    }
+    if (!userMovedRef.current) {
+      fitToPins(api, map, shown, { lat: centerLat, lng: centerLng }, zoom, fittingRef);
+    }
+  }, [script, pins, selectedDay, highlightedId, mode, centerLat, centerLng, zoom]);
+
+  const retry = () => {
+    setMapFailed(false);
+    setRetryKey((key) => key + 1);
+  };
+
+  return (
+    <div className="map-view__frame">
+      <div ref={containerRef} className="map-view__canvas" />
+      {(script.status === 'error' || mapFailed) && (
+        <div className="map-view__status">
+          <EmptyState
+            message="지도를 불러오지 못했어요. 시간표는 계속 볼 수 있어요."
+            action={
+              <Button variant="secondary" onClick={retry}>
+                다시 시도
+              </Button>
+            }
+          />
+        </div>
+      )}
+      {script.status === 'loading' && !mapFailed && (
+        <div className="map-view__status">
+          <EmptyState message="지도를 불러오는 중..." />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 그려 둔 핀·선·정보창을 모두 지운다
+function clearDrawings(
+  markersRef: { current: GoogleAdvancedMarker[] },
+  linesRef: { current: GooglePolyline[] },
+  infoRef: { current: GoogleAdvancedMarker | null },
+) {
+  for (const marker of markersRef.current) marker.map = null;
+  for (const line of linesRef.current) line.setMap(null);
+  if (infoRef.current) infoRef.current.map = null;
+  markersRef.current = [];
+  linesRef.current = [];
+  infoRef.current = null;
+}
+
+// 보이는 핀에 맞춰 범위를 맞춘다. 좌표가 모두 같으면 1개로 본다
+function fitToPins(
+  api: GoogleMapsApi,
+  map: GoogleMapInstance,
+  shown: MapPin[],
+  center: { lat: number; lng: number },
+  zoom: number | undefined,
+  fittingRef: { current: boolean },
+) {
+  const unique = new Map<string, { lat: number; lng: number }>();
+  for (const pin of shown) {
+    const lat = pin.lat as number;
+    const lng = pin.lng as number;
+    unique.set(`${lat},${lng}`, { lat, lng });
+  }
+  const points = [...unique.values()];
+
+  // fitBounds는 부드럽게 움직일 수 있어서(문서), 움직임이 끝나는 'idle'까지 사용자 조작으로 세지 않는다
+  fittingRef.current = true;
+  const release = () => {
+    fittingRef.current = false;
+  };
+  api.event.addListenerOnce(map, 'idle', release);
+  window.setTimeout(release, FIT_RELEASE_MS);
+
+  if (points.length >= 2) {
+    const bounds = new api.LatLngBounds();
+    for (const point of points) bounds.extend(point);
+    map.fitBounds(bounds, FIT_PADDING);
+  } else if (points.length === 1) {
+    map.setZoom(GOOGLE_SINGLE_PIN_ZOOM);
+    map.setCenter(points[0]);
+  } else {
+    map.setZoom(zoom ?? GOOGLE_CITY_ZOOM);
+    map.setCenter(center);
+  }
+}
