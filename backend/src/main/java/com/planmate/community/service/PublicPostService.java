@@ -1,7 +1,6 @@
 package com.planmate.community.service;
 
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +31,7 @@ import com.planmate.community.dto.PostUpdateRequest;
 import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PostCommentRepository;
 import com.planmate.community.repository.PublicPostRepository;
+import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.service.TripService;
 
 import lombok.RequiredArgsConstructor;
@@ -86,16 +86,15 @@ public class PublicPostService {
      * PUB-01-02 공개 미리보기: 원래 여행에서 공개 허용 값만. 열기만 해서는 아무것도 저장하지 않는다.
      * TODO(B에 요청): 저장된 시간표 조회(SCH-01-01)가 생기면 schedule을 채우고,
      *                 방문 일정이 하나도 없으면 "일정을 추가한 뒤 공유할 수 있어요."로 막는다(지금은 검사하지 못함).
-     * TODO(B에 요청): 도시 이름·지도 제공자(CITY)는 여행 기본 정보에 없어 아직 null.
+     * 도시 이름·지도 제공자·일수는 B의 여행 기본 정보(findBasicInfo)에서 읽는다.
      * TODO(A에 요청): 작성자 닉네임(MemberService)은 아직 null.
      */
     @Transactional(readOnly = true)
     public PostPreviewResponse getPreview(Long tripId) {
         checkCanPublish(tripId);
-        Integer days = tripService.findBasicInfo(tripId)
-                .map(trip -> (int) ChronoUnit.DAYS.between(trip.startDate(), trip.endDate()) + 1)
+        TripBasicInfo trip = tripService.findBasicInfo(tripId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
-        return new PostPreviewResponse(null, null, days, null, List.of());
+        return new PostPreviewResponse(trip.cityName(), trip.mapProvider(), PublicPostQueryService.daysOf(trip), null, List.of());
     }
 
     /**

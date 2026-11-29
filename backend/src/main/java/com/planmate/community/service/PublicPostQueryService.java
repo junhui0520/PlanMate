@@ -24,6 +24,7 @@ import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PostBookmarkRepository;
 import com.planmate.community.repository.PostLikeRepository;
 import com.planmate.community.repository.PublicPostRepository;
+import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.service.TripService;
 
 import lombok.RequiredArgsConstructor;
@@ -48,7 +49,7 @@ public class PublicPostQueryService {
     private final ObjectProvider<TripStatusReader> tripStatusReaderProvider;
     private final PostLikeRepository postLikeRepository;
     private final PostBookmarkRepository postBookmarkRepository;
-    private final TripService tripService; // B: 원래 여행 시작일·종료일 (상세 일수)
+    private final TripService tripService; // B: 원래 여행 도시·지도 제공자·날짜 (카드·상세의 "도쿄 · 4일")
 
     private enum Sort { LATEST, LIKES }
 
@@ -83,7 +84,7 @@ public class PublicPostQueryService {
             cursor = batch.get(batch.size() - 1);
         }
         boolean hasNext = picked.size() > PAGE_SIZE;
-        List<PostListResponse> content = picked.stream().limit(PAGE_SIZE).map(PostListResponse::from).toList();
+        List<PostListResponse> content = picked.stream().limit(PAGE_SIZE).map(this::toCard).toList();
 
         // "검색 결과 n개": 지금 조건에 맞는 전체 수 (휴지통 여행 제외)
         long total = publicPostRepository.findOpenTripIds(titlePattern).stream()
@@ -103,7 +104,10 @@ public class PublicPostQueryService {
         PublicPost post = publicPostRepository.findById(postId)
                 .filter(this::isVisible)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PUBLIC_POST_NOT_VISIBLE));
-        return PostDetailResponse.of(post, days(post.getTripId()), viewer(post));
+        Optional<TripBasicInfo> trip = tripService.findBasicInfo(post.getTripId());
+        return PostDetailResponse.of(post, trip.map(TripBasicInfo::cityName).orElse(null),
+                trip.map(TripBasicInfo::mapProvider).orElse(null), trip.map(PublicPostQueryService::daysOf).orElse(null),
+                viewer(post));
     }
 
     /**
@@ -114,11 +118,19 @@ public class PublicPostQueryService {
         return post.isOpen() && !isTrashed(post.getTripId());
     }
 
-    // PUB-04-01 일수 "4일" = 원래 여행 종료일 - 시작일 + 1 (PUB-07-01 복제 창 종료일 계산에도 씀). 못 읽으면 null
-    private Integer days(Long tripId) {
-        return tripService.findBasicInfo(tripId)
-                .map(trip -> (int) ChronoUnit.DAYS.between(trip.startDate(), trip.endDate()) + 1)
-                .orElse(null);
+    /**
+     * PUB-03-01·PUB-06-02 공개 목록·내 북마크 카드: "도쿄 · 3일"은 원래 여행에서 읽는다(B findBasicInfo).
+     * 못 읽으면 도시·일수는 null(화면은 그 값만 빼고 표시).
+     */
+    public PostListResponse toCard(PublicPost post) {
+        Optional<TripBasicInfo> trip = tripService.findBasicInfo(post.getTripId());
+        return PostListResponse.from(post, trip.map(TripBasicInfo::cityName).orElse(null),
+                trip.map(PublicPostQueryService::daysOf).orElse(null));
+    }
+
+    // PUB-03·04 일수 "4일" = 원래 여행 종료일 - 시작일 + 1 (PUB-07-01 복제 창 종료일 계산에도 씀)
+    static int daysOf(TripBasicInfo trip) {
+        return (int) ChronoUnit.DAYS.between(trip.startDate(), trip.endDate()) + 1;
     }
 
     // PUB-04-03 보는 사람 기준 표시 값

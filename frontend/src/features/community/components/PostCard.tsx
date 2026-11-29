@@ -25,7 +25,7 @@ export default function PostCard({ post }: { post: PostListItem }) {
       )}
       <div className="post-card__body">
         <h3 className="post-card__title">{post.title}</h3>
-        {/* "도쿄 · 3일" (도시·일수를 아직 못 받으면 그 값만 빼고 표시, TODO(B)) */}
+        {/* "도쿄 · 3일" (도시·일수를 못 읽으면 그 값만 빼고 표시) */}
         {sub && <p className="post-card__sub">{sub}</p>}
         <p className="post-card__meta">{meta}</p>
       </div>

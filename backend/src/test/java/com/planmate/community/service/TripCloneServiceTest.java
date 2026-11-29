@@ -1,6 +1,7 @@
 package com.planmate.community.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -33,6 +34,7 @@ import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.dto.TripCreateRequest;
 import com.planmate.trip.dto.TripCreateResponse;
 import com.planmate.trip.dto.TripCreationCheckResponse;
+import com.planmate.trip.entity.Trip;
 import com.planmate.trip.service.TripService;
 
 /**
@@ -52,8 +54,8 @@ class TripCloneServiceTest {
     private DuplicateRequestChecker duplicate;
     private TripService tripService;
     private PublicPost post;
-    private TripCloneService service; // B에 도시 ID가 없는 지금 상태
-    private TripCloneService serviceWithCity; // B가 도시 ID를 준 뒤 (도시 3번)
+    private TripCloneService service; // 지금 상태: 일정 복사 함수(B)가 없음
+    private TripCloneService serviceReady; // B가 일정 복사 함수를 준 뒤
 
     @BeforeEach
     void setUp() {
@@ -69,17 +71,22 @@ class TripCloneServiceTest {
         ReflectionTestUtils.setField(post, "postTitle", "도쿄 3박 4일 가족여행");
         when(posts.findById(POST)).thenReturn(Optional.of(post));
         when(query.isVisible(post)).thenReturn(true);
-        // 원래 여행: 도쿄 3박 4일 (11/20~11/23)
-        when(tripService.findBasicInfo(SOURCE_TRIP)).thenReturn(Optional.of(
-                new TripBasicInfo(4, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 23), "JP")));
-        when(tripService.create(any(TripCreateRequest.class), eq(ME))).thenReturn(new TripCreateResponse(77L));
+        // 원래 여행: 도쿄(도시 3번) 3박 4일 (11/20~11/23), 이동수단 자동차
+        when(tripService.findBasicInfo(SOURCE_TRIP)).thenReturn(Optional.of(source(3L, "CAR")));
+        when(tripService.create(any(TripCreateRequest.class), eq(ME), any(Trip.TravelMode.class)))
+                .thenReturn(new TripCreateResponse(77L));
         service = new TripCloneService(posts, query, account, duplicate, tripService);
-        serviceWithCity = new TripCloneService(posts, query, account, duplicate, tripService) {
+        serviceReady = new TripCloneService(posts, query, account, duplicate, tripService) {
             @Override
-            Optional<Long> findSourceCityId(Long sourceTripId) {
-                return Optional.of(3L);
+            boolean canCopySchedule() {
+                return true;
             }
         };
+    }
+
+    private static TripBasicInfo source(Long cityId, String travelMode) {
+        return new TripBasicInfo(4, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 23), "JP",
+                cityId, "도쿄", "GOOGLE", travelMode);
     }
 
     private static CloneRequest clone(LocalDate start, Integer people) {
@@ -115,8 +122,8 @@ class TripCloneServiceTest {
         doThrow(new BusinessException(ErrorCode.CLONE_RESTRICTED)).when(account).requireCommunityWritable(ME, ErrorCode.CLONE_RESTRICTED);
 
         assertError(ErrorCode.CLONE_RESTRICTED, () -> service.checkClonable(POST));
-        assertError(ErrorCode.CLONE_RESTRICTED, () -> serviceWithCity.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 2)));
-        verify(tripService, never()).create(any(), anyLong());
+        assertError(ErrorCode.CLONE_RESTRICTED, () -> serviceReady.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 2)));
+        verify(tripService, never()).create(any(), anyLong(), any());
         assertEquals("이용 제한 중에는 복제할 수 없어요.", ErrorCode.CLONE_RESTRICTED.getMessage());
     }
 
@@ -125,8 +132,8 @@ class TripCloneServiceTest {
         when(query.isVisible(post)).thenReturn(false);
 
         assertError(ErrorCode.PUBLIC_POST_NOT_VISIBLE, () -> service.checkClonable(POST));
-        assertError(ErrorCode.PUBLIC_POST_NOT_VISIBLE, () -> serviceWithCity.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 2)));
-        verify(tripService, never()).create(any(), anyLong());
+        assertError(ErrorCode.PUBLIC_POST_NOT_VISIBLE, () -> serviceReady.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 2)));
+        verify(tripService, never()).create(any(), anyLong(), any());
     }
 
     // ---- PUB-07-02 복제 실행 ----
@@ -142,11 +149,11 @@ class TripCloneServiceTest {
     }
 
     @Test
-    void B의_여행_생성을_공개용_제목_공개본_도시_새_날짜_인원으로_부른다() {
-        var r = serviceWithCity.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 2));
+    void B의_여행_생성을_공개용_제목_공개본_도시_이동수단_새_날짜_인원으로_부른다() {
+        var r = serviceReady.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 2));
 
         ArgumentCaptor<TripCreateRequest> captor = ArgumentCaptor.forClass(TripCreateRequest.class);
-        verify(tripService).create(captor.capture(), eq(ME));
+        verify(tripService).create(captor.capture(), eq(ME), eq(Trip.TravelMode.CAR)); // 이동수단 공개본 그대로
         TripCreateRequest sent = captor.getValue();
         assertEquals("도쿄 3박 4일 가족여행", sent.title()); // 공개용 제목 그대로
         assertEquals(3L, sent.cityId()); // 공개본 도시 그대로
@@ -161,32 +168,51 @@ class TripCloneServiceTest {
     void 같은_요청을_다시_보내면_이전에_만든_여행을_그대로_돌려준다() {
         when(duplicate.findProcessed(KEY, ME)).thenReturn(Optional.of(RequestLog.success(KEY, ME, 77L)));
 
-        assertEquals(77L, serviceWithCity.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 2)).tripId());
-        verify(tripService, never()).create(any(), anyLong());
+        assertEquals(77L, serviceReady.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 2)).tripId());
+        verify(tripService, never()).create(any(), anyLong(), any());
     }
 
     @Test
     void 날짜_범위_3개_제한은_B가_거절하면_그대로_나간다() {
-        when(tripService.create(any(TripCreateRequest.class), eq(ME)))
+        when(tripService.create(any(TripCreateRequest.class), eq(ME), any(Trip.TravelMode.class)))
                 .thenThrow(new BusinessException(ErrorCode.TRIP_START_DATE_OUT_OF_RANGE));
 
-        assertError(ErrorCode.TRIP_START_DATE_OUT_OF_RANGE, () -> serviceWithCity.cloneToMyTrip(POST, clone(LocalDate.of(2020, 1, 1), 2)));
+        assertError(ErrorCode.TRIP_START_DATE_OUT_OF_RANGE, () -> serviceReady.cloneToMyTrip(POST, clone(LocalDate.of(2020, 1, 1), 2)));
     }
 
     @Test
     void 인원이_1_20_밖이거나_시작일이_없으면_INVALID_INPUT() {
-        assertError(ErrorCode.INVALID_INPUT, () -> serviceWithCity.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 0)));
-        assertError(ErrorCode.INVALID_INPUT, () -> serviceWithCity.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 21)));
-        assertError(ErrorCode.INVALID_INPUT, () -> serviceWithCity.cloneToMyTrip(POST, clone(null, 2)));
-        verify(tripService, never()).create(any(), anyLong());
+        assertError(ErrorCode.INVALID_INPUT, () -> serviceReady.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 0)));
+        assertError(ErrorCode.INVALID_INPUT, () -> serviceReady.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 21)));
+        assertError(ErrorCode.INVALID_INPUT, () -> serviceReady.cloneToMyTrip(POST, clone(null, 2)));
+        verify(tripService, never()).create(any(), anyLong(), any());
     }
 
     @Test
-    void B에_원래_여행_도시_ID_조회가_없으면_서버_오류_대신_복제_실패_문구로_멈춘다() {
-        // TODO(B): 도시 ID를 읽을 함수가 생기면 이 테스트는 지운다
+    void 일정_복사_함수가_없는_지금은_여행을_만들지_않고_복제_실패_문구로_멈춘다() {
+        // TODO(B): 일정 복사 함수(공동 후보 추가·일정 저장)가 생기면 이 테스트는 지운다
         assertError(ErrorCode.CLONE_FAILED, () -> service.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 2)));
         assertEquals("여행을 복제하지 못했어요. 다시 시도해 주세요.", ErrorCode.CLONE_FAILED.getMessage());
-        verify(tripService, never()).create(any(), anyLong()); // 새 여행을 만들지 않음
+        verify(tripService, never()).create(any(), anyLong(), any()); // 빈 여행을 만들지 않음
+        verify(tripService, never()).create(any(), anyLong());
         verify(duplicate, never()).record(any(), any(), any()); // 처리 기록도 남기지 않아 [다시 시도]가 가능
+    }
+
+    @Test
+    void 원래_여행_도시_ID나_이동수단이_비어_있으면_복제_실패() {
+        when(tripService.findBasicInfo(SOURCE_TRIP)).thenReturn(Optional.of(source(null, "CAR")));
+        assertError(ErrorCode.CLONE_FAILED, () -> serviceReady.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 2)));
+
+        when(tripService.findBasicInfo(SOURCE_TRIP)).thenReturn(Optional.of(source(3L, null)));
+        assertError(ErrorCode.CLONE_FAILED, () -> serviceReady.cloneToMyTrip(POST, clone(LocalDate.of(2026, 12, 1), 2)));
+        verify(tripService, never()).create(any(), anyLong(), any());
+    }
+
+    @Test
+    void 이동수단_글자를_B_값으로_바꾼다() {
+        assertEquals(Trip.TravelMode.TRANSIT_WALK, TripCloneService.travelMode("TRANSIT_WALK"));
+        assertEquals(Trip.TravelMode.CAR, TripCloneService.travelMode("CAR"));
+        assertNull(TripCloneService.travelMode("BIKE"));
+        assertNull(TripCloneService.travelMode(null));
     }
 }

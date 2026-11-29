@@ -4,6 +4,7 @@
 //   아래 segmentLine·placeLine·SegmentRow·일차 탭·장소 목록은 임시 모양이다. B 부품이 생기면 바꾸고 더 다듬지 않는다.
 import { useState } from 'react'
 import { formatTime } from '../../../shared/utils/date'
+import { PLACE_CATEGORY_LABEL } from '../../place/api/placeApi.ts'
 import type { PublicDay, PublicPlace, PublicSegment, SegmentMode } from '../api/communityApi.ts'
 import './PublicSchedule.css'
 
@@ -28,7 +29,8 @@ function placeLine(place: PublicPlace): string {
       ? `${formatTime(place.startTime)}~${formatTime(place.endTime)}`
       : formatTime(place.startTime)
     : null
-  return [place.category, time, place.stayMinutes !== null ? `${place.stayMinutes}분` : null].filter(Boolean).join(' · ')
+  const category = place.category ? PLACE_CATEGORY_LABEL[place.category] : null // C 공통 카테고리 한글 이름
+  return [category, time, place.stayMinutes !== null ? `${place.stayMinutes}분` : null].filter(Boolean).join(' · ')
 }
 
 // TODO(B 일정 화면 부품으로 교체) 임시 구간 줄

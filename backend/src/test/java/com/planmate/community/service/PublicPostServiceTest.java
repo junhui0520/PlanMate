@@ -42,6 +42,7 @@ import com.planmate.common.security.TripStatusReader.TripStatus;
 import com.planmate.community.dto.AdminPostStateResponse;
 import com.planmate.community.dto.MyPostResponse;
 import com.planmate.community.dto.PostCreateRequest;
+import com.planmate.community.dto.PostPreviewResponse;
 import com.planmate.community.dto.PostShareStatusResponse;
 import com.planmate.community.dto.PostUpdateRequest;
 import com.planmate.community.entity.PublicPost;
@@ -186,11 +187,15 @@ class PublicPostServiceTest {
     // ---- PUB-01-02 미리보기 ----
 
     @Test
-    void 미리보기는_일수만_채우고_저장하지_않는다() {
-        when(tripService.findBasicInfo(TRIP)).thenReturn(Optional.of(
-                new TripBasicInfo(4, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 23), "JP")));
+    void 미리보기는_도시_이름_지도_제공자_일수를_채우고_저장하지_않는다() {
+        when(tripService.findBasicInfo(TRIP)).thenReturn(Optional.of(new TripBasicInfo(4, LocalDate.of(2026, 11, 20),
+                LocalDate.of(2026, 11, 23), "JP", 3L, "도쿄", "GOOGLE", "TRANSIT_WALK")));
 
-        assertEquals(4, service.getPreview(TRIP).days());
+        PostPreviewResponse r = service.getPreview(TRIP);
+
+        assertEquals("도쿄", r.cityName());
+        assertEquals("GOOGLE", r.mapProvider());
+        assertEquals(4, r.days());
         verify(posts, never()).saveAndFlush(any());
     }
 

@@ -20,6 +20,7 @@ import com.planmate.community.repository.PublicPostRepository;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.dto.TripCreateRequest;
 import com.planmate.trip.dto.TripCreationCheckResponse;
+import com.planmate.trip.entity.Trip;
 import com.planmate.trip.service.TripService;
 
 import lombok.RequiredArgsConstructor;
@@ -78,29 +79,49 @@ public class TripCloneService {
         TripBasicInfo source = tripService.findBasicInfo(post.getTripId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.PUBLIC_POST_NOT_VISIBLE));
         LocalDate endDate = endDate(req.startDate(), source);
-        // TODO(B에 요청): 원래 여행 도시 ID를 읽을 함수가 아직 없다. 없으면 서버 오류(500) 대신
-        //   기능정의서 PUB-07-02 실패 문구 "여행을 복제하지 못했어요. 다시 시도해 주세요."로 멈춘다(여행은 만들지 않음).
-        Long cityId = findSourceCityId(post.getTripId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.CLONE_FAILED));
+        // 공개본 도시·기본 이동수단 그대로 (B findBasicInfo, 11/29 B와 정함). 비어 있으면 복제 실패로 멈춘다
+        Long cityId = source.cityId();
+        Trip.TravelMode travelMode = travelMode(source.travelMode());
+        if (cityId == null || travelMode == null) {
+            throw new BusinessException(ErrorCode.CLONE_FAILED);
+        }
+        // TODO(B에 요청): 일정 복사 함수가 아직 없다. 빈 여행이 생기지 않게, 생기기 전까지는
+        //   여행을 만들기 전에 "여행을 복제하지 못했어요. 다시 시도해 주세요."(CLONE_FAILED)로 멈춘다.
+        if (!canCopySchedule()) {
+            throw new BusinessException(ErrorCode.CLONE_FAILED);
+        }
 
-        // B의 공통 여행 생성: 새 비공개 여행, 복제한 회원이 소유자
-        // TODO(B에 요청): 기본 이동수단(TRAVEL_MODE)도 공개본 그대로 넘길 칸 (TripCreateRequest에 없음)
+        // B의 공통 여행 생성: 새 비공개 여행, 복제한 회원이 소유자, 이동수단은 공개본 그대로
         Long newTripId = tripService.create(new TripCreateRequest(req.requestKey(), post.getPostTitle(), cityId,
-                req.startDate(), endDate, req.peopleCount()), memberId).tripId();
+                req.startDate(), endDate, req.peopleCount()), memberId, travelMode).tripId();
 
         // TODO(B에 요청): 원래 여행의 저장된 시간표(공개 허용 값: N일차·순서·방문시간·체류시간·장소)를 읽어
         //   1) 공개본 장소를 새 여행의 공동 후보로 추가(같은 장소는 후보 1개, PLC-05-01 CandidateService)
         //   2) 각 방문을 같은 N일차·순서·시간·체류시간으로 시간표에 배치(SCH-06-01 ScheduleSaveService)
+        //   생기면 여기서 부르고 canCopySchedule을 true로 바꾼다.
         // TODO(C에 요청): 새 여행 모든 구간 경로 조회 요청(RTE-02-01 RouteService)
         return new CloneResponse(newTripId);
     }
 
     /**
-     * 원래 여행의 도시 ID. B의 여행 기본 정보(findBasicInfo)에 아직 도시 ID가 없다.
-     * TODO(B에 요청): TripBasicInfo에 cityId(·travelMode)를 더해 주면 여기서 읽는다. 그 전까지는 비어 있어 복제가 CLONE_FAILED로 멈춘다.
+     * 공개본 일정을 새 여행에 복사할 수 있는지.
+     * TODO(B에 요청): 공동 후보 추가(CandidateService)·일정 저장(ScheduleSaveService)·시간표 읽기가 생기면 true로 바꾼다.
+     * 그 전까지는 false라 복제가 CLONE_FAILED로 멈춘다(도시·이동수단 연결은 이미 되어 있음).
      */
-    Optional<Long> findSourceCityId(Long sourceTripId) {
-        return Optional.empty();
+    boolean canCopySchedule() {
+        return false;
+    }
+
+    // B가 주는 이동수단 글자("TRANSIT_WALK" / "CAR") → B의 이동수단 값. 모르는 값·빈 값이면 null(복제 실패)
+    static Trip.TravelMode travelMode(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return Trip.TravelMode.valueOf(raw);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     // PUB-07-01 종료일 = 시작일 + 공개본 일수 - 1 (직접 고를 수 없음)

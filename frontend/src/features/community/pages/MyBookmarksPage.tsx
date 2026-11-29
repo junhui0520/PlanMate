@@ -44,7 +44,7 @@ function BookmarkCard({ item, busy, onRemove }: { item: MyBookmarkItem; busy: bo
       {/* 카드를 누르면 공개 상세(PUB-04-01) */}
       <Link to={`/community/${post.postId}`} className="bookmark-card__link">
         <p className="bookmark-card__title">{post.title}</p>
-        {/* "도쿄 · 3일" (도시·일수를 아직 못 받으면 그 값만 빼고 표시, TODO(B)) */}
+        {/* "도쿄 · 3일" (도시·일수를 못 읽으면 그 값만 빼고 표시) */}
         {sub && <p className="bookmark-card__sub">{sub}</p>}
         <p className="bookmark-card__meta">{meta}</p>
       </Link>
