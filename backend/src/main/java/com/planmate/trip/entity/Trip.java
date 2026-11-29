@@ -86,13 +86,13 @@ public class Trip {
     private LocalDateTime deletedAt;
 
     private Trip(String title, Long cityId, LocalDate startDate, LocalDate endDate,
-                 Integer peopleCount, Long createdBy) {
+                 Integer peopleCount, TravelMode travelMode, Long createdBy) {
         this.title = title;
         this.cityId = cityId;
         this.startDate = startDate;
         this.endDate = endDate;
         this.peopleCount = peopleCount;
-        this.travelMode = TravelMode.TRANSIT_WALK;
+        this.travelMode = travelMode;
         this.status = Status.ACTIVE;
         this.createdBy = createdBy;
         this.createdAt = DateTimeUtil.now();
@@ -101,6 +101,12 @@ public class Trip {
     /** TRP-01-03 새 여행 (상태 ACTIVE, 이동수단 TRANSIT_WALK). 값 검사는 서비스에서 끝낸 뒤 부른다 */
     public static Trip create(String title, Long cityId, LocalDate startDate, LocalDate endDate,
                               Integer peopleCount, Long createdBy) {
-        return new Trip(title, cityId, startDate, endDate, peopleCount, createdBy);
+        return create(title, cityId, startDate, endDate, peopleCount, TravelMode.TRANSIT_WALK, createdBy);
+    }
+
+    /** 이동수단을 정해서 만드는 새 여행 (D 파트 공개 여행 복제 PUB-07: 공개본 이동수단 그대로) */
+    public static Trip create(String title, Long cityId, LocalDate startDate, LocalDate endDate,
+                              Integer peopleCount, TravelMode travelMode, Long createdBy) {
+        return new Trip(title, cityId, startDate, endDate, peopleCount, travelMode, createdBy);
     }
 }

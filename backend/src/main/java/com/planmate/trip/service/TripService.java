@@ -75,6 +75,17 @@ public class TripService {
      */
     @Transactional
     public TripCreateResponse create(TripCreateRequest req, Long memberId) {
+        // 화면에서 만드는 여행은 이동수단 TRANSIT_WALK로 시작 (RTE-01-01)
+        return create(req, memberId, Trip.TravelMode.TRANSIT_WALK);
+    }
+
+    /**
+     * 이동수단을 정해서 여행 생성 (서버 안에서만 사용, 화면 API에는 없음).
+     * D 파트 공개 여행 복제(PUB-07)가 공개본 이동수단을 그대로 넘길 때 쓴다 (11/29 D와 정함).
+     * 개수 제한·입력 검사·같은 요청 처리는 위 create와 같다.
+     */
+    @Transactional
+    public TripCreateResponse create(TripCreateRequest req, Long memberId, Trip.TravelMode travelMode) {
         // 1) 같은 요청을 이미 처리했으면 새로 만들지 않고 그때 만든 여행을 돌려준다 (더블 클릭 방지)
         Optional<RequestLog> done = duplicateRequestChecker.findProcessed(req.requestKey(), memberId);
         if (done.isPresent()) {
@@ -95,7 +106,7 @@ public class TripService {
 
         // 4) 여행 + 일차 저장
         Trip trip = saveTripWithDays(title, city.getCityId(), req.startDate(), req.endDate(),
-                req.peopleCount(), memberId);
+                req.peopleCount(), travelMode, memberId);
 
         // 5) 만든 사람을 소유자로 등록
         // TODO(A에 요청): participantService.addOwner(trip.getTripId(), memberId)
@@ -106,17 +117,24 @@ public class TripService {
     }
 
     /**
-     * 여행 기본 정보 (D 파트 경비가 사용). 인원·시작일·종료일·여행 도시의 나라 코드.
+     * 여행 기본 정보 (D 파트 경비·커뮤니티가 사용). 인원·날짜·나라 코드·도시·지도 제공자·이동수단.
      * 권한 검사는 부르는 쪽(D)에서 한다. 여행이 없으면 Optional.empty()
      */
     @Transactional(readOnly = true)
     public Optional<TripBasicInfo> findBasicInfo(Long tripId) {
         return tripRepository.findById(tripId)
-                .map(trip -> new TripBasicInfo(
-                        trip.getPeopleCount(),
-                        trip.getStartDate(),
-                        trip.getEndDate(),
-                        cityService.getCity(trip.getCityId()).getCountryCode().trim())); // CHAR(2)
+                .map(trip -> {
+                    City city = cityService.getCity(trip.getCityId());
+                    return new TripBasicInfo(
+                            trip.getPeopleCount(),
+                            trip.getStartDate(),
+                            trip.getEndDate(),
+                            city.getCountryCode().trim(), // CHAR(2)
+                            trip.getCityId(),
+                            city.getNameKo(),
+                            city.getMapProvider().name(), // "KAKAO" / "GOOGLE"
+                            trip.getTravelMode().name()); // "TRANSIT_WALK" / "CAR"
+                });
     }
 
     /**
@@ -307,10 +325,10 @@ public class TripService {
      * DB 저장이 실패하면 기능정의서 문구(TRIP_CREATE_FAILED)로 바꾼다.
      */
     private Trip saveTripWithDays(String title, Long cityId, LocalDate startDate, LocalDate endDate,
-                                  Integer peopleCount, Long memberId) {
+                                  Integer peopleCount, Trip.TravelMode travelMode, Long memberId) {
         try {
             Trip trip = tripRepository.saveAndFlush(
-                    Trip.create(title, cityId, startDate, endDate, peopleCount, memberId));
+                    Trip.create(title, cityId, startDate, endDate, peopleCount, travelMode, memberId));
 
             List<TripDay> days = new ArrayList<>();
             int dayNo = 1;
