@@ -19,7 +19,14 @@
  * - 여행 삭제: 소유자 여행(제주)만 지울 수 있고, 지운 여행은 새로고침 전까지 목록·상세에서 빠진다
  *   제목에 "[실패]"가 들어간 여행은 삭제 실패(500)
  * - 휴지통: 지운 여행이 보이고 [복원]하면 목록으로 돌아온다. 제목에 "[만료]"가 들어간 여행은 보관 기간 지남(409)
+ *
+ * 메인 화면 확인용
+ * - 로그인 없이 회원 메인을 보려면 MOCK_MEMBER_PREVIEW를 true로 (로그인 화면(A)·실제 서버를 켜기 전까지만)
+ *   이때 커뮤니티 인기 여행(D 실제 서버)은 부르지 않는다
  */
+
+// 회원 메인 미리 보기 (true면 로그인하지 않아도 회원 메인을 보여 준다)
+export const MOCK_MEMBER_PREVIEW = false;
 import { ApiError } from '../../shared/api/client';
 import type { PageResponse } from '../../shared/api/client';
 import { addDays, todayIn } from '../../shared/utils/date';
@@ -32,6 +39,7 @@ import type {
   TripDetailResponse,
   TripListQuery,
   TripListResponse,
+  MainResponse,
   TrashListResponse,
   TripPeriodChangeRequest,
   TripUpdateRequest,
@@ -278,4 +286,33 @@ export async function mockRestoreTrip(tripId: number): Promise<void> {
     throw new ApiError(409, 'TRIP_RESTORE_LIMIT_EXCEEDED', [], '참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요.');
   }
   mockTrashed.delete(tripId);
+}
+
+// TRP-02-03 다가오는 여행: 종료일 >= 오늘인 여행 중 시작일이 가장 가까운 1개
+export async function mockGetMain(): Promise<MainResponse> {
+  await wait(500);
+  const today = todayIn('Asia/Seoul');
+  const next = mockTrips()
+    .filter((t) => t.endDate >= today)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.tripId - b.tripId)[0];
+  if (!next) return { upcomingTrip: null };
+  const traveling = next.startDate <= today;
+  const daysLeft = traveling ? null : Math.round((Date.parse(next.startDate) - Date.parse(today)) / 86_400_000);
+  return {
+    upcomingTrip: {
+      tripId: next.tripId,
+      title: next.title,
+      cityName: next.cityName,
+      startDate: next.startDate,
+      endDate: next.endDate,
+      peopleCount: next.peopleCount,
+      myRole: next.myRole,
+      traveling,
+      daysLeft,
+      visitCount: null,
+      candidateCount: null,
+      checklistDone: null,
+      checklistTotal: null,
+    },
+  };
 }

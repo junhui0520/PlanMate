@@ -1,0 +1,188 @@
+/* 메인 화면 (Figma MAIN-01·MAIN-02). 값은 shared/styles/variables.css */
+.main-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+}
+
+/* "지은님, 다음 여행이 8일 남았어요" ........ [새 여행 만들기] */
+.main-page__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.main-page__greeting {
+  margin: 0;
+  font-size: var(--font-size-xxl);
+  font-weight: var(--font-weight-bold);
+}
+
+.main-page__all-trips {
+  align-self: flex-start;
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  text-decoration: underline;
+}
+
+.main-page__section-title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 다가오는 여행 카드 */
+.upcoming-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.upcoming-card__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.upcoming-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.upcoming-card__title {
+  overflow: hidden;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* "D-8" / "여행 중": 검정 채움 둥근 배지 */
+.upcoming-card__badge {
+  flex: none;
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.upcoming-card__sub {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.upcoming-card__counts {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+.upcoming-card__open {
+  flex: none;
+  text-decoration: none;
+}
+
+/* 커뮤니티 인기 여행 3개 */
+.popular {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.popular__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.popular__more {
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+}
+
+.popular__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ===== 비회원 (MAIN-01) ===== */
+.guest-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--space-7);
+  padding: var(--space-8) var(--space-6);
+  background: var(--color-bg-sub);
+}
+
+.guest-hero__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.guest-hero__title {
+  margin: 0;
+  font-size: var(--font-size-xxl);
+  font-weight: var(--font-weight-bold);
+}
+
+.guest-hero__body {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-md);
+}
+
+.guest-hero__buttons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.guest-hero__buttons .pm-btn {
+  text-decoration: none;
+}
+
+/* 소개 그림 자리 (최종 이미지는 디자인 병합 때) */
+.guest-hero__image {
+  flex: 1;
+  height: 240px;
+  border-radius: var(--radius-lg);
+  background: var(--color-border);
+}
+
+.guest-features {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guest-features__item {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.guest-features__item p {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
