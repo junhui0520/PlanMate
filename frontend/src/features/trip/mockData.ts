@@ -18,6 +18,7 @@
  * - 고칠 때 제목에 "[실패]"를 넣으면 저장 실패(500), 조회 참여자(부산 당일치기)는 편집 권한 없음(403)
  * - 여행 삭제: 소유자 여행(제주)만 지울 수 있고, 지운 여행은 새로고침 전까지 목록·상세에서 빠진다
  *   제목에 "[실패]"가 들어간 여행은 삭제 실패(500)
+ * - 휴지통: 지운 여행이 보이고 [복원]하면 목록으로 돌아온다. 제목에 "[만료]"가 들어간 여행은 보관 기간 지남(409)
  */
 import { ApiError } from '../../shared/api/client';
 import type { PageResponse } from '../../shared/api/client';
@@ -31,6 +32,7 @@ import type {
   TripDetailResponse,
   TripListQuery,
   TripListResponse,
+  TrashListResponse,
   TripPeriodChangeRequest,
   TripUpdateRequest,
 } from './api/tripApi';
@@ -65,11 +67,18 @@ export async function mockCheckTripCreatable(): Promise<TripCreationCheckRespons
 
 // 설정 창에서 고친 제목·인원·기간 (여행 ID별)
 const mockEdits = new Map<number, Partial<TripListResponse>>();
-// 휴지통으로 옮긴 여행 ID (목록·상세에서 빠짐)
-const mockTrashed = new Set<number>();
+// 휴지통으로 옮긴 여행 ID -> 삭제 시각 (목록·상세에서 빠짐)
+const mockTrashed = new Map<number, Date>();
+
+// "2026-11-29T21:15:30" (서버 기록 시각과 같은 모양, 브라우저 시각 기준)
+function toLocalDateTime(date: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())}`;
+}
 
 // 가짜 내 여행 (날짜는 서울 오늘 기준으로 만든다). 배열 앞쪽이 최근에 만든 여행
-function mockTrips(): (TripListResponse & { nameEn: string })[] {
+// 휴지통 여행까지 모두 (휴지통 목록·복원용)
+function allMockTrips(): (TripListResponse & { nameEn: string })[] {
   const today = todayIn('Asia/Seoul');
   const base: (TripListResponse & { nameEn: string })[] = [
     // 진행 중 (어제 ~ 내일) -> '다가오는 여행' + "여행 중"
@@ -84,7 +93,7 @@ function mockTrips(): (TripListResponse & { nameEn: string })[] {
     Object.assign(trip, mockEdits.get(trip.tripId));
     trip.traveling = trip.startDate <= today && today <= trip.endDate; // 기간을 바꾸면 "여행 중"도 다시 계산
   }
-  if (MOCK_TRIP_COUNT <= 3) return base.slice(0, MOCK_TRIP_COUNT).filter((t) => !mockTrashed.has(t.tripId));
+  if (MOCK_TRIP_COUNT <= 3) return base.slice(0, MOCK_TRIP_COUNT);
   // 12개: 다가오는 여행을 더 만든다 (ID가 클수록 최근)
   const extra = Array.from({ length: MOCK_TRIP_COUNT - 3 }, (_, i) => ({
     tripId: 100 - i,
@@ -98,6 +107,11 @@ function mockTrips(): (TripListResponse & { nameEn: string })[] {
     traveling: false,
   }));
   return [...extra, ...base];
+}
+
+// 내 활성 여행 (휴지통 여행은 빠짐)
+function mockTrips(): (TripListResponse & { nameEn: string })[] {
+  return allMockTrips().filter((t) => !mockTrashed.has(t.tripId));
 }
 
 // TRP-02-01 서버와 같은 규칙: 탭·검색(제목·도시명 한·영, 대소문자 무시) -> 마지막 카드 다음부터 10개
@@ -226,5 +240,42 @@ export async function mockDeleteTrip(tripId: number): Promise<void> {
   if (!trip) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
   if (trip.myRole !== 'OWNER') throw new ApiError(403, 'TRIP_DELETE_OWNER_ONLY', [], '여행 삭제는 소유자만 할 수 있어요.');
   if (trip.title.includes('[실패]')) throw new ApiError(500, 'TRIP_DELETE_FAILED', [], '삭제하지 못했어요. 다시 시도해 주세요.');
-  mockTrashed.add(tripId);
+  mockTrashed.set(tripId, new Date());
+}
+
+// TRP-05-02 휴지통 목록 (가짜 여행 중 휴지통에 있는 것, 삭제 시각 최신순)
+export async function mockGetTrash(): Promise<TrashListResponse[]> {
+  await wait(500);
+  return allMockTrips()
+    .filter((t) => mockTrashed.has(t.tripId))
+    .map((t) => {
+      const deletedAt = mockTrashed.get(t.tripId) as Date;
+      const purgeAt = new Date(deletedAt.getTime() + 7 * 24 * 60 * 60 * 1000);
+      return {
+        tripId: t.tripId,
+        title: t.title,
+        cityName: t.cityName,
+        startDate: t.startDate,
+        endDate: t.endDate,
+        deletedAt: toLocalDateTime(deletedAt),
+        purgeAt: toLocalDateTime(purgeAt),
+      };
+    })
+    .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+}
+
+// TRP-05-03 복원
+export async function mockRestoreTrip(tripId: number): Promise<void> {
+  await wait(600);
+  const trip = allMockTrips().find((t) => t.tripId === tripId);
+  if (!trip || !mockTrashed.has(tripId)) {
+    throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  }
+  if (trip.title.includes('[만료]')) {
+    throw new ApiError(409, 'TRIP_RESTORE_EXPIRED', [], '보관 기간이 지나 복원할 수 없어요.');
+  }
+  if (mockTrips().length >= 3) {
+    throw new ApiError(409, 'TRIP_RESTORE_LIMIT_EXCEEDED', [], '참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요.');
+  }
+  mockTrashed.delete(tripId);
 }

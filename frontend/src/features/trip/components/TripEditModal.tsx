@@ -25,8 +25,8 @@ const MSG_PERIOD_CHANGED = '기간 변경 완료';
 const MSG_PERIOD_FAILED = '기간을 바꾸지 못했어요. 다시 시도해 주세요.';
 
 // 복원 기능(TRP-05-02·03) 화면이 생기기 전에는 '7일 안에 복원할 수 있어요.' 문장을 빼고 표시 (TRP-05-01)
-// TODO(B): 휴지통·복원 화면을 만들면 true로 바꾼다
-const RESTORE_READY = false;
+// 휴지통·복원 화면(TrashPage)이 생겨서 true
+const RESTORE_READY = true;
 const MSG_RESTORE_HINT = '7일 안에 복원할 수 있어요.';
 
 // 안내 문구 (기능정의서 TRP-05-01 그대로)
