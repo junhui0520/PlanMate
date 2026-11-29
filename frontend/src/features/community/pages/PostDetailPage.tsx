@@ -21,7 +21,7 @@ type LoadState =
   | { status: 'done'; post: PostDetail }
 
 function PostBody({ post }: { post: PostDetail }) {
-  // "지은 · 도쿄 · 4일 · 좋아요 12 · 게시 10.20 · 수정 10.28" (고친 적 없으면 게시 시각만, 아직 못 받는 값은 뺌)
+  // "여행자 · 도쿄 · 4일 · 좋아요 12 · 게시 10.20 · 수정 10.28" (고친 적 없으면 게시 시각만, 아직 못 받는 값은 뺌)
   const meta = [
     post.authorNickname,
     post.cityName,
