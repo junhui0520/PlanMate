@@ -1,12 +1,12 @@
 // PUB-04-01 공개 여행 상세 (/community/:postId, 와이어프레임 D-02)
 // 위: 제목·작성자·도시·일수·좋아요·게시(수정) 시각·소개
 // 가운데: N일차 탭 → 왼쪽 장소 목록(구간 한 줄, 누르면 상세 펼침) / 오른쪽 지도(PUB-04-02)
-// 오른쪽 버튼(PUB-04-03): [좋아요](PUB-05), 남의 게시물이면 북마크(PUB-06),
+// 오른쪽 버튼(PUB-04-03): [좋아요](PUB-05), 남의 게시물이면 북마크(PUB-06)·[내 여행으로 복제](PUB-07),
 //   내 게시물이면 [제목·소개 수정](PUB-02-05)·[비공개 전환](PUB-02-02)
 // 아래: 댓글(PUB-08, CommentList)
-// 복제·신고 버튼은 각 기능 PR에서 더한다.
+// 신고 버튼은 신고 PR에서 더한다.
 // 일정 부분은 PublicSchedule (TODO(B 일정 화면 부품으로 교체)는 그 파일에)
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ApiError } from '../../../shared/api/client'
 import { Button } from '../../../shared/components/Button'
@@ -29,6 +29,7 @@ import {
   updatePostInfo,
 } from '../api/communityApi.ts'
 import BookmarkButton from '../components/BookmarkButton.tsx'
+import CloneModal from '../components/CloneModal.tsx'
 import CommentList from '../components/CommentList.tsx'
 import LikeButton from '../components/LikeButton.tsx'
 import PostInfoForm from '../components/PostInfoForm.tsx'
@@ -167,6 +168,10 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
     }
   }
 
+  // PUB-07 내 여행으로 복제 창
+  const [cloning, setCloning] = useState(false)
+  const closeClone = useCallback(() => setCloning(false), [])
+
   // PUB-02-05 제목·소개 수정 창
   const [editing, setEditing] = useState(false)
 
@@ -211,7 +216,7 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
           <h1 className="post-detail__title">{post.title}</h1>
           <p className="post-detail__meta">{meta}</p>
         </div>
-        {/* PUB-04-03 버튼: 내 게시물이면 [좋아요]·[제목·소개 수정]·[비공개 전환]만 (복제·신고는 각 기능 PR에서 더함) */}
+        {/* PUB-04-03 버튼: 내 게시물이면 [좋아요]·[제목·소개 수정]·[비공개 전환]만 (신고는 신고 PR에서 더함) */}
         <div className="post-detail__actions">
           <LikeButton count={like.count} liked={like.liked} disabled={locked} busy={likeBusy} onClick={toggleLike} />
           {viewer.mine ? (
@@ -224,7 +229,12 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
               </Button>
             </>
           ) : (
-            <BookmarkButton bookmarked={bookmarked} disabled={locked} busy={bookmarkBusy} onClick={toggleBookmark} />
+            <>
+              <BookmarkButton bookmarked={bookmarked} disabled={locked} busy={bookmarkBusy} onClick={toggleBookmark} />
+              <Button disabled={locked} onClick={() => setCloning(true)}>
+                내 여행으로 복제
+              </Button>
+            </>
           )}
         </div>
       </header>
@@ -234,6 +244,8 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
 
       {/* PUB-08 댓글: 목록·입력칸·본인 댓글 수정·삭제 */}
       <CommentList postId={post.postId} loggedIn={viewer.loggedIn} />
+
+      {cloning && post.days !== null && <CloneModal postId={post.postId} days={post.days} onClose={closeClone} />}
 
       {editing && (
         <PostEditModal

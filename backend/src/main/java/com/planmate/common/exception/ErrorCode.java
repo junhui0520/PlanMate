@@ -102,6 +102,10 @@ public enum ErrorCode {
     COMMENT_TOO_FAST(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 등록해 주세요."),
     COMMENT_EDIT_FORBIDDEN(HttpStatus.FORBIDDEN, "내가 쓴 댓글만 고칠 수 있어요."),
     COMMENT_DELETE_FORBIDDEN(HttpStatus.FORBIDDEN, "내가 쓴 댓글만 지울 수 있어요."),
+    // PUB-07-01·02 내 여행으로 복제: 이용 제한 회원
+    CLONE_RESTRICTED(HttpStatus.FORBIDDEN, "이용 제한 중에는 복제할 수 없어요."),
+    // PUB-07-02 복제 실패 (지금은 B의 원래 여행 도시 ID 조회가 없을 때, 서버 오류 500 대신 이 문구로)
+    CLONE_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "여행을 복제하지 못했어요. 다시 시도해 주세요."),
 
     ;
 

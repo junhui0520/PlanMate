@@ -1,5 +1,6 @@
 package com.planmate.community.service;
 
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -23,6 +24,7 @@ import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PostBookmarkRepository;
 import com.planmate.community.repository.PostLikeRepository;
 import com.planmate.community.repository.PublicPostRepository;
+import com.planmate.trip.service.TripService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -46,6 +48,7 @@ public class PublicPostQueryService {
     private final ObjectProvider<TripStatusReader> tripStatusReaderProvider;
     private final PostLikeRepository postLikeRepository;
     private final PostBookmarkRepository postBookmarkRepository;
+    private final TripService tripService; // B: 원래 여행 시작일·종료일 (상세 일수)
 
     private enum Sort { LATEST, LIKES }
 
@@ -100,7 +103,7 @@ public class PublicPostQueryService {
         PublicPost post = publicPostRepository.findById(postId)
                 .filter(this::isVisible)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PUBLIC_POST_NOT_VISIBLE));
-        return PostDetailResponse.of(post, viewer(post));
+        return PostDetailResponse.of(post, days(post.getTripId()), viewer(post));
     }
 
     /**
@@ -109,6 +112,13 @@ public class PublicPostQueryService {
      */
     public boolean isVisible(PublicPost post) {
         return post.isOpen() && !isTrashed(post.getTripId());
+    }
+
+    // PUB-04-01 일수 "4일" = 원래 여행 종료일 - 시작일 + 1 (PUB-07-01 복제 창 종료일 계산에도 씀). 못 읽으면 null
+    private Integer days(Long tripId) {
+        return tripService.findBasicInfo(tripId)
+                .map(trip -> (int) ChronoUnit.DAYS.between(trip.startDate(), trip.endDate()) + 1)
+                .orElse(null);
     }
 
     // PUB-04-03 보는 사람 기준 표시 값

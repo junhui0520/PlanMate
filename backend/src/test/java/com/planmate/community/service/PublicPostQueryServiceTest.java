@@ -14,6 +14,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -42,6 +43,8 @@ import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PostBookmarkRepository;
 import com.planmate.community.repository.PostLikeRepository;
 import com.planmate.community.repository.PublicPostRepository;
+import com.planmate.trip.dto.TripBasicInfo;
+import com.planmate.trip.service.TripService;
 
 /**
  * PUB-03 공개 목록·검색·정렬, PUB-04 공개 상세 서버 확인.
@@ -55,6 +58,7 @@ class PublicPostQueryServiceTest {
     private AccountStatusChecker account;
     private PostLikeRepository likes;
     private PostBookmarkRepository bookmarks;
+    private TripService tripService;
     private ObjectProvider<TripStatusReader> readerProvider;
     private final Set<Long> trashedTrips = new HashSet<>(); // 휴지통에 있는 원래 여행
     private PublicPostQueryService service;
@@ -72,7 +76,8 @@ class PublicPostQueryServiceTest {
         when(readerProvider.getIfAvailable()).thenReturn(reader);
         likes = mock(PostLikeRepository.class);
         bookmarks = mock(PostBookmarkRepository.class);
-        service = new PublicPostQueryService(repository, account, readerProvider, likes, bookmarks);
+        tripService = mock(TripService.class); // 기본: 원래 여행 정보 없음 → 일수 null
+        service = new PublicPostQueryService(repository, account, readerProvider, likes, bookmarks, tripService);
     }
 
     // 게시물 한 개 (여행 ID = postId + 1000, 게시 시각은 postId가 클수록 늦게)
@@ -328,5 +333,21 @@ class PublicPostQueryServiceTest {
         assertFalse(service.isVisible(post(3, 0, false, false, 99L)));
         assertFalse(service.isVisible(post(3, 0, true, true, 99L)));
         assertFalse(service.isVisible(open(4)));
+    }
+
+    @Test
+    void 상세_일수는_원래_여행_시작일부터_종료일까지() {
+        when(repository.findById(3L)).thenReturn(Optional.of(open(3)));
+        when(tripService.findBasicInfo(1003L)).thenReturn(Optional.of(
+                new TripBasicInfo(2, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 23), "JP")));
+
+        assertEquals(4, service.getPublicPostDetail(3L).days()); // 3박 4일
+    }
+
+    @Test
+    void 원래_여행_정보를_못_읽으면_일수는_null() {
+        when(repository.findById(3L)).thenReturn(Optional.of(open(3)));
+
+        assertNull(service.getPublicPostDetail(3L).days());
     }
 }
