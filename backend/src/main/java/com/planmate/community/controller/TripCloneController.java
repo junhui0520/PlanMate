@@ -17,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 내 여행으로 복제 요청 받기 (PUB-07). 약속: contracts/community.yaml
- * TODO(B에 요청): 원래 여행 도시 ID가 생기기 전까지 복제 실행은 서버에서 끝까지 처리되지 못한다.
+ * TODO(B에 요청): 일정 복사 함수(공동 후보 추가·일정 저장)가 생기기 전까지 복제 실행은 CLONE_FAILED로 멈춘다.
  */
 @RestController
 @RequiredArgsConstructor

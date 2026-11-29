@@ -227,16 +227,25 @@ class PublicPostQueryServiceTest {
     }
 
     @Test
-    void 목록_카드에는_공개_정보만_있고_남의_파트_값은_아직_null() {
+    void 목록_카드는_원래_여행의_도시_이름과_일수_도쿄_4일() {
         when(repository.findLatest(eq("%"), any(Limit.class))).thenReturn(List.of(open(3)));
         when(repository.findOpenTripIds("%")).thenReturn(List.of(1003L));
+        when(tripService.findBasicInfo(1003L)).thenReturn(Optional.of(tokyo4Days()));
 
         PostListResponse card = service.getPublicPosts(search(null, null, null)).content().get(0);
 
         assertEquals("여행 3", card.title());
-        assertNull(card.cityName()); // TODO(B)
-        assertNull(card.days()); // TODO(B)
+        assertEquals("도쿄", card.cityName());
+        assertEquals(4, card.days());
         assertNull(card.authorNickname()); // TODO(A)
+    }
+
+    @Test
+    void 원래_여행_정보를_못_읽으면_카드의_도시_일수는_null() {
+        PostListResponse card = service.toCard(open(3));
+
+        assertNull(card.cityName());
+        assertNull(card.days());
     }
 
     @Test
@@ -336,18 +345,31 @@ class PublicPostQueryServiceTest {
     }
 
     @Test
-    void 상세_일수는_원래_여행_시작일부터_종료일까지() {
+    void 상세는_원래_여행의_도시_이름_지도_제공자_일수() {
         when(repository.findById(3L)).thenReturn(Optional.of(open(3)));
-        when(tripService.findBasicInfo(1003L)).thenReturn(Optional.of(
-                new TripBasicInfo(2, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 23), "JP")));
+        when(tripService.findBasicInfo(1003L)).thenReturn(Optional.of(tokyo4Days()));
 
-        assertEquals(4, service.getPublicPostDetail(3L).days()); // 3박 4일
+        PostDetailResponse r = service.getPublicPostDetail(3L);
+
+        assertEquals("도쿄", r.cityName());
+        assertEquals("GOOGLE", r.mapProvider());
+        assertEquals(4, r.days()); // 3박 4일
     }
 
     @Test
-    void 원래_여행_정보를_못_읽으면_일수는_null() {
+    void 원래_여행_정보를_못_읽으면_상세의_도시_지도_일수는_null() {
         when(repository.findById(3L)).thenReturn(Optional.of(open(3)));
 
-        assertNull(service.getPublicPostDetail(3L).days());
+        PostDetailResponse r = service.getPublicPostDetail(3L);
+
+        assertNull(r.cityName());
+        assertNull(r.mapProvider());
+        assertNull(r.days());
+    }
+
+    // 원래 여행: 도쿄(구글 지도) 11/20~11/23
+    private static TripBasicInfo tokyo4Days() {
+        return new TripBasicInfo(2, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 23), "JP",
+                3L, "도쿄", "GOOGLE", "TRANSIT_WALK");
     }
 }

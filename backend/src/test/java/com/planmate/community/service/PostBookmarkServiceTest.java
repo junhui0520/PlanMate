@@ -30,6 +30,7 @@ import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.community.dto.MyBookmarkResponse;
+import com.planmate.community.dto.PostListResponse;
 import com.planmate.community.entity.PostBookmark;
 import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PostBookmarkRepository;
@@ -59,6 +60,8 @@ class PostBookmarkServiceTest {
         PublicPost p = post(POST);
         when(posts.findByIdForUpdate(POST)).thenReturn(Optional.of(p));
         when(query.isVisible(any())).thenReturn(true);
+        // 카드 모양은 공개 목록과 같은 함수(PublicPostQueryService.toCard)를 쓴다. 여기서는 도시·일수 없이 제목만
+        when(query.toCard(any())).thenAnswer(inv -> PostListResponse.from(inv.getArgument(0), null, null));
         service = new PostBookmarkService(bookmarks, posts, account, query);
     }
 

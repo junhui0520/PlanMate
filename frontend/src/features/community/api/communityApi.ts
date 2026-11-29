@@ -4,6 +4,7 @@
 // TODO(A에 요청): 목록·상세·댓글 목록은 비회원도 봐야 한다. SecurityConfig에서 열어 주기 전까지는 로그인이 필요하다
 //                 (401이면 client.ts가 로그인 화면으로 보냄).
 import { api, ApiError, type PageResponse } from '../../../shared/api/client'
+import type { PlaceCategory } from '../../place/api/placeApi.ts'
 
 // 정렬: 최신순 / 좋아요순 (PUB-03-03)
 export type PostSort = 'LATEST' | 'LIKES'
@@ -14,8 +15,8 @@ export interface PostListItem {
   postId: number
   title: string // 공개용 제목 1~40자
   imageUrl: string | null // 대표 사진, null이면 기본 배경
-  cityName: string | null // TODO(B): 원래 여행 도시를 받을 방법이 생기기 전까지 null
-  days: number | null // 여행 일수 1~7, TODO(B): 위와 같음
+  cityName: string | null // 원래 여행 도시 이름 (못 읽으면 null)
+  days: number | null // 여행 일수 1~7 (못 읽으면 null)
   authorNickname: string | null // TODO(A): 닉네임 조회가 생기기 전까지 null
   likeCount: number
   publishedAt: string // 처음 게시 시각
@@ -90,7 +91,7 @@ export interface PublicSegment {
 export interface PublicPlace {
   order: number // 그날 방문 순서 (지도 핀 번호)
   name: string
-  category: string | null
+  category: PlaceCategory | null // C 공통 장소 형식 카테고리 코드 (한글 이름은 PLACE_CATEGORY_LABEL)
   startTime: string | null // "HH:mm" 여행 도시 현지 시각
   endTime: string | null
   stayMinutes: number | null
@@ -110,9 +111,9 @@ export interface PostDetail {
   title: string
   intro: string | null // 0~100자, 줄바꿈 포함 가능
   imageUrl: string | null
-  cityName: string | null // TODO(B)
-  mapProvider: 'KAKAO' | 'GOOGLE' | null // TODO(B)
-  days: number | null // TODO(B)
+  cityName: string | null // 원래 여행 도시 이름 (못 읽으면 null)
+  mapProvider: 'KAKAO' | 'GOOGLE' | null
+  days: number | null
   authorNickname: string | null // TODO(A)
   likeCount: number
   publishedAt: string
@@ -150,8 +151,8 @@ export function getShareStatus(tripId: number): Promise<ShareStatus> {
 
 // 공개 미리보기 (공개 허용 값만, 제목·소개는 화면이 들고 있음)
 export interface PostPreview {
-  cityName: string | null // TODO(B)
-  mapProvider: 'KAKAO' | 'GOOGLE' | null // TODO(B)
+  cityName: string | null // 원래 여행 도시 이름
+  mapProvider: 'KAKAO' | 'GOOGLE' | null
   days: number
   authorNickname: string | null // TODO(A)
   schedule: PublicDay[] // TODO(B·C)
@@ -316,7 +317,7 @@ export function checkClonable(postId: number): Promise<CloneCheck> {
 
 /**
  * PUB-07-02 복제 실행: POST /api/community/posts/{postId}/clone → 새 여행 ID
- * TODO(B에 요청): 원래 여행 도시 ID를 읽을 함수가 생기기 전까지는 항상 CLONE_FAILED(503) "여행을 복제하지 못했어요. 다시 시도해 주세요."
+ * TODO(B에 요청): 일정 복사 함수(공동 후보 추가·일정 저장)가 생기기 전까지는 항상 CLONE_FAILED(503) "여행을 복제하지 못했어요. 다시 시도해 주세요."
  */
 export function cloneToMyTrip(postId: number, req: CloneRequest): Promise<{ tripId: number }> {
   return api.post<{ tripId: number }>(`/api/community/posts/${postId}/clone`, req)
