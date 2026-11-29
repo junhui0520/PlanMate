@@ -46,3 +46,13 @@ planmate:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
   auth:
     email-verification-hmac-secret: ${EMAIL_VERIFICATION_HMAC_SECRET}   # 인증번호 HMAC 비밀키 (A-P09). 기본값 없음, 없으면 시작 실패
+  oauth:                          # 소셜 로그인 (ACC-03-01). 비어 있으면 그 제공자만 실패 문구, 앱은 정상 시작
+    kakao:
+      client-id: ${KAKAO_CLIENT_ID:}
+      client-secret: ${KAKAO_CLIENT_SECRET:}
+    naver:
+      client-id: ${NAVER_CLIENT_ID:}
+      client-secret: ${NAVER_CLIENT_SECRET:}
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}

@@ -20,7 +20,7 @@ import java.time.LocalDateTime;
 
 /**
  * MEMBER (회원). schema.sql 그대로 전체 칼럼.
- * 이메일 회원 생성은 createEmailMember(ACC-01-04). 소셜 회원 생성은 ACC-03에서 추가한다.
+ * 이메일 회원 생성은 createEmailMember(ACC-01-04), 소셜 회원 생성은 createSocialMember(ACC-03-02).
  */
 @Entity
 @Table(name = "MEMBER")
@@ -29,8 +29,8 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Member {
 
-    /** 로그인 제공자 (DB설계서 허용값) */
-    public enum Provider { EMAIL, KAKAO, NAVER, GOOGLE, APPLE }
+    /** 로그인 제공자 (DB설계서 허용값). Apple은 제외 (ACC-03, 11/29 결정) */
+    public enum Provider { EMAIL, KAKAO, NAVER, GOOGLE }
 
     /** 시스템 역할. 관리자는 운영자가 서버에서 미리 부여 (ACC-07-03) */
     public enum SystemRole { ADMIN, USER }
@@ -107,6 +107,24 @@ public class Member {
         member.emailNormalized = emailNormalized;
         member.passwordHash = passwordHash;
         member.provider = Provider.EMAIL;
+        member.systemRole = SystemRole.USER;
+        member.status = Status.ACTIVE;
+        return member;
+    }
+
+    /**
+     * 소셜 회원 생성 (ACC-03-02). SYSTEM_ROLE=USER, STATUS=ACTIVE.
+     * 서비스 비밀번호·이메일은 없다(EMAIL_NORMALIZED·PASSWORD_HASH 비움). 관리자 권한은 제공자 프로필에서 가져오지 않는다.
+     * 집 주소는 비워 둔다(TODO(ACC-05-02)).
+     */
+    public static Member createSocialMember(Provider provider, String providerUserId, String nickname) {
+        if (provider == null || provider == Provider.EMAIL) {
+            throw new IllegalArgumentException("소셜 제공자가 아님");
+        }
+        Member member = new Member();
+        member.nickname = nickname;
+        member.provider = provider;
+        member.providerUserId = providerUserId;
         member.systemRole = SystemRole.USER;
         member.status = Status.ACTIVE;
         return member;
