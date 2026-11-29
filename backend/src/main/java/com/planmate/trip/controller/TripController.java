@@ -6,12 +6,14 @@ import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.trip.dto.TripCreateRequest;
 import com.planmate.trip.dto.TripCreateResponse;
 import com.planmate.trip.dto.TripCreationCheckResponse;
+import com.planmate.trip.dto.TripDetailResponse;
 import com.planmate.trip.dto.TripListResponse;
 import com.planmate.trip.dto.TripSearchRequest;
 import com.planmate.trip.service.TripService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 여행 생성·목록·상세·수정 요청 받기 (TRP-01~04). 약속: contracts/trip.yaml
- * 지금은 TRP-01 여행 생성, TRP-02-01 내 여행 목록이 있다.
+ * 지금은 TRP-01 여행 생성, TRP-02-01 내 여행 목록, TRP-02-02 상세 진입이 있다.
  */
 @RestController
 @RequestMapping("/api/trips")
@@ -56,5 +58,14 @@ public class TripController {
         // 로그인 회원 본인 (이용 제한 회원도 볼 수 있음)
         Long memberId = accountStatusChecker.requireLoginMemberId();
         return ApiResponse.ok(tripService.getMyTrips(new TripSearchRequest(tab, q, after, page), memberId));
+    }
+
+    // TRP-02-02 여행 상세 진입 (여행 화면을 열 때마다 부름). /creation-check 같은 글자 주소가 먼저 맞춰진다
+    // 숫자가 아니면(예: /api/trips/abc) GlobalExceptionHandler가 INVALID_INPUT(400)으로 바꾼다
+    @GetMapping("/{tripId}")
+    public ApiResponse<TripDetailResponse> getDetail(@PathVariable("tripId") Long tripId) {
+        // 로그인 회원 본인 (이용 제한 회원도 볼 수 있음). 참여 관계는 서비스에서 확인
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        return ApiResponse.ok(tripService.getDetail(tripId, memberId));
     }
 }

@@ -6,8 +6,8 @@ info:
   description: |
     여행 생성·목록·수정·삭제 API 약속. 기준: 세부기능정의서 v33 TRP-01~05, DB설계서 v7 TRIP·TRIP_DAY·CITY.
     응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
-    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장), TRP-02-01 내 여행 목록·검색
-    - 다른 기능(TRP-02-02~05)은 만들 때 이 파일에 더한다.
+    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장), TRP-02-01 내 여행 목록·검색, TRP-02-02 여행 상세 진입
+    - 다른 기능(TRP-02-03~05)은 만들 때 이 파일에 더한다.
 
     ## 이 파일에서 쓰는 B 파트 에러 코드
     | 상수 | HTTP 상태 | 문구 | 기능 ID |
@@ -65,6 +65,90 @@ paths:
           $ref: './common.yaml#/components/responses/Unauthorized'
         '409':
           $ref: '#/components/responses/TripLimitExceeded'
+
+  /api/trips/{tripId}:
+    get:
+      tags: [trip]
+      operationId: getTripDetail
+      summary: "TRP-02-02 여행 상세 진입·권한 재확인"
+      description: |
+        여행 화면(일정·후보·경비·체크리스트 탭)을 열 때마다 부른다. 카드를 눌러 오든 주소를 직접 입력해 오든 같다.
+        여는 시점의 참여 관계와 여행 상태를 다시 확인한다(목록을 불러온 시점 정보로 판단하지 않음).
+        통과하면 여행 화면 위쪽·일정 화면에 필요한 기본 정보와 내 역할을 돌려준다.
+        - 화면은 myRole로 버튼을 고른다. VIEWER = 일정·후보·메모 읽기 전용(편집 버튼 숨김), OWNER·EDITOR = 편집 버튼 표시
+        - 처음 고르는 날짜: 여행 도시 현지 오늘(city.timezone)이 기간 안이면 오늘, 아니면 1일차 (SCH-01-01)
+        권한: 이 여행의 참여자(소유자·편집·조회). 이용 제한 회원 포함.
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          description: "여행 ID. 숫자가 아니면 400 INVALID_INPUT"
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: "여행 기본 정보와 내 역할"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/TripDetailResponse'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data:
+                      tripId: 12
+                      title: "도쿄 3박 4일 가족여행"
+                      city:
+                        cityId: 1
+                        nameKo: "도쿄"
+                        nameEn: "Tokyo"
+                        countryCode: "JP"
+                        timezone: "Asia/Tokyo"
+                        utcOffset: "+09:00"
+                        mapProvider: "GOOGLE"
+                        centerLat: 35.6764
+                        centerLng: 139.65
+                      startDate: "2026-12-20"
+                      endDate: "2026-12-22"
+                      peopleCount: 4
+                      travelMode: "TRANSIT_WALK"
+                      myRole: "OWNER"
+                      days:
+                        - dayNo: 1
+                          dayDate: "2026-12-20"
+                        - dayNo: 2
+                          dayDate: "2026-12-21"
+                        - dayNo: 3
+                          dayDate: "2026-12-22"
+                    message: null
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          description: |
+            들어갈 수 없음 (RESOURCE_NOT_ACCESSIBLE): 없는 여행, 참여가 끝난(나가기·내보내기) 여행, 휴지통에 있는 여행.
+            화면은 창(팝업)으로 "이 여행에 더 이상 접근할 수 없어요."를 띄우고 [확인]을 누르면 내 여행 목록으로 이동해 목록을 새로 불러온다.
+            휴지통 여행을 참여자("소유자가 삭제한 여행이에요.")·소유자(휴지통 화면으로 안내)로 나누는 응답은 A 파트와 정하는 중이라
+            정해지면 이 약속에 더한다.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                RESOURCE_NOT_ACCESSIBLE:
+                  value:
+                    success: false
+                    data:
+                      code: "RESOURCE_NOT_ACCESSIBLE"
+                      fieldErrors: []
+                    message: "이미 삭제되었거나 볼 수 없는 내용이에요."
 
   /api/cities/search:
     get:
@@ -576,6 +660,53 @@ components:
         traveling:
           type: boolean
           description: "진행 중인지 (시작일 <= 여행 도시 현지 오늘 <= 종료일). true면 \"여행 중\" 배지"
+
+    TripDetailResponse:
+      type: object
+      description: |
+        TRP-02-02 여행 화면 기본 정보.
+        여행 화면 위쪽 제목, 일정 화면의 "현지 시간 기준 · 도쿄(UTC+9)"·날짜 탭("1일차 10.20(월)")·지도 제공자, 여행 설정 창 [일반]의 제목·기간·인원에 쓴다.
+      required: [tripId, title, city, startDate, endDate, peopleCount, travelMode, myRole, days]
+      properties:
+        tripId:
+          $ref: './common.yaml#/components/schemas/Id'
+        title:
+          type: string
+          maxLength: 50
+          description: "여행 제목 (TITLE). 화면은 HTML로 해석하지 않고 글자 그대로 표시"
+        city:
+          $ref: '#/components/schemas/CityResponse'
+        startDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        endDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        peopleCount:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: "여행 인원 (PEOPLE_COUNT)"
+        travelMode:
+          type: string
+          enum: [TRANSIT_WALK, CAR]
+          description: "기본 이동수단 (TRAVEL_MODE, RTE-01-01)"
+        myRole:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+          description: "여는 시점의 내 역할 (TRIP_MEMBER.ROLE)"
+        days:
+          type: array
+          description: "일차 목록 (TRIP_DAY), 1일차부터 순서대로"
+          items:
+            type: object
+            required: [dayNo, dayDate]
+            properties:
+              dayNo:
+                type: integer
+                minimum: 1
+                maximum: 7
+                description: "일차 번호 (DAY_NO)"
+              dayDate:
+                $ref: './common.yaml#/components/schemas/LocalDate'
 
   responses:
     TripLimitExceeded:
