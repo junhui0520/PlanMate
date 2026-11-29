@@ -4,7 +4,8 @@ info:
   title: "PlanMate 공개 커뮤니티 API 약속 (D 파트)"
   version: "0.1.0"
   description: |
-    공개 여행 목록·상세 API 약속. 기준: 세부기능정의서 v33 PUB-03·04, DB설계서 v7 PUBLIC_POST, 와이어프레임 D-01·D-02.
+    공개 커뮤니티 API 약속(공유·게시·목록·상세·좋아요·북마크·복제·댓글·신고). 기준: 세부기능정의서 v34 PUB-01~09,
+    DB설계서 v8 PUBLIC_POST·POST_LIKE·POST_BOOKMARK·POST_COMMENT·REPORT, 와이어프레임 D-01~D-10·D-14·D-15.
     응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
     - 지금 있는 API: PUB-01 공유하기·미리보기·게시, PUB-02-02 비공개 전환, PUB-02-04 내 게시글, PUB-02-05 제목·소개 수정,
       PUB-03 공개 여행 목록·검색·정렬, PUB-04 공개 여행 상세,
