@@ -56,6 +56,11 @@ interface TripFormProps {
   submittingLabel: string; // 예: '만드는 중...'
   submitting: boolean;
   onSubmit: (value: TripFormSubmit) => void;
+  // ===== 정보 수정(TRP-03-01)에서만 =====
+  keepStart?: string | null; // 원래 시작일: 그대로 두면 시작일 범위 검사 안 함
+  changed?: boolean; // 바뀐 내용이 있는지 (없으면 저장 버튼 비활성). 기본 true
+  readOnly?: boolean; // 조회 참여자: 모든 칸과 버튼 비활성
+  onCancel?: () => void; // 있으면 [취소]를 [저장] 왼쪽에 둔다 (수정 창 오른쪽 아래)
 }
 
 // ===== 칸별 검사 (오류 문구, 맞으면 undefined) =====
@@ -72,9 +77,11 @@ function checkPeople(peopleCount: string): string | undefined {
 }
 
 // 기간: 다 고르기 전에는 문구 없이 '미완성'. 도시를 바꿔 현지 오늘이 달라져 시작일이 범위를 벗어나면 문구
-function checkPeriod(period: Period, timezone: string | null): { complete: boolean; error?: string } {
+// 정보 수정에서 원래 시작일(keepStart)을 그대로 두면 시작일 범위는 보지 않는다 (기준값 '시작일 허용 범위')
+function checkPeriod(period: Period, timezone: string | null, keepStart: string | null): { complete: boolean; error?: string } {
   const { start, end } = period;
   if (!start || !end || !timezone) return { complete: false };
+  if (start === keepStart) return { complete: true };
   const today = todayIn(timezone);
   if (start < today || start > addYears(today, 1)) return { complete: false, error: MSG_START_RANGE };
   return { complete: true };
@@ -93,6 +100,10 @@ export function TripForm({
   submittingLabel,
   submitting,
   onSubmit,
+  keepStart = null,
+  changed = true,
+  readOnly = false,
+  onCancel,
 }: TripFormProps) {
   const toast = useToast();
   // 한 번이라도 벗어난 칸 (벗어나기 전에는 오류를 보여 주지 않는다)
@@ -100,8 +111,9 @@ export function TripForm({
 
   const titleError = checkTitle(value.title);
   const peopleError = checkPeople(value.peopleCount);
-  const periodCheck = checkPeriod(value.period, timezone);
-  const canSubmit = !titleError && cityReady && !peopleError && periodCheck.complete && !submitting;
+  const periodCheck = checkPeriod(value.period, timezone, keepStart);
+  const canSubmit =
+    !readOnly && changed && !titleError && cityReady && !peopleError && periodCheck.complete && !submitting;
 
   // 화면에 보여 줄 오류: 서버가 준 오류가 있으면 그것, 없으면 벗어난 칸의 검사 결과
   const shownTitleError = serverErrors.title ?? (touched.title ? titleError : undefined);
@@ -141,6 +153,7 @@ export function TripForm({
         onOverflow={() => toast.show({ type: 'error', message: MSG_TITLE_OVERFLOW })}
         onBlur={() => setTouched((t) => ({ ...t, title: true }))}
         error={shownTitleError}
+        disabled={readOnly}
       />
 
       {cityField}
@@ -150,6 +163,7 @@ export function TripForm({
         onChange={(peopleCount) => onChange({ ...value, peopleCount })}
         onBlur={() => setTouched((t) => ({ ...t, peopleCount: true }))}
         error={shownPeopleError}
+        readOnly={readOnly}
       />
 
       <PeriodPicker
@@ -157,11 +171,25 @@ export function TripForm({
         onPeriodChange={(period) => onChange({ ...value, period })}
         localToday={timezone ? todayIn(timezone) : null}
         error={shownPeriodError}
+        keepStart={keepStart}
+        readOnly={readOnly}
       />
 
-      <Button type="submit" className="trip-form__submit" disabled={!canSubmit} loading={submitting} loadingText={submittingLabel}>
-        {submitLabel}
-      </Button>
+      {onCancel ? (
+        // 정보 수정: 오른쪽 아래 [취소] [저장] (Figma B-09)
+        <div className="trip-form__actions">
+          <Button variant="secondary" onClick={onCancel} disabled={readOnly || submitting}>
+            취소
+          </Button>
+          <Button type="submit" disabled={!canSubmit} loading={submitting} loadingText={submittingLabel}>
+            {submitLabel}
+          </Button>
+        </div>
+      ) : (
+        <Button type="submit" className="trip-form__submit" disabled={!canSubmit} loading={submitting} loadingText={submittingLabel}>
+          {submitLabel}
+        </Button>
+      )}
     </form>
   );
 }
@@ -173,9 +201,10 @@ interface PeopleFieldProps {
   onChange: (value: string) => void;
   onBlur: () => void;
   error?: string;
+  readOnly?: boolean;
 }
 
-function PeopleField({ value, onChange, onBlur, error }: PeopleFieldProps) {
+function PeopleField({ value, onChange, onBlur, error, readOnly = false }: PeopleFieldProps) {
   const inputId = useId();
   const n = Number(value);
   return (
@@ -188,7 +217,7 @@ function PeopleField({ value, onChange, onBlur, error }: PeopleFieldProps) {
           type="button"
           className="trip-form__step"
           aria-label="인원 줄이기"
-          disabled={value === '' || n <= MIN_PEOPLE}
+          disabled={readOnly || value === '' || n <= MIN_PEOPLE}
           onClick={() => onChange(String(n - 1))}
         >
           −
@@ -202,12 +231,13 @@ function PeopleField({ value, onChange, onBlur, error }: PeopleFieldProps) {
           onChange={(event) => onChange(event.target.value.replace(/\D/g, '').slice(0, 2))}
           onBlur={onBlur}
           aria-invalid={error ? true : undefined}
+          disabled={readOnly}
         />
         <button
           type="button"
           className="trip-form__step"
           aria-label="인원 늘리기"
-          disabled={value !== '' && n >= MAX_PEOPLE}
+          disabled={readOnly || (value !== '' && n >= MAX_PEOPLE)}
           onClick={() => onChange(String(value === '' ? MIN_PEOPLE : n + 1))}
         >
           +

@@ -1,5 +1,6 @@
 /*
- * 여행 서버 호출 (TRP-01 여행 만들기, TRP-02-01 내 여행 목록, TRP-02-02 여행 상세 진입). 약속: contracts/trip.yaml
+ * 여행 서버 호출 (TRP-01 여행 만들기, TRP-02-01 내 여행 목록, TRP-02-02 여행 상세 진입, TRP-03-01·03 정보 수정·기간 변경).
+ * 약속: contracts/trip.yaml
  * 화면 파일은 이 파일의 함수만 부른다(서버 주소·모양을 화면에 흩어 놓지 않기 위해).
  *
  * 지금은 USE_MOCK = true라서 가짜 데이터(../mockData.ts)를 돌려준다.
@@ -12,7 +13,9 @@ import {
   mockCheckTripCreatable,
   mockCreateTrip,
   mockGetMyTrips,
+  mockChangeTripPeriod,
   mockGetTripDetail,
+  mockUpdateTripInfo,
   mockSearchCities,
   mockSelectCity,
 } from '../mockData';
@@ -125,6 +128,18 @@ export interface TripDetailResponse {
   days: TripDay[]; // 1일차부터 순서대로
 }
 
+/** TRP-03-01 여행 정보 수정 입력 (제목·인원) */
+export interface TripUpdateRequest {
+  title: string;
+  peopleCount: number;
+}
+
+/** TRP-03-03 새 기간 */
+export interface TripPeriodChangeRequest {
+  startDate: string; // "YYYY-MM-DD" (현지 날짜)
+  endDate: string;
+}
+
 // ===== 서버 호출 함수 =====
 
 /** TRP-01-01 생성 가능 확인. 이미 3개면 ApiError(code = 'TRIP_LIMIT_EXCEEDED', 409) */
@@ -164,4 +179,16 @@ export function getMyTrips(query: TripListQuery): Promise<PageResponse<TripListR
 export function getTripDetail(tripId: number): Promise<TripDetailResponse> {
   if (USE_MOCK) return mockGetTripDetail(tripId);
   return api.get<TripDetailResponse>(`/api/trips/${tripId}`);
+}
+
+/** TRP-03-01 여행 정보 수정 (제목·인원 바로 저장). 바뀐 여행 정보를 돌려준다 */
+export function updateTripInfo(tripId: number, request: TripUpdateRequest): Promise<TripDetailResponse> {
+  if (USE_MOCK) return mockUpdateTripInfo(tripId, request);
+  return api.patch<TripDetailResponse>(`/api/trips/${tripId}`, request);
+}
+
+/** TRP-03-03 기간 변경 확정 (일정의 방문 항목을 모두 뺌). 바뀐 여행 정보(새 일차 목록 포함)를 돌려준다 */
+export function changeTripPeriod(tripId: number, request: TripPeriodChangeRequest): Promise<TripDetailResponse> {
+  if (USE_MOCK) return mockChangeTripPeriod(tripId, request);
+  return api.put<TripDetailResponse>(`/api/trips/${tripId}/period`, request);
 }

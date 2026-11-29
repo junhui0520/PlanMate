@@ -1,0 +1,118 @@
+/* 여행 설정 창 (Figma B-09·B-10). 값은 shared/styles/variables.css */
+.trip-settings {
+  display: flex;
+  flex-direction: column;
+  min-height: 480px;
+}
+
+/* 위쪽: "여행 설정" ........ X */
+.trip-settings__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.trip-settings__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.trip-settings__close {
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-size: var(--font-size-xxl);
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* 왼쪽 메뉴 | 오른쪽 내용 */
+.trip-settings__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.trip-settings__menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 160px;
+  flex: none;
+  padding: var(--space-4) var(--space-3) var(--space-4) 0;
+  border-right: 1px solid var(--color-border);
+}
+
+.trip-settings__menu-item {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 지금 메뉴: 회색 바탕 */
+.trip-settings__menu-item.is-active {
+  background: var(--color-bg-sub);
+}
+
+.trip-settings__content {
+  flex: 1;
+  min-width: 0;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: var(--space-4) 0 0 var(--space-5);
+}
+
+/* 소제목으로 나눔: 여행 정보 수정 / 여행 삭제 / 여행 나가기 */
+.trip-settings__section {
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.trip-settings__section:first-child {
+  padding-top: 0;
+}
+
+.trip-settings__section:last-child {
+  border-bottom: 0;
+}
+
+.trip-settings__section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.trip-settings__section-head h3 {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 오른쪽 작은 회색 글씨: "소유자·편집 참여자", "소유자만" */
+.trip-settings__section-head span {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+/* 설명 ........ [버튼] */
+.trip-settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.trip-settings__row p {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}

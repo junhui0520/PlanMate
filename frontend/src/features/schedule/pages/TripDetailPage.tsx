@@ -18,6 +18,7 @@ import { useToast } from '../../../shared/hooks/useToast';
 import { formatPeriod, todayIn } from '../../../shared/utils/date';
 import { formatUtcOffset, getTripDetail } from '../../trip/api/tripApi';
 import type { TripDetailResponse } from '../../trip/api/tripApi';
+import { TripEditModal } from '../../trip/components/TripEditModal';
 import { DayTabs } from '../components/DayTabs';
 import './TripDetailPage.css';
 
@@ -105,6 +106,7 @@ export function TripDetailPage() {
 
   // 고른 날짜 (어느 여행에서 고른 건지 같이 기억해서, 다른 여행으로 바뀌면 처음 날짜로)
   const [picked, setPicked] = useState<{ tripId: number; dayNo: number } | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false); // 여행 설정 창
 
   const trip = !loading && state?.status === 'done' ? state.trip : null;
   const noAccess = !loading && state?.status === 'noAccess';
@@ -145,8 +147,8 @@ export function TripDetailPage() {
                   <ShareIcon />
                 </button>
               )}
-              {/* TODO(B): 여행 설정 창 (TRP-03-01, B-09·B-10) */}
-              <button type="button" className="trip-detail__icon" aria-label="여행 설정" disabled>
+              {/* 여행 설정 창 (B-09 소유자·B-10 참여자). 조회 참여자도 열 수 있고 안에서 칸이 비활성 */}
+              <button type="button" className="trip-detail__icon" aria-label="여행 설정" onClick={() => setSettingsOpen(true)}>
                 <SettingsIcon />
               </button>
             </div>
@@ -170,10 +172,23 @@ export function TripDetailPage() {
           ) : (
             <ScheduleTab
               trip={trip}
-              selectedDayNo={picked?.tripId === trip.tripId ? picked.dayNo : defaultDayNo(trip)}
+              selectedDayNo={
+                // 기간을 바꿔 고른 일차가 없어졌으면 처음 날짜로
+                picked?.tripId === trip.tripId && trip.days.some((day) => day.dayNo === picked.dayNo)
+                  ? picked.dayNo
+                  : defaultDayNo(trip)
+              }
               onSelectDay={(dayNo) => setPicked({ tripId: trip.tripId, dayNo })}
             />
           )}
+
+          <TripEditModal
+            open={settingsOpen}
+            trip={trip}
+            onClose={() => setSettingsOpen(false)}
+            // 저장한 값으로 위쪽 제목·기간·인원과 날짜 탭을 바로 바꾼다
+            onTripChange={(next) => setState({ status: 'done', key, trip: next })}
+          />
         </>
       )}
 

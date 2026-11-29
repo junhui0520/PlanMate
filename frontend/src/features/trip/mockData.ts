@@ -14,6 +14,8 @@
  *
  * 여행 화면 확인용
  * - 목록 카드를 누르면 그 여행 정보. 주소를 /trips/999로 바꾸면 들어갈 수 없는 여행(404)
+ * - 여행 설정 창에서 고친 제목·인원·기간은 새로고침 전까지 기억한다
+ * - 고칠 때 제목에 "[실패]"를 넣으면 저장 실패(500), 조회 참여자(부산 당일치기)는 편집 권한 없음(403)
  */
 import { ApiError } from '../../shared/api/client';
 import type { PageResponse } from '../../shared/api/client';
@@ -27,6 +29,8 @@ import type {
   TripDetailResponse,
   TripListQuery,
   TripListResponse,
+  TripPeriodChangeRequest,
+  TripUpdateRequest,
 } from './api/tripApi';
 
 // 서버를 부른 것처럼 잠깐 기다린다 (버튼 '...중' 표시를 눈으로 확인하려고)
@@ -56,6 +60,9 @@ export async function mockCheckTripCreatable(): Promise<TripCreationCheckRespons
   return { activeTripCount: MOCK_TRIP_COUNT, maxTripCount: 3 };
 }
 
+// 설정 창에서 고친 제목·인원·기간 (여행 ID별)
+const mockEdits = new Map<number, Partial<TripListResponse>>();
+
 // 가짜 내 여행 (날짜는 서울 오늘 기준으로 만든다). 배열 앞쪽이 최근에 만든 여행
 function mockTrips(): (TripListResponse & { nameEn: string })[] {
   const today = todayIn('Asia/Seoul');
@@ -67,6 +74,11 @@ function mockTrips(): (TripListResponse & { nameEn: string })[] {
     // 지난 여행
     { tripId: 1, title: '부산 당일치기', cityName: '부산', nameEn: 'Busan', startDate: addDays(today, -30), endDate: addDays(today, -30), peopleCount: 2, myRole: 'VIEWER', traveling: false },
   ];
+  // 설정 창에서 고친 값 반영 (새로고침하면 처음으로)
+  for (const trip of base) {
+    Object.assign(trip, mockEdits.get(trip.tripId));
+    trip.traveling = trip.startDate <= today && today <= trip.endDate; // 기간을 바꾸면 "여행 중"도 다시 계산
+  }
   if (MOCK_TRIP_COUNT <= 3) return base.slice(0, MOCK_TRIP_COUNT);
   // 12개: 다가오는 여행을 더 만든다 (ID가 클수록 최근)
   const extra = Array.from({ length: MOCK_TRIP_COUNT - 3 }, (_, i) => ({
@@ -174,4 +186,30 @@ export async function mockGetTripDetail(tripId: number): Promise<TripDetailRespo
     myRole: trip.myRole,
     days,
   };
+}
+
+// TRP-03-01·03 공통: 조회 참여자면 403
+function mockRequireEditor(tripId: number): void {
+  const trip = mockTrips().find((t) => t.tripId === tripId);
+  if (!trip) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  if (trip.myRole === 'VIEWER') throw new ApiError(403, 'EDIT_PERMISSION_DENIED', [], '편집 권한이 없어요.');
+}
+
+// TRP-03-01 제목·인원 바로 저장
+export async function mockUpdateTripInfo(tripId: number, request: TripUpdateRequest): Promise<TripDetailResponse> {
+  await wait(600);
+  mockRequireEditor(tripId);
+  if (request.title.includes('[실패]')) {
+    throw new ApiError(500, 'INTERNAL_SERVER_ERROR', [], '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
+  mockEdits.set(tripId, { ...mockEdits.get(tripId), title: request.title, peopleCount: request.peopleCount });
+  return mockGetTripDetail(tripId);
+}
+
+// TRP-03-03 기간 변경 (지금은 방문 항목이 없어서 일차만 새로 만든다)
+export async function mockChangeTripPeriod(tripId: number, request: TripPeriodChangeRequest): Promise<TripDetailResponse> {
+  await wait(600);
+  mockRequireEditor(tripId);
+  mockEdits.set(tripId, { ...mockEdits.get(tripId), startDate: request.startDate, endDate: request.endDate });
+  return mockGetTripDetail(tripId);
 }
