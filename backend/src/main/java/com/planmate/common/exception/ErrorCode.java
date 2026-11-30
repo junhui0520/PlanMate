@@ -69,6 +69,9 @@ public enum ErrorCode {
     CITY_INFO_FAILED(HttpStatus.BAD_GATEWAY, "도시 정보를 불러오지 못했어요. 다시 시도해 주세요."),
     // TRP-03-03 기간 변경 확정 (일정은 그대로)
     TRIP_PERIOD_CHANGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "기간을 바꾸지 못했어요. 다시 시도해 주세요."),
+    // TRP-05-01 여행 삭제(휴지통 이동)
+    TRIP_DELETE_OWNER_ONLY(HttpStatus.FORBIDDEN, "여행 삭제는 소유자만 할 수 있어요."),
+    TRIP_DELETE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "삭제하지 못했어요. 다시 시도해 주세요."),
 
     // ===== C 파트 (place·ai·route) =====
 

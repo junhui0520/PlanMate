@@ -129,4 +129,13 @@ public class Trip {
         this.travelMode = travelMode;
         this.updatedBy = updatedBy;
     }
+
+    /**
+     * TRP-05-01 휴지통으로 옮기기. 영구 삭제 시각은 따로 저장하지 않고 삭제 시각 + 7일로 계산한다(11/23 결정).
+     */
+    public void moveToTrash(LocalDateTime deletedAt, Long updatedBy) {
+        this.status = Status.TRASHED;
+        this.deletedAt = deletedAt;
+        this.updatedBy = updatedBy;
+    }
 }
