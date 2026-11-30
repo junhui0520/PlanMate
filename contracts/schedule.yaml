@@ -1,0 +1,376 @@
+openapi: 3.1.0
+
+info:
+  title: "PlanMate 일정·공동 후보 API 약속 (B 파트)"
+  version: "0.1.0"
+  description: |
+    일정·공동 후보·메모 API 약속. 기준: 세부기능정의서 v34 PLC-05·SCH-01~06, DB설계서 v8 TRIP_CANDIDATE·VISIT·VISIT_MEMO.
+    응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
+    - 지금 있는 API: PLC-05-01 공동 후보 추가·삭제, PLC-05-02 후보 목록·배치 상태(+ 보이는 카드 장소 정보), PLC-05-03 필수 방문
+    - 시간표·방문 일정(SCH-01~06)·메모(SCH-05)는 만들 때 이 파일에 더한다.
+    - 후보를 바꾸면 다른 참여자 화면에 TRIP_CHANGED(changeType = CANDIDATE, 대상 = 후보 ID)를 보낸다(contracts/collab.yaml)
+
+    ## 공동 후보 저장 기준 (11/30 결정, A·C·D 의견)
+    - 카카오 장소(국내 여행): 장소명·주소·좌표·카테고리를 저장해서 목록에 바로 준다
+    - 구글 장소(해외 여행): 장소 ID·좌표만 저장한다. 목록에서는 placeName·address·category가 null이고,
+      화면이 보이는 카드만 GET /api/trips/{tripId}/candidates/places로 다시 받아 채운다(장소 하나마다 구글 요금이 나가서)
+    - 구글 좌표는 받은 뒤 30일이 지나면 다시 받은 좌표로 바꾼다(FETCHED_AT)
+
+    ## 이 파일에서 쓰는 B 파트 에러 코드
+    | 상수 | HTTP 상태 | 문구 | 기능 ID |
+    |---|---|---|---|
+    | CANDIDATE_DUPLICATE | 409 | 이미 이 여행 후보에 있는 장소예요. | PLC-05-01 |
+    | CANDIDATE_LIMIT_EXCEEDED | 409 | 후보는 최대 100개까지 추가할 수 있어요. | PLC-05-01 |
+    | CANDIDATE_IN_SCHEDULE | 409 | 이 장소의 일정이 시간표에 있어서 후보에서 삭제할 수 없어요. 시간표에서 일정을 먼저 삭제해 주세요. | PLC-05-01 |
+    공통: EDIT_PERMISSION_DENIED(403) "편집 권한이 없어요.", RESOURCE_NOT_ACCESSIBLE(404), INVALID_INPUT(400)
+
+servers:
+  - url: http://localhost:8080
+    description: "로컬 개발 (VITE_API_BASE_URL과 같은 값)"
+
+tags:
+  - name: candidate
+    description: "공동 후보 (PLC-05)"
+
+paths:
+  /api/trips/{tripId}/candidates:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      tags: [candidate]
+      operationId: getCandidates
+      summary: "PLC-05-02 공동 후보 목록·배치 상태"
+      description: |
+        이 여행의 공동 후보를 후보 ID 내림차순(새로 추가한 후보가 맨 위, 11/23 결정)으로 한 번에 준다(최대 100개).
+        - 필터 [전체] [일정 없음](scheduled = false) [필수 방문](required = true)은 화면이 이 목록에서 거른다
+        - 구글 장소는 placeName·address·category가 null → 보이는 카드만 /places로 받는다
+        - 화면: 후보 없음 "아직 후보가 없어요. 장소를 검색해 추가해 보세요." / 조회 실패 "후보를 불러오지 못했어요."
+          일정에 없는 후보가 1개 이상이면 필터 아래 "후보 중에 일정에 없는 장소가 있습니다.", 일정에 없는 카드는 흐리게
+        권한: 이 여행의 참여자(조회 참여자 포함).
+      responses:
+        '200':
+          description: "후보 목록 (없으면 빈 배열)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CandidateResponse'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data:
+                      - candidateId: 302
+                        provider: "KAKAO"
+                        placeId: "8366571"
+                        placeName: "성산일출봉"
+                        address: "제주 서귀포시 성산읍 성산리 1"
+                        lat: 33.4580000
+                        lng: 126.9420000
+                        category: "ATTRACTION"
+                        required: true
+                        addedBy: 7
+                        scheduled: false
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+    post:
+      tags: [candidate]
+      operationId: addCandidate
+      summary: "PLC-05-01 공동 후보 추가"
+      description: |
+        C 검색 결과 카드의 [후보에 추가](PLC-01-03)가 부른다. 누르면 바로 저장하고, 만든 후보를 돌려준다(필수 아님·일정 없음).
+        - 같은 장소(제공자 + 장소 ID)가 이미 있으면 CANDIDATE_DUPLICATE, 이미 100개면 CANDIDATE_LIMIT_EXCEEDED
+        - 여행 도시와 다른 지도 제공자 장소, 좌표 없는 장소, 장소명 없는 카카오 장소, ADDRESS는 INVALID_INPUT (화면이 먼저 막음)
+        - 구글 장소의 placeName·address·category는 받아도 저장하지 않는다. 응답에도 null이라 화면은 검색 결과의 이름을 그대로 쓴다
+        - 내 보관함과는 별개(보관함에 저장하지 않음)
+        - 화면: 처리 중 버튼 비활성 + "추가 중...", 성공하면 안내 없이 [추가됨]
+        권한: 소유자·편집 참여자 (조회 참여자 EDIT_PERMISSION_DENIED "편집 권한이 없어요.")
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CandidateAddRequest'
+      responses:
+        '200':
+          description: "만든 후보"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CandidateResponse'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          description: "중복(CANDIDATE_DUPLICATE) 또는 개수 초과(CANDIDATE_LIMIT_EXCEEDED). 화면은 message를 안내 메시지로 띄운다"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                CANDIDATE_DUPLICATE:
+                  value:
+                    success: false
+                    data:
+                      code: "CANDIDATE_DUPLICATE"
+                      fieldErrors: []
+                    message: "이미 이 여행 후보에 있는 장소예요."
+                CANDIDATE_LIMIT_EXCEEDED:
+                  value:
+                    success: false
+                    data:
+                      code: "CANDIDATE_LIMIT_EXCEEDED"
+                      fieldErrors: []
+                    message: "후보는 최대 100개까지 추가할 수 있어요."
+
+  /api/trips/{tripId}/candidates/places:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      tags: [candidate]
+      operationId: getCandidatePlaces
+      summary: "PLC-05-02 보이는 카드의 장소 정보"
+      description: |
+        화면에 보이는 후보 카드의 이름·주소·카테고리를 받는다. 넘긴 후보 ID 순서대로, 한 번에 최대 100개.
+        - 카카오 장소는 저장값 그대로(구글을 부르지 않음), 구글 장소는 C의 PlaceDetailService로 다시 받는다
+        - 받아 오지 못한 구글 장소는 placeName·address·category가 null → 화면은 그 카드에만
+          "장소 정보를 불러오지 못했어요." + [다시 시도](11/30 결정)를 띄우고, 실패한 ID만 다시 요청한다
+        - 이 여행의 후보가 아닌 ID(그사이 삭제됨 등)는 결과에서 빠진다
+        - 받은 구글 좌표가 있고 저장한 좌표가 30일이 지났으면 좌표를 바꿔 저장한다
+        권한: 이 여행의 참여자(조회 참여자 포함).
+      parameters:
+        - name: candidateIds
+          in: query
+          required: true
+          description: "후보 ID를 쉼표로 (예: 301,302). 최대 100개, 넘으면 INVALID_INPUT"
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items:
+              $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: "장소 정보를 채운 후보 카드"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CandidateResponse'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/trips/{tripId}/candidates/{candidateId}:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+      - $ref: '#/components/parameters/CandidateId'
+    delete:
+      tags: [candidate]
+      operationId: deleteCandidate
+      summary: "PLC-05-01 공동 후보 삭제"
+      description: |
+        이 후보로 만든 방문 항목이 시간표에 하나라도 있으면 CANDIDATE_IN_SCHEDULE(R01). 내 보관함에는 영향 없음.
+        화면: 카드 [...] > [후보에서 삭제] → 확인 창 "후보에서 삭제할까요?" [취소] [삭제]
+        (필수 방문 후보면 맨 앞에 "필수 방문으로 표시된 장소예요." 한 줄을 더함)
+        권한: 소유자·편집 참여자. 그사이 지워진 후보·다른 여행 후보는 RESOURCE_NOT_ACCESSIBLE
+      responses:
+        '200':
+          description: "삭제됨 (data 없음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          description: "시간표에 이 장소 일정이 있음 (CANDIDATE_IN_SCHEDULE)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                CANDIDATE_IN_SCHEDULE:
+                  value:
+                    success: false
+                    data:
+                      code: "CANDIDATE_IN_SCHEDULE"
+                      fieldErrors: []
+                    message: "이 장소의 일정이 시간표에 있어서 후보에서 삭제할 수 없어요. 시간표에서 일정을 먼저 삭제해 주세요."
+
+  /api/trips/{tripId}/candidates/{candidateId}/required:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+      - $ref: '#/components/parameters/CandidateId'
+    put:
+      tags: [candidate]
+      operationId: markCandidateRequired
+      summary: "PLC-05-03 필수 방문 표시 (별 채우기)"
+      description: |
+        누르면 바로 저장. 일정 배치와 별개(필수로 표시해도 일정에 자동으로 들어가지 않음, G02). 이미 필수면 그대로 성공.
+        화면: 누르면 바로 별을 바꾸고, 실패하면 되돌리고 "바꾸지 못했어요. 다시 시도해 주세요."
+        권한: 소유자·편집 참여자
+      responses:
+        '200':
+          description: "필수 방문으로 표시됨 (data 없음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    delete:
+      tags: [candidate]
+      operationId: unmarkCandidateRequired
+      summary: "PLC-05-03 필수 방문 해제 (별 비우기)"
+      description: "PUT과 같고 필수 방문을 해제한다. 이미 해제돼 있으면 그대로 성공"
+      responses:
+        '200':
+          description: "필수 방문 해제됨 (data 없음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+components:
+  parameters:
+    TripId:
+      name: tripId
+      in: path
+      required: true
+      description: "여행 ID"
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+    CandidateId:
+      name: candidateId
+      in: path
+      required: true
+      description: "후보 ID"
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+
+  schemas:
+    PlaceProvider:
+      type: string
+      enum: [KAKAO, GOOGLE]
+      description: "지도 제공자. 여행 도시와 같아야 한다(국내 KAKAO, 해외 GOOGLE)"
+
+    PlaceCategory:
+      type: string
+      enum: [ATTRACTION, FOOD, CAFE, SHOPPING, LODGING, TRANSPORT, ETC]
+      description: "C 공통 장소 카테고리 (contracts/place.yaml, PLC-01-02)"
+
+    CandidateAddRequest:
+      type: object
+      description: "C의 공통 장소 형식(PLC-01-02) 그대로. 검색 결과 카드의 값을 넘긴다"
+      required: [provider, placeId, lat, lng]
+      properties:
+        provider:
+          $ref: '#/components/schemas/PlaceProvider'
+        placeId:
+          type: string
+          minLength: 1
+          maxLength: 300
+        placeName:
+          type: [string, 'null']
+          maxLength: 200
+          description: "카카오는 필수(저장), 구글은 저장하지 않음"
+        address:
+          type: [string, 'null']
+          maxLength: 300
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        category:
+          oneOf:
+            - $ref: '#/components/schemas/PlaceCategory'
+            - type: 'null'
+
+    CandidateResponse:
+      type: object
+      description: |
+        PLC-05-02 후보 카드 한 장.
+        카드: 장소명 앞 별(필수는 채운 별), 장소명, 카테고리, 주소, 추가한 사람(카드 오른쪽 아래), [...]([일정에 추가] · [후보에서 삭제])
+      required: [candidateId, provider, placeId, placeName, address, lat, lng, category, required, addedBy, scheduled]
+      properties:
+        candidateId:
+          $ref: './common.yaml#/components/schemas/Id'
+        provider:
+          $ref: '#/components/schemas/PlaceProvider'
+        placeId:
+          type: string
+          description: "제공자 장소 ID. 화면 장소 키는 \"provider:placeId\"(검색 결과의 [추가됨] 판단·지도 핀 묶기)"
+        placeName:
+          type: [string, 'null']
+          description: "카카오는 저장값. 구글은 목록에서 null, /places에서 받은 값(그래도 null이면 받아 오지 못함)"
+        address:
+          type: [string, 'null']
+        lat:
+          type: [number, 'null']
+        lng:
+          type: [number, 'null']
+        category:
+          oneOf:
+            - $ref: '#/components/schemas/PlaceCategory'
+            - type: 'null'
+        required:
+          type: boolean
+          description: "필수 방문 (PLC-05-03). 장소명 앞 별, 지도 핀은 별 모양"
+        addedBy:
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Id'
+            - type: 'null'
+          description: "추가한 사람 회원 ID. 화면 \"지은 추가\"의 닉네임은 A MemberService가 생기면 더한다(지금은 표시 안 함)"
+        scheduled:
+          type: boolean
+          description: "이 후보로 만든 방문 항목이 시간표에 1개 이상 있는지 (PLC-05-02 배치 상태). false면 카드를 흐리게"

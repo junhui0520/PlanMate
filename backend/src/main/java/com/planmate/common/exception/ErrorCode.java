@@ -90,6 +90,10 @@ public enum ErrorCode {
     // TRP-05-03 여행 복원
     TRIP_RESTORE_EXPIRED(HttpStatus.CONFLICT, "보관 기간이 지나 복원할 수 없어요."),
     TRIP_RESTORE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요."),
+    // PLC-05-01 공동 후보 추가·삭제 (기능정의서 문구 그대로)
+    CANDIDATE_DUPLICATE(HttpStatus.CONFLICT, "이미 이 여행 후보에 있는 장소예요."),
+    CANDIDATE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "후보는 최대 100개까지 추가할 수 있어요."),
+    CANDIDATE_IN_SCHEDULE(HttpStatus.CONFLICT, "이 장소의 일정이 시간표에 있어서 후보에서 삭제할 수 없어요. 시간표에서 일정을 먼저 삭제해 주세요."),
     // TRP-05-05 휴지통 비우기·개별 영구 삭제 (일부만 지워졌으면 다시 시도할 때 이어서 삭제)
     TRASH_EMPTY_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "휴지통을 비우지 못했어요. 다시 시도해 주세요."),
     TRIP_PURGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "삭제하지 못했어요. 다시 시도해 주세요."),
