@@ -5,7 +5,7 @@
  * - 장소명은 textContent로만 넣는다(HTML로 해석하지 않음)
  */
 import { formatTime } from '../../../shared/utils/date';
-import type { MapPin, PlacePin, PlacePinMark, VisitPin } from './MapView';
+import type { MapPin, MapSegment, PlacePin, PlacePinMark, VisitPin } from './MapView';
 
 /**
  * 지도 불러오기 실패 기본 문구 (PLC-03-01·SCH-01-01). 공개 상세(PUB-04-02)는 시간표 대신 "일정"이라
@@ -205,3 +205,97 @@ export function createInfoElement(text: string): HTMLElement {
   info.textContent = text;
   return info;
 }
+
+// ===== 경로선 (PLC-03-03, EDIT 모드) =====
+
+/** 미확인·경로 확인 중 구간의 점선 색 (회색). 실제 경로처럼 보이지 않게 일차 색을 쓰지 않는다 */
+export const SEGMENT_PENDING_COLOR = '#9e9e9e';
+/** 기능정의서 PLC-03-03 라벨 문구 */
+export const SEGMENT_LABEL_UNCONFIRMED = '경로 미확인';
+export const SEGMENT_LABEL_LOADING = '경로 확인 중...';
+/** 경로선 한 구간에 그릴 좌표 최대 개수. 넘으면 모양이 크게 안 바뀌게 고르게 줄인다(처음·끝 점은 남김) */
+export const MAX_SEGMENT_POINTS = 300;
+
+/** 지도에 그릴 선 하나 */
+export interface SegmentLine {
+  day: number;
+  solid: boolean; // true = 실제로 조회한 경로(일차 색 실선 + 끝 화살표), false = 회색 점선
+  path: { lat: number; lng: number }[];
+  label: string | null; // 점선 가운데 라벨 ("경로 미확인" / "경로 확인 중...")
+  labelAt: { lat: number; lng: number } | null;
+}
+
+/**
+ * 구간 목록 -> 그릴 선 (PLC-03-03).
+ * - 고른 일차의 구간만, 출발·도착 핀이 지도에 있을 때만 그린다(좌표 없는 장소의 구간은 뺀다)
+ * - 확인 + 경로 좌표 2개 이상: 실제 경로 실선
+ * - 미확인·경로 확인 중: 두 핀을 잇는 점선 + 가운데 라벨 (조회하지 않은 구간을 실제 경로처럼 그리지 않음)
+ * - 확인인데 경로 좌표가 없으면: 라벨 없는 점선 (실선은 실제 경로 좌표가 있을 때만)
+ * - 출발·도착이 같은 자리면 그리지 않는다
+ */
+export function segmentLines(
+  segments: MapSegment[] | undefined,
+  visitPins: VisitPin[],
+  selectedDay: number | 'ALL',
+): SegmentLine[] {
+  if (!segments || segments.length === 0) return [];
+  const byId = new Map<string, { lat: number; lng: number }>();
+  for (const pin of visitPins) {
+    if (pin.lat !== null && pin.lng !== null) byId.set(String(pin.id), { lat: pin.lat, lng: pin.lng });
+  }
+  const lines: SegmentLine[] = [];
+  for (const segment of segments) {
+    if (selectedDay !== 'ALL' && segment.day !== selectedDay) continue;
+    const from = byId.get(String(segment.fromId));
+    const to = byId.get(String(segment.toId));
+    if (!from || !to) continue;
+    if (from.lat === to.lat && from.lng === to.lng) continue;
+
+    const routePath = (segment.path ?? []).filter(
+      (point) => Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]),
+    );
+    if (segment.status === 'CONFIRMED' && routePath.length >= 2) {
+      lines.push({
+        day: segment.day,
+        solid: true,
+        path: thinPath(routePath).map(([lat, lng]) => ({ lat, lng })),
+        label: null,
+        labelAt: null,
+      });
+      continue;
+    }
+    const label =
+      segment.status === 'LOADING'
+        ? SEGMENT_LABEL_LOADING
+        : segment.status === 'UNCONFIRMED'
+          ? SEGMENT_LABEL_UNCONFIRMED
+          : null;
+    lines.push({
+      day: segment.day,
+      solid: false,
+      path: [from, to],
+      label,
+      labelAt: label ? { lat: (from.lat + to.lat) / 2, lng: (from.lng + to.lng) / 2 } : null,
+    });
+  }
+  return lines;
+}
+
+/** 좌표가 너무 많으면 고르게 골라 줄인다(처음·끝 점은 꼭 남김) */
+export function thinPath(points: [number, number][], max = MAX_SEGMENT_POINTS): [number, number][] {
+  if (points.length <= max) return points;
+  const step = (points.length - 1) / (max - 1);
+  const thinned: [number, number][] = [];
+  for (let i = 0; i < max - 1; i += 1) thinned.push(points[Math.round(i * step)]);
+  thinned.push(points[points.length - 1]);
+  return thinned;
+}
+
+/** 점선 가운데 라벨 (글자만, 누를 수 없음) */
+export function createSegmentLabelElement(text: string): HTMLElement {
+  const label = document.createElement('div');
+  label.className = 'map-segment-label';
+  label.textContent = text;
+  return label;
+}
+

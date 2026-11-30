@@ -116,3 +116,15 @@
   font-size: var(--font-size-sm);
   white-space: nowrap;
 }
+
+/* 경로선 점선 가운데 라벨 (PLC-03-03): "경로 미확인" / "경로 확인 중..." */
+.map-segment-label {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+  pointer-events: none;
+}
