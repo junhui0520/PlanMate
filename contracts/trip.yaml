@@ -6,8 +6,8 @@ info:
   description: |
     여행 생성·목록·수정·삭제 API 약속. 기준: 세부기능정의서 v33 TRP-01~05, DB설계서 v7 TRIP·TRIP_DAY·CITY.
     응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
-    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장), TRP-02-01 내 여행 목록·검색, TRP-02-02 여행 상세 진입, TRP-03-01 여행 정보 수정, TRP-03-03 기간 변경 확정, TRP-05-01 여행 삭제, TRP-05-02 휴지통 목록, TRP-05-03 복원
-    - 다른 기능(TRP-02-03, TRP-05-04·05)은 만들 때 이 파일에 더한다.
+    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장), TRP-02-01 내 여행 목록·검색, TRP-02-02 여행 상세 진입, TRP-03-01 여행 정보 수정, TRP-03-03 기간 변경 확정, TRP-02-03 메인 화면, TRP-05-01 여행 삭제, TRP-05-02 휴지통 목록, TRP-05-03 복원, TRP-05-05 휴지통 비우기·개별 영구 삭제
+    - TRP-05-04 보관 기간 만료 영구 삭제는 API 없이 서버 작업(trip/job/TrashPurgeScheduler, 매일 04:00)이 한다. 삭제 순서는 TRP-05-05와 같다.
 
     ## 이 파일에서 쓰는 B 파트 에러 코드
     | 상수 | HTTP 상태 | 문구 | 기능 ID |
@@ -19,11 +19,15 @@ info:
     | CITY_SEARCH_FAILED | 502 | 도시를 검색하지 못했어요. 다시 시도해 주세요. | TRP-01-02 |
     | CITY_INFO_FAILED | 502 | 도시 정보를 불러오지 못했어요. 다시 시도해 주세요. | TRP-01-02 |
     | TRIP_CREATE_FAILED | 500 | 여행을 만들지 못했어요. 잠시 후 다시 시도해 주세요. | TRP-01-03 |
+    | TRIP_IN_TRASH | 404 | 휴지통에 있는 여행이에요. (화면에 쓰지 않고 휴지통으로 이동) | TRP-02-02 |
+    | TRIP_DELETED_BY_OWNER | 404 | 소유자가 삭제한 여행이에요. | TRP-02-02 |
     | TRIP_PERIOD_CHANGE_FAILED | 500 | 기간을 바꾸지 못했어요. 다시 시도해 주세요. | TRP-03-03 |
     | TRIP_DELETE_OWNER_ONLY | 403 | 여행 삭제는 소유자만 할 수 있어요. | TRP-05-01 |
     | TRIP_DELETE_FAILED | 500 | 삭제하지 못했어요. 다시 시도해 주세요. | TRP-05-01 |
     | TRIP_RESTORE_EXPIRED | 409 | 보관 기간이 지나 복원할 수 없어요. | TRP-05-03 |
     | TRIP_RESTORE_LIMIT_EXCEEDED | 409 | 참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요. | TRP-05-03 |
+    | TRASH_EMPTY_FAILED | 500 | 휴지통을 비우지 못했어요. 다시 시도해 주세요. | TRP-05-05 |
+    | TRIP_PURGE_FAILED | 500 | 삭제하지 못했어요. 다시 시도해 주세요. | TRP-05-05 |
 
 servers:
   - url: http://localhost:8080
@@ -138,7 +142,7 @@ paths:
           $ref: './common.yaml#/components/responses/Unauthorized'
         '404':
           description: |
-            들어갈 수 없음. code로 화면 동작을 나눈다 (12/01 A와 정함).
+            들어갈 수 없음. code로 화면 동작을 나눈다 (11/30 A와 정함).
             - RESOURCE_NOT_ACCESSIBLE: 참여 중이 아님(없는 여행, 참여가 끝난(나가기·내보내기) 여행). 참여자가 아니면 휴지통인지도 알려 주지 않는다.
               화면은 창(팝업)으로 "이 여행에 더 이상 접근할 수 없어요."를 띄우고 [확인]을 누르면 내 여행 목록으로 이동해 목록을 새로 불러온다.
             - TRIP_DELETED_BY_OWNER: 참여 중인데 소유자가 휴지통으로 옮긴 여행(편집·조회 참여자).
@@ -373,7 +377,7 @@ paths:
         내가 소유자이고 휴지통에 있는 여행을 삭제 시각 최신순으로 돌려준다(참여자에게는 보이지 않음).
         영구 삭제 예정 시각(삭제 시각 + 7일)이 지난 여행은 영구 삭제 작업 전이라도 나오지 않는다.
         목록은 10개씩 나누지 않고 한 번에 준다(소유한 여행이 휴지통에 쌓이는 수가 많지 않음).
-        화면: 비어 있으면 "휴지통이 비어 있어요." + [휴지통 비우기] 비활성
+        화면: 비어 있으면 "휴지통이 비어 있어요." + [휴지통 비우기] 비활성. 카드마다 [복원] [삭제](개별 영구 삭제)
         권한: 로그인 회원 본인(이용 제한 회원 포함).
       responses:
         '200':
@@ -404,6 +408,91 @@ paths:
                     message: null
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+
+    delete:
+      tags: [trip]
+      operationId: emptyTrash
+      summary: "TRP-05-05 휴지통 비우기"
+      description: |
+        휴지통에 있는 내 여행(내가 소유자)을 전부 바로 영구 삭제한다. 보관 기간이 남아 있어도 지우고 되돌릴 수 없다.
+        - 삭제 범위·순서는 보관 기간 만료 영구 삭제(TRP-05-04)와 같다: 여행을 지우면 일차·방문·후보·메모·경비·체크리스트·초대 링크·참여 관계·공개 게시물이
+          DB의 ON DELETE CASCADE로 같이 지워진다(11/30 A와 정함). 다른 회원이 이미 복제한 여행은 별도 여행이라 지우지 않는다
+        - 여행 1개마다 따로 지운다. 하나라도 실패하면 TRASH_EMPTY_FAILED, 지워진 여행은 그대로이고 다시 시도하면 남은 것만 이어서 지운다
+        - 확인 창이 떠 있는 사이 보관 기간이 끝나 이미 지워진 여행은 건너뛴다. 휴지통이 이미 비어 있어도 성공
+        - 영구 삭제 기록(PURGE_LOG)에는 여행 ID와 결과만 남기고 여행 데이터는 남기지 않는다(11/05 결정)
+        화면 (TRP-05-05): 확인 창 "휴지통을 비울까요? 휴지통에 있는 여행 n개가 바로 영구 삭제돼요. 되돌릴 수 없어요." [취소] [비우기]
+        -> 처리 중 [비우기] 비활성 + "비우는 중..." -> 성공하면 "휴지통 비우기 완료"(3초) + "휴지통이 비어 있어요."
+        권한: 로그인 회원 본인(이용 제한 회원 포함).
+      responses:
+        '200':
+          description: "비움 (data 없음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '500':
+          description: "일부 또는 전부 지우지 못함 (TRASH_EMPTY_FAILED). 화면은 message를 안내 메시지로 띄우고 목록을 다시 불러온다"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                TRASH_EMPTY_FAILED:
+                  value:
+                    success: false
+                    data:
+                      code: "TRASH_EMPTY_FAILED"
+                      fieldErrors: []
+                    message: "휴지통을 비우지 못했어요. 다시 시도해 주세요."
+
+  /api/trips/trash/{tripId}:
+    delete:
+      tags: [trip]
+      operationId: purgeTrip
+      summary: "TRP-05-05 개별 영구 삭제"
+      description: |
+        휴지통의 여행 1개를 바로 영구 삭제한다. 보관 기간이 남아 있어도 지우고 되돌릴 수 없다.
+        삭제 범위·순서·기록은 휴지통 비우기(DELETE /api/trips/trash)와 같다.
+        화면 (TRP-05-05): 확인 창 "'{여행 제목}' 여행을 영구 삭제할까요? 바로 영구 삭제돼요. 되돌릴 수 없어요." [취소] [삭제]
+        -> 처리 중 [삭제] 비활성 + "삭제 중..." -> 성공하면 목록에서 바로 사라짐(안내 메시지 없음)
+        권한: 휴지통 여행의 소유자 (이용 제한 회원 포함). 아니면 RESOURCE_NOT_ACCESSIBLE
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: "영구 삭제됨 (data 없음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          description: "휴지통에 없거나(그사이 영구 삭제됨 포함) 내가 소유자가 아닌 여행 (RESOURCE_NOT_ACCESSIBLE). 화면은 목록을 다시 불러온다"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '500':
+          description: "지우지 못함 (TRIP_PURGE_FAILED). 화면은 message를 안내 메시지로 띄운다"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                TRIP_PURGE_FAILED:
+                  value:
+                    success: false
+                    data:
+                      code: "TRIP_PURGE_FAILED"
+                      fieldErrors: []
+                    message: "삭제하지 못했어요. 다시 시도해 주세요."
 
   /api/trips/{tripId}/restore:
     post:

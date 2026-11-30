@@ -6,16 +6,20 @@ import com.planmate.common.security.TripAccessChecker;
 import com.planmate.trip.dto.TrashListResponse;
 import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
+import com.planmate.trip.entity.PurgeLog;
+import com.planmate.trip.repository.PurgeLogRepository;
 import com.planmate.trip.repository.TripRepository;
 import com.planmate.participant.entity.TripMember.Role;
 import com.planmate.participant.service.ParticipantService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -34,9 +38,10 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 
 /**
- * TRP-05-01 휴지통 이동, 05-02 휴지통 목록, 05-03 복원 확인.
+ * TRP-05-01 휴지통 이동, 05-02 휴지통 목록, 05-03 복원, 05-04·05 영구 삭제 확인.
  */
 @ExtendWith(MockitoExtension.class)
 class TrashServiceTest {
@@ -56,6 +61,10 @@ class TrashServiceTest {
 
     @Mock
     private ParticipantService participantService;
+    @Mock
+    private PurgeLogRepository purgeLogRepository;
+    @Mock
+    private PlatformTransactionManager transactionManager; // 가짜라 실제 DB 트랜잭션 없이 안쪽 코드만 실행된다
 
     @InjectMocks
     private TrashService trashService;
@@ -200,6 +209,125 @@ class TrashServiceTest {
         assertError(() -> trashService.restore(TRIP_ID, 2L), ErrorCode.RESOURCE_NOT_ACCESSIBLE);
     }
 
+    // ===== TRP-05-04 보관 기간 만료 영구 삭제 =====
+
+    @Test
+    void 보관_기간이_끝난_여행을_지우되_소유자가_탈퇴_처리_중인_여행은_뺀다() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 8, 4, 0);
+        given(participantService.findTripIdsOwnedByWithdrawnMembers()).willReturn(Set.of(11L));
+        // 지금 - 7일 이전에 지운 여행만 대상
+        given(tripRepository.findByStatusAndDeletedAtLessThanEqual(Trip.Status.TRASHED, now.minusDays(7)))
+                .willReturn(List.of(trashed(11L, now.minusDays(9)), trashed(12L, now.minusDays(8))));
+        given(tripRepository.deleteByTripIdAndStatus(12L, Trip.Status.TRASHED)).willReturn(1);
+
+        int purged = trashService.purgeExpired(now);
+
+        assertThat(purged).isEqualTo(1);
+        then(tripRepository).should().deleteByTripIdAndStatus(12L, Trip.Status.TRASHED);
+        then(tripRepository).should(never()).deleteByTripIdAndStatus(11L, Trip.Status.TRASHED);
+        PurgeLog saved = savedLog();
+        assertThat(saved.getTripId()).isEqualTo(12L);
+        assertThat(saved.getResult()).isEqualTo(PurgeLog.Result.SUCCESS);
+        assertThat(saved.getRetryCount()).isZero();
+    }
+
+    @Test
+    void 하나가_실패해도_다른_여행은_지우고_실패는_기록한다() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 8, 4, 0);
+        given(participantService.findTripIdsOwnedByWithdrawnMembers()).willReturn(Set.of());
+        given(tripRepository.findByStatusAndDeletedAtLessThanEqual(Trip.Status.TRASHED, now.minusDays(7)))
+                .willReturn(List.of(trashed(11L, now.minusDays(9)), trashed(12L, now.minusDays(8))));
+        // 11번은 DB 오류, 지난 실행에서도 2번 실패했음
+        given(tripRepository.deleteByTripIdAndStatus(11L, Trip.Status.TRASHED))
+                .willThrow(new org.springframework.dao.DataIntegrityViolationException("x"));
+        given(purgeLogRepository.countByTripIdAndResult(11L, PurgeLog.Result.FAIL)).willReturn(2L);
+        given(tripRepository.deleteByTripIdAndStatus(12L, Trip.Status.TRASHED)).willReturn(1);
+
+        int purged = trashService.purgeExpired(now);
+
+        assertThat(purged).isEqualTo(1);
+        ArgumentCaptor<PurgeLog> captor = ArgumentCaptor.forClass(PurgeLog.class);
+        then(purgeLogRepository).should(times(2)).save(captor.capture());
+        PurgeLog failed = captor.getAllValues().get(0);
+        assertThat(failed.getTripId()).isEqualTo(11L);
+        assertThat(failed.getResult()).isEqualTo(PurgeLog.Result.FAIL);
+        assertThat(failed.getFailReason()).isEqualTo("DataIntegrityViolationException"); // 오류 종류만, 여행 데이터 없음
+        assertThat(failed.getRetryCount()).isEqualTo(2);
+        assertThat(captor.getAllValues().get(1).getResult()).isEqualTo(PurgeLog.Result.SUCCESS);
+    }
+
+    @Test
+    void 그사이_복원돼서_지운_여행이_없으면_기록_없이_건너뛴다() {
+        given(tripRepository.deleteByTripIdAndStatus(TRIP_ID, Trip.Status.TRASHED)).willReturn(0);
+
+        assertThat(trashService.purgeOne(TRIP_ID)).isTrue();
+        then(purgeLogRepository).should(never()).save(any());
+    }
+
+    // ===== TRP-05-05 휴지통 비우기·개별 영구 삭제 =====
+
+    @Test
+    void 휴지통을_비우면_소유한_휴지통_여행만_모두_지운다() {
+        given(participantService.findMyTripRoles(OWNER_ID)).willReturn(Map.of(11L, Role.OWNER, 12L, Role.OWNER, 13L, Role.EDITOR));
+        given(tripRepository.findByTripIdInAndStatusOrderByDeletedAtDesc(Set.of(11L, 12L), Trip.Status.TRASHED))
+                .willReturn(List.of(trashed(12L, LocalDateTime.now().minusDays(1)), trashed(11L, LocalDateTime.now().minusDays(2))));
+        given(tripRepository.deleteByTripIdAndStatus(any(), any())).willReturn(1);
+
+        trashService.emptyTrash(OWNER_ID);
+
+        then(tripRepository).should().deleteByTripIdAndStatus(12L, Trip.Status.TRASHED);
+        then(tripRepository).should().deleteByTripIdAndStatus(11L, Trip.Status.TRASHED);
+    }
+
+    @Test
+    void 비우다가_하나라도_실패하면_나머지는_지우고_비우기_실패_오류() {
+        given(participantService.findMyTripRoles(OWNER_ID)).willReturn(Map.of(11L, Role.OWNER, 12L, Role.OWNER));
+        given(tripRepository.findByTripIdInAndStatusOrderByDeletedAtDesc(Set.of(11L, 12L), Trip.Status.TRASHED))
+                .willReturn(List.of(trashed(12L, LocalDateTime.now().minusDays(1)), trashed(11L, LocalDateTime.now().minusDays(2))));
+        given(tripRepository.deleteByTripIdAndStatus(12L, Trip.Status.TRASHED))
+                .willThrow(new org.springframework.dao.QueryTimeoutException("x"));
+        given(tripRepository.deleteByTripIdAndStatus(11L, Trip.Status.TRASHED)).willReturn(1);
+
+        assertError(() -> trashService.emptyTrash(OWNER_ID), ErrorCode.TRASH_EMPTY_FAILED);
+        then(tripRepository).should().deleteByTripIdAndStatus(11L, Trip.Status.TRASHED); // 실패 뒤에도 이어서 지움
+    }
+
+    @Test
+    void 소유한_여행이_없으면_비울_것이_없다() {
+        given(participantService.findMyTripRoles(OWNER_ID)).willReturn(Map.of(13L, Role.VIEWER));
+
+        trashService.emptyTrash(OWNER_ID);
+
+        then(tripRepository).should(never()).findByTripIdInAndStatusOrderByDeletedAtDesc(any(), any());
+    }
+
+    @Test
+    void 휴지통_여행_하나를_영구_삭제한다() {
+        given(tripRepository.deleteByTripIdAndStatus(TRIP_ID, Trip.Status.TRASHED)).willReturn(1);
+
+        trashService.purgeTrip(TRIP_ID, OWNER_ID);
+
+        then(tripAccessChecker).should().requireOwnerOfTrashed(TRIP_ID, OWNER_ID);
+        assertThat(savedLog().getResult()).isEqualTo(PurgeLog.Result.SUCCESS);
+    }
+
+    @Test
+    void 휴지통_여행의_소유자가_아니면_영구_삭제할_수_없다() {
+        willThrow(new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE))
+                .given(tripAccessChecker).requireOwnerOfTrashed(TRIP_ID, 2L);
+
+        assertError(() -> trashService.purgeTrip(TRIP_ID, 2L), ErrorCode.RESOURCE_NOT_ACCESSIBLE);
+        then(tripRepository).should(never()).deleteByTripIdAndStatus(any(), any());
+    }
+
+    @Test
+    void 개별_영구_삭제에_실패하면_삭제_실패_오류() {
+        given(tripRepository.deleteByTripIdAndStatus(TRIP_ID, Trip.Status.TRASHED))
+                .willThrow(new org.springframework.dao.QueryTimeoutException("x"));
+
+        assertError(() -> trashService.purgeTrip(TRIP_ID, OWNER_ID), ErrorCode.TRIP_PURGE_FAILED);
+    }
+
     // ===== 도우미 =====
 
     private Trip trip(Long tripId) {
@@ -213,6 +341,13 @@ class TrashServiceTest {
         Trip trip = trip(tripId);
         trip.moveToTrash(deletedAt, OWNER_ID);
         return trip;
+    }
+
+    // 저장한 영구 삭제 기록 (1개)
+    private PurgeLog savedLog() {
+        ArgumentCaptor<PurgeLog> captor = ArgumentCaptor.forClass(PurgeLog.class);
+        then(purgeLogRepository).should().save(captor.capture());
+        return captor.getValue();
     }
 
     private void assertError(Runnable action, ErrorCode expected) {
