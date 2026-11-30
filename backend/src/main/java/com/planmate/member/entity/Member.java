@@ -130,6 +130,18 @@ public class Member {
         return member;
     }
 
+    /**
+     * 비밀번호 바꾸기 (ACC-04-01 변경, ACC-04-03 재설정). 해시만 받는다(A-P02).
+     * 소셜 회원은 서비스 비밀번호가 없어서 바꿀 수 없다(서비스에서 먼저 막고, 여기서 한 번 더 막음).
+     */
+    public void changePassword(String passwordHash, LocalDateTime now) {
+        if (provider != Provider.EMAIL) {
+            throw new IllegalStateException("이메일 회원만 비밀번호를 바꿀 수 있음");
+        }
+        this.passwordHash = passwordHash;
+        this.passwordChangedAt = now;
+    }
+
     /** 정상 계정인지 (ACC-07-01) */
     public boolean isActive() {
         return status == Status.ACTIVE;

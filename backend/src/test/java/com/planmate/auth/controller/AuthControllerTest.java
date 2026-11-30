@@ -1,11 +1,14 @@
 package com.planmate.auth.controller;
 
+import com.planmate.auth.dto.PasswordChangeRequest;
+import com.planmate.auth.dto.PasswordResetRequest;
 import com.planmate.auth.dto.SignupRequest;
 import com.planmate.auth.dto.VerificationConfirmResponse;
 import com.planmate.auth.dto.VerificationSendResponse;
 import com.planmate.auth.repository.LoginAttemptRepository;
 import com.planmate.auth.service.AuthHasher;
 import com.planmate.auth.service.LoginService;
+import com.planmate.auth.service.PasswordService;
 import com.planmate.auth.service.SignupService;
 import com.planmate.common.config.WebConfig;
 import com.planmate.common.exception.BusinessException;
@@ -18,6 +21,7 @@ import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -25,6 +29,8 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.MapSession;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -32,6 +38,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,8 +59,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * ACC-01-02·03·04 가입·인증, ACC-02-01·02 로그인·로그아웃 API 응답 모양·입력 검사·요청 제한·CSRF·세션.
- * 가입 서비스는 가짜, 로그인 서비스는 실제 객체(세션·CSRF 처리를 보려고)이고 저장소·체커만 가짜.
+ * ACC-01-02·03·04 가입·인증, ACC-02-01·02 로그인·로그아웃, ACC-04-01~03 비밀번호 변경·재설정
+ * API 응답 모양·입력 검사·요청 제한·CSRF·세션.
+ * 가입·비밀번호 서비스는 가짜, 로그인 서비스는 실제 객체(세션·CSRF 처리를 보려고)이고 저장소·체커만 가짜.
  */
 @WebMvcTest(AuthController.class)
 @Import({SecurityConfig.class, SecurityErrorHandler.class, WebConfig.class, LoginService.class})
@@ -82,6 +90,219 @@ class AuthControllerTest {
 
     @MockitoBean
     private AccountStatusChecker accountStatusChecker;
+
+    @MockitoBean
+    private PasswordService passwordService;
+
+    // 실제 LoginService가 받는 세션 저장소 (ACC-04 모든 로그인 끝내기)
+    @MockitoBean
+    private FindByIndexNameSessionRepository<MapSession> sessionRepository;
+
+    // ===== ACC-04-02·03 비밀번호 재설정 =====
+
+    @Test
+    void 재설정_번호_받기_성공_응답_이메일은_정규화해서_넘긴다() throws Exception {
+        given(passwordService.sendResetCode(eq("user+pm@example.com"), anyString()))
+                .willReturn(new VerificationSendResponse(9L, 300, 60));
+
+        postJson("/api/auth/password-reset/verification-codes", "{\"email\":\"  User+PM@Example.COM \"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.requestId").value(9))
+                .andExpect(jsonPath("$.data.expiresInSeconds").value(300))
+                .andExpect(jsonPath("$.data.resendAfterSeconds").value(60))
+                .andExpect(jsonPath("$.message").isEmpty());
+        verify(signupService, never()).sendCode(anyString(), anyString());
+    }
+
+    @Test
+    void 재설정_번호_받기_잘못된_이메일은_email_필드_오류() throws Exception {
+        postJson("/api/auth/password-reset/verification-codes", "{\"email\":\"not-an-email\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(fieldMessage("email", "이메일 주소를 확인해 주세요."));
+        verify(passwordService, never()).sendResetCode(anyString(), anyString());
+    }
+
+    @Test
+    void 재설정_메일_설정이_없으면_503_RESET_MAIL_UNAVAILABLE() throws Exception {
+        given(passwordService.sendResetCode(anyString(), anyString()))
+                .willThrow(new BusinessException(ErrorCode.RESET_MAIL_UNAVAILABLE));
+
+        postJson("/api/auth/password-reset/verification-codes", "{\"email\":\"user@example.com\"}")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.data.code").value("RESET_MAIL_UNAVAILABLE"))
+                .andExpect(jsonPath("$.message").value("현재 인증 메일을 보내기 어려워요. 잠시 후 다시 시도해 주세요."));
+    }
+
+    @Test
+    void 재설정_요청_제한이면_429와_Retry_After_헤더() throws Exception {
+        given(passwordService.sendResetCode(anyString(), anyString()))
+                .willThrow(new BusinessException(ErrorCode.VERIFICATION_REQUEST_LIMITED, Duration.ofSeconds(42)));
+
+        postJson("/api/auth/password-reset/verification-codes", "{\"email\":\"user@example.com\"}")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "42"))
+                .andExpect(jsonPath("$.data.code").value("VERIFICATION_REQUEST_LIMITED"));
+    }
+
+    @Test
+    void 재설정_번호_확인_성공_응답() throws Exception {
+        given(passwordService.confirmResetCode(9L, "012345")).willReturn(new VerificationConfirmResponse("reset-token", 300));
+
+        postJson("/api/auth/password-reset/verification-codes/confirm", "{\"requestId\":9,\"code\":\"012345\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.confirmToken").value("reset-token"))
+                .andExpect(jsonPath("$.data.confirmExpiresInSeconds").value(300));
+        verify(signupService, never()).confirmCode(any(), any());
+    }
+
+    @Test
+    void 재설정_번호가_틀리면_400_RESET_CODE_MISMATCH() throws Exception {
+        given(passwordService.confirmResetCode(9L, "999999")).willThrow(new BusinessException(ErrorCode.RESET_CODE_MISMATCH));
+
+        postJson("/api/auth/password-reset/verification-codes/confirm", "{\"requestId\":9,\"code\":\"999999\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("RESET_CODE_MISMATCH"))
+                .andExpect(jsonPath("$.message").value("인증번호를 확인해 주세요."));
+    }
+
+    @Test
+    void 재설정_성공하면_그_회원의_세션을_모두_지우고_200() throws Exception {
+        given(passwordService.resetPassword(any(PasswordResetRequest.class))).willReturn(1L);
+        given(sessionRepository.findByPrincipalName("1"))
+                .willReturn(Map.of("s-a", new MapSession("s-a"), "s-b", new MapSession("s-b")));
+        MockHttpSession anonymous = new MockHttpSession();
+
+        mockMvc.perform(post("/api/auth/password-reset").with(csrf()).session(anonymous)
+                        .contentType(MediaType.APPLICATION_JSON).content(resetBody("Newpass12#", "Newpass12#")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").isEmpty())
+                .andExpect(jsonPath("$.message").isEmpty());
+
+        ArgumentCaptor<PasswordResetRequest> request = ArgumentCaptor.forClass(PasswordResetRequest.class);
+        verify(passwordService).resetPassword(request.capture());
+        assertThat(request.getValue().email()).isEqualTo("user@example.com"); // 정규화
+        verify(sessionRepository).deleteById("s-a");
+        verify(sessionRepository).deleteById("s-b");
+        assertThat(anonymous.isInvalid()).isFalse(); // 비로그인 요청의 세션은 건드리지 않음
+    }
+
+    @Test
+    void 재설정이_실패하면_세션을_건드리지_않는다() throws Exception {
+        given(passwordService.resetPassword(any(PasswordResetRequest.class)))
+                .willThrow(new BusinessException(ErrorCode.PASSWORD_SAME_AS_CURRENT));
+
+        postJson("/api/auth/password-reset", resetBody("Newpass12#", "Newpass12#"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("PASSWORD_SAME_AS_CURRENT"))
+                .andExpect(jsonPath("$.message").value("현재 비밀번호와 다른 비밀번호를 입력해 주세요."));
+        verify(sessionRepository, never()).findByPrincipalName(anyString());
+    }
+
+    @Test
+    void 재설정_입력_오류는_칸별_이름과_문구로_나온다() throws Exception {
+        postJson("/api/auth/password-reset",
+                "{\"email\":\"bad\",\"confirmToken\":\"\",\"newPassword\":\"short\",\"newPasswordConfirm\":\"other\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"))
+                .andExpect(fieldMessage("email", "이메일 주소를 확인해 주세요."))
+                .andExpect(fieldMessage("confirmToken", "입력값을 확인해 주세요."))
+                .andExpect(fieldMessage("newPassword", "비밀번호는 영문·숫자·특수문자를 모두 포함해 8~64자로 입력해 주세요."))
+                .andExpect(fieldMessage("newPasswordConfirmed", "새 비밀번호와 확인값이 일치하지 않아요."));
+        verify(passwordService, never()).resetPassword(any());
+    }
+
+    @Test
+    void 재설정_새_비밀번호에_공백이_있으면_newPassword_필드_오류() throws Exception {
+        postJson("/api/auth/password-reset", resetBody("Newpass 12#", "Newpass 12#"))
+                .andExpect(status().isBadRequest())
+                .andExpect(fieldMessage("newPassword", "비밀번호는 영문·숫자·특수문자를 모두 포함해 8~64자로 입력해 주세요."));
+    }
+
+    // ===== ACC-04-01 로그인 상태 비밀번호 변경 =====
+
+    @Test
+    void 변경_성공하면_지금_세션과_다른_세션을_모두_끝내고_새_CSRF_쿠키() throws Exception {
+        given(passwordService.changePassword(any(PasswordChangeRequest.class))).willReturn(1L);
+        given(accountStatusChecker.findLoginMemberId()).willReturn(Optional.of(1L));
+        given(sessionRepository.findByPrincipalName("1")).willReturn(Map.of("other-device", new MapSession("other-device")));
+        MockHttpSession current = new MockHttpSession();
+
+        MvcResult result = mockMvc.perform(post("/api/auth/password/change").with(csrf()).session(current)
+                        .contentType(MediaType.APPLICATION_JSON).content(changeBody("Abcd1234!", "Newpass12#", "Newpass12#")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").isEmpty())
+                .andExpect(jsonPath("$.message").isEmpty())
+                .andExpect(cookie().exists("XSRF-TOKEN"))
+                .andReturn();
+
+        assertThat(current.isInvalid()).isTrue();
+        assertThat(result.getRequest().getSession(false)).isNull();
+        verify(sessionRepository).deleteById("other-device");
+    }
+
+    @Test
+    void 비로그인으로_변경하면_401_LOGIN_REQUIRED() throws Exception {
+        given(passwordService.changePassword(any(PasswordChangeRequest.class)))
+                .willThrow(new BusinessException(ErrorCode.LOGIN_REQUIRED));
+
+        postJson("/api/auth/password/change", changeBody("Abcd1234!", "Newpass12#", "Newpass12#"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.data.code").value("LOGIN_REQUIRED"))
+                .andExpect(jsonPath("$.message").value("로그인이 필요해요."));
+        verify(sessionRepository, never()).findByPrincipalName(anyString());
+    }
+
+    @Test
+    void 현재_비밀번호가_틀리면_400_CURRENT_PASSWORD_MISMATCH_세션_유지() throws Exception {
+        given(passwordService.changePassword(any(PasswordChangeRequest.class)))
+                .willThrow(new BusinessException(ErrorCode.CURRENT_PASSWORD_MISMATCH));
+        MockHttpSession current = new MockHttpSession();
+
+        mockMvc.perform(post("/api/auth/password/change").with(csrf()).session(current)
+                        .contentType(MediaType.APPLICATION_JSON).content(changeBody("Wrong123!", "Newpass12#", "Newpass12#")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("CURRENT_PASSWORD_MISMATCH"))
+                .andExpect(jsonPath("$.message").value("현재 비밀번호가 일치하지 않아요."));
+        assertThat(current.isInvalid()).isFalse();
+    }
+
+    @Test
+    void 변경_입력_오류는_칸별_이름과_문구로_나온다() throws Exception {
+        postJson("/api/auth/password/change", changeBody("", "short", "other"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"))
+                .andExpect(fieldMessage("currentPassword", "입력값을 확인해 주세요."))
+                .andExpect(fieldMessage("newPassword", "비밀번호는 영문·숫자·특수문자를 모두 포함해 8~64자로 입력해 주세요."))
+                .andExpect(fieldMessage("newPasswordConfirmed", "새 비밀번호와 확인값이 일치하지 않아요."));
+
+        postJson("/api/auth/password/change", changeBody("A1!" + "a".repeat(62), "Newpass12#", "Newpass12#"))
+                .andExpect(status().isBadRequest())
+                .andExpect(fieldMessage("currentPassword", "입력값을 확인해 주세요."));
+        verify(passwordService, never()).changePassword(any());
+    }
+
+    @Test
+    void 변경_CSRF_없으면_403() throws Exception {
+        mockMvc.perform(post("/api/auth/password/change")
+                        .contentType(MediaType.APPLICATION_JSON).content(changeBody("Abcd1234!", "Newpass12#", "Newpass12#")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.data.code").value("CSRF_TOKEN_INVALID"));
+        verify(passwordService, never()).changePassword(any());
+    }
+
+    @Test
+    void 비밀번호_DTO의_toString은_값을_가린다() {
+        String reset = new PasswordResetRequest("user@example.com", "reset-token", "Newpass12#", "Newpass12#").toString();
+        assertThat(reset).doesNotContain("user@example.com", "reset-token", "Newpass12#");
+
+        String change = new PasswordChangeRequest("Abcd1234!", "Newpass12#", "Newpass12#").toString();
+        assertThat(change).doesNotContain("Abcd1234!", "Newpass12#");
+    }
+
+    // ===== ACC-01 가입 =====
 
     @Test
     void 인증번호_받기_성공_응답_이메일은_정규화해서_넘긴다() throws Exception {
@@ -354,6 +575,18 @@ class AuthControllerTest {
 
     private static org.springframework.test.web.servlet.ResultMatcher fieldMessage(String field, String message) {
         return jsonPath("$.data.fieldErrors[?(@.field == '" + field + "')].message").value(hasItem(message));
+    }
+
+    private static String resetBody(String newPassword, String newPasswordConfirm) {
+        return """
+                {"email":" User@Example.com ","confirmToken":"reset-token","newPassword":"%s","newPasswordConfirm":"%s"}
+                """.formatted(newPassword, newPasswordConfirm);
+    }
+
+    private static String changeBody(String currentPassword, String newPassword, String newPasswordConfirm) {
+        return """
+                {"currentPassword":"%s","newPassword":"%s","newPasswordConfirm":"%s"}
+                """.formatted(currentPassword, newPassword, newPasswordConfirm);
     }
 
     private static String signupBody(String email, String password, String passwordConfirm, String nickname,
