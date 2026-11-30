@@ -81,6 +81,10 @@ public enum ErrorCode {
     TRIP_RESTORE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요."),
 
     // ===== C 파트 (place·ai·route) =====
+    // PLC-01-01 장소 검색·자동완성 (기능정의서 '예외·오류 안내 문구' 그대로. 결과 없음은 오류가 아니라 빈 목록)
+    PLACE_SEARCH_FAILED(HttpStatus.BAD_GATEWAY, "장소를 검색하지 못했어요. 잠시 후 다시 시도해 주세요."),
+    PLACE_SEARCH_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "검색 요청이 많아요. 잠시 후 다시 시도해 주세요."),
+    PLACE_SEARCH_UNSUPPORTED_CITY(HttpStatus.BAD_REQUEST, "이 도시는 장소 검색을 지원하지 않아요."),
 
     // ===== D 파트 (community·budget) =====
     // BUD-01-02 경비 항목 추가 (기능정의서 '예외·오류 안내 문구' 그대로)
