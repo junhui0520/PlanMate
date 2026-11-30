@@ -16,6 +16,8 @@
  * - 목록 카드를 누르면 그 여행 정보. 주소를 /trips/999로 바꾸면 들어갈 수 없는 여행(404)
  * - 여행 설정 창에서 고친 제목·인원·기간은 새로고침 전까지 기억한다
  * - 고칠 때 제목에 "[실패]"를 넣으면 저장 실패(500), 조회 참여자(부산 당일치기)는 편집 권한 없음(403)
+ * - 여행 삭제: 소유자 여행(제주)만 지울 수 있고, 지운 여행은 새로고침 전까지 목록·상세에서 빠진다
+ *   제목에 "[실패]"가 들어간 여행은 삭제 실패(500)
  */
 import { ApiError } from '../../shared/api/client';
 import type { PageResponse } from '../../shared/api/client';
@@ -54,14 +56,17 @@ const MOCK_TRIP_COUNT: 0 | 2 | 3 | 12 = 3;
 
 export async function mockCheckTripCreatable(): Promise<TripCreationCheckResponse> {
   await wait();
-  if (MOCK_TRIP_COUNT >= 3) {
+  const count = mockTrips().length; // 휴지통으로 옮긴 여행은 빠진다
+  if (count >= 3) {
     throw new ApiError(409, 'TRIP_LIMIT_EXCEEDED', [], '참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 기존 여행을 삭제하거나 나가면 더 만들 수 있어요.');
   }
-  return { activeTripCount: MOCK_TRIP_COUNT, maxTripCount: 3 };
+  return { activeTripCount: count, maxTripCount: 3 };
 }
 
 // 설정 창에서 고친 제목·인원·기간 (여행 ID별)
 const mockEdits = new Map<number, Partial<TripListResponse>>();
+// 휴지통으로 옮긴 여행 ID (목록·상세에서 빠짐)
+const mockTrashed = new Set<number>();
 
 // 가짜 내 여행 (날짜는 서울 오늘 기준으로 만든다). 배열 앞쪽이 최근에 만든 여행
 function mockTrips(): (TripListResponse & { nameEn: string })[] {
@@ -79,7 +84,7 @@ function mockTrips(): (TripListResponse & { nameEn: string })[] {
     Object.assign(trip, mockEdits.get(trip.tripId));
     trip.traveling = trip.startDate <= today && today <= trip.endDate; // 기간을 바꾸면 "여행 중"도 다시 계산
   }
-  if (MOCK_TRIP_COUNT <= 3) return base.slice(0, MOCK_TRIP_COUNT);
+  if (MOCK_TRIP_COUNT <= 3) return base.slice(0, MOCK_TRIP_COUNT).filter((t) => !mockTrashed.has(t.tripId));
   // 12개: 다가오는 여행을 더 만든다 (ID가 클수록 최근)
   const extra = Array.from({ length: MOCK_TRIP_COUNT - 3 }, (_, i) => ({
     tripId: 100 - i,
@@ -212,4 +217,14 @@ export async function mockChangeTripPeriod(tripId: number, request: TripPeriodCh
   mockRequireEditor(tripId);
   mockEdits.set(tripId, { ...mockEdits.get(tripId), startDate: request.startDate, endDate: request.endDate });
   return mockGetTripDetail(tripId);
+}
+
+// TRP-05-01 여행 삭제 (소유자만)
+export async function mockDeleteTrip(tripId: number): Promise<void> {
+  await wait(600);
+  const trip = mockTrips().find((t) => t.tripId === tripId);
+  if (!trip) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  if (trip.myRole !== 'OWNER') throw new ApiError(403, 'TRIP_DELETE_OWNER_ONLY', [], '여행 삭제는 소유자만 할 수 있어요.');
+  if (trip.title.includes('[실패]')) throw new ApiError(500, 'TRIP_DELETE_FAILED', [], '삭제하지 못했어요. 다시 시도해 주세요.');
+  mockTrashed.add(tripId);
 }

@@ -6,13 +6,15 @@
  * - 조회 참여자: 여행 정보 수정 칸과 [저장]도 비활성
  */
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
 import { Button } from '../../../shared/components/Button';
+import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { EmptyState } from '../../../shared/components/EmptyState';
 import { Modal } from '../../../shared/components/Modal';
 import { useToast } from '../../../shared/hooks/useToast';
 import { replaceControlChars } from '../../../shared/utils/validation';
-import { changeTripPeriod, updateTripInfo } from '../api/tripApi';
+import { changeTripPeriod, deleteTrip, updateTripInfo } from '../api/tripApi';
 import type { TripDetailResponse } from '../api/tripApi';
 import { TripForm } from './TripForm';
 import type { TripFormErrors, TripFormSubmit, TripFormValue } from './TripForm';
@@ -21,6 +23,18 @@ import './TripEditModal.css';
 // 안내 문구 (기능정의서 TRP-03-03 그대로)
 const MSG_PERIOD_CHANGED = '기간 변경 완료';
 const MSG_PERIOD_FAILED = '기간을 바꾸지 못했어요. 다시 시도해 주세요.';
+
+// 복원 기능(TRP-05-02·03) 화면이 생기기 전에는 '7일 안에 복원할 수 있어요.' 문장을 빼고 표시 (TRP-05-01)
+// TODO(B): 휴지통·복원 화면을 만들면 true로 바꾼다
+const RESTORE_READY = false;
+const MSG_RESTORE_HINT = '7일 안에 복원할 수 있어요.';
+
+// 안내 문구 (기능정의서 TRP-05-01 그대로)
+const MSG_DELETE_FAILED = '삭제하지 못했어요. 다시 시도해 주세요.';
+const msgDeleteConfirm = (memberCount: number) =>
+  `삭제하면 참여자 ${memberCount}명이 이 여행을 볼 수 없고, 공개 중이면 공개 목록에서도 내려가요.` +
+  (RESTORE_READY ? ` ${MSG_RESTORE_HINT}` : '');
+const MSG_DELETED = '휴지통으로 이동 완료.' + (RESTORE_READY ? ` ${MSG_RESTORE_HINT}` : '');
 
 // 서버 날짜 오류 코드 -> 기간 칸에 표시 (contracts/trip.yaml)
 const PERIOD_ERROR_CODES = ['TRIP_END_DATE_BEFORE_START', 'TRIP_PERIOD_TOO_LONG', 'TRIP_START_DATE_OUT_OF_RANGE'];
@@ -36,6 +50,27 @@ export interface TripEditModalProps {
 
 export function TripEditModal({ open, trip, onClose, onTripChange }: TripEditModalProps) {
   const [menu, setMenu] = useState<Menu>('general');
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [deleteOpen, setDeleteOpen] = useState(false); // 여행 삭제 확인 창
+  const [deleting, setDeleting] = useState(false);
+
+  // TRP-05-01 [삭제]: 휴지통으로 옮기고 내 여행 목록으로 이동 + 안내 (3초)
+  const confirmDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteTrip(trip.tripId);
+      toast.show({ message: MSG_DELETED });
+      navigate('/trips');
+    } catch (error) {
+      setDeleting(false);
+      setDeleteOpen(false);
+      if (error instanceof ApiError && error.status === 401) return; // client.ts가 로그인 화면으로 보낸다
+      // 소유자 아님("여행 삭제는 소유자만 할 수 있어요.") 등은 서버 문구 그대로, 없으면 실패 문구
+      const message = error instanceof ApiError && error.message ? error.message : MSG_DELETE_FAILED;
+      toast.show({ message, type: 'error' });
+    }
+  };
 
   return (
     <Modal open={open} size="lg">
@@ -88,8 +123,8 @@ export function TripEditModal({ open, trip, onClose, onTripChange }: TripEditMod
                   </div>
                   <div className="trip-settings__row">
                     <p>여행을 휴지통으로 옮겨요.</p>
-                    {/* TODO(B): 여행 삭제(휴지통 이동, TRP-05-01). 지금은 소유자도 비활성 */}
-                    <Button variant="secondary" disabled>
+                    {/* 편집·조회 참여자는 비활성 (오른쪽 위 "소유자만") */}
+                    <Button variant="secondary" disabled={trip.myRole !== 'OWNER'} onClick={() => setDeleteOpen(true)}>
                       여행 삭제
                     </Button>
                   </div>
@@ -115,6 +150,17 @@ export function TripEditModal({ open, trip, onClose, onTripChange }: TripEditMod
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        // TODO(A에 요청): 소유자를 뺀 참여자 수 (참여자 목록이 생기면). 지금은 참여자 등록이 없어 0명
+        message={msgDeleteConfirm(0)}
+        confirmLabel="삭제"
+        confirmLoading={deleting}
+        confirmLoadingText="삭제 중..."
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteOpen(false)}
+      />
     </Modal>
   );
 }
