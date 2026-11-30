@@ -4,10 +4,11 @@ info:
   title: "PlanMate 장소 API 약속 (C 파트)"
   version: "0.1.0"
   description: |
-    장소 검색·상세·지도 API 약속. 기준: 세부기능정의서 v33 PLC-01~03.
+    장소 검색·상세·지도 API 약속. 기준: 세부기능정의서 v34 PLC-01~03.
     응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
-    - 지금 있는 것: PLC-01-02 공통 장소 형식(PlaceResponse). 다른 파트(A 보관함, B 공동 후보·일정, D 공개 화면)와 주고받는 장소 모양이다.
-    - 장소 검색(PLC-01-01)·상세(PLC-02-01) API는 만들 때 이 파일에 더한다.
+    - PLC-01-02 공통 장소 형식(PlaceResponse). 다른 파트(A 보관함, B 공동 후보·일정, D 공개 화면)와 주고받는 장소 모양이다.
+    - PLC-01-01 장소 키워드 검색·자동완성 API (B의 후보 탭·일정 추가 화면에서 쓴다).
+    - 장소 상세(PLC-02-01) API는 만들 때 이 파일에 더한다.
 
     ## 공통 장소 형식 규칙 (PLC-01-02)
     - 같은 장소 판단 = provider + placeId (B의 후보 중복 판단과 같은 기준)
@@ -39,6 +40,179 @@ servers:
 tags:
   - name: place
     description: "장소 검색·상세·지도 (PLC)"
+
+paths:
+  /api/places/search:
+    get:
+      tags: [place]
+      operationId: searchPlaces
+      summary: "PLC-01-01 장소 키워드 검색"
+      description: |
+        여행 도시의 지도 제공자로 검색한다(국내 카카오 / 해외 구글, 한 여행 안에서 섞지 않음).
+        - 여행 도시 중심 반경 20km 우선. lat·lng를 보내면('이 지역에서 다시 검색') 그 위치 기준
+        - 해외는 한국어로 요청하고, 한국어 이름이 없으면 현지어 그대로 온다
+        - 10개씩. 더 있으면 nextCursor가 온다. 목록 끝까지 내리면 cursor에 그 값을 그대로 넣어 다시 부른다(값을 해석하지 않음).
+          다음 페이지를 부를 때 q·lat·lng는 첫 요청과 같아야 한다. 구글은 전체 페이지를 합쳐 최대 60개
+        - 장소 ID·좌표가 없는 결과는 빠진다. places가 빈 배열이면 '결과 없음'(오류 아님):
+          화면 문구 "'{검색어}'와 일치하는 장소가 없어요. 다른 검색어로 찾아보세요."
+        - 실패는 빈 결과로 오지 않는다: 502 PLACE_SEARCH_FAILED(조회 실패, [다시 시도]), 429 PLACE_SEARCH_RATE_LIMITED(호출 한도 초과, Retry-After 없음)
+        - 늦게 온 이전 검색어의 응답은 화면이 버린다(마지막 검색어 결과만 표시)
+        권한: 이 여행의 참여자(로그인 필요, 이용 제한 회원 포함).
+        (기능정의서 권한 칸은 '모든 사용자(비회원 포함)', 입력값은 '여행 ID 또는 도시 ID'라 비회원·도시 ID 검색은 팀 확인 후 더한다)
+      parameters:
+        - name: tripId
+          in: query
+          required: true
+          description: "여행 ID. 없거나 숫자가 아니면 400 INVALID_INPUT"
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: q
+          in: query
+          required: true
+          description: "검색어. 앞뒤 공백을 뺀 뒤 1~50자, 아니면 400 INVALID_INPUT"
+          schema:
+            type: string
+            maxLength: 50
+        - name: cursor
+          in: query
+          required: false
+          description: "다음 페이지 위치. 처음엔 보내지 않고, 앞 응답의 nextCursor를 그대로 보낸다"
+          schema:
+            type: string
+        - name: lat
+          in: query
+          required: false
+          description: "'이 지역에서 다시 검색'의 지도 중심 위도. lng와 함께 보낸다"
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lng
+          in: query
+          required: false
+          description: "'이 지역에서 다시 검색'의 지도 중심 경도. lat와 함께 보낸다"
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+      responses:
+        '200':
+          description: "검색 결과 한 페이지"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PlaceSearchResponse'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data:
+                      places:
+                        - place:
+                            provider: "KAKAO"
+                            placeId: "18577297"
+                            placeName: "카카오판교아지트"
+                            address: "경기 성남시 분당구 판교역로 166"
+                            lat: 37.3952969
+                            lng: 127.1104493
+                            category: "ETC"
+                            fetchedAt: "2026-11-30T10:15:30"
+                          distanceMeters: 1200
+                          farFromCenter: false
+                      nextCursor: "2"
+                    message: null
+                EMPTY:
+                  value:
+                    success: true
+                    data:
+                      places: []
+                      nextCursor: null
+                    message: null
+        '400':
+          $ref: '#/components/responses/PlaceSearchBadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/PlaceSearchRateLimited'
+        '502':
+          $ref: '#/components/responses/PlaceSearchFailed'
+
+  /api/places/autocomplete:
+    get:
+      tags: [place]
+      operationId: autocompletePlaces
+      summary: "PLC-01-01 장소 자동완성"
+      description: |
+        검색창에 입력하는 동안 후보를 최대 5개 돌려준다(장소명·주소 일부). 국내는 카카오 키워드 검색, 해외는 구글 자동완성.
+        - 구글 요금 절감: 화면이 검색 세션마다 sessionToken을 새로 만들어(crypto.randomUUID()) 같은 세션의 자동완성에 계속 보낸다.
+          세션은 그 뒤 장소 상세(PLC-02-01) 1번으로 끝난다. 상세 API에도 같은 토큰을 보낸다(상세 API를 만들 때 이 파일에 적는다).
+          검색창을 비우거나 상세를 연 뒤에는 새 토큰을 만든다. 같은 토큰을 여러 세션에 쓰면 요청마다 따로 청구된다(구글 문서)
+        - 구글 후보에는 좌표가 없다. 후보를 누르면 화면은 그 장소명(mainText)으로 검색(/api/places/search)을 부른다(기능정의서 처리 흐름)
+        - 후보가 없으면 빈 배열(오류 아님). 실패는 검색과 같은 오류 코드
+        권한: 이 여행의 참여자(로그인 필요, 이용 제한 회원 포함).
+      parameters:
+        - name: tripId
+          in: query
+          required: true
+          description: "여행 ID"
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: q
+          in: query
+          required: true
+          description: "입력 중인 검색어. 앞뒤 공백을 뺀 뒤 1~50자"
+          schema:
+            type: string
+            maxLength: 50
+        - name: sessionToken
+          in: query
+          required: false
+          description: "구글 자동완성 세션 토큰. 영문·숫자·-·_ 1~64자, 아니면 400 INVALID_INPUT. 국내(카카오)는 무시"
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9_-]{1,64}$"
+      responses:
+        '200':
+          description: "후보 최대 5개"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        maxItems: 5
+                        items:
+                          $ref: '#/components/schemas/PlaceSuggestion'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data:
+                      - provider: "GOOGLE"
+                        placeId: "ChIJCewJkL2LGGAR3Qmk0vCTGkg"
+                        mainText: "도쿄 타워"
+                        secondaryText: "일본 도쿄도 미나토구 시바코엔"
+                    message: null
+        '400':
+          $ref: '#/components/responses/PlaceSearchBadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/PlaceSearchRateLimited'
+        '502':
+          $ref: '#/components/responses/PlaceSearchFailed'
 
 components:
   schemas:
@@ -97,3 +271,95 @@ components:
         lng: 126.9779692
         category: "ETC"
         fetchedAt: "2026-11-28T20:00:00"
+
+    PlaceSearchResponse:
+      type: object
+      description: "검색 결과 한 페이지 (PLC-01-01)"
+      required: [places, nextCursor]
+      properties:
+        places:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/PlaceSearchItem'
+        nextCursor:
+          type: [string, "null"]
+          description: "다음 페이지 위치. 더 없으면 null"
+
+    PlaceSearchItem:
+      type: object
+      description: "결과 카드 1개. 카드: 장소명, 카테고리, 주소, 도시 중심에서의 거리 (대표 사진은 아직 없음, 카테고리 아이콘 표시)"
+      required: [place, distanceMeters, farFromCenter]
+      properties:
+        place:
+          $ref: '#/components/schemas/PlaceResponse'
+        distanceMeters:
+          type: integer
+          format: int64
+          description: "여행 도시 중심에서의 직선거리(m). 화면 표시: 1km 이상 \"1.2km\"(소수 1자리), 1km 미만 \"850m\""
+        farFromCenter:
+          type: boolean
+          description: "도시 중심에서 100km 넘음 (경고만, 후보·일정 저장은 허용)"
+
+    PlaceSuggestion:
+      type: object
+      description: "자동완성 후보 1개 (PLC-01-01). 구글 후보에는 좌표가 없어 공통 장소 형식 대신 이 모양"
+      required: [provider, placeId, mainText, secondaryText]
+      properties:
+        provider:
+          type: string
+          enum: [KAKAO, GOOGLE]
+        placeId:
+          type: string
+          maxLength: 300
+          description: "제공자 장소 ID"
+        mainText:
+          type: string
+          description: "장소명"
+        secondaryText:
+          type: [string, "null"]
+          description: "주소 일부. 없을 수 있음"
+
+  responses:
+    PlaceSearchBadRequest:
+      description: "검색어·여행 ID·좌표·cursor·sessionToken이 잘못됨 (INVALID_INPUT), 또는 검색을 지원하지 않는 도시 (PLACE_SEARCH_UNSUPPORTED_CITY)"
+      content:
+        application/json:
+          schema:
+            $ref: './common.yaml#/components/schemas/ErrorResponse'
+          examples:
+            PLACE_SEARCH_UNSUPPORTED_CITY:
+              value:
+                success: false
+                data:
+                  code: "PLACE_SEARCH_UNSUPPORTED_CITY"
+                  fieldErrors: []
+                message: "이 도시는 장소 검색을 지원하지 않아요."
+    PlaceSearchRateLimited:
+      description: "제공자 호출 한도 초과 (PLACE_SEARCH_RATE_LIMITED). Retry-After 헤더 없음"
+      content:
+        application/json:
+          schema:
+            $ref: './common.yaml#/components/schemas/ErrorResponse'
+          examples:
+            PLACE_SEARCH_RATE_LIMITED:
+              value:
+                success: false
+                data:
+                  code: "PLACE_SEARCH_RATE_LIMITED"
+                  fieldErrors: []
+                message: "검색 요청이 많아요. 잠시 후 다시 시도해 주세요."
+    PlaceSearchFailed:
+      description: "제공자 오류·시간 초과·키 없음 = 조회 실패 (PLACE_SEARCH_FAILED). 화면은 [다시 시도] 표시"
+      content:
+        application/json:
+          schema:
+            $ref: './common.yaml#/components/schemas/ErrorResponse'
+          examples:
+            PLACE_SEARCH_FAILED:
+              value:
+                success: false
+                data:
+                  code: "PLACE_SEARCH_FAILED"
+                  fieldErrors: []
+                message: "장소를 검색하지 못했어요. 잠시 후 다시 시도해 주세요."

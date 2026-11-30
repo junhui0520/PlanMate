@@ -19,7 +19,8 @@ class PlaceSearchServiceTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 28, 20, 0, 0);
 
-    private final PlaceSearchService service = new PlaceSearchService();
+    // 표준화만 시험한다(외부 호출·DB를 쓰지 않으니 의존 객체는 비워 둔다)
+    private final PlaceSearchService service = new PlaceSearchService(null, null, null, null);
 
     private PlaceResponse kakao(String x, String y) {
         return service.standardizeKakao("8134236", "서울시청", "서울 중구 세종대로 110", "서울 중구 태평로1가 31",
