@@ -1,0 +1,211 @@
+package com.planmate.participant.service;
+
+import com.planmate.common.exception.BusinessException;
+import com.planmate.common.exception.ErrorCode;
+import com.planmate.member.entity.Member;
+import com.planmate.member.repository.MemberRepository;
+import com.planmate.participant.entity.TripMember;
+import com.planmate.participant.repository.TripMemberRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+/** ParticipantService B 연동 기본 함수 (TRP-01-03·02-01·02-02·05-03·05-04, DB 없이) */
+@ExtendWith(MockitoExtension.class)
+class ParticipantServiceTest {
+
+    @Mock
+    private TripMemberRepository tripMemberRepository;
+
+    @Mock
+    private MemberRepository memberRepository;
+
+    @InjectMocks
+    private ParticipantService participantService;
+
+    // ===== a) addOwner (TRP-01-03)
+
+    @Test
+    void addOwner_소유자_행을_저장한다() {
+        given(tripMemberRepository.existsByTripIdAndRole(10L, TripMember.Role.OWNER)).willReturn(false);
+
+        participantService.addOwner(10L, 1L);
+
+        ArgumentCaptor<TripMember> captor = ArgumentCaptor.forClass(TripMember.class);
+        verify(tripMemberRepository).saveAndFlush(captor.capture());
+        TripMember saved = captor.getValue();
+        assertThat(saved.getTripId()).isEqualTo(10L);
+        assertThat(saved.getMemberId()).isEqualTo(1L);
+        assertThat(saved.getRole()).isEqualTo(TripMember.Role.OWNER);
+    }
+
+    @Test
+    void addOwner_이미_소유자가_있으면_저장하지_않고_IllegalStateException() {
+        given(tripMemberRepository.existsByTripIdAndRole(10L, TripMember.Role.OWNER)).willReturn(true);
+
+        assertThatThrownBy(() -> participantService.addOwner(10L, 1L))
+                .isInstanceOf(IllegalStateException.class);
+        verify(tripMemberRepository, never()).saveAndFlush(any());
+    }
+
+    // ===== b) lockForTripCount (TRP-01-03·05-03, COL-02-02)
+
+    @Test
+    void lockForTripCount_정상_회원은_잠금_조회만_한다() {
+        given(memberRepository.findByIdForUpdate(1L)).willReturn(Optional.of(member(Member.Status.ACTIVE)));
+
+        participantService.lockForTripCount(1L);
+
+        verify(memberRepository).findByIdForUpdate(1L);
+    }
+
+    @Test
+    void lockForTripCount_회원이_없으면_LOGIN_REQUIRED() {
+        given(memberRepository.findByIdForUpdate(1L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> participantService.lockForTripCount(1L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.LOGIN_REQUIRED);
+    }
+
+    @Test
+    void lockForTripCount_탈퇴_처리_중이면_ACCOUNT_UNAVAILABLE() {
+        given(memberRepository.findByIdForUpdate(1L)).willReturn(Optional.of(member(Member.Status.WITHDRAWN)));
+
+        assertThatThrownBy(() -> participantService.lockForTripCount(1L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.ACCOUNT_UNAVAILABLE);
+    }
+
+    // ===== c) findMyTripRoles (TRP-01-01·02-01·02-03·05-02)
+
+    @Test
+    void findMyTripRoles_참여_관계를_여행ID_역할_Map으로() {
+        given(tripMemberRepository.findByMemberId(1L)).willReturn(List.of(
+                tripMember(10L, 1L, TripMember.Role.OWNER),
+                tripMember(20L, 1L, TripMember.Role.EDITOR)));
+
+        Map<Long, TripMember.Role> roles = participantService.findMyTripRoles(1L);
+
+        assertThat(roles).containsExactlyInAnyOrderEntriesOf(Map.of(
+                10L, TripMember.Role.OWNER,
+                20L, TripMember.Role.EDITOR));
+        assertThatThrownBy(() -> roles.put(30L, TripMember.Role.VIEWER))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void findMyTripRoles_참여_관계가_없으면_빈_Map() {
+        given(tripMemberRepository.findByMemberId(1L)).willReturn(List.of());
+
+        assertThat(participantService.findMyTripRoles(1L)).isEmpty();
+    }
+
+    @Test
+    void findMyTripRoles_memberId가_null이면_빈_Map이고_저장소를_부르지_않는다() {
+        assertThat(participantService.findMyTripRoles(null)).isEmpty();
+        verifyNoInteractions(tripMemberRepository);
+    }
+
+    // ===== d) findRole (TRP-02-02)
+
+    @Test
+    void findRole_참여_중이면_역할() {
+        given(tripMemberRepository.findByTripIdAndMemberId(10L, 1L))
+                .willReturn(Optional.of(tripMember(10L, 1L, TripMember.Role.VIEWER)));
+
+        assertThat(participantService.findRole(10L, 1L)).contains(TripMember.Role.VIEWER);
+    }
+
+    @Test
+    void findRole_참여_중이_아니면_빈_값() {
+        given(tripMemberRepository.findByTripIdAndMemberId(10L, 1L)).willReturn(Optional.empty());
+
+        assertThat(participantService.findRole(10L, 1L)).isEmpty();
+    }
+
+    @Test
+    void findRole_null이면_빈_값이고_저장소를_부르지_않는다() {
+        assertThat(participantService.findRole(null, 1L)).isEmpty();
+        assertThat(participantService.findRole(10L, null)).isEmpty();
+        verifyNoInteractions(tripMemberRepository);
+    }
+
+    // ===== e) deleteParticipantsExceptOwner (TRP-05-03)
+
+    @Test
+    void deleteParticipantsExceptOwner_OWNER를_빼고_지운_수를_그대로_돌려준다() {
+        given(tripMemberRepository.deleteByTripIdAndRoleNot(10L, TripMember.Role.OWNER)).willReturn(2);
+
+        assertThat(participantService.deleteParticipantsExceptOwner(10L)).isEqualTo(2);
+        verify(tripMemberRepository).deleteByTripIdAndRoleNot(10L, TripMember.Role.OWNER);
+    }
+
+    // ===== f) findTripIdsOwnedByWithdrawnMembers (TRP-05-04)
+
+    @Test
+    void findTripIdsOwnedByWithdrawnMembers_OWNER_WITHDRAWN으로_조회해_Set으로() {
+        given(tripMemberRepository.findTripIdsByRoleAndMemberStatus(TripMember.Role.OWNER, Member.Status.WITHDRAWN))
+                .willReturn(List.of(10L, 20L, 10L));
+
+        Set<Long> tripIds = participantService.findTripIdsOwnedByWithdrawnMembers();
+
+        assertThat(tripIds).containsExactlyInAnyOrder(10L, 20L);
+    }
+
+    // ===== g) 트랜잭션 조건
+
+    @Test
+    void 저장_함수는_MANDATORY_조회_함수는_readOnly() throws NoSuchMethodException {
+        assertMandatory("addOwner", Long.class, Long.class);
+        assertMandatory("lockForTripCount", Long.class);
+        assertMandatory("deleteParticipantsExceptOwner", Long.class);
+        assertReadOnly("findMyTripRoles", Long.class);
+        assertReadOnly("findRole", Long.class, Long.class);
+        assertReadOnly("findTripIdsOwnedByWithdrawnMembers");
+    }
+
+    private static void assertMandatory(String name, Class<?>... types) throws NoSuchMethodException {
+        Transactional tx = ParticipantService.class.getMethod(name, types).getAnnotation(Transactional.class);
+        assertThat(tx).as(name).isNotNull();
+        assertThat(tx.propagation()).as(name).isEqualTo(Propagation.MANDATORY);
+    }
+
+    private static void assertReadOnly(String name, Class<?>... types) throws NoSuchMethodException {
+        Transactional tx = ParticipantService.class.getMethod(name, types).getAnnotation(Transactional.class);
+        assertThat(tx).as(name).isNotNull();
+        assertThat(tx.readOnly()).as(name).isTrue();
+    }
+
+    private static Member member(Member.Status status) {
+        Member member = Member.createEmailMember("여행자", "user@example.com", "{bcrypt}hash");
+        ReflectionTestUtils.setField(member, "memberId", 1L);
+        ReflectionTestUtils.setField(member, "status", status);
+        return member;
+    }
+
+    private static TripMember tripMember(Long tripId, Long memberId, TripMember.Role role) {
+        TripMember tripMember = TripMember.createOwner(tripId, memberId);
+        ReflectionTestUtils.setField(tripMember, "role", role);
+        return tripMember;
+    }
+}
