@@ -800,6 +800,53 @@ paths:
                       fieldErrors: []
                     message: "여행을 만들지 못했어요. 잠시 후 다시 시도해 주세요."
 
+  /api/main:
+    get:
+      tags: [trip]
+      operationId: getMain
+      summary: "TRP-02-03 회원 메인 화면 (다가오는 여행)"
+      description: |
+        로고를 누르거나 처음 들어왔을 때 회원 메인(MAIN-02)에 보여 줄 다가오는 여행 1개.
+        - 다가오는 여행: 참여 중인 활성 여행 중 종료일 >= 여행 도시 현지 오늘인 여행에서 시작일이 가장 가까운 1개 (TRP-02-01 '다가오는 여행' 탭 규칙과 같음)
+        - 남은 날(D-n) = 시작일 - 여행 도시 현지 오늘. 진행 중이면 daysLeft는 null, traveling = true ("여행 중")
+        - 커뮤니티 인기 여행 3개는 이 API에 없다. 화면이 GET /api/community/posts?sort=LIKES 첫 3개를 쓴다(D, 같은 카드 모양)
+        - 비회원 메인(MAIN-01)은 서비스 소개라 이 API를 부르지 않는다
+        권한: 로그인 회원 본인(이용 제한 회원 포함).
+      responses:
+        '200':
+          description: "회원 메인 데이터"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/MainResponse'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data:
+                      upcomingTrip:
+                        tripId: 12
+                        title: "도쿄 3박 4일 가족여행"
+                        cityName: "도쿄"
+                        startDate: "2026-12-20"
+                        endDate: "2026-12-23"
+                        peopleCount: 4
+                        myRole: "OWNER"
+                        traveling: false
+                        daysLeft: 8
+                        visitCount: null
+                        candidateCount: null
+                        checklistDone: null
+                        checklistTotal: null
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
 components:
   schemas:
     TripCreationCheckResponse:
@@ -815,6 +862,69 @@ components:
           type: integer
           const: 3
           description: "최대 개수 (구독 기능 전까지 3)"
+
+    MainResponse:
+      type: object
+      description: "TRP-02-03 회원 메인 데이터"
+      required: [upcomingTrip]
+      properties:
+        upcomingTrip:
+          description: "다가오는 여행 1개. 없으면 null (화면: \"다가오는 여행이 없어요. 새 여행을 만들어 보세요.\")"
+          oneOf:
+            - $ref: '#/components/schemas/UpcomingTrip'
+            - type: 'null'
+
+    UpcomingTrip:
+      type: object
+      description: |
+        다가오는 여행 카드 (MAIN-02). 제목 + "D-8"(진행 중이면 "여행 중")
+        / "도쿄 · 2026.11.20(금) ~ 11.23(월) · 4일 · 4명 · 소유자" / "일정 4곳 · 후보 12곳 · 체크리스트 2/6 완료"
+      required: [tripId, title, cityName, startDate, endDate, peopleCount, myRole, traveling, daysLeft,
+                 visitCount, candidateCount, checklistDone, checklistTotal]
+      properties:
+        tripId:
+          $ref: './common.yaml#/components/schemas/Id'
+        title:
+          type: string
+          maxLength: 50
+        cityName:
+          type: string
+          maxLength: 100
+          description: "도시명 한글"
+        startDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        endDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        peopleCount:
+          type: integer
+          minimum: 1
+          maximum: 20
+        myRole:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+        traveling:
+          type: boolean
+          description: "진행 중 (시작일 <= 여행 도시 현지 오늘 <= 종료일)"
+        daysLeft:
+          type: [integer, 'null']
+          minimum: 1
+          description: "남은 날 D-n. 진행 중이면 null"
+        visitCount:
+          type: [integer, 'null']
+          minimum: 0
+          description: "방문 항목 수 (일정 기능 전까지 null)"
+        candidateCount:
+          type: [integer, 'null']
+          minimum: 0
+          description: "공동 후보 수 (공동 후보 기능 전까지 null)"
+        checklistDone:
+          type: [integer, 'null']
+          minimum: 0
+          description: "공동 체크리스트 완료 항목 수 (A 체크리스트 전까지 null)"
+        checklistTotal:
+          type: [integer, 'null']
+          minimum: 0
+          description: "공동 체크리스트 전체 항목 수"
 
     CitySearchResponse:
       type: object
