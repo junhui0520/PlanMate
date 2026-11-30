@@ -22,6 +22,7 @@ import { LoginPage } from '../features/auth/pages/LoginPage';
 import { SignupPage } from '../features/auth/pages/SignupPage';
 import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
 import { TripListPage } from '../features/trip/pages/TripListPage';
+import { MainPage } from '../features/trip/pages/MainPage';
 import { TrashPage } from '../features/trip/pages/TrashPage';
 import { TripDetailPage } from '../features/schedule/pages/TripDetailPage';
 import { AdminLayout } from './layouts/AdminLayout';
@@ -45,7 +46,7 @@ const router = createBrowserRouter([
   {
     element: <MainLayout />,
     children: [
-      { index: true, element: <RoutePlaceholder screen="MAIN-01·02" title="메인" pageFile="trip/pages/MainPage.tsx" part="B" /> },
+      { index: true, element: <MainPage /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'signup', element: <SignupPage /> },
       { path: 'signup/social', element: <RoutePlaceholder screen="A-03" title="소셜 최초 가입" pageFile="auth/pages/SocialSignupPage.tsx" part="A" /> },

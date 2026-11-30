@@ -1,5 +1,5 @@
 /*
- * 여행 서버 호출 (TRP-01 여행 만들기, TRP-02-01 내 여행 목록, TRP-02-02 여행 상세 진입, TRP-03-01·03 정보 수정·기간 변경, TRP-05-01 여행 삭제, TRP-05-02·03 휴지통 목록·복원).
+ * 여행 서버 호출 (TRP-01 여행 만들기, TRP-02-01 내 여행 목록, TRP-02-02 여행 상세 진입, TRP-03-01·03 정보 수정·기간 변경, TRP-05-01 여행 삭제, TRP-05-02·03 휴지통 목록·복원, TRP-02-03 메인 화면).
  * 약속: contracts/trip.yaml
  * 화면 파일은 이 파일의 함수만 부른다(서버 주소·모양을 화면에 흩어 놓지 않기 위해).
  *
@@ -15,6 +15,7 @@ import {
   mockGetMyTrips,
   mockChangeTripPeriod,
   mockDeleteTrip,
+  mockGetMain,
   mockGetTrash,
   mockRestoreTrip,
   mockGetTripDetail,
@@ -154,6 +155,28 @@ export interface TrashListResponse {
   purgeAt: string; // 영구 삭제 예정 시각 = 삭제 시각 + 7일
 }
 
+/** TRP-02-03 다가오는 여행 카드 (아직 모르는 개수는 null) */
+export interface UpcomingTrip {
+  tripId: number;
+  title: string;
+  cityName: string;
+  startDate: string;
+  endDate: string;
+  peopleCount: number;
+  myRole: TripRole;
+  traveling: boolean; // 진행 중이면 "여행 중"
+  daysLeft: number | null; // D-n, 진행 중이면 null
+  visitCount: number | null; // 일정 n곳
+  candidateCount: number | null; // 후보 n곳
+  checklistDone: number | null; // 체크리스트 n/전체 완료
+  checklistTotal: number | null;
+}
+
+/** TRP-02-03 회원 메인 데이터 */
+export interface MainResponse {
+  upcomingTrip: UpcomingTrip | null;
+}
+
 // ===== 서버 호출 함수 =====
 
 /** TRP-01-01 생성 가능 확인. 이미 3개면 ApiError(code = 'TRIP_LIMIT_EXCEEDED', 409) */
@@ -226,4 +249,10 @@ export function getTrash(): Promise<TrashListResponse[]> {
 export function restoreTrip(tripId: number): Promise<void> {
   if (USE_MOCK) return mockRestoreTrip(tripId);
   return api.post<void>(`/api/trips/${tripId}/restore`);
+}
+
+/** TRP-02-03 회원 메인 (다가오는 여행 1개). 인기 여행은 D의 getPublicPosts({ sort: 'LIKES' })로 따로 */
+export function getMain(): Promise<MainResponse> {
+  if (USE_MOCK) return mockGetMain();
+  return api.get<MainResponse>('/api/main');
 }
