@@ -20,11 +20,14 @@ import {
 import {
   MAP_LOAD_FAIL_MESSAGE,
   createInfoElement,
+  createSegmentLabelElement,
   createPlacePinElement,
   createVisitPinElement,
   dayColor,
   groupVisitPins,
   pinInfoText,
+  segmentLines,
+  SEGMENT_PENDING_COLOR,
   placePinLabel,
   straightLinesByDay,
   visiblePins,
@@ -41,6 +44,9 @@ const GOOGLE_SINGLE_PIN_ZOOM = 15; // 핀이 1개일 때
 const FIT_PADDING = 40; // 핀 2개 이상일 때 여백(px)
 const FIT_RELEASE_MS = 1000; // 범위 맞춤 뒤 'idle'이 오지 않을 때를 대비해 사용자 조작 감지를 다시 켜는 시간
 const PIN_ANCHOR_TOP = '-50%'; // 핀 가운데를 좌표에 맞춘다(기본값 -100%는 아래 가운데, 카카오 핀과 같게)
+// 경로선 기호(SVG 경로 글자): 끝 화살표(위쪽 꼭짓점 = 진행 방향), 점선 막대
+const ARROW_PATH = 'M -2,2 0,-2 2,2';
+const DASH_PATH = 'M 0,-1 0,1';
 
 /*
  * Map ID (Advanced Marker에 필요). 준희님 구글 Cloud 프로젝트의 "PlanMate 지도"(자바스크립트·벡터, 기울기·회전 끔).
@@ -49,9 +55,9 @@ const PIN_ANCHOR_TOP = '-50%'; // 핀 가운데를 좌표에 맞춘다(기본값
  */
 const PLANMATE_MAP_ID = 'c8713a13aad35e2d5e7cecb6';
 
-type GoogleMapProps = Omit<MapViewProps, 'provider' | 'segments'>;
+type GoogleMapProps = Omit<MapViewProps, 'provider'>;
 
-export function GoogleMap({ mode, center, zoom, pins, selectedDay, highlightedId, onPinClick, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: GoogleMapProps) {
+export function GoogleMap({ mode, center, zoom, pins, segments, selectedDay, highlightedId, onPinClick, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: GoogleMapProps) {
   const centerLat = center.lat;
   const centerLng = center.lng;
   const [retryKey, setRetryKey] = useState(0);
@@ -186,8 +192,40 @@ export function GoogleMap({ mode, center, zoom, pins, selectedDay, highlightedId
       markersRef.current.push(marker);
     }
 
-    // VIEW(D 공개 화면): 방문 순서대로 직선 연결. 좌표 없는 장소는 건너뜀
-    // TODO(C, PLC-03-03): EDIT 모드 경로선(segments)
+    // EDIT(B 일정): 경로선 (PLC-03-03). 확인 = 일차 색 실선 + 끝 화살표, 미확인·확인 중 = 회색 점선 + 가운데 라벨
+    if (mode === 'EDIT') {
+      for (const line of segmentLines(segments, visitPins, selectedDay)) {
+        const color = line.solid ? dayColor(line.day) : SEGMENT_PENDING_COLOR;
+        linesRef.current.push(
+          new api.Polyline({
+            map,
+            path: line.path,
+            strokeColor: color,
+            // 점선은 선을 투명하게 두고 짧은 막대를 반복해 그린다
+            strokeOpacity: line.solid ? 0.9 : 0,
+            strokeWeight: line.solid ? 4 : 3,
+            zIndex: 1,
+            clickable: false,
+            icons: line.solid
+              ? [{ icon: { path: ARROW_PATH, strokeColor: color, strokeOpacity: 1, strokeWeight: 2.5, scale: 1.5 }, offset: '100%' }]
+              : [{ icon: { path: DASH_PATH, strokeColor: color, strokeOpacity: 0.9, scale: 3 }, offset: '0', repeat: '12px' }],
+          }),
+        );
+        if (line.label && line.labelAt) {
+          markersRef.current.push(
+            new api.AdvancedMarkerElement({
+              map,
+              position: line.labelAt,
+              content: createSegmentLabelElement(line.label),
+              zIndex: 5,
+              anchorTop: PIN_ANCHOR_TOP,
+            }),
+          );
+        }
+      }
+    }
+
+    // VIEW(D 공개 화면): 방문 순서대로 직선 연결. 좌표 없는 장소는 건너뜀 (AGENTS_C)
     if (mode === 'VIEW') {
       for (const line of straightLinesByDay(visitPins)) {
         linesRef.current.push(
@@ -211,7 +249,7 @@ export function GoogleMap({ mode, center, zoom, pins, selectedDay, highlightedId
     if (!userMovedRef.current) {
       fitToPins(api, map, shown, { lat: centerLat, lng: centerLng }, zoom, fittingRef);
     }
-  }, [script, pins, selectedDay, highlightedId, mode, centerLat, centerLng, zoom]);
+  }, [script, pins, segments, selectedDay, highlightedId, mode, centerLat, centerLng, zoom]);
 
   const retry = () => {
     setMapFailed(false);

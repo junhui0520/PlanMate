@@ -207,6 +207,22 @@ export interface GoogleAdvancedMarker {
   addEventListener(type: 'gmp-click', listener: () => void): void;
 }
 
+/**
+ * 선 위에 반복해서 그리는 기호 (Polyline icons). 점선(선은 투명 + 짧은 막대 반복)과 진행 방향 화살표에 쓴다.
+ * path는 SVG 경로 글자. 기호의 위쪽(-y)이 선의 진행 방향을 향한다
+ */
+export interface GoogleIconSequence {
+  icon: {
+    path: string;
+    strokeColor?: string;
+    strokeOpacity?: number;
+    strokeWeight?: number;
+    scale?: number;
+  };
+  offset?: string;
+  repeat?: string;
+}
+
 export interface GooglePolyline {
   setMap(map: GoogleMap | null): void;
 }
@@ -242,6 +258,7 @@ export interface GoogleMapsApi {
     strokeWeight?: number;
     zIndex?: number;
     clickable?: boolean;
+    icons?: GoogleIconSequence[];
   }) => GooglePolyline;
   event: {
     addListener(instance: object, eventName: string, handler: () => void): GoogleMapsEventListener;

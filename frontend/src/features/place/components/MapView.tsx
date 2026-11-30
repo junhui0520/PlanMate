@@ -56,7 +56,10 @@ export type SegmentStatus = 'CONFIRMED' | 'UNCONFIRMED' | 'LOADING';
 /** 구간 이동수단 (DB설계서 v8 ROUTE_SEGMENT.TRAVEL_MODE 허용값) */
 export type SegmentTravelMode = 'TRANSIT_WALK' | 'CAR' | 'WALK';
 
-/** 경로선 한 구간 (EDIT 모드만. VIEW 모드는 무시하고 방문 순서대로 직선으로 잇는다) */
+/**
+ * 경로선 한 구간 (EDIT 모드만, PLC-03-03. VIEW 모드는 무시하고 방문 순서대로 직선으로 잇는다).
+ * 서버 구간 응답(RouteSegmentResponse)은 features/route/api/routeApi.ts의 toMapSegment로 바꿔 넘긴다
+ */
 export interface MapSegment {
   fromId: number | string; // 출발 핀 id
   toId: number | string; // 도착 핀 id
@@ -87,14 +90,19 @@ export interface MapViewProps {
 
 /** 여행 도시의 지도 제공자에 맞는 지도를 그린다. 부르는 화면의 지도 자리 크기를 채운다 */
 export function MapView({ provider, segments, pins, ...rest }: MapViewProps) {
-  void segments; // TODO(C, PLC-03-03): EDIT 모드 경로선에 쓴다. 지금은 받기만 한다
   // 부르는 화면이 그릴 때마다 새 배열(pins={[]}, visits.map(...))을 넘겨도, 내용이 같으면 같은 배열을 넘겨
-  // 지도가 핀을 지웠다 다시 그리거나 범위를 다시 맞추지 않게 한다
+  // 지도가 핀·선을 지웠다 다시 그리거나 범위를 다시 맞추지 않게 한다
   const pinsKey = JSON.stringify(pins);
   const stablePins = useMemo(() => JSON.parse(pinsKey) as MapPin[], [pinsKey]);
+  const segmentsKey = JSON.stringify(segments ?? []);
+  const stableSegments = useMemo(() => JSON.parse(segmentsKey) as MapSegment[], [segmentsKey]);
   return (
     <div className="map-view" aria-label="지도">
-      {provider === 'KAKAO' ? <KakaoMap {...rest} pins={stablePins} /> : <GoogleMap {...rest} pins={stablePins} />}
+      {provider === 'KAKAO' ? (
+        <KakaoMap {...rest} pins={stablePins} segments={stableSegments} />
+      ) : (
+        <GoogleMap {...rest} pins={stablePins} segments={stableSegments} />
+      )}
     </div>
   );
 }

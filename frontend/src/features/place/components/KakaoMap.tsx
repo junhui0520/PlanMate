@@ -20,11 +20,14 @@ import {
 import {
   MAP_LOAD_FAIL_MESSAGE,
   createInfoElement,
+  createSegmentLabelElement,
   createPlacePinElement,
   createVisitPinElement,
   dayColor,
   groupVisitPins,
   pinInfoText,
+  segmentLines,
+  SEGMENT_PENDING_COLOR,
   straightLinesByDay,
   visiblePins,
 } from './MapPins';
@@ -38,9 +41,9 @@ const KAKAO_CITY_LEVEL = 7; // 핀이 없을 때 도시 중심 (zoom 속성이 �
 const KAKAO_SINGLE_PIN_LEVEL = 3; // 핀이 1개일 때 (카카오 기본값과 같음)
 const FIT_PADDING = 40; // 핀 2개 이상일 때 여백(px)
 
-type KakaoMapProps = Omit<MapViewProps, 'provider' | 'segments'>;
+type KakaoMapProps = Omit<MapViewProps, 'provider'>;
 
-export function KakaoMap({ mode, center, zoom, pins, selectedDay, highlightedId, onPinClick, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: KakaoMapProps) {
+export function KakaoMap({ mode, center, zoom, pins, segments, selectedDay, highlightedId, onPinClick, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: KakaoMapProps) {
   // 화면이 center를 매번 새 객체로 넘겨도 값이 같으면 다시 그리지 않게 숫자로 꺼내 둔다
   const centerLat = center.lat;
   const centerLng = center.lng;
@@ -176,8 +179,37 @@ export function KakaoMap({ mode, center, zoom, pins, selectedDay, highlightedId,
       );
     }
 
-    // VIEW(D 공개 화면): 경로 조회 없이 방문 순서대로 직선 연결. 좌표 없는 장소는 건너뜀
-    // TODO(C, PLC-03-03): EDIT 모드 경로선(segments) — 확인 = 실선+화살표, 미확인·확인 중 = 회색 점선+라벨
+    // EDIT(B 일정): 경로선 (PLC-03-03). 확인 = 일차 색 실선 + 끝 화살표, 미확인·확인 중 = 회색 점선 + 가운데 라벨
+    if (mode === 'EDIT') {
+      for (const line of segmentLines(segments, visitPins, selectedDay)) {
+        linesRef.current.push(
+          new maps.Polyline({
+            map,
+            path: line.path.map((point) => new maps.LatLng(point.lat, point.lng)),
+            strokeWeight: line.solid ? 4 : 3,
+            strokeColor: line.solid ? dayColor(line.day) : SEGMENT_PENDING_COLOR,
+            strokeOpacity: 0.9,
+            strokeStyle: line.solid ? 'solid' : 'shortdash',
+            endArrow: line.solid, // 진행 방향 화살표
+            zIndex: 1,
+          }),
+        );
+        if (line.label && line.labelAt) {
+          overlaysRef.current.push(
+            new maps.CustomOverlay({
+              map,
+              content: createSegmentLabelElement(line.label),
+              position: new maps.LatLng(line.labelAt.lat, line.labelAt.lng),
+              yAnchor: 0.5,
+              zIndex: 5,
+              clickable: false,
+            }),
+          );
+        }
+      }
+    }
+
+    // VIEW(D 공개 화면): 경로 조회 없이 방문 순서대로 직선 연결. 좌표 없는 장소는 건너뜀 (AGENTS_C)
     if (mode === 'VIEW') {
       for (const line of straightLinesByDay(visitPins)) {
         linesRef.current.push(
@@ -202,7 +234,7 @@ export function KakaoMap({ mode, center, zoom, pins, selectedDay, highlightedId,
     if (!userMovedRef.current) {
       fitToPins(maps, map, shown, { lat: centerLat, lng: centerLng }, zoom, fittingRef);
     }
-  }, [script, pins, selectedDay, highlightedId, mode, centerLat, centerLng, zoom]);
+  }, [script, pins, segments, selectedDay, highlightedId, mode, centerLat, centerLng, zoom]);
 
   const retry = () => {
     setMapFailed(false);
