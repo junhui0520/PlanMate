@@ -12,6 +12,7 @@ import com.planmate.trip.repository.TripDayRepository;
 import com.planmate.trip.repository.TripRepository;
 import com.planmate.collab.dto.SyncMessage.ChangeType;
 import com.planmate.collab.service.SyncService;
+import com.planmate.schedule.repository.VisitRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -59,6 +60,9 @@ class TripPeriodServiceTest {
     @Mock
     private SyncService syncService;
 
+    @Mock
+    private VisitRepository visitRepository;
+
     @InjectMocks
     private TripPeriodService tripPeriodService;
 
@@ -79,6 +83,8 @@ class TripPeriodServiceTest {
         List<TripDay> days = savedDays();
         assertThat(days).extracting(TripDay::getDayNo).containsExactly(1, 2, 3);
         assertThat(days.get(0).getDayDate()).isEqualTo(newStart);
+        // 날짜만 옮겨도 모든 방문 항목을 일정에서 뺀다 (메모는 DB가 같이 지움, 후보는 남음)
+        then(visitRepository).should().deleteByTripId(TRIP_ID);
         // 다른 참여자 화면의 기간·일차 탭을 바꾸게 알린다 (COL-06-01)
         then(syncService).should().publishTripChange(TRIP_ID, ChangeType.TRIP_PERIOD, List.of(TRIP_ID), MEMBER_ID);
     }
@@ -91,6 +97,7 @@ class TripPeriodServiceTest {
 
         then(tripDayRepository).should(never()).deleteByTripId(anyLong());
         then(tripDayRepository).should(never()).saveAllAndFlush(anyList());
+        then(visitRepository).should(never()).deleteByTripId(anyLong());
         then(syncService).shouldHaveNoInteractions(); // 바뀐 게 없으니 알리지 않는다
     }
 
