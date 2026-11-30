@@ -27,7 +27,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * TRP-05 휴지통 API 확인 (contracts/trip.yaml DELETE /api/trips/{tripId}, GET /api/trips/trash, POST /api/trips/{tripId}/restore).
+ * TRP-05 휴지통 API 확인 (contracts/trip.yaml DELETE /api/trips/{tripId}, GET /api/trips/trash, POST /api/trips/{tripId}/restore,
+ * DELETE /api/trips/trash, DELETE /api/trips/trash/{tripId}).
  */
 @WebMvcTest(TrashController.class)
 class TrashControllerTest {
@@ -101,5 +102,55 @@ class TrashControllerTest {
         mockMvc.perform(post("/api/trips/12/restore").with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("보관 기간이 지나 복원할 수 없어요."));
+    }
+
+    // ===== TRP-05-05 휴지통 비우기·개별 영구 삭제 =====
+
+    @Test
+    @WithMockUser
+    void 휴지통을_비우면_성공_응답만_돌려준다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+
+        mockMvc.perform(delete("/api/trips/trash").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+        // /trash는 휴지통 이동(/{tripId})으로 가지 않는다
+        then(trashService).should().emptyTrash(MEMBER_ID);
+        then(trashService).shouldHaveNoMoreInteractions();
+    }
+
+    @Test
+    @WithMockUser
+    void 휴지통_비우기에_실패하면_500과_다시_시도_안내() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        willThrow(new BusinessException(ErrorCode.TRASH_EMPTY_FAILED)).given(trashService).emptyTrash(MEMBER_ID);
+
+        mockMvc.perform(delete("/api/trips/trash").with(csrf()))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.data.code").value("TRASH_EMPTY_FAILED"))
+                .andExpect(jsonPath("$.message").value("휴지통을 비우지 못했어요. 다시 시도해 주세요."));
+    }
+
+    @Test
+    @WithMockUser
+    void 휴지통_여행_하나를_영구_삭제하면_성공_응답만_돌려준다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+
+        mockMvc.perform(delete("/api/trips/trash/12").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+        then(trashService).should().purgeTrip(12L, MEMBER_ID);
+    }
+
+    @Test
+    @WithMockUser
+    void 개별_영구_삭제에_실패하면_500과_다시_시도_안내() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        willThrow(new BusinessException(ErrorCode.TRIP_PURGE_FAILED)).given(trashService).purgeTrip(12L, MEMBER_ID);
+
+        mockMvc.perform(delete("/api/trips/trash/12").with(csrf()))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.data.code").value("TRIP_PURGE_FAILED"))
+                .andExpect(jsonPath("$.message").value("삭제하지 못했어요. 다시 시도해 주세요."));
     }
 }
