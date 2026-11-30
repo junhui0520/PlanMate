@@ -7,8 +7,11 @@ import com.planmate.trip.dto.TrashListResponse;
 import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
 import com.planmate.trip.repository.TripRepository;
+import com.planmate.participant.entity.TripMember.Role;
+import com.planmate.participant.service.ParticipantService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -18,6 +21,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -28,6 +32,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 
 /**
@@ -48,6 +53,9 @@ class TrashServiceTest {
     private CityService cityService;
     @Mock
     private TripService tripService;
+
+    @Mock
+    private ParticipantService participantService;
 
     @InjectMocks
     private TrashService trashService;
@@ -110,6 +118,18 @@ class TrashServiceTest {
     }
 
     @Test
+    void 휴지통_목록은_내_여행_중_소유한_여행만_본다() {
+        // 편집·조회로 참여한 여행은 휴지통 목록에 넣지 않는다
+        given(participantService.findMyTripRoles(OWNER_ID)).willReturn(Map.of(
+                11L, Role.OWNER, 12L, Role.EDITOR, 13L, Role.VIEWER, 14L, Role.OWNER));
+        given(tripRepository.findByTripIdInAndStatusOrderByDeletedAtDesc(any(), any())).willReturn(List.of());
+
+        trashService.getTrash(OWNER_ID);
+
+        then(tripRepository).should().findByTripIdInAndStatusOrderByDeletedAtDesc(Set.of(11L, 14L), Trip.Status.TRASHED);
+    }
+
+    @Test
     void 소유한_여행이_없으면_빈_목록이고_DB를_조회하지_않는다() {
         assertThat(trashService.listTrash(Set.of(), LocalDateTime.now())).isEmpty();
         then(tripRepository).should(never()).findByTripIdInAndStatusOrderByDeletedAtDesc(any(), any());
@@ -127,6 +147,30 @@ class TrashServiceTest {
 
         assertThat(trip.getStatus()).isEqualTo(Trip.Status.ACTIVE);
         assertThat(trip.getDeletedAt()).isNull();
+    }
+
+    @Test
+    void 복원할_때는_회원_행을_잠근_뒤_개수를_세고_소유자를_뺀_참여_관계를_지운다() {
+        Trip trip = trashed(TRIP_ID, LocalDateTime.now().minusDays(2));
+        given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(trip));
+        given(tripService.countActiveTrips(OWNER_ID)).willReturn(2);
+
+        trashService.restore(TRIP_ID, OWNER_ID);
+
+        InOrder order = inOrder(participantService, tripService);
+        order.verify(participantService).lockForTripCount(OWNER_ID);
+        order.verify(tripService).countActiveTrips(OWNER_ID);
+        order.verify(participantService).deleteParticipantsExceptOwner(TRIP_ID);
+    }
+
+    @Test
+    void 개수_초과로_복원하지_못하면_참여_관계를_지우지_않는다() {
+        Trip trip = trashed(TRIP_ID, LocalDateTime.now().minusDays(1));
+        given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(trip));
+        given(tripService.countActiveTrips(OWNER_ID)).willReturn(3);
+
+        assertError(() -> trashService.restore(TRIP_ID, OWNER_ID), ErrorCode.TRIP_RESTORE_LIMIT_EXCEEDED);
+        then(participantService).should(never()).deleteParticipantsExceptOwner(anyLong());
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.participant.entity.TripMember.Role;
+import com.planmate.participant.service.ParticipantService;
 import com.planmate.trip.dto.TripDetailResponse;
 import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
@@ -20,6 +21,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,6 +51,8 @@ class TripServiceDetailTest {
     private DuplicateRequestChecker duplicateRequestChecker;
     @Mock
     private TripAccessChecker tripAccessChecker;
+    @Mock
+    private ParticipantService participantService;
 
     @InjectMocks
     private TripService tripService;
@@ -59,7 +63,7 @@ class TripServiceDetailTest {
 
     @Test
     void 참여자면_여행_정보와_내_역할과_일차를_돌려준다() {
-        given(tripAccessChecker.requireParticipant(TRIP_ID, MEMBER_ID)).willReturn(Role.VIEWER);
+        given(participantService.findRole(TRIP_ID, MEMBER_ID)).willReturn(Optional.of(Role.VIEWER));
         given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(trip()));
         given(cityService.getCity(TOKYO_ID)).willReturn(tokyo);
         given(tripDayRepository.findByTripIdOrderByDayNoAsc(TRIP_ID)).willReturn(List.of(
@@ -82,16 +86,50 @@ class TripServiceDetailTest {
     }
 
     @Test
-    void 참여가_끝났거나_휴지통_여행이면_여행을_읽지_않고_접근_불가() {
-        // A의 권한 검사가 막으면 그대로 올라간다 (목록을 받은 뒤 내보내진 경우 등)
-        given(tripAccessChecker.requireParticipant(TRIP_ID, MEMBER_ID))
-                .willThrow(new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+    void 참여_중이_아니면_휴지통인지도_알려_주지_않고_접근_불가() {
+        // 없는 여행·나가기·내보내기 모두 역할이 없다 -> 여행 상태를 읽지 않는다
+        given(participantService.findRole(TRIP_ID, MEMBER_ID)).willReturn(Optional.empty());
 
+        assertError(ErrorCode.RESOURCE_NOT_ACCESSIBLE);
+        then(tripRepository).should(never()).findById(TRIP_ID);
+    }
+
+    @Test
+    void 휴지통_여행의_소유자면_휴지통에_있는_여행_오류() {
+        given(participantService.findRole(TRIP_ID, MEMBER_ID)).willReturn(Optional.of(Role.OWNER));
+        given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(trashedTrip()));
+
+        assertError(ErrorCode.TRIP_IN_TRASH);
+    }
+
+    @Test
+    void 휴지통_여행의_편집_참여자면_소유자가_삭제한_여행_오류() {
+        given(participantService.findRole(TRIP_ID, MEMBER_ID)).willReturn(Optional.of(Role.EDITOR));
+        given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(trashedTrip()));
+
+        assertError(ErrorCode.TRIP_DELETED_BY_OWNER);
+    }
+
+    @Test
+    void 휴지통_여행의_조회_참여자도_소유자가_삭제한_여행_오류() {
+        given(participantService.findRole(TRIP_ID, MEMBER_ID)).willReturn(Optional.of(Role.VIEWER));
+        given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(trashedTrip()));
+
+        assertError(ErrorCode.TRIP_DELETED_BY_OWNER);
+    }
+
+    private void assertError(ErrorCode expected) {
         assertThatThrownBy(() -> tripService.getDetail(TRIP_ID, MEMBER_ID))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
-                .isEqualTo(ErrorCode.RESOURCE_NOT_ACCESSIBLE);
-        then(tripRepository).should(never()).findById(TRIP_ID);
+                .isEqualTo(expected);
+    }
+
+    // 휴지통으로 옮긴 도쿄 여행
+    private Trip trashedTrip() {
+        Trip trip = trip();
+        trip.moveToTrash(LocalDateTime.of(2026, 12, 1, 10, 0, 30), MEMBER_ID);
+        return trip;
     }
 
     // 도쿄 3일 여행 (12/20~12/22, 4명)

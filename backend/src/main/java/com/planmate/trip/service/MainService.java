@@ -2,6 +2,7 @@ package com.planmate.trip.service;
 
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.participant.entity.TripMember;
+import com.planmate.participant.service.ParticipantService;
 import com.planmate.trip.dto.MainResponse;
 import com.planmate.trip.dto.MainResponse.UpcomingTrip;
 import com.planmate.trip.entity.City;
@@ -27,13 +28,13 @@ public class MainService {
 
     private final TripRepository tripRepository;
     private final CityService cityService;
+    private final ParticipantService participantService; // TRIP_MEMBER(A 테이블)는 이 서비스로만 읽는다
 
     /** TRP-02-03 회원 메인. 다가오는 여행이 없으면 upcomingTrip = null */
     @Transactional(readOnly = true)
     public MainResponse getMain(Long memberId) {
-        // 내가 참여 중인 여행 ID와 내 역할. TRIP_MEMBER는 A 테이블이라 A의 ParticipantService에서 받는다
-        // TODO(A에 요청): Map<Long, TripMember.Role> myRoles = participantService.findMyTripRoles(memberId);
-        Map<Long, TripMember.Role> myRoles = Map.of();
+        // 내가 참여 중인 여행 ID와 내 역할 (휴지통 여행도 들어 있음 -> findUpcoming이 활성만 거른다)
+        Map<Long, TripMember.Role> myRoles = participantService.findMyTripRoles(memberId);
         return new MainResponse(findUpcoming(myRoles));
     }
 

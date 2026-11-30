@@ -13,9 +13,12 @@ import com.planmate.trip.entity.Trip;
 import com.planmate.trip.entity.TripDay;
 import com.planmate.trip.repository.TripDayRepository;
 import com.planmate.trip.repository.TripRepository;
+import com.planmate.participant.entity.TripMember.Role;
+import com.planmate.participant.service.ParticipantService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -24,7 +27,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,6 +37,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 
 /**
@@ -53,6 +60,9 @@ class TripServiceTest {
     private CityService cityService;
     @Mock
     private DuplicateRequestChecker duplicateRequestChecker;
+
+    @Mock
+    private ParticipantService participantService;
 
     @InjectMocks
     private TripService tripService;
@@ -200,6 +210,73 @@ class TripServiceTest {
         assertThat(response.tripId()).isEqualTo(NEW_TRIP_ID);
         then(tripRepository).should(never()).saveAndFlush(any());
         then(tripDayRepository).should(never()).saveAllAndFlush(anyList());
+    }
+
+    @Test
+    void 회원_행을_먼저_잠그고_같은_요청인지_본_뒤_만든_사람을_소유자로_등록한다() {
+        givenNewRequestAndCity();
+        givenTripSaveReturnsId();
+        LocalDate start = today.plusDays(10);
+
+        tripService.create(request("도쿄 여행", start, start, 1), MEMBER_ID);
+
+        // 순서: 잠금 -> 같은 요청 확인 -> 여행 저장 -> 소유자 등록 -> 처리 기록
+        InOrder order = inOrder(participantService, duplicateRequestChecker, tripRepository);
+        order.verify(participantService).lockForTripCount(MEMBER_ID);
+        order.verify(duplicateRequestChecker).findProcessed(REQUEST_KEY, MEMBER_ID);
+        order.verify(tripRepository).saveAndFlush(any(Trip.class));
+        order.verify(participantService).addOwner(NEW_TRIP_ID, MEMBER_ID);
+        order.verify(duplicateRequestChecker).record(REQUEST_KEY, MEMBER_ID, NEW_TRIP_ID);
+    }
+
+    @Test
+    void 같은_요청을_이미_처리했으면_소유자를_다시_등록하지_않는다() {
+        given(duplicateRequestChecker.findProcessed(REQUEST_KEY, MEMBER_ID))
+                .willReturn(Optional.of(RequestLog.success(REQUEST_KEY, MEMBER_ID, NEW_TRIP_ID)));
+        LocalDate start = today.plusDays(10);
+
+        tripService.create(request("도쿄 여행", start, start, 1), MEMBER_ID);
+
+        then(participantService).should().lockForTripCount(MEMBER_ID); // 기다렸다가 기록을 본다
+        then(participantService).should(never()).addOwner(any(), any());
+    }
+
+    @Test
+    void 참여_중인_활성_여행이_3개면_여행_개수_초과_오류() {
+        givenNewRequestAndCity();
+        // 내 여행 4개(휴지통 1개 포함) 중 활성은 3개
+        given(participantService.findMyTripRoles(MEMBER_ID)).willReturn(Map.of(
+                1L, Role.OWNER, 2L, Role.EDITOR, 3L, Role.VIEWER, 4L, Role.OWNER));
+        given(tripRepository.countByTripIdInAndStatus(Set.of(1L, 2L, 3L, 4L), Trip.Status.ACTIVE)).willReturn(3L);
+        LocalDate start = today.plusDays(10);
+
+        assertErrorCode(request("네 번째 여행", start, start, 1), ErrorCode.TRIP_LIMIT_EXCEEDED);
+        then(tripRepository).should(never()).saveAndFlush(any());
+        then(participantService).should(never()).addOwner(any(), any());
+    }
+
+    @Test
+    void 활성_여행이_2개면_만들_수_있다() {
+        givenNewRequestAndCity();
+        givenTripSaveReturnsId();
+        given(participantService.findMyTripRoles(MEMBER_ID)).willReturn(Map.of(1L, Role.OWNER, 2L, Role.EDITOR));
+        given(tripRepository.countByTripIdInAndStatus(Set.of(1L, 2L), Trip.Status.ACTIVE)).willReturn(2L);
+        LocalDate start = today.plusDays(10);
+
+        TripCreateResponse response = tripService.create(request("세 번째 여행", start, start, 1), MEMBER_ID);
+
+        assertThat(response.tripId()).isEqualTo(NEW_TRIP_ID);
+    }
+
+    @Test
+    void 탈퇴_처리_중인_회원이면_잠글_때_오류가_나고_만들지_않는다() {
+        willThrow(new BusinessException(ErrorCode.ACCOUNT_UNAVAILABLE))
+                .given(participantService).lockForTripCount(MEMBER_ID);
+        LocalDate start = today.plusDays(10);
+
+        assertErrorCode(request("도쿄 여행", start, start, 1), ErrorCode.ACCOUNT_UNAVAILABLE);
+        then(duplicateRequestChecker).should(never()).findProcessed(any(), any());
+        then(tripRepository).should(never()).saveAndFlush(any());
     }
 
     @Test
