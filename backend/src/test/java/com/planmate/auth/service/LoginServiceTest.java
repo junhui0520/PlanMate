@@ -17,12 +17,19 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Limit;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.MapSession;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,7 +42,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-/** ACC-02-01 로그인 인증·계정/IP 제한·형식 검사 (DB 없이) */
+/** ACC-02-01 로그인 인증·계정/IP 제한·형식 검사, ACC-04-01·03 모든 로그인 끝내기 (DB 없이) */
 @ExtendWith(MockitoExtension.class)
 class LoginServiceTest {
 
@@ -60,6 +67,9 @@ class LoginServiceTest {
     @Mock
     private CsrfTokenRepository csrfTokenRepository;
 
+    @Mock
+    private FindByIndexNameSessionRepository<MapSession> sessionRepository;
+
     private final AuthHasher hasher = new AuthHasher("test-secret-for-unit-tests");
     private LoginService service;
 
@@ -67,7 +77,74 @@ class LoginServiceTest {
     void setUp() {
         given(passwordEncoder.encode(anyString())).willReturn(DUMMY); // 가짜 해시
         service = new LoginService(memberRepository, loginAttemptRepository, hasher, passwordEncoder,
-                accountStatusChecker, csrfTokenRepository);
+                accountStatusChecker, csrfTokenRepository, sessionRepository);
+    }
+
+    // ===== ACC-04-01·03 모든 로그인 끝내기 =====
+
+    @Test
+    void 같은_회원의_요청이면_지금_세션을_끝내고_남은_세션도_모두_지운다() {
+        given(accountStatusChecker.findLoginMemberId()).willReturn(Optional.of(1L));
+        givenSessionsOf("1", "s-a", "s-b");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpSession current = new MockHttpSession();
+        request.setSession(current);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        service.endAllSessions(1L, request, response);
+
+        assertThat(current.isInvalid()).isTrue();
+        verify(csrfTokenRepository).saveToken(any(), eq(request), eq(response)); // CSRF 토큰 교체(logout과 같음)
+        verify(sessionRepository).deleteById("s-a");
+        verify(sessionRepository).deleteById("s-b");
+    }
+
+    @Test
+    void 다른_회원의_요청이면_지금_세션은_그대로_두고_대상_회원_세션만_지운다() {
+        given(accountStatusChecker.findLoginMemberId()).willReturn(Optional.of(2L));
+        givenSessionsOf("1", "s-a");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpSession current = new MockHttpSession();
+        request.setSession(current);
+
+        service.endAllSessions(1L, request, new MockHttpServletResponse());
+
+        assertThat(current.isInvalid()).isFalse();
+        verify(csrfTokenRepository, never()).saveToken(any(), any(), any());
+        verify(sessionRepository).deleteById("s-a");
+    }
+
+    @Test
+    void 비로그인_요청이면_지금_세션은_그대로_두고_대상_회원_세션만_지운다() {
+        given(accountStatusChecker.findLoginMemberId()).willReturn(Optional.empty());
+        givenSessionsOf("1", "s-a", "s-b");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpSession current = new MockHttpSession();
+        request.setSession(current);
+
+        service.endAllSessions(1L, request, new MockHttpServletResponse());
+
+        assertThat(current.isInvalid()).isFalse();
+        verify(sessionRepository).deleteById("s-a");
+        verify(sessionRepository).deleteById("s-b");
+    }
+
+    @Test
+    void 남은_세션이_없으면_지우지_않는다() {
+        given(accountStatusChecker.findLoginMemberId()).willReturn(Optional.empty());
+        givenSessionsOf("1");
+
+        service.endAllSessions(1L, new MockHttpServletRequest(), new MockHttpServletResponse());
+
+        verify(sessionRepository, never()).deleteById(anyString());
+    }
+
+    private void givenSessionsOf(String principalName, String... sessionIds) {
+        Map<String, MapSession> sessions = new LinkedHashMap<>();
+        for (String id : sessionIds) {
+            sessions.put(id, new MapSession(id));
+        }
+        given(sessionRepository.findByPrincipalName(principalName)).willReturn(sessions);
     }
 
     // ===== 실패는 모두 같은 오류 =====

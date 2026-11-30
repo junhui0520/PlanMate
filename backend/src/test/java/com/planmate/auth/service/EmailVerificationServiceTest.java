@@ -10,6 +10,7 @@ import com.planmate.auth.service.EmailVerificationService.ConfirmResult;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,8 +18,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.data.domain.Limit;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -36,9 +41,13 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-/** ACC-01-02·03·04 인증번호 발송·확인·확인값 소비 (DB 없이, AuthHasher는 테스트 비밀키로 실제 객체) */
+/**
+ * ACC-01-02·03·04 인증번호 발송·확인·확인값 소비, ACC-04-02 재설정 발송 (DB 없이, AuthHasher는 테스트 비밀키로 실제 객체).
+ * 재설정 메일의 '커밋 뒤 실행'은 같은 스레드 실행기 + 트랜잭션 동기화를 직접 켜서 시험한다.
+ */
 @ExtendWith(MockitoExtension.class)
 class EmailVerificationServiceTest {
 
@@ -53,11 +62,20 @@ class EmailVerificationServiceTest {
     private MailClient mailClient;
 
     private final AuthHasher hasher = new AuthHasher("test-secret-for-unit-tests");
+    // 재설정 메일 실행기: 테스트에서는 같은 스레드에서 바로 실행 (거부 시험 때만 바꿈)
+    private TaskExecutor mailExecutor = Runnable::run;
     private EmailVerificationService service;
 
     @BeforeEach
     void setUp() {
-        service = new EmailVerificationService(repository, hasher, mailClient);
+        service = new EmailVerificationService(repository, hasher, mailClient, task -> mailExecutor.execute(task));
+    }
+
+    @AfterEach
+    void clearSynchronization() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     // ===== send =====
@@ -153,6 +171,126 @@ class EmailVerificationServiceTest {
         given(repository.countByIpSince(anyString(), any())).willReturn(stats(30, now.minusMinutes(55)));                    // 5분 뒤
 
         assertLimited(() -> service.send(Purpose.SIGNUP, EMAIL, IP), Duration.ofMinutes(20));
+    }
+
+    // ===== sendPasswordResetCode (ACC-04-02) =====
+
+    @Test
+    void 재설정_발송은_deliverable과_상관없이_행을_만들고_같은_모양으로_응답한다() {
+        noLimits(Purpose.RESET_PASSWORD);
+        givenSaveAssignsId(7L);
+        VerificationSendResponse deliverable = service.sendPasswordResetCode(EMAIL, IP, true);
+
+        givenSaveAssignsId(8L);
+        VerificationSendResponse notDeliverable = service.sendPasswordResetCode(EMAIL, IP, false);
+
+        assertThat(deliverable).isEqualTo(new VerificationSendResponse(7L, 300, 60));
+        assertThat(notDeliverable).isEqualTo(new VerificationSendResponse(8L, 300, 60));
+
+        ArgumentCaptor<EmailVerification> saved = ArgumentCaptor.forClass(EmailVerification.class);
+        verify(repository, times(2)).saveAndFlush(saved.capture());
+        assertThat(saved.getAllValues()).allSatisfy(row -> {
+            assertThat(row.getPurpose()).isEqualTo(Purpose.RESET_PASSWORD);
+            assertThat(row.getEmail()).isEqualTo(EMAIL);
+            assertThat(row.getRequestIpHash()).isEqualTo(hasher.ipHash(IP));
+        });
+        verify(repository, times(2)).invalidateActive(eq(EMAIL), eq(Purpose.RESET_PASSWORD), any(LocalDateTime.class));
+        // 메일은 deliverable일 때 한 번만, 재설정 템플릿으로. 가입 메일은 안 씀
+        ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
+        verify(mailClient, times(1)).sendPasswordResetCode(eq(EMAIL), code.capture());
+        assertThat(code.getValue()).matches("^\\d{6}$");
+        assertThat(saved.getAllValues().get(0).getCodeHmac())
+                .isEqualTo(hasher.codeHmac(Purpose.RESET_PASSWORD, EMAIL, code.getValue()));
+        verify(mailClient, never()).sendVerificationCode(anyString(), anyString());
+    }
+
+    @Test
+    void 재설정_메일은_커밋된_뒤에만_보낸다() {
+        noLimits(Purpose.RESET_PASSWORD);
+        givenSaveAssignsId(7L);
+        TransactionSynchronizationManager.initSynchronization();
+
+        service.sendPasswordResetCode(EMAIL, IP, true);
+        verify(mailClient, never()).sendPasswordResetCode(anyString(), anyString()); // 아직 커밋 전
+
+        List<TransactionSynchronization> synchronizations = TransactionSynchronizationManager.getSynchronizations();
+        assertThat(synchronizations).hasSize(1);
+        synchronizations.forEach(TransactionSynchronization::afterCommit);
+        verify(mailClient).sendPasswordResetCode(eq(EMAIL), anyString());
+    }
+
+    @Test
+    void 받을_수_없는_이메일이면_커밋_뒤_작업도_등록하지_않는다() {
+        noLimits(Purpose.RESET_PASSWORD);
+        givenSaveAssignsId(7L);
+        TransactionSynchronizationManager.initSynchronization();
+
+        service.sendPasswordResetCode(EMAIL, IP, false);
+
+        assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+        verify(mailClient, never()).sendPasswordResetCode(anyString(), anyString());
+    }
+
+    @Test
+    void 롤백되면_재설정_메일을_보내지_않는다() {
+        noLimits(Purpose.RESET_PASSWORD);
+        givenSaveAssignsId(7L);
+        TransactionSynchronizationManager.initSynchronization();
+
+        service.sendPasswordResetCode(EMAIL, IP, true);
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+
+        verify(mailClient, never()).sendPasswordResetCode(anyString(), anyString());
+    }
+
+    @Test
+    void 백그라운드_메일_발송_실패는_밖으로_나가지_않는다() {
+        noLimits(Purpose.RESET_PASSWORD);
+        givenSaveAssignsId(7L);
+        willThrow(new BusinessException(ErrorCode.VERIFICATION_SEND_FAILED))
+                .given(mailClient).sendPasswordResetCode(eq(EMAIL), anyString());
+
+        assertThat(service.sendPasswordResetCode(EMAIL, IP, true)).isEqualTo(new VerificationSendResponse(7L, 300, 60));
+    }
+
+    @Test
+    void 실행기가_거부해도_밖으로_나가지_않는다() {
+        noLimits(Purpose.RESET_PASSWORD);
+        givenSaveAssignsId(7L);
+        mailExecutor = task -> {
+            throw new TaskRejectedException("종료 중");
+        };
+
+        assertThat(service.sendPasswordResetCode(EMAIL, IP, true)).isEqualTo(new VerificationSendResponse(7L, 300, 60));
+        verify(mailClient, never()).sendPasswordResetCode(anyString(), anyString());
+    }
+
+    @Test
+    void 재설정_요청_제한은_deliverable과_상관없이_똑같이_걸린다() {
+        LocalDateTime now = LocalDateTime.now();
+        EmailVerification recent = EmailVerification.issue(EMAIL, Purpose.RESET_PASSWORD, "h", "ip", now.minusSeconds(20));
+        given(repository.findFirstByEmailAndPurposeOrderByCreatedAtDescRequestIdDesc(EMAIL, Purpose.RESET_PASSWORD))
+                .willReturn(Optional.of(recent));
+        given(repository.countByEmailSince(eq(EMAIL), eq(Purpose.RESET_PASSWORD), any())).willReturn(stats(1, now.minusSeconds(20)));
+        given(repository.countByIpSince(anyString(), any())).willReturn(stats(1, now.minusSeconds(20)));
+
+        assertLimited(() -> service.sendPasswordResetCode(EMAIL, IP, true), Duration.ofSeconds(40));
+        assertLimited(() -> service.sendPasswordResetCode(EMAIL, IP, false), Duration.ofSeconds(40));
+        verify(repository, never()).saveAndFlush(any());
+        verify(mailClient, never()).sendPasswordResetCode(anyString(), anyString());
+    }
+
+    @Test
+    void 가입_발송은_그대로_트랜잭션_안에서도_바로_보낸다() {
+        noLimits();
+        givenSaveAssignsId(7L);
+        TransactionSynchronizationManager.initSynchronization();
+
+        service.send(Purpose.SIGNUP, EMAIL, IP);
+
+        verify(mailClient).sendVerificationCode(eq(EMAIL), anyString());
+        assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
     }
 
     // ===== confirm =====
@@ -283,9 +421,13 @@ class EmailVerificationServiceTest {
     // ===== 도우미 =====
 
     private void noLimits() {
-        given(repository.findFirstByEmailAndPurposeOrderByCreatedAtDescRequestIdDesc(EMAIL, Purpose.SIGNUP))
+        noLimits(Purpose.SIGNUP);
+    }
+
+    private void noLimits(Purpose purpose) {
+        given(repository.findFirstByEmailAndPurposeOrderByCreatedAtDescRequestIdDesc(EMAIL, purpose))
                 .willReturn(Optional.empty());
-        given(repository.countByEmailSince(eq(EMAIL), eq(Purpose.SIGNUP), any())).willReturn(stats(0, null));
+        given(repository.countByEmailSince(eq(EMAIL), eq(purpose), any())).willReturn(stats(0, null));
         given(repository.countByIpSince(anyString(), any())).willReturn(stats(0, null));
     }
 

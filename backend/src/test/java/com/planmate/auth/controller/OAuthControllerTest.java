@@ -28,6 +28,8 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.MapSession;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -81,6 +83,10 @@ class OAuthControllerTest {
 
     @MockitoBean
     private AccountStatusChecker accountStatusChecker;
+
+    // 실제 LoginService가 받는 세션 저장소 (ACC-04 모든 로그인 끝내기용, 이 테스트에서는 쓰지 않음)
+    @MockitoBean
+    private FindByIndexNameSessionRepository<MapSession> sessionRepository;
 
     // ===== 제공자 경로 =====
 

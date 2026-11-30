@@ -26,6 +26,8 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,7 +39,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * 이메일 로그인·로그아웃·로그인 상태 (ACC-02-01·02).
+ * 이메일 로그인·로그아웃·로그인 상태 (ACC-02-01·02), 비밀번호 변경·재설정 뒤 모든 로그인 끝내기 (ACC-04-01·03).
  * 컨트롤러가 authenticate → establishSession을 차례로 부른다
  * (한 메서드로 묶으면 같은 클래스 안 호출이라 @Transactional이 무시됨).
  * 비밀번호·이메일·IP·세션·토큰 값은 로그에 남기지 않는다.
@@ -66,19 +68,23 @@ public class LoginService {
     private final PasswordEncoder passwordEncoder;
     private final AccountStatusChecker accountStatusChecker;
     private final CsrfTokenRepository csrfTokenRepository;
+    // Spring Session JDBC 저장소 (JdbcIndexedSessionRepository). PRINCIPAL_NAME = MEMBER_ID 문자열(LoginMember.getName)
+    private final FindByIndexNameSessionRepository<? extends Session> sessionRepository;
     private final SecurityContextRepository securityContextRepository = new HttpSessionSecurityContextRepository();
     // 없는 회원에도 비밀번호 비교를 돌려 응답 시간을 맞추는 가짜 해시
     private final String dummyPasswordHash;
 
     public LoginService(MemberRepository memberRepository, LoginAttemptRepository loginAttemptRepository,
                         AuthHasher authHasher, PasswordEncoder passwordEncoder,
-                        AccountStatusChecker accountStatusChecker, CsrfTokenRepository csrfTokenRepository) {
+                        AccountStatusChecker accountStatusChecker, CsrfTokenRepository csrfTokenRepository,
+                        FindByIndexNameSessionRepository<? extends Session> sessionRepository) {
         this.memberRepository = memberRepository;
         this.loginAttemptRepository = loginAttemptRepository;
         this.authHasher = authHasher;
         this.passwordEncoder = passwordEncoder;
         this.accountStatusChecker = accountStatusChecker;
         this.csrfTokenRepository = csrfTokenRepository;
+        this.sessionRepository = sessionRepository;
         byte[] random = new byte[32];
         new SecureRandom().nextBytes(random);
         this.dummyPasswordHash = passwordEncoder.encode(Base64.getEncoder().encodeToString(random));
@@ -170,6 +176,29 @@ public class LoginService {
         }
         SecurityContextHolder.getContextHolderStrategy().clearContext();
         renewCsrfToken(request, response);
+    }
+
+    /**
+     * (5) 그 회원의 모든 로그인 끝내기 (ACC-04-01·03 "현재 기기를 포함한 모든 세션 무효화", A-F04). 트랜잭션 없음.
+     * 비밀번호 저장 트랜잭션이 커밋된 뒤 컨트롤러가 부른다. ACC-06 탈퇴에서도 다시 쓸 예정.
+     * ① 지금 요청이 같은 회원의 로그인이면 지금 세션을 끝내고 CSRF 토큰을 바꾼다(logout과 같음).
+     *    다른 회원이거나 비로그인이면 지금 세션은 건드리지 않는다.
+     * ② 남은 세션은 SPRING_SESSION.PRINCIPAL_NAME(= MEMBER_ID)으로 찾아 모두 지운다(저장소가 별도 트랜잭션으로 바로 반영).
+     */
+    public void endAllSessions(Long memberId, HttpServletRequest request, HttpServletResponse response) {
+        boolean currentIsSameMember = accountStatusChecker.findLoginMemberId()
+                .map(memberId::equals)
+                .orElse(false);
+        if (currentIsSameMember) {
+            // 저장소로 직접 지우지 않고 invalidate() — 요청이 끝날 때 다시 저장되지 않고 세션 쿠키도 정리된다
+            logout(request, response);
+        }
+
+        for (String sessionId : sessionRepository.findByPrincipalName(String.valueOf(memberId)).keySet()) {
+            sessionRepository.deleteById(sessionId);
+        }
+
+        // TODO(B에 요청): 열린 실시간 연결 닫기 — syncService.disconnectMember(memberId) (하영님 함수가 생기면 연결, ACC-04)
     }
 
     /**

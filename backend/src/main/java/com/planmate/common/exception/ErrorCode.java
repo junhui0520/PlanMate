@@ -56,6 +56,17 @@ public enum ErrorCode {
     GOOGLE_LOGIN_FAILED(HttpStatus.BAD_REQUEST, "구글 로그인에 실패했어요. 다시 시도해 주세요."),
     // ACC-03-02 소셜 최초 가입 (가입 대기 정보가 없거나 10분이 지남)
     SOCIAL_SIGNUP_EXPIRED(HttpStatus.BAD_REQUEST, "가입 확인 시간이 지났어요. 로그인을 다시 진행해 주세요."),
+    // ACC-04-01 비밀번호 변경 (소셜 회원도 같은 문구, 사용자 확정)
+    CURRENT_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않아요."),
+    // ACC-04-01·03 현재 비밀번호와 같은 값 금지 (A-P09)
+    PASSWORD_SAME_AS_CURRENT(HttpStatus.BAD_REQUEST, "현재 비밀번호와 다른 비밀번호를 입력해 주세요."),
+    // ACC-04-02 재설정 메일 설정 없음 (누구에게나 같은 응답). 요청 제한은 VERIFICATION_REQUEST_LIMITED를 같이 쓴다
+    RESET_MAIL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "현재 인증 메일을 보내기 어려워요. 잠시 후 다시 시도해 주세요."),
+    // ACC-04-03 재설정 인증 확인·새 비밀번호 저장
+    RESET_CODE_MISMATCH(HttpStatus.BAD_REQUEST, "인증번호를 확인해 주세요."),
+    RESET_EXPIRED(HttpStatus.BAD_REQUEST, "인증 시간이 지났어요. 처음부터 다시 진행해 주세요."),
+    // 확인값은 맞는데 그 이메일의 활성 이메일 회원이 없음 (그사이 탈퇴 등)
+    PASSWORD_CHANGE_FAILED(HttpStatus.CONFLICT, "비밀번호를 변경하지 못했어요. 다시 시도해 주세요."),
 
     // ===== B 파트 (trip·schedule·collab) =====
     // TRP-01-01·03 여행 생성
