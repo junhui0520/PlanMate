@@ -6,7 +6,6 @@ import { Button } from '../../../shared/components/Button';
 import { Input } from '../../../shared/components/Input';
 import { Loading } from '../../../shared/components/Loading';
 import { useToast } from '../../../shared/hooks/useToast';
-import { formatTime } from '../../../shared/utils/date';
 import {
   isReservedNickname,
   isValidEmail,
@@ -14,7 +13,7 @@ import {
   isValidPassword,
   NICKNAME_MAX_CHARS,
 } from '../../../shared/utils/validation';
-import { confirmSignupCode, sendSignupCode, signup } from '../api/authApi';
+import { confirmSignupCode, requestLimitedMessage, sendSignupCode, signup } from '../api/authApi';
 import { EmailInput } from '../components/EmailInput';
 import { PasswordInput } from '../components/PasswordInput';
 import { VerificationCodeInput } from '../components/VerificationCodeInput';
@@ -29,7 +28,7 @@ const MSG_PASSWORD = '비밀번호는 영문·숫자·특수문자를 모두 포
 const MSG_PASSWORD_CONFIRM = '비밀번호가 일치하지 않아요.';
 // ACC-01-02 인증번호 받기
 const MSG_SENT = '발송했어요'; // Figma A-02 상태 창 (마침표 없음)
-const MSG_REQUEST_LIMITED = '잠시 후 다시 요청해 주세요.';
+// 429 문구는 authApi.requestLimitedMessage (비밀번호 찾기와 같이 씀)
 const MSG_SEND_FAILED = '인증번호를 보내지 못했어요. 다시 시도해 주세요.';
 // ACC-01-03 인증번호 확인
 const MSG_VERIFIED = '이메일 인증이 완료됐어요.';
@@ -85,17 +84,6 @@ function emailError(value: string): string | undefined {
 
 function isCode(error: unknown, code: string): boolean {
   return error instanceof ApiError && error.code === code;
-}
-
-/** ACC-01-02 429 안내: "(오후 02:05부터 가능)". 지금 + retryAfter를 분 단위로 올린다(초가 있으면 다음 분) */
-function requestLimitedMessage(retryAfterSeconds: number | null): string {
-  if (retryAfterSeconds === null) return MSG_REQUEST_LIMITED;
-  const at = new Date(Date.now() + retryAfterSeconds * 1000);
-  if (at.getSeconds() > 0 || at.getMilliseconds() > 0) {
-    at.setMinutes(at.getMinutes() + 1, 0, 0);
-  }
-  const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-  return `${MSG_REQUEST_LIMITED} (${formatTime(hhmm)}부터 가능)`;
 }
 
 /**

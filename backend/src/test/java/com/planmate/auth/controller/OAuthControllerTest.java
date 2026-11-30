@@ -181,6 +181,7 @@ class OAuthControllerTest {
                 .andExpect(jsonPath("$.data.member.memberId").value(1))
                 .andExpect(jsonPath("$.data.member.nickname").value("여행자"))
                 .andExpect(jsonPath("$.data.member.systemRole").value("USER"))
+                .andExpect(jsonPath("$.data.member.provider").value("KAKAO")) // ACC-04-01 화면 분기용
                 .andExpect(jsonPath("$.data.returnTo").value("/trips/3"))
                 .andExpect(cookie().exists("XSRF-TOKEN"))
                 .andReturn();
@@ -318,6 +319,7 @@ class OAuthControllerTest {
                 .andExpect(jsonPath("$.data.result").value("LOGGED_IN"))
                 .andExpect(jsonPath("$.data.member.memberId").value(1))
                 .andExpect(jsonPath("$.data.member.systemRole").value("USER"))
+                .andExpect(jsonPath("$.data.member.provider").value("KAKAO"))
                 .andExpect(jsonPath("$.data.returnTo").value("/trips"))
                 .andReturn();
         assertThat(result.getRequest().getSession(false)

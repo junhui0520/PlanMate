@@ -7,6 +7,7 @@ const SELECT_NONE = ''; // "선택하세요" (처음)
 const SELECT_DIRECT = 'direct'; // "직접 입력"
 
 export interface EmailInputProps {
+  label?: string; // 칸 이름 (기본 "이메일", 비밀번호 찾기 A-04는 "가입 이메일")
   onValueChange: (value: string) => void; // '아이디@도메인' 한 값 (둘 다 비면 '')
   onBlur?: () => void; // 아이디·도메인·드롭박스 묶음에서 포커스가 빠져나갈 때
   disabled?: boolean; // 인증 완료 뒤 잠금
@@ -15,12 +16,12 @@ export interface EmailInputProps {
 }
 
 /**
- * A-02 이메일 입력 한 줄 (ACC-01-01): [아이디] @ [도메인] [드롭박스] [버튼].
+ * A-02·A-04 이메일 입력 한 줄 (ACC-01-01·ACC-04-02): [아이디] @ [도메인] [드롭박스] [버튼].
  * 목록의 도메인을 고르면 도메인 칸을 그 값으로 채우고 읽기 전용으로 둔다.
  * "선택하세요"·"직접 입력"이면 도메인 칸에 직접 입력한다(지금 값은 그대로 두고, "직접 입력"은 칸으로 포커스).
  * 값은 앞뒤 공백·대소문자를 바꾸지 않고 그대로 넘긴다(정규화는 검사와 서버가 한다, A-P03).
  */
-export function EmailInput({ onValueChange, onBlur, disabled = false, error, action }: EmailInputProps) {
+export function EmailInput({ label = '이메일', onValueChange, onBlur, disabled = false, error, action }: EmailInputProps) {
   const inputId = useId();
   const errorId = `${inputId}-error`;
   const domainRef = useRef<HTMLInputElement>(null);
@@ -66,7 +67,7 @@ export function EmailInput({ onValueChange, onBlur, disabled = false, error, act
   return (
     <div className="pm-field">
       <label className="pm-field__label" htmlFor={inputId}>
-        이메일
+        {label}
       </label>
       <div className="pm-auth__row">
         <div className="pm-auth__email" onBlur={handleGroupBlur}>

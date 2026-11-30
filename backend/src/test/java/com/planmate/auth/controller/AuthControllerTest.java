@@ -430,6 +430,7 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.data.memberId").value(1))
                 .andExpect(jsonPath("$.data.nickname").value("테스트용"))
                 .andExpect(jsonPath("$.data.systemRole").value("USER"))
+                .andExpect(jsonPath("$.data.provider").value("EMAIL")) // ACC-04-01 화면 분기용
                 .andExpect(jsonPath("$.message").isEmpty())
                 .andExpect(cookie().exists("XSRF-TOKEN"))
                 .andReturn();
@@ -548,7 +549,8 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.memberId").value(1))
                 .andExpect(jsonPath("$.data.nickname").value("테스트용"))
-                .andExpect(jsonPath("$.data.systemRole").value("USER"));
+                .andExpect(jsonPath("$.data.systemRole").value("USER"))
+                .andExpect(jsonPath("$.data.provider").value("EMAIL"));
     }
 
     @Test

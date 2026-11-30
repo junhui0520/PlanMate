@@ -35,7 +35,12 @@ let generation = 0;
 function sameMember(a: LoginResponse | null, b: LoginResponse | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.memberId === b.memberId && a.nickname === b.nickname && a.systemRole === b.systemRole;
+  return (
+    a.memberId === b.memberId &&
+    a.nickname === b.nickname &&
+    a.systemRole === b.systemRole &&
+    a.provider === b.provider
+  );
 }
 
 // 값이 바뀔 때만 새 객체로 바꾸고 알린다(같으면 같은 객체 유지 → 무한 렌더 방지)
@@ -105,7 +110,11 @@ export async function logout(): Promise<void> {
   setState({ status: 'ready', member: null });
 }
 
-/** 로그인 상태 비우기 (401 LOGIN_REQUIRED를 받았을 때) */
+/**
+ * 로그인 상태 비우기. 서버를 부르지 않는다(서버 세션이 이미 끝났을 때만 쓴다).
+ * - 401 LOGIN_REQUIRED를 받았을 때
+ * - 비밀번호 변경·재설정 성공 뒤(ACC-04-01·03, 서버가 그 회원의 모든 세션을 이미 끝냄)
+ */
 export function clearAuth(): void {
   generation += 1;
   setState({ status: 'ready', member: null });
