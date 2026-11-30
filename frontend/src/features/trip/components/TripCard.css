@@ -1,5 +1,6 @@
 /* 내 여행 카드 (Figma B-01). 값은 shared/styles/variables.css */
 .trip-card {
+  position: relative; /* 제목 링크가 카드 전체를 덮도록 */
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -25,8 +26,17 @@
   font-size: var(--font-size-sm);
 }
 
-/* 제목이 길면 한 줄에서 말줄임 */
+/* 제목: 카드 전체를 누를 수 있게 투명한 덮개를 깐다. 길면 한 줄에서 말줄임 */
+.trip-card__title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
 .trip-card__title {
+  color: inherit;
+  text-decoration: none;
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -34,6 +44,20 @@
   font-weight: var(--font-weight-bold);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* PUB-02-03 공개 상태: 제목 오른쪽 작은 글씨 */
+.trip-card__share {
+  flex: none;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+/* "공개"는 공개 상세로 가는 링크라 덮개 위로 올린다 */
+.trip-card__share--link {
+  position: relative;
+  z-index: 1;
+  text-decoration: underline;
 }
 
 .trip-card__people {

@@ -762,6 +762,8 @@ paths:
                           peopleCount: 4
                           myRole: "OWNER"
                           traveling: false
+                          shareStatus: "PUBLIC"
+                          publicPostId: 7
                       page: 0
                       size: 10
                       totalElements: 1
@@ -1144,8 +1146,8 @@ components:
       type: object
       description: |
         TRP-02-01 내 여행 카드 한 장.
-        화면 표시: 첫 줄 제목 + 오른쪽 끝 "4명", 아래 줄 도시 · 기간("2026.10.20(월) ~ 10.22(수) · 3일") · 내 역할 배지 · 여행 중 배지
-      required: [tripId, title, cityName, startDate, endDate, peopleCount, myRole, traveling]
+        화면 표시: 첫 줄 제목 + 공개 상태(소유자만, PUB-02-03) + 오른쪽 끝 "4명", 아래 줄 도시 · 기간("2026.10.20(월) ~ 10.22(수) · 3일") · 내 역할 배지 · 여행 중 배지
+      required: [tripId, title, cityName, startDate, endDate, peopleCount, myRole, traveling, shareStatus, publicPostId]
       properties:
         tripId:
           $ref: './common.yaml#/components/schemas/Id'
@@ -1173,6 +1175,18 @@ components:
         traveling:
           type: boolean
           description: "진행 중인지 (시작일 <= 여행 도시 현지 오늘 <= 종료일). true면 \"여행 중\" 배지"
+        shareStatus:
+          type: [string, 'null']
+          enum: [NONE, PUBLIC, PRIVATE, ADMIN_HIDDEN, null]
+          description: |
+            PUB-02-03 커뮤니티 공개 상태 (D PublicPostService.findShareStatus, contracts/community.yaml PostShareStatusResponse.status).
+            소유자 카드에만 있고 편집·조회 참여자 카드는 null(표시 안 함).
+            화면: 제목 오른쪽 작은 글씨, PUBLIC = "공개"(누르면 공개 상세), NONE·PRIVATE·ADMIN_HIDDEN = "비공개". 색으로 나누지 않고 글자로만(11/02 결정)
+        publicPostId:
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Id'
+            - type: 'null'
+          description: "공개 중(PUBLIC)이면 게시물 ID. \"공개\"를 누르면 /community/{postId}(PUB-04-01)로 간다. 아니면 null"
 
     TripDetailResponse:
       type: object

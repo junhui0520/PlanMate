@@ -3,6 +3,8 @@ package com.planmate.trip.service;
 import com.planmate.collab.dto.SyncMessage.ChangeType;
 import com.planmate.collab.service.SyncService;
 import com.planmate.common.duplicate.DuplicateRequestChecker;
+import com.planmate.community.dto.PostShareStatusResponse;
+import com.planmate.community.service.PublicPostService;
 import com.planmate.common.duplicate.RequestLog;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
@@ -25,6 +27,7 @@ import com.planmate.trip.entity.TripDay;
 import com.planmate.trip.repository.TripDayRepository;
 import com.planmate.trip.repository.TripRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,6 +69,8 @@ public class TripService {
     private final TripAccessChecker tripAccessChecker;
     private final ParticipantService participantService; // TRIP_MEMBER(A 테이블)는 이 서비스로만 읽고 쓴다
     private final SyncService syncService; // 저장한 뒤 다른 참여자 화면에 알림 (COL-06-01, 실제 전송은 커밋 뒤)
+    // D 공개 상태 (PUB-02-03). PublicPostService도 TripService를 써서 바로 주입하면 서로를 기다리게 되므로, 쓸 때 꺼낸다
+    private final ObjectProvider<PublicPostService> publicPostServiceProvider;
 
     /**
      * TRP-01-01 '새 여행 만들기'를 누르면 생성 화면을 열기 전에 개수를 확인한다.
@@ -346,8 +351,19 @@ public class TripService {
     private TripListResponse toListResponse(Trip trip, City city, TripMember.Role myRole) {
         LocalDate localToday = DateTimeUtil.todayIn(city.getTimezone());
         boolean traveling = !trip.getStartDate().isAfter(localToday) && !trip.getEndDate().isBefore(localToday);
+        // PUB-02-03 공개 상태는 소유자 카드에만 (참여자에게는 보이지 않음)
+        PostShareStatusResponse share = myRole == TripMember.Role.OWNER ? findShareStatus(trip.getTripId()) : null;
+        PostShareStatusResponse.Status shareStatus = share == null ? null : share.status();
+        Long publicPostId = shareStatus == PostShareStatusResponse.Status.PUBLIC ? share.postId() : null;
         return new TripListResponse(trip.getTripId(), trip.getTitle(), city.getNameKo(),
-                trip.getStartDate(), trip.getEndDate(), trip.getPeopleCount(), myRole, traveling);
+                trip.getStartDate(), trip.getEndDate(), trip.getPeopleCount(), myRole, traveling,
+                shareStatus, publicPostId);
+    }
+
+    // D의 게시 상태 (게시물이 없으면 NONE). D 서비스가 없으면(테스트 등) null
+    private PostShareStatusResponse findShareStatus(Long tripId) {
+        PublicPostService publicPostService = publicPostServiceProvider.getIfAvailable();
+        return publicPostService == null ? null : publicPostService.findShareStatus(tripId);
     }
 
     /*
