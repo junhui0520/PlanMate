@@ -1,5 +1,6 @@
 package com.planmate.trip.service;
 
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
@@ -46,6 +47,7 @@ public class TrashService {
     private final TripService tripService;
     private final ParticipantService participantService; // TRIP_MEMBER(A 테이블)는 이 서비스로만 읽고 쓴다
     private final PurgeLogRepository purgeLogRepository;
+    private final SyncService syncService; // 휴지통으로 가면 열어 둔 참여자 화면을 닫게 (COL-06-01)
     private final PlatformTransactionManager transactionManager; // 영구 삭제는 여행 1개마다 따로 저장
 
     /**
@@ -73,7 +75,8 @@ public class TrashService {
         // TODO(A에 요청): 초대 링크 사용 중단 (COL-01)
         // TODO(A에 요청): 소유자를 뺀 삭제 시점 참여자 전원에게 삭제 알림 저장 (SUP-03-02)
         //  문구: "'{여행 제목}' 여행이 삭제됐어요. 소유자가 복원해도 다시 초대받아야 참여할 수 있어요."
-        // TODO(B, COL-06): 열어 둔 참여자 화면에 TRIP_ACCESS_ENDED (syncService.disconnectFromTrip)
+        // 열어 둔 참여자 화면에 TRIP_ACCESS_ENDED (커밋 뒤). 지운 소유자 화면은 스스로 목록으로 간다
+        syncService.endTripAccess(tripId, memberId);
     }
 
     /**
