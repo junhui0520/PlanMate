@@ -6,6 +6,7 @@ import com.planmate.auth.dto.SignupRequest;
 import com.planmate.auth.entity.LoginAttempt;
 import com.planmate.auth.entity.LoginAttempt.Result;
 import com.planmate.auth.repository.LoginAttemptRepository;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.AccountStatusChecker;
@@ -70,6 +71,8 @@ public class LoginService {
     private final CsrfTokenRepository csrfTokenRepository;
     // Spring Session JDBC 저장소 (JdbcIndexedSessionRepository). PRINCIPAL_NAME = MEMBER_ID 문자열(LoginMember.getName)
     private final FindByIndexNameSessionRepository<? extends Session> sessionRepository;
+    // 열린 실시간 연결 닫기용 (B collab, AGENTS §8 "SyncService B → A")
+    private final SyncService syncService;
     private final SecurityContextRepository securityContextRepository = new HttpSessionSecurityContextRepository();
     // 없는 회원에도 비밀번호 비교를 돌려 응답 시간을 맞추는 가짜 해시
     private final String dummyPasswordHash;
@@ -77,7 +80,8 @@ public class LoginService {
     public LoginService(MemberRepository memberRepository, LoginAttemptRepository loginAttemptRepository,
                         AuthHasher authHasher, PasswordEncoder passwordEncoder,
                         AccountStatusChecker accountStatusChecker, CsrfTokenRepository csrfTokenRepository,
-                        FindByIndexNameSessionRepository<? extends Session> sessionRepository) {
+                        FindByIndexNameSessionRepository<? extends Session> sessionRepository,
+                        SyncService syncService) {
         this.memberRepository = memberRepository;
         this.loginAttemptRepository = loginAttemptRepository;
         this.authHasher = authHasher;
@@ -85,6 +89,7 @@ public class LoginService {
         this.accountStatusChecker = accountStatusChecker;
         this.csrfTokenRepository = csrfTokenRepository;
         this.sessionRepository = sessionRepository;
+        this.syncService = syncService;
         byte[] random = new byte[32];
         new SecureRandom().nextBytes(random);
         this.dummyPasswordHash = passwordEncoder.encode(Base64.getEncoder().encodeToString(random));
@@ -184,6 +189,7 @@ public class LoginService {
      * ① 지금 요청이 같은 회원의 로그인이면 지금 세션을 끝내고 CSRF 토큰을 바꾼다(logout과 같음).
      *    다른 회원이거나 비로그인이면 지금 세션은 건드리지 않는다.
      * ② 남은 세션은 SPRING_SESSION.PRINCIPAL_NAME(= MEMBER_ID)으로 찾아 모두 지운다(저장소가 별도 트랜잭션으로 바로 반영).
+     * ③ 그 회원의 열린 실시간 연결(/api/ws)을 모두 닫는다(B SyncService.disconnectMember, 실패해도 예외 없음).
      */
     public void endAllSessions(Long memberId, HttpServletRequest request, HttpServletResponse response) {
         boolean currentIsSameMember = accountStatusChecker.findLoginMemberId()
@@ -198,7 +204,9 @@ public class LoginService {
             sessionRepository.deleteById(sessionId);
         }
 
-        // TODO(B에 요청): 열린 실시간 연결 닫기 — syncService.disconnectMember(memberId) (하영님 함수가 생기면 연결, ACC-04)
+        // ACC-04-01·03 열린 실시간 연결(/api/ws) 닫기 — B SyncService(#52).
+        // 다른 기기 화면은 다음 API 호출의 401로 로그인 화면으로 감
+        syncService.disconnectMember(memberId);
     }
 
     /**

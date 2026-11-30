@@ -8,6 +8,7 @@ import com.planmate.auth.service.AuthHasher;
 import com.planmate.auth.service.LoginService;
 import com.planmate.auth.service.OAuthService;
 import com.planmate.auth.service.OAuthService.SocialLoginResult;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.config.WebConfig;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
@@ -87,6 +88,10 @@ class OAuthControllerTest {
     // 실제 LoginService가 받는 세션 저장소 (ACC-04 모든 로그인 끝내기용, 이 테스트에서는 쓰지 않음)
     @MockitoBean
     private FindByIndexNameSessionRepository<MapSession> sessionRepository;
+
+    // 실제 LoginService가 받는 B 실시간 연결 서비스 (ACC-04 모든 로그인 끝내기용, 이 테스트에서는 쓰지 않음)
+    @MockitoBean
+    private SyncService syncService;
 
     // ===== 제공자 경로 =====
 
