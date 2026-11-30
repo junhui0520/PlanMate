@@ -1,0 +1,89 @@
+/*
+ * 공통 지도 (PLC-03-01 공통 지도 컴포넌트, PLC-03-02 방문 순서 핀). 국내 카카오맵·해외 구글맵을 하나로 감싼다.
+ * B 일정 탭(EDIT), D 공개 상세(VIEW), 장소 검색·후보 탭이 같은 부품을 쓴다(AGENTS_C.md 3번, 팀 공통 C06).
+ *
+ * 규칙
+ * - 받은 데이터만 그린다. 이 부품은 여행 데이터를 직접 조회하지 않는다(공개 화면에 비공개 정보가 섞이지 않게).
+ * - 핀 번호는 넘겨받은 order 그대로(C가 다시 계산하지 않음). 핀 표시·클릭만으로는 아무것도 저장하지 않는다.
+ * - lat·lng가 null인 핀은 오류 없이 핀만 뺀다(위치 미확인).
+ *
+ * 지금은 속성 모양(타입)과 자리만 있다.
+ * TODO(C): 카카오·구글 지도 그리기(KakaoMap.tsx·GoogleMap.tsx·MapPins.tsx·useMapScript.ts), 경로선(RouteLine.tsx, PLC-03-03)
+ */
+import { EmptyState } from '../../../shared/components/EmptyState';
+import './MapView.css';
+
+// ===== 속성 (이름을 바꾸려면 B·D와 먼저 맞춘다) =====
+
+/** EDIT = B 일정 편집 화면, VIEW = D 공개·읽기 전용(핀을 누르면 정보창만, 편집 이벤트 없음) */
+export type MapMode = 'EDIT' | 'VIEW';
+
+/** 일정 핀 (B 시간표·D 공개 일정). 원 안에 순서 번호, 일차 색 */
+export interface VisitPin {
+  kind: 'VISIT';
+  id: number | string; // 강조·클릭 기준. B = 방문 항목 ID, D = 화면 안에서 겹치지 않는 값(예: "2-3")
+  order: number; // 시간표 순서 번호 그대로
+  day: number; // 일차(1부터). 일차별 색: 빨강·주황·노랑·초록·파랑·남색·보라 차례
+  placeName: string;
+  lat: number | null; // null이면 핀만 뺀다
+  lng: number | null;
+  startTime?: string | null; // "HH:mm" 방문시간. 정보창 "카페 A · 오전 10:00~오전 11:30"은 이 부품이 만든다
+  endTime?: string | null; // "HH:mm" 방문시간 + 체류시간
+  isRequired: boolean; // 필수 방문이면 핀 안에 별
+  placeKey?: string | null; // 같은 장소 여러 번 방문이면 핀 하나에 "2·5"로 묶는 기준(B = provider:placeId). 없으면 묶지 않음
+}
+
+/** 검색 결과·후보 핀의 표시: 하트(내 보관함) / 체크(후보) / 별(필수 후보) / 빈 원. 보관함과 후보에 모두 있으면 후보 표시 */
+export type PlacePinMark = 'SAVED' | 'CANDIDATE' | 'REQUIRED' | 'NONE';
+
+/** 검색 결과·후보 탭 핀 (번호 없음, 일정 핀과 다른 모양) */
+export interface PlacePin {
+  kind: 'PLACE';
+  id: number | string; // 강조·클릭 기준
+  placeName: string;
+  lat: number | null;
+  lng: number | null;
+  mark: PlacePinMark;
+}
+
+export type MapPin = VisitPin | PlacePin;
+
+/** 구간 상태: 확인 = 실선, 미확인·경로 확인 중 = 두 핀을 잇는 회색 점선 + 라벨 */
+export type SegmentStatus = 'CONFIRMED' | 'UNCONFIRMED' | 'LOADING';
+
+/** 구간 이동수단 (DB설계서 v8 ROUTE_SEGMENT.TRAVEL_MODE 허용값) */
+export type SegmentTravelMode = 'TRANSIT_WALK' | 'CAR' | 'WALK';
+
+/** 경로선 한 구간 (EDIT 모드만. VIEW 모드는 무시하고 방문 순서대로 직선으로 잇는다) */
+export interface MapSegment {
+  fromId: number | string; // 출발 핀 id
+  toId: number | string; // 도착 핀 id
+  day: number;
+  status: SegmentStatus;
+  travelMode: SegmentTravelMode;
+  path: [number, number][] | null; // [위도, 경도] 경로 좌표. 미확인·확인 중이면 null
+}
+
+export interface MapViewProps {
+  provider: 'KAKAO' | 'GOOGLE'; // 여행 도시로 결정. 한 여행 안에서 섞지 않음
+  mode: MapMode;
+  center: { lat: number; lng: number }; // 도시 중심 (핀이 없을 때)
+  zoom?: number;
+  pins: MapPin[];
+  segments?: MapSegment[];
+  selectedDay: number | 'ALL'; // 'ALL' = 전체 일차 보기(일차별로 구분해 모두 표시)
+  highlightedId?: number | string | null; // 강조할 핀 id
+  onPinClick?: (id: number | string) => void;
+}
+
+// ===== 부품 =====
+
+/** 지금은 자리만 차지한다. 지도 그리기는 카카오·구글 지도 문서를 확인한 뒤 채운다 */
+export function MapView({ provider }: MapViewProps) {
+  const label = provider === 'KAKAO' ? '카카오' : '구글';
+  return (
+    <div className="map-view" aria-label="지도">
+      <EmptyState message={`${label} 지도 · PLC-03-01 · C 파트 구현 예정`} />
+    </div>
+  );
+}
