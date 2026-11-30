@@ -96,6 +96,7 @@ public class SyncService {
     /**
      * 저장된 변경을 그 여행에 들어와 있는 다른 참여자에게 보낸다 (버전이 없는 항목).
      * 예: D 경비 항목 저장 후 publishTripChange(12L, BUDGET_ITEM, List.of(45L), memberId)
+     * savedBy가 null이면 시스템 작업(예: C 구간 경로 조회 완료 ROUTE_SEGMENT)이라 저장한 사람 없이 모두에게 보낸다.
      */
     public void publishTripChange(Long tripId, ChangeType type, List<Long> targetIds, Long savedBy) {
         List<ChangedTarget> targets = targetIds.stream().map(id -> new ChangedTarget(id, null)).toList();
