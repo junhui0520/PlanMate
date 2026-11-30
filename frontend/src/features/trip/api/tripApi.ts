@@ -1,5 +1,5 @@
 /*
- * 여행 서버 호출 (TRP-01 여행 만들기, TRP-02-01 내 여행 목록, TRP-02-02 여행 상세 진입, TRP-03-01·03 정보 수정·기간 변경, TRP-05-01 여행 삭제).
+ * 여행 서버 호출 (TRP-01 여행 만들기, TRP-02-01 내 여행 목록, TRP-02-02 여행 상세 진입, TRP-03-01·03 정보 수정·기간 변경, TRP-05-01 여행 삭제, TRP-05-02·03 휴지통 목록·복원).
  * 약속: contracts/trip.yaml
  * 화면 파일은 이 파일의 함수만 부른다(서버 주소·모양을 화면에 흩어 놓지 않기 위해).
  *
@@ -15,6 +15,8 @@ import {
   mockGetMyTrips,
   mockChangeTripPeriod,
   mockDeleteTrip,
+  mockGetTrash,
+  mockRestoreTrip,
   mockGetTripDetail,
   mockUpdateTripInfo,
   mockSearchCities,
@@ -141,6 +143,17 @@ export interface TripPeriodChangeRequest {
   endDate: string;
 }
 
+/** TRP-05-02 휴지통 여행 한 줄 */
+export interface TrashListResponse {
+  tripId: number;
+  title: string;
+  cityName: string;
+  startDate: string;
+  endDate: string;
+  deletedAt: string; // 삭제 시각 "2026-11-29T21:15:30" (서버 시각)
+  purgeAt: string; // 영구 삭제 예정 시각 = 삭제 시각 + 7일
+}
+
 // ===== 서버 호출 함수 =====
 
 /** TRP-01-01 생성 가능 확인. 이미 3개면 ApiError(code = 'TRIP_LIMIT_EXCEEDED', 409) */
@@ -198,4 +211,19 @@ export function changeTripPeriod(tripId: number, request: TripPeriodChangeReques
 export function deleteTrip(tripId: number): Promise<void> {
   if (USE_MOCK) return mockDeleteTrip(tripId);
   return api.delete<void>(`/api/trips/${tripId}`);
+}
+
+/** TRP-05-02 휴지통 목록 (내가 소유한 휴지통 여행, 삭제 시각 최신순) */
+export function getTrash(): Promise<TrashListResponse[]> {
+  if (USE_MOCK) return mockGetTrash();
+  return api.get<TrashListResponse[]>('/api/trips/trash');
+}
+
+/**
+ * TRP-05-03 여행 복원.
+ * 보관 기간이 지났으면 ApiError(code = 'TRIP_RESTORE_EXPIRED', 409), 개수가 넘으면 'TRIP_RESTORE_LIMIT_EXCEEDED'(409)
+ */
+export function restoreTrip(tripId: number): Promise<void> {
+  if (USE_MOCK) return mockRestoreTrip(tripId);
+  return api.post<void>(`/api/trips/${tripId}/restore`);
 }

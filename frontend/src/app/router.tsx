@@ -22,6 +22,7 @@ import { LoginPage } from '../features/auth/pages/LoginPage';
 import { SignupPage } from '../features/auth/pages/SignupPage';
 import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
 import { TripListPage } from '../features/trip/pages/TripListPage';
+import { TrashPage } from '../features/trip/pages/TrashPage';
 import { TripDetailPage } from '../features/schedule/pages/TripDetailPage';
 import { AdminLayout } from './layouts/AdminLayout';
 import { MainLayout } from './layouts/MainLayout';
@@ -53,7 +54,7 @@ const router = createBrowserRouter([
       { path: 'invite/:token', element: <RoutePlaceholder screen="A-11·12" title="초대 참여" pageFile="participant/pages/InviteJoinPage.tsx" part="A" /> },
       { path: 'trips', element: <TripListPage /> },
       { path: 'trips/new', element: <TripCreatePage /> },
-      { path: 'trips/trash', element: <RoutePlaceholder screen="B-11" title="휴지통" pageFile="trip/pages/TrashPage.tsx" part="B" /> },
+      { path: 'trips/trash', element: <TrashPage /> },
       {
         // 여행 화면 탭 (11/29 B·D 정함): 위쪽 제목·탭은 TripDetailPage가 그리고, 일정 탭도 직접 그린다.
         // 후보·경비·체크리스트는 아래 하위 화면이 탭 아래에 들어간다. 공유하기(share)는 탭이 아니라 틀 밖 화면

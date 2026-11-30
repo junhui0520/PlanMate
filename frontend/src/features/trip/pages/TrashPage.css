@@ -1,0 +1,87 @@
+/* B-11 휴지통 화면. 값은 shared/styles/variables.css */
+.trash {
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+}
+
+/* "← 내 여행" 휴지통 ........ [휴지통 비우기] */
+.trash__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.trash__back {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+}
+
+.trash__title {
+  margin: 0;
+  font-size: var(--font-size-xxl);
+  font-weight: var(--font-weight-bold);
+}
+
+.trash__empty-all {
+  margin-left: auto;
+}
+
+.trash__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 카드: 왼쪽 제목·도시·기간 / 오른쪽 [복원] [삭제] + 삭제·영구 삭제 시각 */
+.trash-card {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.trash-card__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.trash-card__title {
+  overflow: hidden;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.trash-card__sub {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.trash-card__side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.trash-card__buttons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.trash-card__time {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
