@@ -9,6 +9,7 @@ import com.planmate.place.entity.ApiCallLog;
 import com.planmate.place.entity.ApiCallLog.CallType;
 import com.planmate.place.entity.ApiCallLog.Result;
 import com.planmate.place.repository.ApiCallLogRepository;
+import com.planmate.place.repository.RecommendedStayRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,7 @@ public class PlaceDetailService {
     private final GoogleMapClient googleMapClient;
     private final PlaceSearchService placeSearchService;
     private final ApiCallLogRepository apiCallLogRepository;
+    private final RecommendedStayRepository recommendedStayRepository;
 
     /**
      * 구글 장소 여러 개를 다시 조회해 공통 장소 형식으로 돌려준다.
@@ -109,5 +111,68 @@ public class PlaceDetailService {
     // 받아 오지 못한 장소: provider·placeId만 채운다
     private static PlaceResponse notFetched(String placeId) {
         return new PlaceResponse(Provider.GOOGLE, placeId, null, null, null, null, null, null);
+    }
+
+    // ===== 권장 체류시간 (PLC-02-01) =====
+
+    /** 권장값이 없는 장소(숙소·교통)의 일정 기본 체류시간 (기능정의서 PLC-02-01 "권장값이 없는 숙소·교통은 30분") */
+    public static final int FALLBACK_STAY_MINUTES = 30;
+    /** 체류시간 규칙 (SCH-04-01과 같음): 10~720분, 5분 단위 */
+    public static final int MIN_STAY_MINUTES = 10;
+    public static final int MAX_STAY_MINUTES = 720;
+    public static final int STAY_MINUTES_STEP = 5;
+
+    /**
+     * 장소 상세에 보여 줄 권장 체류시간(분). 숙소·교통이거나 기준 값이 없으면 null(표시 안 함).
+     * 카테고리가 비어 있거나 모르는 값이면 기타(ETC)로 본다(구글 후보는 카테고리를 저장하지 않음).
+     */
+    @Transactional(readOnly = true)
+    public Integer getRecommendedStayMinutes(String category) {
+        return recommendedStayRepository.findById(categoryOrEtc(category))
+                .map(stay -> stay.getStayMinutes())
+                .filter(PlaceDetailService::isValidStayMinutes)
+                .orElse(null);
+    }
+
+    /** {@link #getRecommendedStayMinutes(String)}와 같음 (카테고리를 enum으로 가진 곳용) */
+    @Transactional(readOnly = true)
+    public Integer getRecommendedStayMinutes(PlaceResponse.Category category) {
+        return getRecommendedStayMinutes(category == null ? null : category.name());
+    }
+
+    /**
+     * 일정에 넣을 때 미리 채워 둘 체류시간(분). B 수동 일정 추가(SCH-02-01)·C AI 일정 계산이 쓴다.
+     * 권장값이 있으면 그 값, 없으면(숙소·교통) 30분. 사용자는 일정 추가 창에서 바꿀 수 있다.
+     */
+    @Transactional(readOnly = true)
+    public int getDefaultStayMinutes(String category) {
+        Integer recommended = getRecommendedStayMinutes(category);
+        return recommended != null ? recommended : FALLBACK_STAY_MINUTES;
+    }
+
+    /** {@link #getDefaultStayMinutes(String)}와 같음 (카테고리를 enum으로 가진 곳용) */
+    @Transactional(readOnly = true)
+    public int getDefaultStayMinutes(PlaceResponse.Category category) {
+        return getDefaultStayMinutes(category == null ? null : category.name());
+    }
+
+    // 카테고리 코드 확인. 비었거나 모르는 값이면 기타
+    private static String categoryOrEtc(String category) {
+        if (category == null || category.isBlank()) {
+            return PlaceResponse.Category.ETC.name();
+        }
+        String code = category.strip();
+        for (PlaceResponse.Category known : PlaceResponse.Category.values()) {
+            if (known.name().equals(code)) {
+                return code;
+            }
+        }
+        return PlaceResponse.Category.ETC.name();
+    }
+
+    // 체류시간 규칙(10~720분, 5분 단위) 안의 값만 쓴다. 기준 데이터가 잘못 들어가도 그대로 내보내지 않음
+    static boolean isValidStayMinutes(Integer minutes) {
+        return minutes != null && minutes >= MIN_STAY_MINUTES && minutes <= MAX_STAY_MINUTES
+                && minutes % STAY_MINUTES_STEP == 0;
     }
 }
