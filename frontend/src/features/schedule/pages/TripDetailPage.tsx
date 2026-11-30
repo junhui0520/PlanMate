@@ -20,6 +20,7 @@ import { useToast } from '../../../shared/hooks/useToast';
 import { formatPeriod, todayIn } from '../../../shared/utils/date';
 import { SyncStatus } from '../../collab/components/SyncStatus';
 import { useTripSync } from '../../collab/hooks/useTripSync';
+import { MapView } from '../../place/components/MapView';
 import { formatUtcOffset, getTripDetail, USE_MOCK } from '../../trip/api/tripApi';
 import type { TripDetailResponse } from '../../trip/api/tripApi';
 import { TripEditModal } from '../../trip/components/TripEditModal';
@@ -291,8 +292,20 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay }: ScheduleTabProps) {
         {/* TODO(B): 날씨(SUP-01-01)·이동수단(RTE-01-01)·나의 출발 안내(RTE-04-02)·시간표(SCH-01-01, 공동 후보 결정 후) */}
         <EmptyState message={`${selectedDayNo}일차 시간표 · SCH-01-01 · B 파트 구현 예정`} />
       </div>
-      {/* TODO(C): 지도 공통 컴포넌트 MapView (PLC-03-01, 국내 카카오·해외 구글) */}
-      <div className="trip-schedule__map" aria-label="지도" />
+      {/*
+        C의 공통 지도 (PLC-03-01, 국내 카카오·해외 구글). 여행 도시로 지도 종류를 정한다.
+        핀이 0개면 도시 중심을 보여 준다. 고른 일차를 넘겨 그날 핀만 보이게 한다.
+        TODO(B, SCH-01-01): 시간표를 만들면 그날 방문 항목을 pins로, 이동 구간을 segments로 넘기고 핀·항목 클릭을 서로 연결
+      */}
+      <div className="trip-schedule__map">
+        <MapView
+          provider={trip.city.mapProvider}
+          mode="EDIT"
+          center={{ lat: trip.city.centerLat, lng: trip.city.centerLng }}
+          pins={[]}
+          selectedDay={selectedDayNo}
+        />
+      </div>
     </div>
   );
 }
