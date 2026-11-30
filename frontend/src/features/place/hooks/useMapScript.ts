@@ -172,7 +172,8 @@ export function useKakaoMapScript(retryKey: number): MapScriptState<KakaoMapsNam
  *   https://maps.googleapis.com/maps/api/js?key=...&loading=async&callback=함수&v=weekly&language=ko&libraries=marker
  *   스크립트가 다 불러와지면 google.maps.importLibrary를 쓸 수 있다. 여러 라이브러리는 Promise.all로 함께 요청
  * - 지도: Map(mapDiv, opts) / fitBounds(bounds, padding) / setCenter / setZoom / getCenter (Map 레퍼런스)
- * - 핀: AdvancedMarkerElement({ map, position, content, zIndex, gmpClickable, anchorTop }) (Advanced Markers 레퍼런스)
+ * - 핀: AdvancedMarkerElement({ map, position, content, zIndex, gmpClickable, title, anchorTop }) (Advanced Markers 레퍼런스)
+ *   클릭은 gmp-click(addEventListener로만). 안에 포커스 받는 요소(버튼)는 지원하지 않는다(실제 콘솔 경고)
  *   Map ID가 필요하다(DEMO_MAP_ID 사용 가능). 기준점 기본값은 아래 가운데(anchorLeft -50%, anchorTop -100%)
  * - 선: Polyline({ map, path, strokeColor, strokeOpacity, strokeWeight, zIndex, clickable }), setMap(null)로 지움 (Polygons 레퍼런스)
  * - 범위: LatLngBounds().extend(점) (Coordinates 레퍼런스, "core" 라이브러리)
@@ -203,6 +204,7 @@ export interface GoogleLatLngBounds {
 export interface GoogleAdvancedMarker {
   map: GoogleMap | null;
   zIndex: number | null;
+  addEventListener(type: 'gmp-click', listener: () => void): void;
 }
 
 export interface GooglePolyline {

@@ -24,8 +24,10 @@ import {
   dayColor,
   groupVisitPins,
   pinInfoText,
+  placePinLabel,
   straightLinesByDay,
   visiblePins,
+  visitGroupLabel,
 } from './MapPins';
 import type { MapPin, MapViewProps, PlacePin, VisitPin } from './MapView';
 
@@ -44,7 +46,7 @@ const PIN_ANCHOR_TOP = '-50%'; // 핀 가운데를 좌표에 맞춘다(기본값
  * 키가 아니라 숨길 값이 아니다(구글 문서 예시도 코드에 적음). 팀이 같은 프로젝트를 써서 각자 설정할 것이 없다.
  * 비어 있으면 구글 문서의 시험용 'DEMO_MAP_ID'(운영용 아님)
  */
-const PLANMATE_MAP_ID = '';
+const PLANMATE_MAP_ID = 'c8713a13aad35e2d5e7cecb6';
 
 type GoogleMapProps = Omit<MapViewProps, 'provider' | 'segments'>;
 
@@ -64,6 +66,7 @@ export function GoogleMap({ mode, center, zoom, pins, selectedDay, highlightedId
   const fittingRef = useRef(false);
   const lastDayRef = useRef<number | 'ALL' | null>(null);
   const onPinClickRef = useRef(onPinClick);
+  const lastPickRef = useRef(new Map<string, number>()); // 묶인 핀마다 마지막으로 고른 방문 순서
   const firstViewRef = useRef({ center, zoom });
 
   useEffect(() => {
@@ -139,42 +142,47 @@ export function GoogleMap({ mode, center, zoom, pins, selectedDay, highlightedId
       });
     };
 
+    // 구글 Advanced Marker는 안에 버튼을 넣는 것을 지원하지 않아(콘솔 경고), 핀 전체를 누를 수 있게 하고(gmpClickable)
+    // gmp-click으로 받는다(레퍼런스: gmp-click은 addEventListener로만, 키보드로도 고를 수 있음)
     for (const group of groupVisitPins(visitPins)) {
       const highlighted = group.visits.some((visit) => visit.id === highlightedId);
-      const content = createVisitPinElement(group, highlightedId, (visit) => {
+      const marker = new api.AdvancedMarkerElement({
+        map,
+        position: { lat: group.lat, lng: group.lng },
+        content: createVisitPinElement(group, highlightedId, null),
+        zIndex: highlighted ? 20 : 10,
+        gmpClickable: true,
+        title: visitGroupLabel(group),
+        anchorTop: PIN_ANCHOR_TOP,
+      });
+      marker.addEventListener('gmp-click', () => {
+        // 같은 장소를 여러 번 방문한 핀("1·3")은 누를 때마다 다음 방문을 고른다(1 → 3 → 1 ...)
+        const previous = lastPickRef.current.get(group.key);
+        const index = previous === undefined ? 0 : (previous + 1) % group.visits.length;
+        lastPickRef.current.set(group.key, index);
+        const visit = group.visits[index];
         openInfo(visit, group.lat, group.lng);
         onPinClickRef.current?.(visit.id);
       });
-      markersRef.current.push(
-        new api.AdvancedMarkerElement({
-          map,
-          position: { lat: group.lat, lng: group.lng },
-          content,
-          zIndex: highlighted ? 20 : 10,
-          gmpClickable: true,
-          title: group.visits.map((visit) => visit.placeName).join(', '),
-          anchorTop: PIN_ANCHOR_TOP,
-        }),
-      );
+      markersRef.current.push(marker);
     }
 
     for (const pin of placePins) {
       const highlighted = pin.id === highlightedId;
-      const content = createPlacePinElement(pin, highlighted, (selected) => {
-        openInfo(selected, selected.lat as number, selected.lng as number);
-        onPinClickRef.current?.(selected.id);
+      const marker = new api.AdvancedMarkerElement({
+        map,
+        position: { lat: pin.lat as number, lng: pin.lng as number },
+        content: createPlacePinElement(pin, highlighted, null),
+        zIndex: highlighted ? 20 : 10,
+        gmpClickable: true,
+        title: placePinLabel(pin),
+        anchorTop: PIN_ANCHOR_TOP,
       });
-      markersRef.current.push(
-        new api.AdvancedMarkerElement({
-          map,
-          position: { lat: pin.lat as number, lng: pin.lng as number },
-          content,
-          zIndex: highlighted ? 20 : 10,
-          gmpClickable: true,
-          title: pin.placeName,
-          anchorTop: PIN_ANCHOR_TOP,
-        }),
-      );
+      marker.addEventListener('gmp-click', () => {
+        openInfo(pin, pin.lat as number, pin.lng as number);
+        onPinClickRef.current?.(pin.id);
+      });
+      markersRef.current.push(marker);
     }
 
     // VIEW(D 공개 화면): 방문 순서대로 직선 연결. 좌표 없는 장소는 건너뜀
