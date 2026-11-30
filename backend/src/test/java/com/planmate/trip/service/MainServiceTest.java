@@ -7,6 +7,8 @@ import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
 import com.planmate.trip.repository.TripRepository;
 import com.planmate.participant.service.ParticipantService;
+import com.planmate.schedule.repository.TripCandidateRepository;
+import com.planmate.schedule.repository.VisitRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -42,6 +44,11 @@ class MainServiceTest {
     @Mock
     private ParticipantService participantService;
 
+    @Mock
+    private VisitRepository visitRepository;
+    @Mock
+    private TripCandidateRepository tripCandidateRepository;
+
     @InjectMocks
     private MainService mainService;
 
@@ -74,6 +81,21 @@ class MainServiceTest {
 
         assertThat(upcoming.tripId()).isEqualTo(5L);
         assertThat(upcoming.myRole()).isEqualTo(Role.VIEWER);
+    }
+
+    @Test
+    void 다가오는_여행_카드에_일정_수와_후보_수를_담는다() {
+        Trip trip = trip(5L, today.plusDays(3), today.plusDays(4));
+        givenTrips(trip);
+        given(visitRepository.countByTripId(5L)).willReturn(4L);
+        given(tripCandidateRepository.countByTripId(5L)).willReturn(12L);
+
+        UpcomingTrip upcoming = mainService.findUpcoming(Map.of(5L, Role.OWNER));
+
+        // "일정 4곳 · 후보 12곳"
+        assertThat(upcoming.visitCount()).isEqualTo(4);
+        assertThat(upcoming.candidateCount()).isEqualTo(12);
+        assertThat(upcoming.checklistDone()).isNull(); // A 체크리스트 전까지 없음
     }
 
     @Test

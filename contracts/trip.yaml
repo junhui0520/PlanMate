@@ -944,8 +944,8 @@ paths:
                         myRole: "OWNER"
                         traveling: false
                         daysLeft: 8
-                        visitCount: null
-                        candidateCount: null
+                        visitCount: 4
+                        candidateCount: 12
                         checklistDone: null
                         checklistTotal: null
                     message: null
@@ -1017,11 +1017,11 @@ components:
         visitCount:
           type: [integer, 'null']
           minimum: 0
-          description: "방문 항목 수 (일정 기능 전까지 null)"
+          description: "방문 항목 수 (없으면 0, 같은 장소를 두 번 방문하면 2로 셈)"
         candidateCount:
           type: [integer, 'null']
           minimum: 0
-          description: "공동 후보 수 (공동 후보 기능 전까지 null)"
+          description: "공동 후보 수 (없으면 0)"
         checklistDone:
           type: [integer, 'null']
           minimum: 0

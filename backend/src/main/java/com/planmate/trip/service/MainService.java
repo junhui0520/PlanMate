@@ -3,6 +3,8 @@ package com.planmate.trip.service;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.participant.entity.TripMember;
 import com.planmate.participant.service.ParticipantService;
+import com.planmate.schedule.repository.TripCandidateRepository;
+import com.planmate.schedule.repository.VisitRepository;
 import com.planmate.trip.dto.MainResponse;
 import com.planmate.trip.dto.MainResponse.UpcomingTrip;
 import com.planmate.trip.entity.City;
@@ -29,6 +31,8 @@ public class MainService {
     private final TripRepository tripRepository;
     private final CityService cityService;
     private final ParticipantService participantService; // TRIP_MEMBER(A 테이블)는 이 서비스로만 읽는다
+    private final VisitRepository visitRepository;
+    private final TripCandidateRepository tripCandidateRepository;
 
     /** TRP-02-03 회원 메인. 다가오는 여행이 없으면 upcomingTrip = null */
     @Transactional(readOnly = true)
@@ -65,8 +69,9 @@ public class MainService {
         Integer daysLeft = traveling ? null : (int) ChronoUnit.DAYS.between(localToday, trip.getStartDate());
         return new UpcomingTrip(trip.getTripId(), trip.getTitle(), city.getNameKo(), trip.getStartDate(),
                 trip.getEndDate(), trip.getPeopleCount(), myRole, traveling, daysLeft,
-                // TODO(B, SCH·PLC-05): 방문 항목 수·공동 후보 수 (테이블을 만들 때)
-                null, null,
+                // "일정 n곳 · 후보 n곳". 일정은 방문 항목 수(같은 장소를 두 번 방문하면 2) - 기능정의서에 세는 법이 없어 행 수로 둠
+                (int) visitRepository.countByTripId(trip.getTripId()),
+                (int) tripCandidateRepository.countByTripId(trip.getTripId()),
                 // TODO(A에 요청): 공동 체크리스트 완료 수 / 전체 수 (SUP-02-01)
                 null, null);
     }

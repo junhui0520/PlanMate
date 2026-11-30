@@ -3,6 +3,7 @@ package com.planmate.trip.service;
 import com.planmate.collab.dto.SyncMessage.ChangeType;
 import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
+import com.planmate.schedule.repository.VisitRepository;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.trip.dto.TripDetailResponse;
@@ -36,6 +37,7 @@ public class TripPeriodService {
     private final CityService cityService;
     private final TripService tripService;
     private final TripAccessChecker tripAccessChecker;
+    private final VisitRepository visitRepository;
     private final SyncService syncService; // 저장한 뒤 다른 참여자 화면에 알림 (COL-06-01, 실제 전송은 커밋 뒤)
 
     /**
@@ -60,8 +62,9 @@ public class TripPeriodService {
         TripService.validatePeriod(req.startDate(), req.endDate(), city.getTimezone(), startChanged);
 
         try {
-            // TODO(B, SCH): 이 여행의 모든 방문 항목(VISIT)과 그 메모(VISIT_MEMO) 삭제. 공동 후보는 남긴다
-            //  (방문 항목 테이블을 만들 때 여기에 넣는다. 지금은 방문 항목이 없어 비울 것이 없음)
+            // 날짜만 옮기고 일수가 같아도 모든 방문 항목을 일정에서 뺀다(11/23 결정).
+            // 메모는 DB가 같이 지우고(ON DELETE CASCADE), 공동 후보는 남기고, 고정은 방문 항목과 함께 사라진다
+            visitRepository.deleteByTripId(tripId);
 
             trip.changePeriod(req.startDate(), req.endDate(), memberId);
             tripRepository.flush(); // 저장 실패를 여기서 잡으려고 바로 반영
