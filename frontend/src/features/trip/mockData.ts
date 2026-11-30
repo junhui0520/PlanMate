@@ -11,6 +11,11 @@
  * - MOCK_TRIP_COUNT를 바꾸면 내 여행 수가 바뀐다.
  *   0: 여행 없음 화면 / 2: 2/3, [새 여행 만들기]로 생성 화면 이동 / 3: 3/3, 개수 초과 안내 창 / 12: 무한 스크롤
  * - 검색어에 "[실패]"를 넣으면 목록 조회 실패 (500)
+ *
+ * 여행 화면 확인용
+ * - 목록 카드를 누르면 그 여행 정보. 주소를 /trips/999로 바꾸면 들어갈 수 없는 여행(404)
+ * - 여행 설정 창에서 고친 제목·인원·기간은 새로고침 전까지 기억한다
+ * - 고칠 때 제목에 "[실패]"를 넣으면 저장 실패(500), 조회 참여자(부산 당일치기)는 편집 권한 없음(403)
  */
 import { ApiError } from '../../shared/api/client';
 import type { PageResponse } from '../../shared/api/client';
@@ -21,8 +26,11 @@ import type {
   TripCreateRequest,
   TripCreateResponse,
   TripCreationCheckResponse,
+  TripDetailResponse,
   TripListQuery,
   TripListResponse,
+  TripPeriodChangeRequest,
+  TripUpdateRequest,
 } from './api/tripApi';
 
 // 서버를 부른 것처럼 잠깐 기다린다 (버튼 '...중' 표시를 눈으로 확인하려고)
@@ -33,6 +41,7 @@ function wait(ms = 400): Promise<void> {
 // 검색에 쓸 도시 목록 (검색 결과 + 선택했을 때 돌려줄 도시 정보)
 const MOCK_CITIES: (CitySearchResponse & Omit<CityResponse, 'cityId'>)[] = [
   { googlePlaceId: 'mock-seoul', cityName: '서울', countryName: '대한민국', nameKo: '서울', nameEn: 'Seoul', countryCode: 'KR', timezone: 'Asia/Seoul', utcOffset: '+09:00', mapProvider: 'KAKAO', centerLat: 37.5665, centerLng: 126.978 },
+  { googlePlaceId: 'mock-jeju', cityName: '제주', countryName: '대한민국', nameKo: '제주', nameEn: 'Jeju', countryCode: 'KR', timezone: 'Asia/Seoul', utcOffset: '+09:00', mapProvider: 'KAKAO', centerLat: 33.4996, centerLng: 126.5312 },
   { googlePlaceId: 'mock-busan', cityName: '부산', countryName: '대한민국', nameKo: '부산', nameEn: 'Busan', countryCode: 'KR', timezone: 'Asia/Seoul', utcOffset: '+09:00', mapProvider: 'KAKAO', centerLat: 35.1796, centerLng: 129.0756 },
   { googlePlaceId: 'mock-tokyo', cityName: '도쿄', countryName: '일본', nameKo: '도쿄', nameEn: 'Tokyo', countryCode: 'JP', timezone: 'Asia/Tokyo', utcOffset: '+09:00', mapProvider: 'GOOGLE', centerLat: 35.6764, centerLng: 139.65 },
   { googlePlaceId: 'mock-osaka', cityName: '오사카', countryName: '일본', nameKo: '오사카', nameEn: 'Osaka', countryCode: 'JP', timezone: 'Asia/Tokyo', utcOffset: '+09:00', mapProvider: 'GOOGLE', centerLat: 34.6937, centerLng: 135.5023 },
@@ -51,6 +60,9 @@ export async function mockCheckTripCreatable(): Promise<TripCreationCheckRespons
   return { activeTripCount: MOCK_TRIP_COUNT, maxTripCount: 3 };
 }
 
+// 설정 창에서 고친 제목·인원·기간 (여행 ID별)
+const mockEdits = new Map<number, Partial<TripListResponse>>();
+
 // 가짜 내 여행 (날짜는 서울 오늘 기준으로 만든다). 배열 앞쪽이 최근에 만든 여행
 function mockTrips(): (TripListResponse & { nameEn: string })[] {
   const today = todayIn('Asia/Seoul');
@@ -62,6 +74,11 @@ function mockTrips(): (TripListResponse & { nameEn: string })[] {
     // 지난 여행
     { tripId: 1, title: '부산 당일치기', cityName: '부산', nameEn: 'Busan', startDate: addDays(today, -30), endDate: addDays(today, -30), peopleCount: 2, myRole: 'VIEWER', traveling: false },
   ];
+  // 설정 창에서 고친 값 반영 (새로고침하면 처음으로)
+  for (const trip of base) {
+    Object.assign(trip, mockEdits.get(trip.tripId));
+    trip.traveling = trip.startDate <= today && today <= trip.endDate; // 기간을 바꾸면 "여행 중"도 다시 계산
+  }
   if (MOCK_TRIP_COUNT <= 3) return base.slice(0, MOCK_TRIP_COUNT);
   // 12개: 다가오는 여행을 더 만든다 (ID가 클수록 최근)
   const extra = Array.from({ length: MOCK_TRIP_COUNT - 3 }, (_, i) => ({
@@ -142,4 +159,57 @@ export async function mockCreateTrip(request: TripCreateRequest): Promise<TripCr
     throw new ApiError(400, 'TRIP_START_DATE_OUT_OF_RANGE', [], '시작일은 오늘부터 1년 후까지 고를 수 있어요.');
   }
   return { tripId: 1 };
+}
+
+// TRP-02-02 여행 상세: 목록의 가짜 여행이면 그 정보, 아니면 들어갈 수 없음(404)
+// 주소를 /trips/999처럼 바꾸면 "이 여행에 더 이상 접근할 수 없어요." 창을 볼 수 있다
+export async function mockGetTripDetail(tripId: number): Promise<TripDetailResponse> {
+  await wait(500);
+  const trip = mockTrips().find((t) => t.tripId === tripId);
+  const index = MOCK_CITIES.findIndex((c) => c.nameKo === trip?.cityName);
+  if (!trip || index < 0) {
+    throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  }
+  const { nameKo, nameEn, countryCode, timezone, utcOffset, mapProvider, centerLat, centerLng } = MOCK_CITIES[index];
+  const days = [];
+  for (let date = trip.startDate, dayNo = 1; date <= trip.endDate; date = addDays(date, 1), dayNo++) {
+    days.push({ dayNo, dayDate: date });
+  }
+  return {
+    tripId: trip.tripId,
+    title: trip.title,
+    city: { cityId: index + 1, nameKo, nameEn, countryCode, timezone, utcOffset, mapProvider, centerLat, centerLng },
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    peopleCount: trip.peopleCount,
+    travelMode: 'TRANSIT_WALK',
+    myRole: trip.myRole,
+    days,
+  };
+}
+
+// TRP-03-01·03 공통: 조회 참여자면 403
+function mockRequireEditor(tripId: number): void {
+  const trip = mockTrips().find((t) => t.tripId === tripId);
+  if (!trip) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  if (trip.myRole === 'VIEWER') throw new ApiError(403, 'EDIT_PERMISSION_DENIED', [], '편집 권한이 없어요.');
+}
+
+// TRP-03-01 제목·인원 바로 저장
+export async function mockUpdateTripInfo(tripId: number, request: TripUpdateRequest): Promise<TripDetailResponse> {
+  await wait(600);
+  mockRequireEditor(tripId);
+  if (request.title.includes('[실패]')) {
+    throw new ApiError(500, 'INTERNAL_SERVER_ERROR', [], '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
+  mockEdits.set(tripId, { ...mockEdits.get(tripId), title: request.title, peopleCount: request.peopleCount });
+  return mockGetTripDetail(tripId);
+}
+
+// TRP-03-03 기간 변경 (지금은 방문 항목이 없어서 일차만 새로 만든다)
+export async function mockChangeTripPeriod(tripId: number, request: TripPeriodChangeRequest): Promise<TripDetailResponse> {
+  await wait(600);
+  mockRequireEditor(tripId);
+  mockEdits.set(tripId, { ...mockEdits.get(tripId), startDate: request.startDate, endDate: request.endDate });
+  return mockGetTripDetail(tripId);
 }

@@ -32,12 +32,16 @@ function monthCells(year: number, month: number): (string | null)[] {
 // - 기간을 다 고른 뒤 다른 날짜를 누르면 그 날짜부터 다시 고른다(종료일은 비움)
 // - 종료일을 골라도 달력은 열려 있다(잘못 눌렀으면 바로 다시 고를 수 있게).
 //   닫기: 달력 바깥 클릭, ESC, 기간 칸 다시 누르기
+// - 정보 수정(TRP-03-01): 원래 시작일(keepStart)은 범위 밖이어도 다시 고를 수 있다
+//   (여행 중이거나 지난 여행도 시작일은 그대로 두고 종료일만 바꿀 수 있게, 기준값 '시작일 허용 범위')
 
 interface PeriodPickerProps {
   period: Period;
   onPeriodChange: (period: Period) => void;
   localToday: string | null;
   error?: string;
+  keepStart?: string | null; // 정보 수정: 원래 시작일 (범위 밖이어도 고를 수 있음)
+  readOnly?: boolean; // 조회 참여자: 칸 비활성
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -46,7 +50,7 @@ function yearMonthOf(iso: string): { year: number; month: number } {
   return { year: Number(iso.slice(0, 4)), month: Number(iso.slice(5, 7)) };
 }
 
-export function PeriodPicker({ period, onPeriodChange, localToday, error }: PeriodPickerProps) {
+export function PeriodPicker({ period, onPeriodChange, localToday, error, keepStart = null, readOnly = false }: PeriodPickerProps) {
   const fieldId = useId();
   const wrapperRef = useRef<HTMLDivElement>(null); // 기간 칸 + 달력 전체
   const fieldRef = useRef<HTMLButtonElement>(null);
@@ -76,7 +80,7 @@ export function PeriodPicker({ period, onPeriodChange, localToday, error }: Peri
   }, [open]);
 
   const { start, end } = period;
-  const disabled = localToday === null;
+  const disabled = readOnly || localToday === null;
   const choosingEnd = start !== null && end === null; // 시작일만 고른 상태 = 이제 종료일 차례
 
   // 고를 수 있는 날짜 범위
@@ -87,7 +91,9 @@ export function PeriodPicker({ period, onPeriodChange, localToday, error }: Peri
   const shown = viewMonth ?? yearMonthOf(start ?? localToday ?? '2000-01-01');
   // 달 이동 범위: 오늘이 있는 달 ~ (1년 후 + 6일)이 있는 달
   const monthIndex = (ym: { year: number; month: number }) => ym.year * 12 + ym.month - 1;
-  const firstIndex = localToday ? monthIndex(yearMonthOf(localToday)) : monthIndex(shown);
+  // 원래 시작일이 오늘보다 앞이면 그 달까지 돌아갈 수 있게
+  const firstMonth = keepStart && localToday && keepStart < localToday ? keepStart : localToday;
+  const firstIndex = firstMonth ? monthIndex(yearMonthOf(firstMonth)) : monthIndex(shown);
   const lastIndex = startMax ? monthIndex(yearMonthOf(addDays(startMax, MAX_TRIP_DAYS - 1))) : monthIndex(shown);
   const moveMonth = (diff: number) => {
     const index = monthIndex(shown) + diff;
@@ -97,6 +103,7 @@ export function PeriodPicker({ period, onPeriodChange, localToday, error }: Peri
   // 이 날짜를 지금 누를 수 있는지
   const isSelectable = (iso: string): boolean => {
     if (choosingEnd) return start !== null && endMax !== null && iso >= start && iso <= endMax;
+    if (iso === keepStart) return true; // 정보 수정: 원래 시작일은 그대로 고를 수 있음
     return localToday !== null && startMax !== null && iso >= localToday && iso <= startMax;
   };
 
