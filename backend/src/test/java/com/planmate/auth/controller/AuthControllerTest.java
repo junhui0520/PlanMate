@@ -10,6 +10,7 @@ import com.planmate.auth.service.AuthHasher;
 import com.planmate.auth.service.LoginService;
 import com.planmate.auth.service.PasswordService;
 import com.planmate.auth.service.SignupService;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.config.WebConfig;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
@@ -98,6 +99,10 @@ class AuthControllerTest {
     @MockitoBean
     private FindByIndexNameSessionRepository<MapSession> sessionRepository;
 
+    // 실제 LoginService가 받는 B 실시간 연결 서비스 (ACC-04 모든 로그인 끝내기 때 연결 닫기)
+    @MockitoBean
+    private SyncService syncService;
+
     // ===== ACC-04-02·03 비밀번호 재설정 =====
 
     @Test
@@ -185,6 +190,7 @@ class AuthControllerTest {
         assertThat(request.getValue().email()).isEqualTo("user@example.com"); // 정규화
         verify(sessionRepository).deleteById("s-a");
         verify(sessionRepository).deleteById("s-b");
+        verify(syncService).disconnectMember(1L); // 열린 실시간 연결도 닫음
         assertThat(anonymous.isInvalid()).isFalse(); // 비로그인 요청의 세션은 건드리지 않음
     }
 
@@ -241,6 +247,7 @@ class AuthControllerTest {
         assertThat(current.isInvalid()).isTrue();
         assertThat(result.getRequest().getSession(false)).isNull();
         verify(sessionRepository).deleteById("other-device");
+        verify(syncService).disconnectMember(1L); // 열린 실시간 연결도 닫음
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.planmate.auth.dto.LoginRequest;
 import com.planmate.auth.entity.LoginAttempt;
 import com.planmate.auth.entity.LoginAttempt.Result;
 import com.planmate.auth.repository.LoginAttemptRepository;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.AccountStatusChecker;
@@ -40,6 +41,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /** ACC-02-01 로그인 인증·계정/IP 제한·형식 검사, ACC-04-01·03 모든 로그인 끝내기 (DB 없이) */
@@ -70,6 +72,9 @@ class LoginServiceTest {
     @Mock
     private FindByIndexNameSessionRepository<MapSession> sessionRepository;
 
+    @Mock
+    private SyncService syncService;
+
     private final AuthHasher hasher = new AuthHasher("test-secret-for-unit-tests");
     private LoginService service;
 
@@ -77,10 +82,10 @@ class LoginServiceTest {
     void setUp() {
         given(passwordEncoder.encode(anyString())).willReturn(DUMMY); // 가짜 해시
         service = new LoginService(memberRepository, loginAttemptRepository, hasher, passwordEncoder,
-                accountStatusChecker, csrfTokenRepository, sessionRepository);
+                accountStatusChecker, csrfTokenRepository, sessionRepository, syncService);
     }
 
-    // ===== ACC-04-01·03 모든 로그인 끝내기 =====
+    // ===== ACC-04-01·03 모든 로그인 끝내기 (세션 + 열린 실시간 연결) =====
 
     @Test
     void 같은_회원의_요청이면_지금_세션을_끝내고_남은_세션도_모두_지운다() {
@@ -97,6 +102,7 @@ class LoginServiceTest {
         verify(csrfTokenRepository).saveToken(any(), eq(request), eq(response)); // CSRF 토큰 교체(logout과 같음)
         verify(sessionRepository).deleteById("s-a");
         verify(sessionRepository).deleteById("s-b");
+        verify(syncService, times(1)).disconnectMember(1L); // 열린 실시간 연결도 닫음
     }
 
     @Test
@@ -112,6 +118,8 @@ class LoginServiceTest {
         assertThat(current.isInvalid()).isFalse();
         verify(csrfTokenRepository, never()).saveToken(any(), any(), any());
         verify(sessionRepository).deleteById("s-a");
+        verify(syncService, times(1)).disconnectMember(1L); // 요청한 회원(2)이 아니라 대상 회원(1)의 연결
+        verify(syncService, never()).disconnectMember(2L);
     }
 
     @Test
@@ -127,16 +135,18 @@ class LoginServiceTest {
         assertThat(current.isInvalid()).isFalse();
         verify(sessionRepository).deleteById("s-a");
         verify(sessionRepository).deleteById("s-b");
+        verify(syncService, times(1)).disconnectMember(1L);
     }
 
     @Test
-    void 남은_세션이_없으면_지우지_않는다() {
+    void 남은_세션이_없으면_지우지_않지만_실시간_연결은_닫는다() {
         given(accountStatusChecker.findLoginMemberId()).willReturn(Optional.empty());
         givenSessionsOf("1");
 
         service.endAllSessions(1L, new MockHttpServletRequest(), new MockHttpServletResponse());
 
         verify(sessionRepository, never()).deleteById(anyString());
+        verify(syncService, times(1)).disconnectMember(1L); // 세션이 없어도 연결은 남아 있을 수 있음
     }
 
     private void givenSessionsOf(String principalName, String... sessionIds) {
