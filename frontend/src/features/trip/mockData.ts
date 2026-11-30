@@ -81,6 +81,8 @@ export async function mockCheckTripCreatable(): Promise<TripCreationCheckRespons
 const mockEdits = new Map<number, Partial<TripListResponse>>();
 // 휴지통으로 옮긴 여행 ID -> 삭제 시각 (목록·상세에서 빠짐)
 const mockTrashed = new Map<number, Date>();
+// 영구 삭제한 여행 ID (어디에도 나오지 않음, 새로고침하면 처음으로)
+const mockPurged = new Set<number>();
 
 // "2026-11-29T21:15:30" (서버 기록 시각과 같은 모양, 브라우저 시각 기준)
 function toLocalDateTime(date: Date): string {
@@ -105,7 +107,7 @@ function allMockTrips(): (TripListResponse & { nameEn: string })[] {
     Object.assign(trip, mockEdits.get(trip.tripId));
     trip.traveling = trip.startDate <= today && today <= trip.endDate; // 기간을 바꾸면 "여행 중"도 다시 계산
   }
-  if (MOCK_TRIP_COUNT <= 3) return base.slice(0, MOCK_TRIP_COUNT);
+  if (MOCK_TRIP_COUNT <= 3) return base.slice(0, MOCK_TRIP_COUNT).filter((t) => !mockPurged.has(t.tripId));
   // 12개: 다가오는 여행을 더 만든다 (ID가 클수록 최근)
   const extra = Array.from({ length: MOCK_TRIP_COUNT - 3 }, (_, i) => ({
     tripId: 100 - i,
@@ -118,7 +120,7 @@ function allMockTrips(): (TripListResponse & { nameEn: string })[] {
     myRole: 'OWNER' as const,
     traveling: false,
   }));
-  return [...extra, ...base];
+  return [...extra, ...base].filter((t) => !mockPurged.has(t.tripId));
 }
 
 // 내 활성 여행 (휴지통 여행은 빠짐)
@@ -196,6 +198,10 @@ export async function mockCreateTrip(request: TripCreateRequest): Promise<TripCr
 // 주소를 /trips/999처럼 바꾸면 "이 여행에 더 이상 접근할 수 없어요." 창을 볼 수 있다
 export async function mockGetTripDetail(tripId: number): Promise<TripDetailResponse> {
   await wait(500);
+  // 휴지통으로 옮긴 가짜 여행: 가짜 데이터의 내 여행 삭제는 소유자만 되므로 소유자 응답 (TRP-02-02)
+  if (mockTrashed.has(tripId)) {
+    throw new ApiError(404, 'TRIP_IN_TRASH', [], '휴지통에 있는 여행이에요.');
+  }
   const trip = mockTrips().find((t) => t.tripId === tripId);
   const index = MOCK_CITIES.findIndex((c) => c.nameKo === trip?.cityName);
   if (!trip || index < 0) {
@@ -290,6 +296,33 @@ export async function mockRestoreTrip(tripId: number): Promise<void> {
     throw new ApiError(409, 'TRIP_RESTORE_LIMIT_EXCEEDED', [], '참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요.');
   }
   mockTrashed.delete(tripId);
+}
+
+// TRP-05-05 휴지통 비우기: 휴지통 여행 전부 영구 삭제. 제목에 "[실패]"가 있는 여행만 남기고 실패 응답 (나머지는 지워짐)
+export async function mockEmptyTrash(): Promise<void> {
+  await wait(800);
+  let failed = false;
+  for (const trip of allMockTrips().filter((t) => mockTrashed.has(t.tripId))) {
+    if (trip.title.includes('[실패]')) {
+      failed = true;
+      continue;
+    }
+    mockTrashed.delete(trip.tripId);
+    mockPurged.add(trip.tripId);
+  }
+  if (failed) throw new ApiError(500, 'TRASH_EMPTY_FAILED', [], '휴지통을 비우지 못했어요. 다시 시도해 주세요.');
+}
+
+// TRP-05-05 개별 영구 삭제. 제목에 "[실패]"가 있으면 실패 응답
+export async function mockPurgeTrip(tripId: number): Promise<void> {
+  await wait(600);
+  const trip = allMockTrips().find((t) => t.tripId === tripId);
+  if (!trip || !mockTrashed.has(tripId)) {
+    throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  }
+  if (trip.title.includes('[실패]')) throw new ApiError(500, 'TRIP_PURGE_FAILED', [], '삭제하지 못했어요. 다시 시도해 주세요.');
+  mockTrashed.delete(tripId);
+  mockPurged.add(tripId);
 }
 
 // TRP-02-03 다가오는 여행: 종료일 >= 오늘인 여행 중 시작일이 가장 가까운 1개

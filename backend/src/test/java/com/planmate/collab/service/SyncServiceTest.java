@@ -12,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.json.JsonMapper;
@@ -133,6 +134,34 @@ class SyncServiceTest {
         // 이제 여행에서 빠져서 다음 변경은 받지 않는다
         syncService.publishTripChange(TRIP_ID, ChangeType.TRIP_INFO, List.of(TRIP_ID), ALICE);
         assertThat(sentCount(bobSession)).isEqualTo(2); // TRIP_JOINED + TRIP_ACCESS_ENDED
+    }
+
+    @Test
+    void 여행이_휴지통으로_가면_지운_사람을_뺀_화면에_접근_종료를_보낸다() throws Exception {
+        joinBoth();
+
+        syncService.endTripAccess(TRIP_ID, ALICE);
+
+        assertThat(lastSent(bobSession)).contains("\"type\":\"TRIP_ACCESS_ENDED\"").contains("\"tripId\":12");
+        assertThat(sentCount(aliceSession)).isEqualTo(1); // 지운 사람은 TRIP_JOINED 1개뿐
+        // 이제 여행에서 빠져서 다음 변경은 받지 않는다
+        syncService.publishTripChange(TRIP_ID, ChangeType.TRIP_INFO, List.of(TRIP_ID), ALICE);
+        assertThat(sentCount(bobSession)).isEqualTo(2); // TRIP_JOINED + TRIP_ACCESS_ENDED
+    }
+
+    @Test
+    void 비밀번호를_바꾼_회원의_연결은_모두_바로_닫고_목록에서_뺀다() throws Exception {
+        WebSocketSession bobOtherTab = session("s-bob-2");
+        syncService.register(bobOtherTab, BOB);
+
+        syncService.disconnectMember(BOB);
+
+        then(bobSession).should().close(CloseStatus.POLICY_VIOLATION);
+        then(bobOtherTab).should().close(CloseStatus.POLICY_VIOLATION);
+        then(aliceSession).should(never()).close(any());
+        // 목록에서 빠져서 알림 배지도 더 보내지 않는다
+        syncService.sendUnreadCount(BOB, 3);
+        then(bobSession).should(never()).sendMessage(any());
     }
 
     // ===== 도우미 =====

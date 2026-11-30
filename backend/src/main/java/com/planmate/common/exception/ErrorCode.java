@@ -75,6 +75,10 @@ public enum ErrorCode {
     TRIP_PERIOD_TOO_LONG(HttpStatus.BAD_REQUEST, "여행 기간은 최대 7일까지 만들 수 있어요."),
     TRIP_START_DATE_OUT_OF_RANGE(HttpStatus.BAD_REQUEST, "시작일은 오늘부터 1년 후까지 고를 수 있어요."),
     TRIP_CREATE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "여행을 만들지 못했어요. 잠시 후 다시 시도해 주세요."),
+    // TRP-02-02 여행 상세 진입: 휴지통 여행 (참여 중이 아니면 휴지통인지 알려 주지 않고 RESOURCE_NOT_ACCESSIBLE)
+    // 소유자는 안내 창 없이 바로 휴지통 화면으로 가서 문구는 화면에 보이지 않는다 (11/30 A와 정함, 기능정의서 다음 버전에 반영)
+    TRIP_IN_TRASH(HttpStatus.NOT_FOUND, "휴지통에 있는 여행이에요."),
+    TRIP_DELETED_BY_OWNER(HttpStatus.NOT_FOUND, "소유자가 삭제한 여행이에요."),
     // TRP-01-02 도시 검색·선택
     CITY_SEARCH_FAILED(HttpStatus.BAD_GATEWAY, "도시를 검색하지 못했어요. 다시 시도해 주세요."),
     CITY_INFO_FAILED(HttpStatus.BAD_GATEWAY, "도시 정보를 불러오지 못했어요. 다시 시도해 주세요."),
@@ -86,8 +90,15 @@ public enum ErrorCode {
     // TRP-05-03 여행 복원
     TRIP_RESTORE_EXPIRED(HttpStatus.CONFLICT, "보관 기간이 지나 복원할 수 없어요."),
     TRIP_RESTORE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요."),
+    // TRP-05-05 휴지통 비우기·개별 영구 삭제 (일부만 지워졌으면 다시 시도할 때 이어서 삭제)
+    TRASH_EMPTY_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "휴지통을 비우지 못했어요. 다시 시도해 주세요."),
+    TRIP_PURGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "삭제하지 못했어요. 다시 시도해 주세요."),
 
     // ===== C 파트 (place·ai·route) =====
+    // PLC-01-01 장소 검색·자동완성 (기능정의서 '예외·오류 안내 문구' 그대로. 결과 없음은 오류가 아니라 빈 목록)
+    PLACE_SEARCH_FAILED(HttpStatus.BAD_GATEWAY, "장소를 검색하지 못했어요. 잠시 후 다시 시도해 주세요."),
+    PLACE_SEARCH_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "검색 요청이 많아요. 잠시 후 다시 시도해 주세요."),
+    PLACE_SEARCH_UNSUPPORTED_CITY(HttpStatus.BAD_REQUEST, "이 도시는 장소 검색을 지원하지 않아요."),
 
     // ===== D 파트 (community·budget) =====
     // BUD-01-02 경비 항목 추가 (기능정의서 '예외·오류 안내 문구' 그대로)

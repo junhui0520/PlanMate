@@ -34,6 +34,7 @@ export interface TripDetailOutletContext {
 
 // 안내 문구 (기능정의서 TRP-02-02·SCH-01-01 그대로)
 const MSG_NO_ACCESS = '이 여행에 더 이상 접근할 수 없어요.';
+const MSG_DELETED_BY_OWNER = '소유자가 삭제한 여행이에요.'; // 휴지통 여행의 편집·조회 참여자
 const MSG_LOAD_FAILED = '일정을 불러오지 못했어요.';
 
 // 탭 (11/29 정한 주소). end: 일정 탭은 /trips/:tripId에서만 강조
@@ -46,8 +47,24 @@ const TABS = [
 
 type DetailState =
   | { status: 'done'; key: string; trip: TripDetailResponse }
-  | { status: 'noAccess'; key: string }
+  | { status: 'noAccess'; key: string; message: string } // 창(팝업) 문구
   | { status: 'error'; key: string };
+
+/*
+ * 들어갈 수 없는 응답 나누기 (TRP-02-02, 11/30 A와 정함)
+ * - TRIP_IN_TRASH: 내가 소유자인 휴지통 여행 -> 창 없이 바로 휴지통 화면
+ * - TRIP_DELETED_BY_OWNER: 소유자가 휴지통으로 옮김 -> "소유자가 삭제한 여행이에요."
+ * - RESOURCE_NOT_ACCESSIBLE: 참여 중이 아님 -> "이 여행에 더 이상 접근할 수 없어요."
+ * 그 밖의 오류면 null
+ */
+type Blocked = { kind: 'trash' } | { kind: 'noAccess'; message: string };
+function readBlocked(error: unknown): Blocked | null {
+  if (!(error instanceof ApiError)) return null;
+  if (error.code === 'TRIP_IN_TRASH') return { kind: 'trash' };
+  if (error.code === 'TRIP_DELETED_BY_OWNER') return { kind: 'noAccess', message: MSG_DELETED_BY_OWNER };
+  if (error.code === 'RESOURCE_NOT_ACCESSIBLE') return { kind: 'noAccess', message: MSG_NO_ACCESS };
+  return null;
+}
 
 // 나라 코드 -> 한국어 나라 이름 (예: JP -> 일본). 브라우저 기본 기능, 모르면 코드 그대로
 function countryName(code: string): string {
@@ -86,16 +103,24 @@ export function TripDetailPage() {
         if (ignore) return;
         // 401은 client.ts가 로그인 화면으로 보낸다
         if (error instanceof ApiError && error.status === 401) return;
-        const noAccess =
-          (error instanceof ApiError && error.code === 'RESOURCE_NOT_ACCESSIBLE') ||
+        const blocked = readBlocked(error);
+        if (blocked?.kind === 'trash') {
+          navigate('/trips/trash', { replace: true }); // 뒤로가기로 이 주소에 다시 오지 않게
+          return;
+        }
+        if (blocked) {
+          setState({ status: 'noAccess', key, message: blocked.message });
+          return;
+        }
+        const badAddress =
           !Number.isInteger(tripId) || // 주소가 /trips/abc처럼 잘못됨
           (error instanceof ApiError && error.code === 'INVALID_INPUT');
-        setState({ status: noAccess ? 'noAccess' : 'error', key });
+        setState(badAddress ? { status: 'noAccess', key, message: MSG_NO_ACCESS } : { status: 'error', key });
       });
     return () => {
       ignore = true;
     };
-  }, [tripId, key]);
+  }, [tripId, key, navigate]);
 
   // 조회 실패: 화면 아래 가운데 상태 창 + [다시 시도] (Figma B-03)
   const failed = !loading && state?.status === 'error';
@@ -118,7 +143,7 @@ export function TripDetailPage() {
         // 위쪽 제목·기간·인원과 날짜 탭에 쓰는 값이 바뀌었으면 조용히 다시 조회 (빈 카드 없이)
         if (message.changeType === 'TRIP_INFO' || message.changeType === 'TRIP_PERIOD') refreshTrip();
       },
-      onAccessEnded: () => setState({ status: 'noAccess', key }),
+      onAccessEnded: () => recheckAccess(), // 왜 끝났는지(휴지통·나가기 등) 다시 조회해서 맞는 문구로
       onRejoined: () => refreshTrip(), // 끊긴 동안 바뀐 것까지 다시 받기
     },
     !USE_MOCK || MOCK_SYNC_PREVIEW,
@@ -129,7 +154,21 @@ export function TripDetailPage() {
     getTripDetail(tripId)
       .then((next) => setState({ status: 'done', key, trip: next }))
       .catch((error: unknown) => {
-        if (error instanceof ApiError && error.code === 'RESOURCE_NOT_ACCESSIBLE') setState({ status: 'noAccess', key });
+        const blocked = readBlocked(error);
+        if (blocked?.kind === 'trash') navigate('/trips/trash', { replace: true });
+        else if (blocked) setState({ status: 'noAccess', key, message: blocked.message });
+      });
+  };
+
+  // 실시간으로 접근이 끝났다고 받음 -> 여행 정보를 다시 조회해 이유에 맞는 창을 띄운다
+  // (휴지통이면 "소유자가 삭제한 여행이에요.", 그 밖이면 "이 여행에 더 이상 접근할 수 없어요.")
+  const recheckAccess = () => {
+    getTripDetail(tripId)
+      .then((next) => setState({ status: 'done', key, trip: next })) // 그사이 다시 들어갈 수 있게 됐으면 그대로 보여 줌
+      .catch((error: unknown) => {
+        const blocked = readBlocked(error);
+        if (blocked?.kind === 'trash') navigate('/trips/trash', { replace: true });
+        else setState({ status: 'noAccess', key, message: blocked?.message ?? MSG_NO_ACCESS });
       });
   };
 
@@ -138,7 +177,7 @@ export function TripDetailPage() {
   const [settingsOpen, setSettingsOpen] = useState(false); // 여행 설정 창
 
   const trip = !loading && state?.status === 'done' ? state.trip : null;
-  const noAccess = !loading && state?.status === 'noAccess';
+  const noAccessMessage = !loading && state?.status === 'noAccess' ? state.message : null;
 
   // 후보·경비·체크리스트 탭 화면 (일정 탭이면 null). 하위 화면에 여행 정보를 넘긴다
   const outletContext: TripDetailOutletContext | undefined = trip ? { trip } : undefined;
@@ -224,11 +263,11 @@ export function TripDetailPage() {
       )}
 
       <Modal
-        open={noAccess}
+        open={noAccessMessage !== null}
         size="sm"
         footer={<Button onClick={() => navigate('/trips')}>확인</Button>}
       >
-        {MSG_NO_ACCESS}
+        {noAccessMessage}
       </Modal>
     </section>
   );

@@ -44,7 +44,8 @@ class PlaceDetailServiceTest {
     private ApiCallLogRepository apiCallLogRepository;
 
     @Spy
-    private PlaceSearchService placeSearchService = new PlaceSearchService();
+    // 진짜 표준화 규칙을 쓴다(검색 기능은 이 시험에서 부르지 않아 의존 객체는 비워 둔다)
+    private PlaceSearchService placeSearchService = new PlaceSearchService(null, null, null, null);
 
     @InjectMocks
     private PlaceDetailService placeDetailService;

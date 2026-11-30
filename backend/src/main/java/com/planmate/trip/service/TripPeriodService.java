@@ -1,5 +1,7 @@
 package com.planmate.trip.service;
 
+import com.planmate.collab.dto.SyncMessage.ChangeType;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
@@ -34,6 +36,7 @@ public class TripPeriodService {
     private final CityService cityService;
     private final TripService tripService;
     private final TripAccessChecker tripAccessChecker;
+    private final SyncService syncService; // 저장한 뒤 다른 참여자 화면에 알림 (COL-06-01, 실제 전송은 커밋 뒤)
 
     /**
      * TRP-03-03 기간 변경 확정. 소유자·편집 참여자만 ("편집 권한이 없어요.").
@@ -67,7 +70,8 @@ public class TripPeriodService {
             throw new BusinessException(ErrorCode.TRIP_PERIOD_CHANGE_FAILED);
         }
 
-        // TODO(B, COL-06): syncService.publishTripChange(tripId, TRIP_PERIOD, List.of(tripId), memberId)
+        // 다른 참여자 화면의 기간·일차 탭을 바꾸게 (COL-06-01). 일정이 비워진 것도 이걸 받고 다시 조회한다
+        syncService.publishTripChange(tripId, ChangeType.TRIP_PERIOD, List.of(tripId), memberId);
         return tripService.getDetail(tripId, memberId);
     }
 

@@ -1,29 +1,39 @@
 package com.planmate.trip.service;
 
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
+import com.planmate.participant.entity.TripMember;
+import com.planmate.participant.service.ParticipantService;
 import com.planmate.trip.dto.TrashListResponse;
+import com.planmate.trip.entity.PurgeLog;
 import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
+import com.planmate.trip.repository.PurgeLogRepository;
 import com.planmate.trip.repository.TripRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 휴지통 이동·목록·복원·영구 삭제 (TRP-05).
- * 지금은 TRP-05-01 휴지통 이동, 05-02 휴지통 목록, 05-03 복원이 있다.
- * TODO(B): 05-04 만료 영구 삭제·05-05 휴지통 비우기는 삭제 방식(CASCADE / 파트별 삭제 호출)을 A와 정한 뒤 만든다
+ * TRP-05-01 휴지통 이동, 05-02 휴지통 목록, 05-03 복원, 05-04 보관 기간 만료 영구 삭제, 05-05 휴지통 비우기·개별 영구 삭제.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TrashService {
@@ -35,6 +45,10 @@ public class TrashService {
     private final TripAccessChecker tripAccessChecker;
     private final CityService cityService;
     private final TripService tripService;
+    private final ParticipantService participantService; // TRIP_MEMBER(A 테이블)는 이 서비스로만 읽고 쓴다
+    private final PurgeLogRepository purgeLogRepository;
+    private final SyncService syncService; // 휴지통으로 가면 열어 둔 참여자 화면을 닫게 (COL-06-01)
+    private final PlatformTransactionManager transactionManager; // 영구 삭제는 여행 1개마다 따로 저장
 
     /**
      * TRP-05-01 여행 삭제 = 휴지통으로 옮기기. 소유자만 ("여행 삭제는 소유자만 할 수 있어요.").
@@ -61,7 +75,8 @@ public class TrashService {
         // TODO(A에 요청): 초대 링크 사용 중단 (COL-01)
         // TODO(A에 요청): 소유자를 뺀 삭제 시점 참여자 전원에게 삭제 알림 저장 (SUP-03-02)
         //  문구: "'{여행 제목}' 여행이 삭제됐어요. 소유자가 복원해도 다시 초대받아야 참여할 수 있어요."
-        // TODO(B, COL-06): 열어 둔 참여자 화면에 TRIP_ACCESS_ENDED (syncService.disconnectFromTrip)
+        // 열어 둔 참여자 화면에 TRIP_ACCESS_ENDED (커밋 뒤). 지운 소유자 화면은 스스로 목록으로 간다
+        syncService.endTripAccess(tripId, memberId);
     }
 
     /**
@@ -70,10 +85,15 @@ public class TrashService {
      */
     @Transactional(readOnly = true)
     public List<TrashListResponse> getTrash(Long memberId) {
-        // 내가 소유한 여행 ID. TRIP_MEMBER는 A 테이블이라 A의 ParticipantService에서 받는다
-        // TODO(A에 요청): Set<Long> ownedTripIds = participantService.findOwnedTripIds(memberId);
-        Set<Long> ownedTripIds = Set.of();
-        return listTrash(ownedTripIds, DateTimeUtil.now());
+        return listTrash(ownedTripIds(memberId), DateTimeUtil.now());
+    }
+
+    // 내가 소유한 여행 ID (내 여행·역할 중 OWNER만. 활성·휴지통은 부르는 쪽이 상태로 거른다)
+    private Set<Long> ownedTripIds(Long memberId) {
+        return participantService.findMyTripRoles(memberId).entrySet().stream()
+                .filter(entry -> entry.getValue() == TripMember.Role.OWNER)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     // 휴지통 목록 만들기 (소유 여행 ID를 받은 뒤의 부분. 테스트에서 바로 부르려고 package-private)
@@ -109,13 +129,105 @@ public class TrashService {
             throw new BusinessException(ErrorCode.TRIP_RESTORE_EXPIRED);
         }
         // 휴지통 여행은 개수에 안 들어가므로, 지금 활성 여행이 이미 3개면 복원하면 4개가 된다
+        // 세기 전에 회원 행을 잠가서 생성·복원이 동시에 와도 4개가 되지 않게 한다 (탈퇴 처리 중이면 ACCOUNT_UNAVAILABLE)
+        participantService.lockForTripCount(memberId);
         if (tripService.countActiveTrips(memberId) >= TripService.MAX_ACTIVE_TRIPS) {
             throw new BusinessException(ErrorCode.TRIP_RESTORE_LIMIT_EXCEEDED);
         }
 
         trip.restore(memberId);
-        // TODO(A에 요청): 소유자를 뺀 참여 관계 모두 삭제 (다시 참여하려면 새 초대 링크, 11/06 결정)
-        //  삭제 전 초대 링크는 폐기 상태 그대로 둔다. 복원 알림은 없음
+        // 소유자를 뺀 참여 관계 모두 삭제 (다시 참여하려면 새 초대 링크, 11/06 결정)
+        // 삭제 전 초대 링크는 폐기 상태 그대로 둔다. 복원 알림은 없음
+        participantService.deleteParticipantsExceptOwner(tripId);
+    }
+
+    // ===== TRP-05-04·05 영구 삭제 =====
+    // 셋 다 같은 순서(purgeOne)로 지운다. 여행 1개마다 따로 저장해서, 하나가 실패해도 다른 여행은 지워진다.
+    // 이 메서드들에 @Transactional을 붙이지 않는다: 붙이면 여행마다 따로 저장(REQUIRES_NEW)하는 의미가 흐려진다.
+
+    /**
+     * TRP-05-04 보관 기간이 끝난 휴지통 여행 영구 삭제 (TrashPurgeScheduler가 하루 1번).
+     * 대상: 휴지통 AND 지금 >= 삭제 시각 + 7일. 소유자가 탈퇴 처리 중인 여행은 빼고 2주 뒤 회원 삭제 때 함께 지운다(ACC-06-03, A).
+     * 실패한 여행은 PURGE_LOG에 남기고 휴지통 그대로 두어 다음 실행 때 다시 시도한다. 지운 여행 수를 돌려준다.
+     */
+    public int purgeExpired(LocalDateTime now) {
+        Set<Long> withdrawnOwners = participantService.findTripIdsOwnedByWithdrawnMembers();
+        int purged = 0;
+        for (Trip trip : tripRepository.findByStatusAndDeletedAtLessThanEqual(Trip.Status.TRASHED, now.minusDays(TRASH_DAYS))) {
+            if (!withdrawnOwners.contains(trip.getTripId()) && purgeOne(trip.getTripId())) {
+                purged++;
+            }
+        }
+        return purged;
+    }
+
+    /**
+     * TRP-05-05 휴지통 비우기: 휴지통의 내 여행(소유자) 전부 영구 삭제. 보관 기간이 남아 있어도 바로 지운다.
+     * 확인 창이 떠 있는 사이 이미 영구 삭제된 여행은 목록에 없으니 건너뛴다.
+     * 하나라도 실패하면 "휴지통을 비우지 못했어요. 다시 시도해 주세요." (지워진 여행은 그대로, 다시 시도하면 남은 것만 이어서 삭제)
+     */
+    public void emptyTrash(Long memberId) {
+        Set<Long> owned = ownedTripIds(memberId);
+        if (owned.isEmpty()) {
+            return;
+        }
+        boolean allPurged = true;
+        for (Trip trip : tripRepository.findByTripIdInAndStatusOrderByDeletedAtDesc(owned, Trip.Status.TRASHED)) {
+            allPurged &= purgeOne(trip.getTripId());
+        }
+        if (!allPurged) {
+            throw new BusinessException(ErrorCode.TRASH_EMPTY_FAILED);
+        }
+    }
+
+    /**
+     * TRP-05-05 개별 영구 삭제: 휴지통 여행의 소유자만 (아니면 RESOURCE_NOT_ACCESSIBLE). 보관 기간이 남아 있어도 바로 지운다.
+     * 실패하면 "삭제하지 못했어요. 다시 시도해 주세요."
+     */
+    public void purgeTrip(Long tripId, Long memberId) {
+        tripAccessChecker.requireOwnerOfTrashed(tripId, memberId);
+        if (!purgeOne(tripId)) {
+            throw new BusinessException(ErrorCode.TRIP_PURGE_FAILED);
+        }
+    }
+
+    /*
+     * 여행 1개 영구 삭제 (세 기능 공통 순서). 성공·건너뜀이면 true, 실패면 false.
+     * 1) 이 여행을 대상으로 한 알림 삭제 (A) 2) 여행 삭제 -> 하위 데이터는 DB ON DELETE CASCADE 3) 성공 기록. 1~3을 한 번에 저장한다.
+     * 실패하면 여기까지 지운 것은 모두 취소되고, 실패 기록만 따로 저장한다.
+     * 그사이 복원됐거나 이미 지워진 여행(지운 행 0개)은 기록 없이 건너뛴다.
+     */
+    boolean purgeOne(Long tripId) {
+        LocalDateTime attemptedAt = DateTimeUtil.now();
+        int retryCount = (int) purgeLogRepository.countByTripIdAndResult(tripId, PurgeLog.Result.FAIL);
+        try {
+            inNewTransaction().executeWithoutResult(status -> {
+                // TODO(A에 요청): 이 여행을 대상으로 한 알림 삭제 (SUP-03-02). 알림 기능 전에는 알림 행이 없다(11/30 A와 정함)
+                int deleted = tripRepository.deleteByTripIdAndStatus(tripId, Trip.Status.TRASHED);
+                if (deleted > 0) {
+                    purgeLogRepository.save(PurgeLog.success(tripId, attemptedAt, retryCount));
+                }
+            });
+            return true;
+        } catch (RuntimeException e) {
+            // 운영 로그에도 여행 데이터는 남기지 않는다(여행 ID와 오류 종류만)
+            String reason = e.getClass().getSimpleName();
+            log.warn("여행 영구 삭제 실패 tripId={} reason={}", tripId, reason);
+            try {
+                inNewTransaction().executeWithoutResult(status ->
+                        purgeLogRepository.save(PurgeLog.fail(tripId, attemptedAt, reason, retryCount)));
+            } catch (RuntimeException logError) {
+                log.error("영구 삭제 실패 기록을 남기지 못함 tripId={}", tripId);
+            }
+            return false;
+        }
+    }
+
+    // 여행 1개마다 따로 저장 (앞에서 실패해도 다음 여행은 지울 수 있게)
+    private TransactionTemplate inNewTransaction() {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template;
     }
 
     // 영구 삭제 예정 시각 = 삭제 시각 + 7일 (11/23 결정, 따로 저장하지 않음)

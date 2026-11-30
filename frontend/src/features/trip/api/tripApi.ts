@@ -15,6 +15,8 @@ import {
   mockGetMyTrips,
   mockChangeTripPeriod,
   mockDeleteTrip,
+  mockEmptyTrash,
+  mockPurgeTrip,
   mockGetMain,
   mockGetTrash,
   mockRestoreTrip,
@@ -250,6 +252,24 @@ export function getTrash(): Promise<TrashListResponse[]> {
 export function restoreTrip(tripId: number): Promise<void> {
   if (USE_MOCK) return mockRestoreTrip(tripId);
   return api.post<void>(`/api/trips/${tripId}/restore`);
+}
+
+/**
+ * TRP-05-05 휴지통 비우기 (휴지통의 내 여행 전부 영구 삭제, 되돌릴 수 없음).
+ * 일부라도 실패하면 ApiError(code = 'TRASH_EMPTY_FAILED', 500). 지워진 여행은 그대로라 다시 시도하면 남은 것만 지운다
+ */
+export function emptyTrash(): Promise<void> {
+  if (USE_MOCK) return mockEmptyTrash();
+  return api.delete<void>('/api/trips/trash');
+}
+
+/**
+ * TRP-05-05 개별 영구 삭제 (되돌릴 수 없음).
+ * 실패하면 ApiError(code = 'TRIP_PURGE_FAILED', 500), 그사이 이미 지워졌으면 'RESOURCE_NOT_ACCESSIBLE'(404)
+ */
+export function purgeTrip(tripId: number): Promise<void> {
+  if (USE_MOCK) return mockPurgeTrip(tripId);
+  return api.delete<void>(`/api/trips/trash/${tripId}`);
 }
 
 /** TRP-02-03 회원 메인 (다가오는 여행 1개). 인기 여행은 D의 getPublicPosts({ sort: 'LIKES' })로 따로 */

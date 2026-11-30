@@ -1,5 +1,7 @@
 package com.planmate.trip.service;
 
+import com.planmate.collab.dto.SyncMessage.ChangeType;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.duplicate.DuplicateRequestChecker;
 import com.planmate.common.duplicate.RequestLog;
 import com.planmate.common.exception.BusinessException;
@@ -8,6 +10,7 @@ import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.participant.entity.TripMember;
+import com.planmate.participant.service.ParticipantService;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.dto.TripCreateRequest;
 import com.planmate.trip.dto.TripCreateResponse;
@@ -34,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 여행 생성·목록·검색·상세·정보 수정 (TRP-01~03).
@@ -60,6 +64,8 @@ public class TripService {
     private final CityService cityService;
     private final DuplicateRequestChecker duplicateRequestChecker;
     private final TripAccessChecker tripAccessChecker;
+    private final ParticipantService participantService; // TRIP_MEMBER(A 테이블)는 이 서비스로만 읽고 쓴다
+    private final SyncService syncService; // 저장한 뒤 다른 참여자 화면에 알림 (COL-06-01, 실제 전송은 커밋 뒤)
 
     /**
      * TRP-01-01 '새 여행 만들기'를 누르면 생성 화면을 열기 전에 개수를 확인한다.
@@ -90,6 +96,11 @@ public class TripService {
      */
     @Transactional
     public TripCreateResponse create(TripCreateRequest req, Long memberId, Trip.TravelMode travelMode) {
+        // 0) 회원 행을 잠근다: 같은 회원의 다른 생성·복원 요청은 이 트랜잭션이 끝날 때까지 기다린다.
+        //  더블 클릭으로 온 두 번째 요청도 여기서 기다렸다가 1)에서 첫 요청의 기록을 보고 같은 여행을 받는다.
+        //  회원이 없으면 LOGIN_REQUIRED, 탈퇴 처리 중이면 ACCOUNT_UNAVAILABLE
+        participantService.lockForTripCount(memberId);
+
         // 1) 같은 요청을 이미 처리했으면 새로 만들지 않고 그때 만든 여행을 돌려준다 (더블 클릭 방지)
         Optional<RequestLog> done = duplicateRequestChecker.findProcessed(req.requestKey(), memberId);
         if (done.isPresent()) {
@@ -101,9 +112,7 @@ public class TripService {
         City city = cityService.getCity(req.cityId());
         validatePeriod(req.startDate(), req.endDate(), city.getTimezone(), true);
 
-        // 3) 생성 개수 확인: 활성 여행이 이미 3개면 만들지 않는다
-        // TODO(A에 요청): 동시에 두 번 요청해도 4번째가 생기지 않게 회원 단위로 잠그는 방법
-        //  (예: ParticipantService에서 내 참여 행을 잠그고 세기). 지금은 개수 확인만 한다
+        // 3) 생성 개수 확인: 활성 여행이 이미 3개면 만들지 않는다 (0에서 잠가서 동시에 와도 4개가 되지 않음)
         if (countActiveTrips(memberId) >= MAX_ACTIVE_TRIPS) {
             throw new BusinessException(ErrorCode.TRIP_LIMIT_EXCEEDED);
         }
@@ -112,8 +121,8 @@ public class TripService {
         Trip trip = saveTripWithDays(title, city.getCityId(), req.startDate(), req.endDate(),
                 req.peopleCount(), travelMode, memberId);
 
-        // 5) 만든 사람을 소유자로 등록
-        // TODO(A에 요청): participantService.addOwner(trip.getTripId(), memberId)
+        // 5) 만든 사람을 소유자로 등록 (같은 트랜잭션. 실패하면 여행·일차 저장도 함께 취소)
+        participantService.addOwner(trip.getTripId(), memberId);
 
         // 6) 처리 성공 기록 (같은 트랜잭션 안에서 불러야 함)
         duplicateRequestChecker.record(req.requestKey(), memberId, trip.getTripId());
@@ -146,26 +155,37 @@ public class TripService {
      */
     @Transactional(readOnly = true)
     public PageResponse<TripListResponse> getMyTrips(TripSearchRequest req, Long memberId) {
-        // 내가 참여 중인 여행 ID와 내 역할. TRIP_MEMBER는 A 테이블이라 A의 ParticipantService에서 받는다
-        // TODO(A에 요청): Map<Long, TripMember.Role> myRoles = participantService.findMyTripRoles(memberId);
-        Map<Long, TripMember.Role> myRoles = Map.of();
+        // 내가 참여 중인 여행 ID와 내 역할 (휴지통 여행도 들어 있음 -> listTrips가 활성만 거른다)
+        Map<Long, TripMember.Role> myRoles = participantService.findMyTripRoles(memberId);
         return listTrips(req, myRoles);
     }
 
     /**
      * TRP-02-02 여행 상세 진입. 열 때마다 참여 관계·여행 상태를 다시 확인한다(목록을 받은 뒤 바뀌었을 수 있음).
-     * 없는 여행·참여가 끝난 여행·휴지통 여행이면 A의 TripAccessChecker가 RESOURCE_NOT_ACCESSIBLE(404)을 던진다.
+     * - 참여 중이 아님(없는 여행·나가기·내보내기) -> RESOURCE_NOT_ACCESSIBLE "이 여행에 더 이상 접근할 수 없어요."
+     *   (참여자가 아니면 휴지통인지도 알려 주지 않는다)
+     * - 참여 중 + 휴지통 -> 소유자면 TRIP_IN_TRASH(화면은 바로 휴지통으로), 아니면 TRIP_DELETED_BY_OWNER "소유자가 삭제한 여행이에요."
+     * - 참여 중 + 활성 -> 통과 (11/30 A와 정함)
+     * 상세 안의 저장 같은 동작 권한은 지금처럼 TripAccessChecker로 검사한다.
      */
     @Transactional(readOnly = true)
     public TripDetailResponse getDetail(Long tripId, Long memberId) {
-        // TODO(A에 요청): 휴지통 여행을 참여자("소유자가 삭제한 여행이에요.")·소유자(휴지통 화면으로 안내)로 나누려면
-        //  이 여행의 내 역할을 주는 함수가 필요하다 (ParticipantService). 지금은 세 경우 모두 RESOURCE_NOT_ACCESSIBLE
-        TripMember.Role myRole = tripAccessChecker.requireParticipant(tripId, memberId);
-
+        TripMember.Role myRole = participantService.findRole(tripId, memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+        if (trip.getStatus() == Trip.Status.TRASHED) {
+            throw new BusinessException(myRole == TripMember.Role.OWNER
+                    ? ErrorCode.TRIP_IN_TRASH
+                    : ErrorCode.TRIP_DELETED_BY_OWNER);
+        }
+        return toDetail(trip, myRole);
+    }
+
+    // 여행 화면 위쪽·일차 탭에 쓰는 정보 (상세 진입·정보 수정 응답)
+    private TripDetailResponse toDetail(Trip trip, TripMember.Role myRole) {
         City city = cityService.getCity(trip.getCityId());
-        List<TripDay> days = tripDayRepository.findByTripIdOrderByDayNoAsc(tripId);
+        List<TripDay> days = tripDayRepository.findByTripIdOrderByDayNoAsc(trip.getTripId());
         return TripDetailResponse.of(trip, city, myRole, days);
     }
 
@@ -187,8 +207,9 @@ public class TripService {
         if (peopleChanged) {
             // TODO(D에 요청): 인원이 바뀌면 '1인당 금액' 경비 항목 다시 계산 (BUD-03-04). 계산은 D가 한다
         }
-        // TODO(B, COL-06): syncService.publishTripChange(tripId, TRIP_INFO, List.of(tripId), memberId)
-        return getDetail(tripId, memberId);
+        // 다른 참여자 화면의 제목·인원을 바꾸게 (COL-06-01)
+        syncService.publishTripChange(tripId, ChangeType.TRIP_INFO, List.of(tripId), memberId);
+        return toDetail(trip, tripAccessChecker.requireParticipant(tripId, memberId));
     }
 
     /**
@@ -201,7 +222,7 @@ public class TripService {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
         trip.changeTravelMode(travelMode, memberId);
-        // TODO(B, COL-06): syncService.publishTripChange(tripId, TRIP_INFO, List.of(tripId), memberId)
+        syncService.publishTripChange(tripId, ChangeType.TRIP_INFO, List.of(tripId), memberId);
     }
 
     /*
@@ -368,11 +389,11 @@ public class TripService {
 
     /*
      * TRP-01-01 내가 참여 중인 활성 여행 수 (소유·편집·조회 모두, 휴지통·참여 끝난 여행 제외).
-     * TRIP_MEMBER는 A 테이블이라 내 여행 ID 목록은 A의 ParticipantService에서 받는다.
+     * TRIP_MEMBER는 A 테이블이라 내 여행 ID 목록은 A의 ParticipantService에서 받는다(휴지통 여행도 들어 있어 활성만 센다).
+     * 생성·복원에서는 부르기 전에 participantService.lockForTripCount로 회원 행을 잠근다.
      */
     int countActiveTrips(Long memberId) { // TRP-05-03 복원도 같은 개수 규칙을 써서 package-private
-        // TODO(A에 요청): List<Long> myTripIds = participantService.findTripIdsByMember(memberId);
-        List<Long> myTripIds = List.of();
+        Set<Long> myTripIds = participantService.findMyTripRoles(memberId).keySet();
         if (myTripIds.isEmpty()) {
             return 0;
         }

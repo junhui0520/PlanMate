@@ -12,6 +12,8 @@ import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
 import com.planmate.trip.repository.TripDayRepository;
 import com.planmate.trip.repository.TripRepository;
+import com.planmate.participant.service.ParticipantService;
+import com.planmate.collab.service.SyncService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -26,6 +28,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,7 +42,7 @@ import static org.mockito.Mockito.never;
 
 /**
  * TRP-02-01 내 여행 목록·검색 규칙 확인. DB 없이 레포지토리·도시 서비스는 가짜(Mock)로 둔다.
- * 참여 관계(A의 ParticipantService)가 아직 없어 listTrips에 내 역할 목록을 직접 넘긴다.
+ * 내 역할 목록(A의 ParticipantService.findMyTripRoles 결과)을 listTrips에 직접 넘겨서 확인한다. getMyTrips 연결은 아래 테스트.
  */
 @ExtendWith(MockitoExtension.class)
 class TripServiceListTest {
@@ -54,6 +57,12 @@ class TripServiceListTest {
     private CityService cityService;
     @Mock
     private DuplicateRequestChecker duplicateRequestChecker;
+
+    @Mock
+    private ParticipantService participantService;
+
+    @Mock
+    private SyncService syncService;
 
     @InjectMocks
     private TripService tripService;
@@ -90,6 +99,20 @@ class TripServiceListTest {
         assertThat(card.peopleCount()).isEqualTo(4);
         assertThat(card.myRole()).isEqualTo(Role.EDITOR);
         assertThat(card.traveling()).isFalse();
+    }
+
+    @Test
+    void 내_여행_목록은_A에게_받은_내_여행과_역할로_만든다() {
+        Trip trip = trip(12L, "도쿄 가족여행", today.plusDays(10), today.plusDays(13), 0);
+        given(participantService.findMyTripRoles(7L)).willReturn(Map.of(12L, Role.VIEWER));
+        givenMyTrips(List.of(trip));
+
+        TripListResponse card = tripService.getMyTrips(search(null, null, null), 7L).content().get(0);
+
+        assertThat(card.tripId()).isEqualTo(12L);
+        assertThat(card.myRole()).isEqualTo(Role.VIEWER);
+        // 휴지통 여행도 받은 ID에 들어 있어서, 활성만 DB에서 거른다
+        then(tripRepository).should().findByTripIdInAndStatusOrderByCreatedAtDescTripIdDesc(Set.of(12L), Trip.Status.ACTIVE);
     }
 
     @Test

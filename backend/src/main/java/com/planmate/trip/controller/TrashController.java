@@ -16,7 +16,7 @@ import java.util.List;
 
 /**
  * 삭제·휴지통·복원 요청 받기 (TRP-05). 약속: contracts/trip.yaml
- * 지금은 TRP-05-01 여행 삭제(휴지통 이동), 05-02 휴지통 목록, 05-03 복원이 있다.
+ * TRP-05-01 여행 삭제(휴지통 이동), 05-02 휴지통 목록, 05-03 복원, 05-05 휴지통 비우기·개별 영구 삭제.
  */
 @RestController
 @RequestMapping("/api/trips")
@@ -40,6 +40,23 @@ public class TrashController {
     public ApiResponse<List<TrashListResponse>> getTrash() {
         Long memberId = accountStatusChecker.requireLoginMemberId();
         return ApiResponse.ok(trashService.getTrash(memberId));
+    }
+
+    // TRP-05-05 휴지통 비우기 (휴지통의 내 여행 전부 영구 삭제). 성공하면 data 없음. /trash는 /{tripId}보다 먼저 맞춰진다
+    @DeleteMapping("/trash")
+    public ApiResponse<Void> emptyTrash() {
+        // 로그인 회원 (이용 제한 회원도 가능)
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        trashService.emptyTrash(memberId);
+        return ApiResponse.ok();
+    }
+
+    // TRP-05-05 개별 영구 삭제 (휴지통 여행의 소유자만). 성공하면 data 없음
+    @DeleteMapping("/trash/{tripId}")
+    public ApiResponse<Void> purgeTrip(@PathVariable("tripId") Long tripId) {
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        trashService.purgeTrip(tripId, memberId);
+        return ApiResponse.ok();
     }
 
     // TRP-05-03 여행 복원 (휴지통 여행의 소유자만). 성공하면 data 없음

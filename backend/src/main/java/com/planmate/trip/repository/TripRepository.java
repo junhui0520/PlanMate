@@ -2,7 +2,11 @@ package com.planmate.trip.repository;
 
 import com.planmate.trip.entity.Trip;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
@@ -28,4 +32,18 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
      * 내가 소유한 여행 ID 목록은 A의 ParticipantService에서 받는다.
      */
     List<Trip> findByTripIdInAndStatusOrderByDeletedAtDesc(Collection<Long> tripIds, Trip.Status status);
+
+    /*
+     * TRP-05-04 영구 삭제 대상: 상태가 status이고 삭제 시각이 deletedAt 이전(같으면 포함)인 여행.
+     * 부르는 쪽이 deletedAt = 지금 - 7일을 넘긴다 (지금 >= 삭제 시각 + 7일).
+     */
+    List<Trip> findByStatusAndDeletedAtLessThanEqual(Trip.Status status, LocalDateTime deletedAt);
+
+    /*
+     * TRP-05-04·05 영구 삭제: 아직 휴지통(status)인 여행만 지운다. 그사이 복원됐거나 이미 지워졌으면 0.
+     * 일차·방문·후보·메모·경비·체크리스트·초대 링크·참여 관계·공개 게시물은 DB의 ON DELETE CASCADE로 같이 지워진다(DB설계서, 11/30 A와 정함).
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from Trip t where t.tripId = :tripId and t.status = :status")
+    int deleteByTripIdAndStatus(@Param("tripId") Long tripId, @Param("status") Trip.Status status);
 }
