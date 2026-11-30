@@ -7,6 +7,12 @@
 import { formatTime } from '../../../shared/utils/date';
 import type { MapPin, PlacePin, PlacePinMark, VisitPin } from './MapView';
 
+/**
+ * 지도 불러오기 실패 기본 문구 (PLC-03-01·SCH-01-01). 공개 상세(PUB-04-02)는 시간표 대신 "일정"이라
+ * 부르는 화면이 MapView의 loadFailMessage로 바꿔 넘긴다
+ */
+export const MAP_LOAD_FAIL_MESSAGE = '지도를 불러오지 못했어요. 시간표는 계속 볼 수 있어요.';
+
 /** 일차별 색: 빨강·주황·노랑·초록·파랑·남색·보라 차례 (AGENTS_C.md 3번). 색값은 디자인 확정 전 제안값 */
 export const DAY_COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#3949ab', '#8e24aa'] as const;
 
@@ -101,14 +107,23 @@ const PLACE_MARK_LABEL: Record<PlacePinMark, string> = {
   NONE: '',
 };
 
+/** 일정 핀(묶음)의 읽어 주는 이름. 예: "1일차 1·3번 도쿄 타워 (필수 방문)" */
+export function visitGroupLabel(group: VisitPinGroup): string {
+  const numbers = group.visits.map((visit) => visit.order).join('·');
+  const required = group.visits.some((visit) => visit.isRequired) ? ' (필수 방문)' : '';
+  return `${group.day}일차 ${numbers}번 ${group.visits[0]?.placeName ?? ''}${required}`;
+}
+
 /**
  * 일정 핀 요소: 원 안에 순서 번호(묶이면 "2·5"), 일차 색, 필수 방문이면 별.
- * 번호마다 눌러서 그 방문 항목을 고를 수 있다(같은 장소 두 번째 방문을 눌러도 그 항목이 강조되게).
+ * - onSelect가 있으면(카카오) 번호마다 버튼이라 눌러서 그 방문 항목을 고른다(같은 장소 두 번째 방문을 눌러도 그 항목이 강조되게)
+ * - onSelect가 null이면(구글) 버튼 없이 글자만 만든다. 구글 Advanced Marker는 안에 포커스 받는 요소를 지원하지 않아서
+ *   클릭은 핀 전체의 gmp-click으로 받는다(GoogleMap.tsx)
  */
 export function createVisitPinElement(
   group: VisitPinGroup,
   highlightedId: number | string | null | undefined,
-  onSelect: (pin: VisitPin) => void,
+  onSelect: ((pin: VisitPin) => void) | null,
 ): HTMLElement {
   const highlighted = group.visits.some((visit) => visit.id === highlightedId);
   const pinEl = document.createElement('div');
@@ -122,18 +137,20 @@ export function createVisitPinElement(
       dot.textContent = '·';
       pinEl.appendChild(dot);
     }
-    const number = document.createElement('button');
-    number.type = 'button';
+    const number = onSelect ? document.createElement('button') : document.createElement('span');
     number.className = visit.id === highlightedId ? 'map-pin__no map-pin__no--on' : 'map-pin__no';
     number.textContent = String(visit.order);
-    number.setAttribute(
-      'aria-label',
-      `${visit.day}일차 ${visit.order}번 ${visit.placeName}${visit.isRequired ? ' (필수 방문)' : ''}`,
-    );
-    number.addEventListener('click', (event) => {
-      event.stopPropagation();
-      onSelect(visit);
-    });
+    if (onSelect) {
+      number.setAttribute('type', 'button');
+      number.setAttribute(
+        'aria-label',
+        `${visit.day}일차 ${visit.order}번 ${visit.placeName}${visit.isRequired ? ' (필수 방문)' : ''}`,
+      );
+      number.addEventListener('click', (event) => {
+        event.stopPropagation();
+        onSelect(visit);
+      });
+    }
     pinEl.appendChild(number);
   });
 
@@ -147,14 +164,22 @@ export function createVisitPinElement(
   return pinEl;
 }
 
-/** 검색 결과·후보 핀 요소: 번호 없음. 하트 / 체크 / 별 / 빈 원 */
+/** 검색 결과·후보 핀의 읽어 주는 이름. 예: "경복궁 (필수 방문 후보)" */
+export function placePinLabel(pin: PlacePin): string {
+  const label = PLACE_MARK_LABEL[pin.mark];
+  return label ? `${pin.placeName} (${label})` : pin.placeName;
+}
+
+/**
+ * 검색 결과·후보 핀 요소: 번호 없음. 하트 / 체크 / 별 / 빈 원.
+ * onSelect가 있으면(카카오) 버튼, null이면(구글) 글자만 (클릭은 핀 전체의 gmp-click)
+ */
 export function createPlacePinElement(
   pin: PlacePin,
   highlighted: boolean,
-  onSelect: (pin: PlacePin) => void,
+  onSelect: ((pin: PlacePin) => void) | null,
 ): HTMLElement {
-  const pinEl = document.createElement('button');
-  pinEl.type = 'button';
+  const pinEl = onSelect ? document.createElement('button') : document.createElement('span');
   pinEl.className = [
     'map-pin',
     'map-pin--place',
@@ -162,12 +187,14 @@ export function createPlacePinElement(
     highlighted ? 'map-pin--highlighted' : '',
   ].filter(Boolean).join(' ');
   pinEl.textContent = PLACE_MARK_TEXT[pin.mark];
-  const label = PLACE_MARK_LABEL[pin.mark];
-  pinEl.setAttribute('aria-label', label ? `${pin.placeName} (${label})` : pin.placeName);
-  pinEl.addEventListener('click', (event) => {
-    event.stopPropagation();
-    onSelect(pin);
-  });
+  if (onSelect) {
+    pinEl.setAttribute('type', 'button');
+    pinEl.setAttribute('aria-label', placePinLabel(pin));
+    pinEl.addEventListener('click', (event) => {
+      event.stopPropagation();
+      onSelect(pin);
+    });
+  }
   return pinEl;
 }
 

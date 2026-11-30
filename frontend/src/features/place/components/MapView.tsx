@@ -7,10 +7,11 @@
  * - 핀 번호는 넘겨받은 order 그대로(C가 다시 계산하지 않음). 핀 표시·클릭만으로는 아무것도 저장하지 않는다.
  * - lat·lng가 null인 핀은 오류 없이 핀만 뺀다(위치 미확인).
  *
- * 국내(KAKAO)는 KakaoMap.tsx가 그린다(핀·정보창·범위 맞춤·VIEW 직선 연결).
- * TODO(C): 구글 지도(GoogleMap.tsx, Maps JavaScript API 문서 확인 후), EDIT 모드 경로선(RouteLine.tsx, PLC-03-03)
+ * 국내(KAKAO)는 KakaoMap.tsx, 해외(GOOGLE)는 GoogleMap.tsx가 그린다(핀·정보창·범위 맞춤·VIEW 직선 연결).
+ * TODO(C): EDIT 모드 경로선(RouteLine.tsx, PLC-03-03)
  */
-import { EmptyState } from '../../../shared/components/EmptyState';
+import { useMemo } from 'react';
+import { GoogleMap } from './GoogleMap';
 import { KakaoMap } from './KakaoMap';
 import './MapView.css';
 
@@ -75,20 +76,25 @@ export interface MapViewProps {
   selectedDay: number | 'ALL'; // 'ALL' = 전체 일차 보기(일차별로 구분해 모두 표시)
   highlightedId?: number | string | null; // 강조할 핀 id
   onPinClick?: (id: number | string) => void;
+  /**
+   * 지도 불러오기 실패 문구. 기본 "지도를 불러오지 못했어요. 시간표는 계속 볼 수 있어요."(PLC-03-01)
+   * D 공개 상세는 "지도를 불러오지 못했어요. 일정은 계속 볼 수 있어요."(PUB-04-02)를 넘긴다
+   */
+  loadFailMessage?: string;
 }
 
 // ===== 부품 =====
 
 /** 여행 도시의 지도 제공자에 맞는 지도를 그린다. 부르는 화면의 지도 자리 크기를 채운다 */
-export function MapView({ provider, segments, ...rest }: MapViewProps) {
+export function MapView({ provider, segments, pins, ...rest }: MapViewProps) {
   void segments; // TODO(C, PLC-03-03): EDIT 모드 경로선에 쓴다. 지금은 받기만 한다
+  // 부르는 화면이 그릴 때마다 새 배열(pins={[]}, visits.map(...))을 넘겨도, 내용이 같으면 같은 배열을 넘겨
+  // 지도가 핀을 지웠다 다시 그리거나 범위를 다시 맞추지 않게 한다
+  const pinsKey = JSON.stringify(pins);
+  const stablePins = useMemo(() => JSON.parse(pinsKey) as MapPin[], [pinsKey]);
   return (
     <div className="map-view" aria-label="지도">
-      {provider === 'KAKAO' ? (
-        <KakaoMap {...rest} />
-      ) : (
-        <EmptyState message="구글 지도 · PLC-03-01 · C 파트 구현 예정" />
-      )}
+      {provider === 'KAKAO' ? <KakaoMap {...rest} pins={stablePins} /> : <GoogleMap {...rest} pins={stablePins} />}
     </div>
   );
 }
