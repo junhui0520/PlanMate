@@ -18,6 +18,7 @@ import {
   type KakaoPolyline,
 } from '../hooks/useMapScript';
 import {
+  MAP_LOAD_FAIL_MESSAGE,
   createInfoElement,
   createPlacePinElement,
   createVisitPinElement,
@@ -39,7 +40,7 @@ const FIT_PADDING = 40; // 핀 2개 이상일 때 여백(px)
 
 type KakaoMapProps = Omit<MapViewProps, 'provider' | 'segments'>;
 
-export function KakaoMap({ mode, center, zoom, pins, selectedDay, highlightedId, onPinClick }: KakaoMapProps) {
+export function KakaoMap({ mode, center, zoom, pins, selectedDay, highlightedId, onPinClick, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: KakaoMapProps) {
   // 화면이 center를 매번 새 객체로 넘겨도 값이 같으면 다시 그리지 않게 숫자로 꺼내 둔다
   const centerLat = center.lat;
   const centerLng = center.lng;
@@ -214,7 +215,7 @@ export function KakaoMap({ mode, center, zoom, pins, selectedDay, highlightedId,
       {(script.status === 'error' || mapFailed) && (
         <div className="map-view__status">
           <EmptyState
-            message="지도를 불러오지 못했어요. 시간표는 계속 볼 수 있어요."
+            message={loadFailMessage}
             action={
               <Button variant="secondary" onClick={retry}>
                 다시 시도

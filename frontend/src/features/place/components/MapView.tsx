@@ -76,6 +76,11 @@ export interface MapViewProps {
   selectedDay: number | 'ALL'; // 'ALL' = 전체 일차 보기(일차별로 구분해 모두 표시)
   highlightedId?: number | string | null; // 강조할 핀 id
   onPinClick?: (id: number | string) => void;
+  /**
+   * 지도 불러오기 실패 문구. 기본 "지도를 불러오지 못했어요. 시간표는 계속 볼 수 있어요."(PLC-03-01)
+   * D 공개 상세는 "지도를 불러오지 못했어요. 일정은 계속 볼 수 있어요."(PUB-04-02)를 넘긴다
+   */
+  loadFailMessage?: string;
 }
 
 // ===== 부품 =====

@@ -7,6 +7,12 @@
 import { formatTime } from '../../../shared/utils/date';
 import type { MapPin, PlacePin, PlacePinMark, VisitPin } from './MapView';
 
+/**
+ * 지도 불러오기 실패 기본 문구 (PLC-03-01·SCH-01-01). 공개 상세(PUB-04-02)는 시간표 대신 "일정"이라
+ * 부르는 화면이 MapView의 loadFailMessage로 바꿔 넘긴다
+ */
+export const MAP_LOAD_FAIL_MESSAGE = '지도를 불러오지 못했어요. 시간표는 계속 볼 수 있어요.';
+
 /** 일차별 색: 빨강·주황·노랑·초록·파랑·남색·보라 차례 (AGENTS_C.md 3번). 색값은 디자인 확정 전 제안값 */
 export const DAY_COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#3949ab', '#8e24aa'] as const;
 

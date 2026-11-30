@@ -18,6 +18,7 @@ import {
   type GooglePolyline,
 } from '../hooks/useMapScript';
 import {
+  MAP_LOAD_FAIL_MESSAGE,
   createInfoElement,
   createPlacePinElement,
   createVisitPinElement,
@@ -50,7 +51,7 @@ const PLANMATE_MAP_ID = 'c8713a13aad35e2d5e7cecb6';
 
 type GoogleMapProps = Omit<MapViewProps, 'provider' | 'segments'>;
 
-export function GoogleMap({ mode, center, zoom, pins, selectedDay, highlightedId, onPinClick }: GoogleMapProps) {
+export function GoogleMap({ mode, center, zoom, pins, selectedDay, highlightedId, onPinClick, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: GoogleMapProps) {
   const centerLat = center.lat;
   const centerLng = center.lng;
   const [retryKey, setRetryKey] = useState(0);
@@ -223,7 +224,7 @@ export function GoogleMap({ mode, center, zoom, pins, selectedDay, highlightedId
       {(script.status === 'error' || mapFailed) && (
         <div className="map-view__status">
           <EmptyState
-            message="지도를 불러오지 못했어요. 시간표는 계속 볼 수 있어요."
+            message={loadFailMessage}
             action={
               <Button variant="secondary" onClick={retry}>
                 다시 시도
