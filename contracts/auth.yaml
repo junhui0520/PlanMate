@@ -4,10 +4,11 @@ info:
   title: "PlanMate 가입·로그인 API 약속 (A 파트)"
   version: "0.1.0"
   description: |
-    이메일 가입·인증번호·로그인·로그아웃·로그인 상태, 소셜(카카오·네이버·구글) 로그인·최초 가입 API 약속.
-    - 기준: 세부기능정의서 v34 ACC-01-01~04·ACC-02-01~02·ACC-03-01·02, DB설계서 v8 MEMBER·EMAIL_VERIFICATION·LOGIN_ATTEMPT.
+    이메일 가입·인증번호·로그인·로그아웃·로그인 상태, 소셜(카카오·네이버·구글) 로그인·최초 가입, 비밀번호 재설정·변경 API 약속.
+    - 기준: 세부기능정의서 v34 ACC-01-01~04·ACC-02-01~02·ACC-03-01·02·ACC-04-01~03, DB설계서 v8 MEMBER·EMAIL_VERIFICATION·LOGIN_ATTEMPT.
       응답·에러·날짜·CSRF는 `contracts/common.yaml`을 따른다.
-    - 모든 주소가 `/api/auth/**`라 로그인 없이 부른다. POST는 CSRF 헤더(`X-XSRF-TOKEN`)가 필요하다(client.ts가 자동으로 붙임).
+    - 로그인 없이 부른다. 단 POST `/api/auth/password/change`는 로그인이 필요하다(서버가 확인, 없으면 401 LOGIN_REQUIRED).
+      POST는 CSRF 헤더(`X-XSRF-TOKEN`)가 필요하다(client.ts가 자동으로 붙임).
     - 성공 문구는 화면이 보여 주고, 서버 `message`는 null이다.
     - 이메일은 서버가 앞뒤 공백을 지우고 소문자로 바꿔 쓴다('+' 별칭·마침표는 그대로). 비밀번호는 trim하지 않는다.
     - JSON 형식 오류나 자료형이 안 맞는 값(예: requestId에 문자)도 INVALID_INPUT이고, 이때 fieldErrors는 [].
@@ -24,11 +25,23 @@ info:
     - 키가 없는 제공자는 그 제공자의 실패 코드(예: NAVER_LOGIN_FAILED)를 준다. 다른 제공자는 그대로 쓸 수 있다.
     - 사용자가 제공자 화면에서 취소하면(콜백에 `error=access_denied`) 화면이 처리하고 서버를 부르지 않는다.
 
+    ## 비밀번호 재설정·변경 흐름 (ACC-04)
+    1. 재설정: POST `/api/auth/password-reset/verification-codes`(이메일) → 메일로 받은 6자리 번호로
+       POST `/api/auth/password-reset/verification-codes/confirm` → confirmToken(5분·1회) →
+       POST `/api/auth/password-reset`(이메일·확인값·새 비밀번호·확인).
+    2. 번호 받기 응답은 계정이 있든 없든(없는 이메일·소셜·탈퇴 처리 중 포함) 같은 모양이고, 요청 제한도 똑같이 걸린다.
+       메일은 활성 이메일 회원에게만, 응답과 따로 보낸다(도착이 늦을 수 있음). 화면은 항상 같은 결과 문구를 보여 준다.
+    3. 재설정·변경이 성공하면 그 회원의 모든 로그인(지금 기기 포함)과 열린 실시간 연결이 끝난다.
+       요청을 보낸 세션이 그 회원이면 그 세션도 끝나고 CSRF 토큰이 바뀐다. 자동 로그인은 없다.
+    4. 새 비밀번호가 현재 비밀번호와 같아서 거절되면, 확인값은 5분 안에 다시 쓸 수 있다.
+    5. 가입 번호와 재설정 번호는 서로 쓸 수 없다.
+    - 변경(POST `/api/auth/password/change`)은 현재 비밀번호·새 비밀번호·확인을 보낸다. 회원은 로그인 세션으로만 정한다.
+
     ## 이 파일에서 쓰는 A 파트 에러 코드
     | 상수 | HTTP 상태 | 문구 | 기능 ID |
     |---|---|---|---|
     | VERIFICATION_SEND_FAILED | 502 | 인증번호를 보내지 못했어요. 다시 시도해 주세요. | ACC-01-02 |
-    | VERIFICATION_REQUEST_LIMITED | 429 | 잠시 후 다시 요청해 주세요. | ACC-01-02 |
+    | VERIFICATION_REQUEST_LIMITED | 429 | 잠시 후 다시 요청해 주세요. | ACC-01-02·ACC-04-02 |
     | VERIFICATION_CODE_MISMATCH | 400 | 인증번호가 일치하지 않아요. | ACC-01-03 |
     | VERIFICATION_EXPIRED | 400 | 인증 시간이 지났어요. 번호를 다시 받아 주세요. | ACC-01-03·04 |
     | VERIFICATION_ATTEMPTS_EXCEEDED | 400 | 입력 횟수를 초과했어요. 인증번호를 다시 받아 주세요. | ACC-01-03 |
@@ -39,9 +52,16 @@ info:
     | NAVER_LOGIN_FAILED | 400 | 네이버 로그인에 실패했어요. 다시 시도해 주세요. | ACC-03-01 |
     | GOOGLE_LOGIN_FAILED | 400 | 구글 로그인에 실패했어요. 다시 시도해 주세요. | ACC-03-01 |
     | SOCIAL_SIGNUP_EXPIRED | 400 | 가입 확인 시간이 지났어요. 로그인을 다시 진행해 주세요. | ACC-03-02 |
+    | CURRENT_PASSWORD_MISMATCH | 400 | 현재 비밀번호가 일치하지 않아요. | ACC-04-01 |
+    | PASSWORD_SAME_AS_CURRENT | 400 | 현재 비밀번호와 다른 비밀번호를 입력해 주세요. | ACC-04-01·03 |
+    | RESET_CODE_MISMATCH | 400 | 인증번호를 확인해 주세요. | ACC-04-03 |
+    | RESET_EXPIRED | 400 | 인증 시간이 지났어요. 처음부터 다시 진행해 주세요. | ACC-04-03 (입력 횟수 초과·확인값 만료·재사용 포함) |
+    | PASSWORD_CHANGE_FAILED | 409 | 비밀번호를 변경하지 못했어요. 다시 시도해 주세요. | ACC-04-03 |
+    | RESET_MAIL_UNAVAILABLE | 503 | 현재 인증 메일을 보내기 어려워요. 잠시 후 다시 시도해 주세요. | ACC-04-02 |
 
     탈퇴 계정 로그인은 공통 ACCOUNT_UNAVAILABLE(비밀번호가 맞을 때만).
     탈퇴한 소셜 회원의 소셜 로그인·최초 가입도 공통 ACCOUNT_UNAVAILABLE.
+    비밀번호 변경의 비로그인은 공통 LOGIN_REQUIRED(401), 탈퇴 처리 중 회원은 공통 ACCOUNT_UNAVAILABLE(403).
 
     ## 필드 오류 (INVALID_INPUT의 fieldErrors)
     | field | 문구 | 화면 칸 |
@@ -49,7 +69,7 @@ info:
     | email | 이메일 주소를 확인해 주세요. (로그인은 "이메일 또는 비밀번호를 확인해 주세요.") | 이메일 |
     | password | 비밀번호는 영문·숫자·특수문자를 모두 포함해 8~64자로 입력해 주세요. (로그인은 "이메일 또는 비밀번호를 확인해 주세요.") | 비밀번호 |
     | nickname | 닉네임은 한글·영문·숫자·밑줄로 2~12자 입력해 주세요. (소셜 가입에서 비었으면 "사용할 닉네임을 입력해 주세요.") | 닉네임 |
-    | code | 인증번호가 일치하지 않아요. (소셜 callback은 "입력값을 확인해 주세요.") | 인증번호 (소셜 callback은 화면이 들고 있는 값, 칸 없음) |
+    | code | 인증번호가 일치하지 않아요. (재설정 confirm의 형식 오류도 같은 문구, 화면은 6자리 숫자일 때만 보냄. 소셜 callback은 "입력값을 확인해 주세요.") | 인증번호 (소셜 callback은 화면이 들고 있는 값, 칸 없음) |
     | state | 입력값을 확인해 주세요. | (소셜 callback, 화면이 들고 있는 값, 칸 없음) |
     | returnTo | 입력값을 확인해 주세요. (500자 초과) | (소셜 start, 화면이 들고 있는 값, 칸 없음) |
     | requestId | 입력값을 확인해 주세요. | (화면이 들고 있는 값, 칸 없음) |
@@ -57,12 +77,18 @@ info:
     | requiredAgreed | 입력값을 확인해 주세요. | 필수 확인 체크 |
     | passwordConfirmed | 비밀번호가 일치하지 않아요. | 비밀번호 확인 |
     | nicknameAllowed | 사용할 수 없는 닉네임이에요. | 닉네임 |
+    | currentPassword | 입력값을 확인해 주세요. (비었거나 64자 초과) | 현재 비밀번호 (변경) |
+    | newPassword | 비밀번호는 영문·숫자·특수문자를 모두 포함해 8~64자로 입력해 주세요. | 새 비밀번호 (재설정·변경) |
+    | newPasswordConfirmed | 새 비밀번호와 확인값이 일치하지 않아요. | 새 비밀번호 확인 (재설정·변경) |
 
     ## 화면 전용 문구 (ErrorCode 없음)
     - 가입이 500·네트워크 오류일 때: "가입을 완료하지 못했어요. 다시 시도해 주세요."
     - 로그아웃 실패(500·네트워크 오류): "로그아웃을 완료하지 못했어요. 다시 시도해 주세요." (로그인 상태를 비우지 않음)
     - 소셜 취소(콜백에 `error=access_denied`): "{제공자} 로그인을 취소했어요." (예: "네이버 로그인을 취소했어요.")
     - 소셜 콜백에 그 밖의 `error` 값: "{제공자} 로그인에 실패했어요. 다시 시도해 주세요." (서버 *_LOGIN_FAILED 문구와 같은 글자)
+    - 재설정 번호 받기 성공(계정 유무와 상관없이): "입력한 이메일로 재설정이 가능한 경우 인증번호를 보냈어요. 메일함을 확인해 주세요."
+    - 재설정·변경 성공: "비밀번호 변경 완료. 다시 로그인해 주세요."
+    - 변경 제출 전 안내: "변경하면 모든 기기에서 로그아웃돼요."
 
 servers:
   - url: http://localhost:8080
@@ -73,8 +99,11 @@ tags:
     description: "가입·로그인 (ACC-01·02)"
   - name: oauth
     description: "소셜(카카오·네이버·구글) 로그인·최초 가입 (ACC-03)"
+  - name: password
+    description: "비밀번호 재설정·변경 (ACC-04)"
 
 # /api/auth/**는 로그인 없이 부르는 주소라 인증 요구가 없다 (SecurityConfig permitAll)
+# 단 POST /api/auth/password/change는 서비스가 로그인을 확인하므로 operation에서 sessionCookie로 덮어쓴다
 security: []
 
 paths:
@@ -851,6 +880,276 @@ paths:
         '500':
           $ref: './common.yaml#/components/responses/InternalServerError'
 
+  /api/auth/password-reset/verification-codes:
+    post:
+      tags: [password]
+      operationId: sendPasswordResetCode
+      summary: "ACC-04-02 비밀번호 재설정 인증번호 받기·다시 받기"
+      description: |
+        입력한 이메일로 재설정용 6자리 숫자 인증번호를 보낸다(5분 유효). 용도는 재설정(RESET_PASSWORD)으로 정해져 있다.
+        - 계정이 있든 없든(없는 이메일·소셜 회원·탈퇴 처리 중 포함) 요청 제한 검사·번호 저장·응답 모양이 같다.
+          화면은 항상 "입력한 이메일로 재설정이 가능한 경우 인증번호를 보냈어요. 메일함을 확인해 주세요."를 보여 준다.
+        - 메일은 활성 이메일 회원에게만, 저장이 끝난 뒤 응답과 따로 보낸다(도착이 늦을 수 있음).
+          발송 실패는 응답에 나타나지 않는다(가입과 달리 502 VERIFICATION_SEND_FAILED 없음).
+        - 다시 받으면 이전 재설정 번호는 무효가 된다. 번호 원문은 저장하지 않고(HMAC만), 요청 IP는 해시로만 저장한다.
+        - 서버에 메일 설정이 없으면 누구에게나 503 RESET_MAIL_UNAVAILABLE(가장 먼저 검사, 번호를 만들지 않음).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationSendRequest'
+            example:
+              email: "user@example.com"
+      responses:
+        '200':
+          description: "접수 성공(계정 유무와 상관없이 같은 모양). 화면은 05:00 타이머와 60초 재발송 대기를 시작한다"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/VerificationSendResponse'
+              examples:
+                OK:
+                  $ref: '#/components/examples/PasswordResetCodeSent'
+        '400':
+          description: "입력값 오류 (INVALID_INPUT: email)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                INVALID_INPUT:
+                  $ref: '#/components/examples/InvalidEmail'
+        '403':
+          $ref: '#/components/responses/CsrfTokenInvalid'
+        '429':
+          description: |
+            요청 제한 (VERIFICATION_REQUEST_LIMITED). 원인: 재발송 60초 안, 이메일 시간당 5회(재설정 번호끼리), IP 시간당 30회(가입 번호와 합쳐서).
+            여러 개에 걸리면 가장 늦은 시각 기준. 계정이 없는 이메일도 똑같이 걸린다.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                VERIFICATION_REQUEST_LIMITED:
+                  $ref: '#/components/examples/VerificationRequestLimited'
+        '503':
+          description: "서버에 메일 설정이 없음 (RESET_MAIL_UNAVAILABLE). 누구에게나 같은 응답이고 번호를 만들지 않는다"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                RESET_MAIL_UNAVAILABLE:
+                  $ref: '#/components/examples/ResetMailUnavailable'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalServerError'
+
+  /api/auth/password-reset/verification-codes/confirm:
+    post:
+      tags: [password]
+      operationId: confirmPasswordResetCode
+      summary: "ACC-04-03 비밀번호 재설정 인증번호 확인"
+      description: |
+        받기 응답의 requestId와 메일로 받은 번호를 확인한다. 성공하면 재설정 때 보낼 일회 확인값(5분·1회)을 준다.
+        - 최신 발송 번호만 유효하다. 만료됐거나 다시 받아 무효가 된 번호, 없는 requestId, 가입 용도 번호는 RESET_EXPIRED.
+        - 발급건당 오입력 5회면 번호를 폐기한다(5회째 응답부터 RESET_EXPIRED). 재발송 제한은 초기화하지 않는다.
+        - 번호가 틀리면 RESET_CODE_MISMATCH(오입력 횟수가 남음).
+        - code 형식 오류(6자리 숫자 아님)는 INVALID_INPUT이고 문구는 "인증번호가 일치하지 않아요."(가입과 같음). 화면은 6자리 숫자일 때만 보낸다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationConfirmRequest'
+            example:
+              requestId: 1
+              code: "012345"
+      responses:
+        '200':
+          description: "인증 성공. confirmToken은 화면 메모리에만 두고 재설정 요청에 보낸다"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/VerificationConfirmResponse'
+              examples:
+                OK:
+                  $ref: '#/components/examples/PasswordResetCodeConfirmed'
+        '400':
+          description: "번호 불일치(RESET_CODE_MISMATCH), 만료·입력 횟수 초과(RESET_EXPIRED), 입력값 오류(INVALID_INPUT: requestId·code)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                RESET_CODE_MISMATCH:
+                  $ref: '#/components/examples/ResetCodeMismatch'
+                RESET_EXPIRED:
+                  $ref: '#/components/examples/ResetExpired'
+                INVALID_INPUT:
+                  $ref: '#/components/examples/InvalidResetCode'
+        '403':
+          $ref: '#/components/responses/CsrfTokenInvalid'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalServerError'
+
+  /api/auth/password-reset:
+    post:
+      tags: [password]
+      operationId: resetPassword
+      summary: "ACC-04-03 새 비밀번호 저장 (재설정)"
+      description: |
+        확인값으로 새 비밀번호를 저장한다. 모든 입력을 서버에서 다시 검사한다.
+        - 확인값 소비와 비밀번호 저장은 한 번에 처리된다. 같은 이메일·재설정 용도의 최신 확인값만 쓸 수 있고,
+          만료·사용됨·다시 받아 무효·가입 확인값이면 RESET_EXPIRED.
+        - 새 비밀번호가 현재 비밀번호와 같으면 PASSWORD_SAME_AS_CURRENT이고 전체가 취소되어 확인값은 5분 안에 다시 쓸 수 있다.
+        - 확인값은 맞았지만 활성 이메일 회원이 없으면(그사이 탈퇴 처리 등) PASSWORD_CHANGE_FAILED. 이때도 전체가 취소된다.
+        - 성공하면 그 회원의 모든 로그인(서버 세션)과 열린 실시간 연결이 끝난다. 요청한 세션이 그 회원이면 그 세션도 끝나고 CSRF 토큰이 바뀐다.
+          비로그인이나 다른 회원의 세션은 건드리지 않는다. 자동 로그인 없음.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+            example:
+              email: "user@example.com"
+              confirmToken: "…"
+              newPassword: "…"
+              newPasswordConfirm: "…"
+      responses:
+        '200':
+          description: "재설정 완료. data는 null. 화면은 \"비밀번호 변경 완료. 다시 로그인해 주세요.\" 뒤 로그인 화면으로 보낸다"
+          headers:
+            Set-Cookie:
+              description: "요청한 세션이 그 회원이었을 때만 SESSION 만료 쿠키와 새 XSRF-TOKEN 쿠키가 온다"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: 'null'
+              examples:
+                OK:
+                  $ref: '#/components/examples/OkNoData'
+        '400':
+          description: "확인값 만료·사용됨(RESET_EXPIRED), 현재와 같은 비밀번호(PASSWORD_SAME_AS_CURRENT), 입력값 오류(INVALID_INPUT: email·confirmToken·newPassword·newPasswordConfirmed)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                RESET_EXPIRED:
+                  $ref: '#/components/examples/ResetExpired'
+                PASSWORD_SAME_AS_CURRENT:
+                  $ref: '#/components/examples/PasswordSameAsCurrent'
+                INVALID_INPUT:
+                  $ref: '#/components/examples/InvalidPasswordReset'
+        '403':
+          $ref: '#/components/responses/CsrfTokenInvalid'
+        '409':
+          description: "확인값은 맞았지만 비밀번호를 바꿀 활성 이메일 회원이 없음 (PASSWORD_CHANGE_FAILED). 확인값 소비도 취소된다"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                PASSWORD_CHANGE_FAILED:
+                  $ref: '#/components/examples/PasswordChangeFailed'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalServerError'
+
+  /api/auth/password/change:
+    post:
+      tags: [password]
+      operationId: changePassword
+      summary: "ACC-04-01 로그인 상태 비밀번호 변경"
+      description: |
+        로그인한 회원이 현재 비밀번호를 확인하고 새 비밀번호로 바꾼다. 회원은 로그인 세션으로만 정한다(회원 ID를 받지 않음).
+        - 주소는 `/api/auth/**`라 보안 설정은 열려 있지만, 서비스가 로그인을 확인한다(비로그인이면 401 LOGIN_REQUIRED).
+        - 현재 비밀번호가 틀리면 CURRENT_PASSWORD_MISMATCH. 소셜 회원(서비스 비밀번호 없음)도 같은 오류.
+        - 새 비밀번호가 현재와 같으면 PASSWORD_SAME_AS_CURRENT.
+        - 성공하면 지금 기기를 포함한 그 회원의 모든 로그인과 열린 실시간 연결이 끝나고 CSRF 토큰이 바뀐다. 자동 로그인 없음.
+        - 화면은 제출 전에 "변경하면 모든 기기에서 로그아웃돼요."를 보여 준다.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+            example:
+              currentPassword: "…"
+              newPassword: "…"
+              newPasswordConfirm: "…"
+      responses:
+        '200':
+          description: "변경 완료. data는 null. 화면은 \"비밀번호 변경 완료. 다시 로그인해 주세요.\" 뒤 로그인 화면으로 보낸다"
+          headers:
+            Set-Cookie:
+              description: "SESSION 만료 쿠키와 새 XSRF-TOKEN 쿠키가 온다"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: 'null'
+              examples:
+                OK:
+                  $ref: '#/components/examples/OkNoData'
+        '400':
+          description: "현재 비밀번호 불일치(CURRENT_PASSWORD_MISMATCH), 현재와 같은 비밀번호(PASSWORD_SAME_AS_CURRENT), 입력값 오류(INVALID_INPUT: currentPassword·newPassword·newPasswordConfirmed)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                CURRENT_PASSWORD_MISMATCH:
+                  $ref: '#/components/examples/CurrentPasswordMismatch'
+                PASSWORD_SAME_AS_CURRENT:
+                  $ref: '#/components/examples/PasswordSameAsCurrent'
+                INVALID_INPUT:
+                  $ref: '#/components/examples/InvalidPasswordChange'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: "탈퇴 처리 중 회원(ACCOUNT_UNAVAILABLE) 또는 CSRF 토큰 오류(CSRF_TOKEN_INVALID)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                ACCOUNT_UNAVAILABLE:
+                  $ref: '#/components/examples/AccountUnavailable'
+                CSRF_TOKEN_INVALID:
+                  $ref: '#/components/examples/CsrfTokenInvalid'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalServerError'
+
 components:
   schemas:
     VerificationSendRequest:
@@ -1061,6 +1360,52 @@ components:
           const: true
           description: "필수 확인 체크. true가 아니면 오류 \"입력값을 확인해 주세요.\""
 
+    PasswordResetRequest:
+      type: object
+      description: "ACC-04-03 새 비밀번호 저장(재설정) 입력. 이메일·비밀번호 규칙은 가입과 같다. 화면 검사와 같은 규칙을 서버에서 다시 검사한다"
+      required: [email, confirmToken, newPassword]
+      properties:
+        email:
+          type: string
+          minLength: 1
+          maxLength: 254
+          pattern: '^[A-Za-z0-9._%+\-]+@[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?)+$'
+          description: "번호를 받은 이메일과 같은 값. 서버가 앞뒤 공백 제거·소문자로 바꾼 뒤 검사. 오류: \"이메일 주소를 확인해 주세요.\""
+        confirmToken:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: "재설정 인증번호 확인 응답의 confirmToken. 비었거나 100자 초과면 오류 \"입력값을 확인해 주세요.\", 만료·사용됨이면 RESET_EXPIRED"
+        newPassword:
+          type: string
+          pattern: '^(?=.*[A-Za-z])(?=.*[0-9])(?=.*[!-/:-@\[-`{-~])[!-~]{8,64}$'
+          description: "8~64자, ASCII 가시문자만(공백·한글 불가), 영문·숫자·특수문자 모두 포함. trim하지 않고 초과값은 자르지 않음. 오류: \"비밀번호는 영문·숫자·특수문자를 모두 포함해 8~64자로 입력해 주세요.\""
+        newPasswordConfirm:
+          type: string
+          description: |
+            칸 자체 검사는 없음. newPassword와 맞지 않으면 newPasswordConfirmed 필드 오류 "새 비밀번호와 확인값이 일치하지 않아요."
+            (newPassword가 있고 newPasswordConfirm과 완전히 같을 때만 통과. trim하지 않는다)
+
+    PasswordChangeRequest:
+      type: object
+      description: "ACC-04-01 로그인 상태 비밀번호 변경 입력. 회원 ID는 받지 않고 로그인 세션에서만 정한다. 새 비밀번호 규칙은 가입과 같다"
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: "현재 비밀번호. 맞는지만 비교하고 형식은 검사하지 않는다. trim하지 않음. 비었거나(공백만 포함) 64자 초과면 비교 없이 오류 \"입력값을 확인해 주세요.\", 틀리면 CURRENT_PASSWORD_MISMATCH"
+        newPassword:
+          type: string
+          pattern: '^(?=.*[A-Za-z])(?=.*[0-9])(?=.*[!-/:-@\[-`{-~])[!-~]{8,64}$'
+          description: "8~64자, ASCII 가시문자만(공백·한글 불가), 영문·숫자·특수문자 모두 포함. trim하지 않고 초과값은 자르지 않음. 오류: \"비밀번호는 영문·숫자·특수문자를 모두 포함해 8~64자로 입력해 주세요.\""
+        newPasswordConfirm:
+          type: string
+          description: |
+            칸 자체 검사는 없음. newPassword와 맞지 않으면 newPasswordConfirmed 필드 오류 "새 비밀번호와 확인값이 일치하지 않아요."
+            (newPassword가 있고 newPasswordConfirm과 완전히 같을 때만 통과. trim하지 않는다)
+
   parameters:
     OAuthProvider:
       name: provider
@@ -1104,6 +1449,150 @@ components:
           code: "SOCIAL_SIGNUP_EXPIRED"
           fieldErrors: []
         message: "가입 확인 시간이 지났어요. 로그인을 다시 진행해 주세요."
+    PasswordResetCodeSent:
+      summary: "재설정 인증번호 접수 (계정 유무와 상관없이 같은 모양)"
+      value:
+        success: true
+        data:
+          requestId: 1
+          expiresInSeconds: 300
+          resendAfterSeconds: 60
+        message: null
+    PasswordResetCodeConfirmed:
+      summary: "재설정 인증번호 확인 성공"
+      value:
+        success: true
+        data:
+          confirmToken: "…"
+          confirmExpiresInSeconds: 300
+        message: null
+    OkNoData:
+      summary: "성공, data 없음"
+      value:
+        success: true
+        data: null
+        message: null
+    InvalidEmail:
+      summary: "이메일 형식 오류"
+      value:
+        success: false
+        data:
+          code: "INVALID_INPUT"
+          fieldErrors:
+            - field: "email"
+              message: "이메일 주소를 확인해 주세요."
+        message: "입력값을 확인해 주세요."
+    InvalidResetCode:
+      summary: "인증번호 형식 오류 (6자리 숫자 아님, 가입과 같은 문구)"
+      value:
+        success: false
+        data:
+          code: "INVALID_INPUT"
+          fieldErrors:
+            - field: "code"
+              message: "인증번호가 일치하지 않아요."
+        message: "입력값을 확인해 주세요."
+    InvalidPasswordReset:
+      summary: "재설정 입력값 오류"
+      value:
+        success: false
+        data:
+          code: "INVALID_INPUT"
+          fieldErrors:
+            - field: "newPassword"
+              message: "비밀번호는 영문·숫자·특수문자를 모두 포함해 8~64자로 입력해 주세요."
+            - field: "newPasswordConfirmed"
+              message: "새 비밀번호와 확인값이 일치하지 않아요."
+        message: "입력값을 확인해 주세요."
+    InvalidPasswordChange:
+      summary: "변경 입력값 오류"
+      value:
+        success: false
+        data:
+          code: "INVALID_INPUT"
+          fieldErrors:
+            - field: "currentPassword"
+              message: "입력값을 확인해 주세요."
+            - field: "newPasswordConfirmed"
+              message: "새 비밀번호와 확인값이 일치하지 않아요."
+        message: "입력값을 확인해 주세요."
+    VerificationRequestLimited:
+      summary: "인증번호 요청 제한"
+      value:
+        success: false
+        data:
+          code: "VERIFICATION_REQUEST_LIMITED"
+          fieldErrors: []
+        message: "잠시 후 다시 요청해 주세요."
+    ResetMailUnavailable:
+      summary: "재설정 메일 설정 없음"
+      value:
+        success: false
+        data:
+          code: "RESET_MAIL_UNAVAILABLE"
+          fieldErrors: []
+        message: "현재 인증 메일을 보내기 어려워요. 잠시 후 다시 시도해 주세요."
+    ResetCodeMismatch:
+      summary: "재설정 인증번호 불일치"
+      value:
+        success: false
+        data:
+          code: "RESET_CODE_MISMATCH"
+          fieldErrors: []
+        message: "인증번호를 확인해 주세요."
+    ResetExpired:
+      summary: "재설정 인증 만료 (번호·확인값 만료, 입력 횟수 초과, 확인값 재사용)"
+      value:
+        success: false
+        data:
+          code: "RESET_EXPIRED"
+          fieldErrors: []
+        message: "인증 시간이 지났어요. 처음부터 다시 진행해 주세요."
+    PasswordSameAsCurrent:
+      summary: "현재 비밀번호와 같은 새 비밀번호"
+      value:
+        success: false
+        data:
+          code: "PASSWORD_SAME_AS_CURRENT"
+          fieldErrors: []
+        message: "현재 비밀번호와 다른 비밀번호를 입력해 주세요."
+    CurrentPasswordMismatch:
+      summary: "현재 비밀번호 불일치 (소셜 회원 포함)"
+      value:
+        success: false
+        data:
+          code: "CURRENT_PASSWORD_MISMATCH"
+          fieldErrors: []
+        message: "현재 비밀번호가 일치하지 않아요."
+    PasswordChangeFailed:
+      summary: "비밀번호를 바꿀 활성 이메일 회원 없음"
+      value:
+        success: false
+        data:
+          code: "PASSWORD_CHANGE_FAILED"
+          fieldErrors: []
+        message: "비밀번호를 변경하지 못했어요. 다시 시도해 주세요."
+    AccountUnavailable:
+      summary: "탈퇴 처리 중 회원"
+      value:
+        success: false
+        data:
+          code: "ACCOUNT_UNAVAILABLE"
+          fieldErrors: []
+        message: "이용할 수 없는 계정이에요."
+    CsrfTokenInvalid:
+      summary: "CSRF 토큰 없음·불일치"
+      value:
+        success: false
+        data:
+          code: "CSRF_TOKEN_INVALID"
+          fieldErrors: []
+        message: "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."
+
+  # operation의 security는 이 파일 안 이름만 가리킬 수 있어 common.yaml 정의를 그대로 불러온다 (POST /api/auth/password/change)
+  securitySchemes:
+    sessionCookie:
+      $ref: './common.yaml#/components/securitySchemes/sessionCookie'
 
   headers:
     RetryAfter:
