@@ -9,6 +9,7 @@ import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
 import com.planmate.trip.repository.TripDayRepository;
 import com.planmate.trip.repository.TripRepository;
+import com.planmate.participant.service.ParticipantService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -46,6 +47,9 @@ class TripServiceBasicInfoTest {
     private CityService cityService;
     @Mock
     private DuplicateRequestChecker duplicateRequestChecker;
+
+    @Mock
+    private ParticipantService participantService;
 
     @InjectMocks
     private TripService tripService;

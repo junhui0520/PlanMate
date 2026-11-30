@@ -138,10 +138,12 @@ paths:
           $ref: './common.yaml#/components/responses/Unauthorized'
         '404':
           description: |
-            들어갈 수 없음 (RESOURCE_NOT_ACCESSIBLE): 없는 여행, 참여가 끝난(나가기·내보내기) 여행, 휴지통에 있는 여행.
-            화면은 창(팝업)으로 "이 여행에 더 이상 접근할 수 없어요."를 띄우고 [확인]을 누르면 내 여행 목록으로 이동해 목록을 새로 불러온다.
-            휴지통 여행을 참여자("소유자가 삭제한 여행이에요.")·소유자(휴지통 화면으로 안내)로 나누는 응답은 A 파트와 정하는 중이라
-            정해지면 이 약속에 더한다.
+            들어갈 수 없음. code로 화면 동작을 나눈다 (12/01 A와 정함).
+            - RESOURCE_NOT_ACCESSIBLE: 참여 중이 아님(없는 여행, 참여가 끝난(나가기·내보내기) 여행). 참여자가 아니면 휴지통인지도 알려 주지 않는다.
+              화면은 창(팝업)으로 "이 여행에 더 이상 접근할 수 없어요."를 띄우고 [확인]을 누르면 내 여행 목록으로 이동해 목록을 새로 불러온다.
+            - TRIP_DELETED_BY_OWNER: 참여 중인데 소유자가 휴지통으로 옮긴 여행(편집·조회 참여자).
+              화면은 창(팝업)으로 "소유자가 삭제한 여행이에요."를 띄우고 [확인]을 누르면 내 여행 목록으로 이동한다.
+            - TRIP_IN_TRASH: 내가 소유자인 휴지통 여행. 화면은 창 없이 바로 휴지통 화면(/trips/trash)으로 이동한다(message는 화면에 쓰지 않음).
           content:
             application/json:
               schema:
@@ -154,6 +156,20 @@ paths:
                       code: "RESOURCE_NOT_ACCESSIBLE"
                       fieldErrors: []
                     message: "이미 삭제되었거나 볼 수 없는 내용이에요."
+                TRIP_DELETED_BY_OWNER:
+                  value:
+                    success: false
+                    data:
+                      code: "TRIP_DELETED_BY_OWNER"
+                      fieldErrors: []
+                    message: "소유자가 삭제한 여행이에요."
+                TRIP_IN_TRASH:
+                  value:
+                    success: false
+                    data:
+                      code: "TRIP_IN_TRASH"
+                      fieldErrors: []
+                    message: "휴지통에 있는 여행이에요."
 
     patch:
       tags: [trip]

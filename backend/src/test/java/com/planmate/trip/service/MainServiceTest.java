@@ -6,6 +6,7 @@ import com.planmate.trip.dto.MainResponse.UpcomingTrip;
 import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
 import com.planmate.trip.repository.TripRepository;
+import com.planmate.participant.service.ParticipantService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -38,6 +39,9 @@ class MainServiceTest {
     @Mock
     private CityService cityService;
 
+    @Mock
+    private ParticipantService participantService;
+
     @InjectMocks
     private MainService mainService;
 
@@ -58,6 +62,18 @@ class MainServiceTest {
         assertThat(upcoming.traveling()).isFalse();
         assertThat(upcoming.myRole()).isEqualTo(Role.EDITOR);
         assertThat(upcoming.cityName()).isEqualTo("서울");
+    }
+
+    @Test
+    void 메인은_A에게_받은_내_여행과_역할로_고른다() {
+        Trip trip = trip(5L, today.plusDays(3), today.plusDays(4));
+        given(participantService.findMyTripRoles(7L)).willReturn(Map.of(5L, Role.VIEWER));
+        givenTrips(trip);
+
+        UpcomingTrip upcoming = mainService.getMain(7L).upcomingTrip();
+
+        assertThat(upcoming.tripId()).isEqualTo(5L);
+        assertThat(upcoming.myRole()).isEqualTo(Role.VIEWER);
     }
 
     @Test

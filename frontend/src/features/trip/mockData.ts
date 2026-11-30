@@ -196,6 +196,10 @@ export async function mockCreateTrip(request: TripCreateRequest): Promise<TripCr
 // 주소를 /trips/999처럼 바꾸면 "이 여행에 더 이상 접근할 수 없어요." 창을 볼 수 있다
 export async function mockGetTripDetail(tripId: number): Promise<TripDetailResponse> {
   await wait(500);
+  // 휴지통으로 옮긴 가짜 여행: 가짜 데이터의 내 여행 삭제는 소유자만 되므로 소유자 응답 (TRP-02-02)
+  if (mockTrashed.has(tripId)) {
+    throw new ApiError(404, 'TRIP_IN_TRASH', [], '휴지통에 있는 여행이에요.');
+  }
   const trip = mockTrips().find((t) => t.tripId === tripId);
   const index = MOCK_CITIES.findIndex((c) => c.nameKo === trip?.cityName);
   if (!trip || index < 0) {
