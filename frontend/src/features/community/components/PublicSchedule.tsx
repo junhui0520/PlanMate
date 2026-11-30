@@ -59,6 +59,9 @@ function SegmentRow({ segment }: { segment: PublicSegment }) {
   )
 }
 
+// 구글 장소 이름을 다시 받지 못했을 때 (PLC-05-02와 같은 문구)
+const PLACE_NAME_FAIL = '장소 정보를 불러오지 못했어요.'
+
 // PUB-04-02 지도 로딩 실패 문구 (C 기본 문구 대신 기능정의서 PUB-04-02 문구)
 const MAP_LOAD_FAIL_MESSAGE = '지도를 불러오지 못했어요. 일정은 계속 볼 수 있어요.'
 
@@ -75,13 +78,13 @@ function toPins(schedule: PublicDay[]): MapPin[] {
       id: pinId(d.dayNo, place.order),
       order: place.order,
       day: d.dayNo,
-      placeName: place.name,
+      placeName: place.name ?? PLACE_NAME_FAIL,
       lat: place.lat,
       lng: place.lng,
       startTime: place.startTime,
       endTime: place.endTime,
       isRequired: false, // 필수 방문 표시는 공개하지 않음(PUB-01-02 공개 허용 목록에 없음)
-      placeKey: null, // TODO(B 시간표 읽기 후): 같은 장소를 핀 하나로 묶게 "provider:placeId"(예: "GOOGLE:장소ID")로 채움
+      placeKey: place.placeKey, // 같은 장소를 핀 하나로 묶는 "provider:placeId"(예: "GOOGLE:장소ID")
     })),
   )
 }
@@ -158,7 +161,7 @@ export default function PublicSchedule({ schedule, mapProvider }: PublicSchedule
                 >
                   <span className="post-place__no">{place.order}</span>
                   <span>
-                    <span className="post-place__name">{place.name}</span>
+                    <span className="post-place__name">{place.name ?? PLACE_NAME_FAIL}</span>
                     <span className="post-place__sub">{placeLine(place)}</span>
                   </span>
                 </button>

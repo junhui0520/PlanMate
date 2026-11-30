@@ -1,8 +1,14 @@
 package com.planmate.community.service;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +23,11 @@ import com.planmate.community.dto.CloneRequest;
 import com.planmate.community.dto.CloneResponse;
 import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PublicPostRepository;
+import com.planmate.schedule.dto.CandidateAddRequest;
+import com.planmate.schedule.dto.ScheduleSaveRequest;
+import com.planmate.schedule.dto.TimetableResponse;
+import com.planmate.schedule.service.CandidateService;
+import com.planmate.schedule.service.ScheduleSaveService;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.dto.TripCreateRequest;
 import com.planmate.trip.dto.TripCreationCheckResponse;
@@ -31,6 +42,10 @@ import lombok.RequiredArgsConstructor;
  * - 복사 안 함: 날짜·경비·메모·참여자·좋아요·댓글·고정·필수 표시·체크리스트·AI 조건
  * - 복제 원본 게시물 ID는 저장하지 않는다(11/23 결정, PUB-07-02·03). 복제 수도 세지 않는다.
  * 권한: 로그인한 정상 회원(이용 제한 회원 불가).
+ * 순서: 원래 여행 시간표 읽기(B) → 새 여행 만들기(B TripService) → 장소를 공동 후보로 추가(B CandidateService)
+ *       → 방문을 시간표에 배치(B ScheduleSaveService, ADD). 모두 한 트랜잭션이라 중간에 실패하면 새 여행도 남지 않는다.
+ * TODO(C·B): 새 여행 구간 경로 조회(RTE-02-01 RouteService.requestSegments)는 B 일정 저장이 C 구간 조회를 부르게 되면
+ *            그쪽에서 함께 된다(B ScheduleSaveService의 TODO). D가 따로 부르지 않는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -44,6 +59,9 @@ public class TripCloneService {
     private final AccountStatusChecker accountStatusChecker;
     private final DuplicateRequestChecker duplicateRequestChecker;
     private final TripService tripService; // B: 여행 생성·생성 가능 확인·여행 기본 정보
+    private final PublicScheduleReader publicScheduleReader; // B: 원래 여행 시간표
+    private final CandidateService candidateService; // B: 공동 후보 추가 (PLC-05-01)
+    private final ScheduleSaveService scheduleSaveService; // B: 일정 저장 (SCH-06-01)
 
     /**
      * PUB-07-01 복제 창을 열 때: 게시물이 지금 보이는지 + "내 여행 n/3".
@@ -85,31 +103,62 @@ public class TripCloneService {
         if (cityId == null || travelMode == null) {
             throw new BusinessException(ErrorCode.CLONE_FAILED);
         }
-        // TODO(B에 요청): 일정 복사 함수가 아직 없다. 빈 여행이 생기지 않게, 생기기 전까지는
-        //   여행을 만들기 전에 "여행을 복제하지 못했어요. 다시 시도해 주세요."(CLONE_FAILED)로 멈춘다.
-        if (!canCopySchedule()) {
+        // 원래 여행의 현재 시간표. 방문 일정이 없으면(게시 뒤 모두 지움) 빈 여행을 만들지 않고 복제 실패로 멈춘다
+        TimetableResponse timetable = publicScheduleReader.readTimetable(post.getTripId());
+        if (!PublicScheduleReader.hasVisits(timetable)) {
             throw new BusinessException(ErrorCode.CLONE_FAILED);
         }
 
         // B의 공통 여행 생성: 새 비공개 여행, 복제한 회원이 소유자, 이동수단은 공개본 그대로
+        //   (날짜 범위·3개 제한 거절은 B 문구 그대로 나간다)
         Long newTripId = tripService.create(new TripCreateRequest(req.requestKey(), post.getPostTitle(), cityId,
                 req.startDate(), endDate, req.peopleCount()), memberId, travelMode).tripId();
 
-        // TODO(B에 요청): 원래 여행의 저장된 시간표(공개 허용 값: N일차·순서·방문시간·체류시간·장소)를 읽어
-        //   1) 공개본 장소를 새 여행의 공동 후보로 추가(같은 장소는 후보 1개, PLC-05-01 CandidateService)
-        //   2) 각 방문을 같은 N일차·순서·시간·체류시간으로 시간표에 배치(SCH-06-01 ScheduleSaveService)
-        //   생기면 여기서 부르고 canCopySchedule을 true로 바꾼다.
-        // TODO(C에 요청): 새 여행 모든 구간 경로 조회 요청(RTE-02-01 RouteService)
+        // 일정 복사: 여기서 실패하면 이 트랜잭션 전체(새 여행 포함)가 되돌려지고, 화면에는 복제 실패 문구
+        try {
+            copySchedule(newTripId, memberId, req.requestKey(), timetable);
+        } catch (BusinessException e) {
+            throw new BusinessException(ErrorCode.CLONE_FAILED);
+        }
         return new CloneResponse(newTripId);
     }
 
     /**
-     * 공개본 일정을 새 여행에 복사할 수 있는지.
-     * TODO(B에 요청): 공동 후보 추가(CandidateService)·일정 저장(ScheduleSaveService)·시간표 읽기가 생기면 true로 바꾼다.
-     * 그 전까지는 false라 복제가 CLONE_FAILED로 멈춘다(도시·이동수단 연결은 이미 되어 있음).
+     * PUB-07-02 원래 여행 시간표를 새 여행에 복사한다.
+     * 1) 방문한 장소를 새 여행의 공동 후보로 추가(같은 장소는 후보 1개). 필수 방문 표시는 복사하지 않는다(새 후보는 표시 없음)
+     * 2) 각 방문을 같은 N일차·방문시간·체류시간으로 한 번에 추가(ADD). 원래 순서(방문시간 → 추가 순서)대로 넣어 순서가 같다.
+     *    고정·메모는 복사하지 않는다(ADD에 칸이 없음).
      */
-    boolean canCopySchedule() {
-        return false;
+    private void copySchedule(Long newTripId, Long memberId, String requestKey, TimetableResponse timetable) {
+        Map<String, Long> candidateIdByPlace = new HashMap<>();
+        List<ScheduleSaveRequest.Change> changes = new ArrayList<>();
+        for (TimetableResponse.Day day : timetable.days()) {
+            for (TimetableResponse.VisitItem visit : day.visits()) {
+                TimetableResponse.Place place = visit.place();
+                if (place == null) {
+                    throw new BusinessException(ErrorCode.CLONE_FAILED);
+                }
+                String key = PublicScheduleReader.placeKey(place.provider(), place.placeId());
+                Long candidateId = candidateIdByPlace.get(key);
+                if (candidateId == null) {
+                    candidateId = candidateService.add(newTripId, memberId, new CandidateAddRequest(place.provider(),
+                            place.placeId(), place.placeName(), place.address(), place.lat(), place.lng(),
+                            place.category())).candidateId();
+                    candidateIdByPlace.put(key, candidateId);
+                }
+                changes.add(new ScheduleSaveRequest.Change(ScheduleSaveRequest.Change.Type.ADD, null, candidateId,
+                        day.dayNo(), visit.startTime(), visit.stayMinutes(), null, null, null));
+            }
+        }
+        scheduleSaveService.save(newTripId, memberId, new ScheduleSaveRequest(scheduleRequestKey(requestKey), changes));
+    }
+
+    /**
+     * 일정 저장(B)에 넘길 요청 식별값. 복제 요청 식별값은 이미 여행 생성(B)이 기록했으므로 같은 값을 넘기면
+     * 일정 저장이 "이미 처리한 요청"으로 보고 저장하지 않는다. 그래서 복제 식별값에서 늘 같은 다른 값(36자)을 만든다.
+     */
+    static String scheduleRequestKey(String requestKey) {
+        return UUID.nameUUIDFromBytes(("PUB-07-02:" + requestKey).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     // B가 주는 이동수단 글자("TRANSIT_WALK" / "CAR") → B의 이동수단 값. 모르는 값·빈 값이면 null(복제 실패)

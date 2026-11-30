@@ -50,6 +50,7 @@ public class PublicPostQueryService {
     private final PostLikeRepository postLikeRepository;
     private final PostBookmarkRepository postBookmarkRepository;
     private final TripService tripService; // B: 원래 여행 도시·지도 제공자·날짜 (카드·상세의 "도쿄 · 4일")
+    private final PublicScheduleReader publicScheduleReader; // 원래 여행의 현재 일정 중 공개 허용 값 (B 시간표)
 
     private enum Sort { LATEST, LIKES }
 
@@ -103,6 +104,7 @@ public class PublicPostQueryService {
      * PUB-04-01·03 공개 여행 상세.
      * 보이는 조건에 맞지 않거나 없는 게시물이면 "볼 수 없는 게시물이에요."
      * 로그인한 회원이면 viewer에 내 게시물·이용 제한 여부를 채운다(비회원이면 모두 false).
+     * 일정은 원래 여행의 현재 시간표에서 공개 허용 값만 골라 담는다(PUB-01-03, PublicScheduleReader).
      */
     @Transactional(readOnly = true)
     public PostDetailResponse getPublicPostDetail(Long postId) {
@@ -112,7 +114,7 @@ public class PublicPostQueryService {
         Optional<TripBasicInfo> trip = tripService.findBasicInfo(post.getTripId());
         return PostDetailResponse.of(post, trip.map(TripBasicInfo::cityName).orElse(null),
                 trip.map(TripBasicInfo::mapProvider).orElse(null), trip.map(PublicPostQueryService::daysOf).orElse(null),
-                viewer(post));
+                viewer(post), publicScheduleReader.read(post.getTripId()));
     }
 
     /**

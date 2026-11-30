@@ -141,6 +141,8 @@ public enum ErrorCode {
     POST_OWNER_ONLY(HttpStatus.FORBIDDEN, "여행 소유자만 공개할 수 있어요."),
     POST_ALREADY_PUBLIC(HttpStatus.CONFLICT, "이미 공개한 여행이에요."),
     POST_TRIP_TRASHED(HttpStatus.CONFLICT, "휴지통에 있는 여행은 게시할 수 없어요."),
+    // PUB-01-02·03 시간표에 방문 일정이 하나도 없으면 공유 불가
+    POST_SCHEDULE_EMPTY(HttpStatus.CONFLICT, "일정을 추가한 뒤 공유할 수 있어요."),
     // PUB-02-03 관리자가 비공개로 바꾼 게시물은 소유자가 다시 공유할 수 없음
     POST_ADMIN_HIDDEN(HttpStatus.FORBIDDEN, "관리자가 비공개로 바꾼 게시물이라 다시 공유할 수 없어요."),
     // PUB-08-01·03·04 공개 댓글
@@ -151,7 +153,7 @@ public enum ErrorCode {
     COMMENT_DELETE_FORBIDDEN(HttpStatus.FORBIDDEN, "내가 쓴 댓글만 지울 수 있어요."),
     // PUB-07-01·02 내 여행으로 복제: 이용 제한 회원
     CLONE_RESTRICTED(HttpStatus.FORBIDDEN, "이용 제한 중에는 복제할 수 없어요."),
-    // PUB-07-02 복제 실패 (지금은 B의 원래 여행 도시 ID 조회가 없을 때, 서버 오류 500 대신 이 문구로)
+    // PUB-07-02 복제 실패 (원래 여행 도시·이동수단·일정을 읽지 못함, 공동 후보 추가·일정 저장 실패. 전부 되돌림)
     CLONE_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "여행을 복제하지 못했어요. 다시 시도해 주세요."),
     // PUB-09-01 같은 회원이 같은 대상을 처리 전에 다시 신고
     REPORT_DUPLICATE(HttpStatus.CONFLICT, "이미 접수된 신고예요."),

@@ -85,9 +85,10 @@ info:
     | COMMENT_EDIT_FORBIDDEN | 403 | 내가 쓴 댓글만 고칠 수 있어요. | PUB-08-03 |
     | COMMENT_DELETE_FORBIDDEN | 403 | 내가 쓴 댓글만 지울 수 있어요. | PUB-08-04 |
     | CLONE_RESTRICTED | 403 | 이용 제한 중에는 복제할 수 없어요. | PUB-07-01·02 |
-    | CLONE_FAILED | 503 | 여행을 복제하지 못했어요. 다시 시도해 주세요. (지금은 B 일정 복사 함수 없음) | PUB-07-02 |
+    | CLONE_FAILED | 503 | 여행을 복제하지 못했어요. 다시 시도해 주세요. (원래 여행을 읽지 못함·후보 추가·일정 저장 실패, 전부 되돌림) | PUB-07-02 |
     | REPORT_DUPLICATE | 409 | 이미 접수된 신고예요. | PUB-09-01 |
     | POST_TITLE_REQUIRED | 400 | 공개용 제목을 입력해 주세요. | PUB-01-01·03, PUB-02-05 |
+    | POST_SCHEDULE_EMPTY | 409 | 일정을 추가한 뒤 공유할 수 있어요. | PUB-01-02·03 |
     | POST_RESTRICTED | 403 | 이용 제한 중에는 게시할 수 없어요. | PUB-01-01·02·03 |
     | POST_OWNER_ONLY | 403 | 여행 소유자만 공개할 수 있어요. | PUB-01-01·02·03 |
     | POST_ALREADY_PUBLIC | 409 | 이미 공개한 여행이에요. | PUB-01-03 |
@@ -229,7 +230,9 @@ paths:
         - 시간은 여행 도시의 현지 시각 그대로("HH:mm", 시간대 변환 없음). 화면이 12시간제로 바꾼다.
         - 보이는 조건(info 참고)에 맞지 않거나 없는 게시물이면 404 PUBLIC_POST_NOT_VISIBLE.
         - `viewer`: 로그인한 회원이면 내 게시물·좋아요·북마크·커뮤니티 쓰기 가능 여부(PUB-04-03 버튼 표시용). 비회원이면 모두 false.
-        - 구간 정보(segmentToNext)의 모양은 C 파트 구간 표시(RTE-02-02)와 맞춰야 한다. TODO(C와 맞추기)
+        - 일정은 B의 시간표(ScheduleService.read)에서 고른다. 구글 장소 이름·카테고리는 저장하지 않으므로 C의 PlaceDetailService로 다시 받고,
+          받지 못한 장소는 name이 null(화면은 "장소 정보를 불러오지 못했어요."). 좌표는 저장값 그대로.
+        - 구간 정보(segmentToNext)의 모양은 C 파트 구간 표시(RTE-02-02)와 맞춰야 한다. TODO(C와 맞추기) 지금은 항상 null.
         권한: 모든 사용자(비회원 포함).
       parameters:
         - name: postId
@@ -283,6 +286,7 @@ paths:
                               lodging: false
                               lat: 35.7148
                               lng: 139.7967
+                              placeKey: "GOOGLE:place-id-1"
                               segmentToNext:
                                 mode: "TRANSIT"
                                 durationMinutes: 15
@@ -299,6 +303,7 @@ paths:
                               lodging: false
                               lat: 35.7101
                               lng: 139.8107
+                              placeKey: "GOOGLE:place-id-2"
                               segmentToNext: null
                     message: null
         '400':
@@ -561,7 +566,7 @@ paths:
         - 비공개로 바꾼 게시물이 있으면 그 게시물을 다시 공개(좋아요·댓글 유지, 처음 게시 시각 그대로, 수정 시각 기록).
         - 같은 requestKey는 한 번만 처리(두 번 눌러도 게시물 1개, 같은 postId를 돌려줌).
         - 제목·소개 규칙은 PostCreateRequest. 휴지통 여행이면 POST_TRIP_TRASHED(409).
-        - TODO(B에 요청): 방문 일정이 없으면 "일정을 추가한 뒤 공유할 수 있어요."로 막는 검사는 B의 시간표 조회가 생기면 더한다.
+        - 시간표에 방문 일정이 하나도 없으면 POST_SCHEDULE_EMPTY(409) "일정을 추가한 뒤 공유할 수 있어요."(미리보기와 같은 검사).
         화면: 확인 창 "다른 회원이 이 일정을 보고 복제할 수 있어요. 게시할까요?" → "게시 완료" → 이 게시물 상세로 이동.
         권한: 여행 소유자(이용 제한 회원 불가 POST_RESTRICTED 403).
       requestBody:
@@ -605,7 +610,9 @@ paths:
       description: |
         원래 여행의 현재 일정에서 공개 허용 값만 서버가 골라 준다(화면에서 가리는 방식이 아님). 열기만 해서는 저장하지 않는다.
         공개용 제목·소개는 저장 전이라 화면이 들고 있다. 실제 날짜·경비·참여자·메모·집<->공항·고정 상태·AI 조건·구간 요금은 칸이 없다.
-        cityName·mapProvider·days는 B의 여행 기본 정보로 채운다. TODO(B에 요청): schedule(저장된 시간표), TODO(A에 요청): authorNickname은 아직 빈 배열·null.
+        cityName·mapProvider·days는 B의 여행 기본 정보로, schedule은 B 시간표에서 공개 값만 골라 채운다(공개 상세와 같은 모양).
+        시간표에 방문 일정이 하나도 없으면 미리보기를 만들지 않고 POST_SCHEDULE_EMPTY(409) "일정을 추가한 뒤 공유할 수 있어요."
+        TODO(A에 요청): authorNickname은 아직 null.
         권한: 여행 소유자(이용 제한 회원 불가), 휴지통 여행이면 POST_TRIP_TRASHED(409).
       parameters:
         - name: tripId
@@ -977,9 +984,12 @@ paths:
         - 날짜 범위(여행지 오늘 ~ 1년 후)·3개 제한은 B가 검사하고 B 문구 그대로 나간다(TRIP_START_DATE_OUT_OF_RANGE, TRIP_LIMIT_EXCEEDED 등).
         - 같은 requestKey는 한 번만 처리(두 번 눌러도 여행 1개, 같은 tripId). 중간에 실패하면 새 여행도 만들어지지 않는다.
         - 복제 원본 게시물 ID는 저장하지 않는다(11/23 결정). 복제 수도 세지 않는다.
-        - TODO(B에 요청): 시간표 읽기·공동 후보 추가·일정 저장. TODO(C에 요청): 새 여행 구간 경로 조회.
-        - 지금은 B의 일정 복사 함수가 없어서, 빈 여행이 생기지 않게 항상 CLONE_FAILED(503)
-          "여행을 복제하지 못했어요. 다시 시도해 주세요."로 멈춘다(새 여행을 만들지 않음, 같은 requestKey로 다시 시도 가능).
+        - 일정 복사: 원래 여행 시간표(B ScheduleService.read)를 읽어, 방문한 장소를 새 여행 공동 후보로 추가(B CandidateService.add,
+          같은 장소는 후보 1개)하고, 각 방문을 같은 N일차·방문시간·체류시간으로 한 번에 추가(B ScheduleSaveService.save, ADD).
+          고정·메모·필수 방문·날짜·경비·참여자는 복사하지 않는다. 일정 저장 requestKey는 복제 requestKey에서 늘 같은 다른 값을 만들어 쓴다.
+        - 여행 생성·후보 추가·일정 저장이 모두 한 트랜잭션이다. 후보 추가·일정 저장이 실패하거나 원래 여행에 방문 일정이 없으면
+          CLONE_FAILED(503) "여행을 복제하지 못했어요. 다시 시도해 주세요."이고 새 여행도 남지 않는다(같은 requestKey로 다시 시도 가능).
+        - TODO(C·B): 새 여행 구간 경로 조회는 B 일정 저장이 C 구간 조회를 부르게 되면 함께 된다(D가 따로 부르지 않음).
         화면: "복제 중..." → "복제 완료" → 새 여행 일정 화면으로 이동, 재확인 안내 띠(PUB-07-03)는 B 화면이 한 번 보여 준다.
         권한: 로그인한 정상 회원(이용 제한 CLONE_RESTRICTED 403).
       parameters:
@@ -1276,14 +1286,15 @@ components:
     PublicPlace:
       type: object
       description: "공개 장소 카드 한 개: \"카페 · 오전 11:45~오후 12:30 · 45분\""
-      required: [order, name, category, startTime, endTime, stayMinutes, lodging, lat, lng, segmentToNext]
+      required: [order, name, category, startTime, endTime, stayMinutes, lodging, lat, lng, segmentToNext, placeKey]
       properties:
         order:
           type: integer
           minimum: 1
           description: "그날 방문 순서 (지도 핀 번호)"
         name:
-          type: string
+          type: [string, 'null']
+          description: "장소명. 구글 장소 이름을 다시 받지 못하면 null"
         category:
           oneOf:
             - type: string
@@ -1310,10 +1321,13 @@ components:
         lng:
           type: [number, 'null']
         segmentToNext:
-          description: "다음 장소까지 구간. 그날 마지막 장소면 null"
+          description: "다음 장소까지 구간. 그날 마지막 장소면 null. TODO(C): 구간 정보가 연결되기 전까지 항상 null"
           oneOf:
             - $ref: '#/components/schemas/PublicSegment'
             - type: 'null'
+        placeKey:
+          type: [string, 'null']
+          description: "지도 핀 묶기용 \"provider:placeId\" (예: \"GOOGLE:장소ID\", \"KAKAO:12345\"). 같은 장소 여러 번 방문이면 핀 하나 (PUB-04-02)"
 
     PublicSegment:
       type: object
