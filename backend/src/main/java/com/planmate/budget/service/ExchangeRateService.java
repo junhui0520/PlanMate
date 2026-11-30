@@ -1,6 +1,9 @@
 package com.planmate.budget.service;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
@@ -33,6 +36,7 @@ public class ExchangeRateService {
 
 	private static final ZoneId SEOUL = ZoneId.of(DateTimeUtil.SCHEDULER_ZONE);
 	private static final int MAX_LOOKBACK_DAYS = 7; // 연휴가 길어도 일주일 안에는 발표가 있음
+	static final LocalTime DAILY_FETCH_TIME = LocalTime.of(11, 5); // 매일 받는 시각 (ExchangeRateScheduler와 같음)
 
 	private final KoreaEximClient koreaEximClient;
 	private final ExchangeRateRepository exchangeRateRepository;
@@ -59,6 +63,41 @@ public class ExchangeRateService {
 			return 0;
 		}
 		return save(rates.stream().map(rate -> ExchangeRateResponse.of(rate, today)).toList());
+	}
+
+	/**
+	 * BUD-04-01 서버를 켤 때 1번: 마지막 평일 환율이 표에 없으면 받아 저장한다. 저장한 통화 수를 돌려준다.
+	 * 서버가 11:05에 꺼져 있어 그날 환율을 놓친 경우를 메운다(매일 11:05에 받는 것은 그대로).
+	 * - 마지막 평일: 오늘이 평일이고 11:05가 지났으면 오늘, 아니면 그 전 평일(토·일은 금요일).
+	 * - 그 날짜 이후 환율이 이미 있으면 은행 API를 부르지 않는다.
+	 * - 없으면 오늘부터 최대 7일 거꾸로 찾아(공휴일은 빈 값이라 그 전 날로) 가장 최근 발표 환율을 저장한다.
+	 * 정한 내용(11/29): 공휴일 목록은 따로 두지 않고 은행 API 빈 값으로 건너뛴다.
+	 */
+	@Transactional
+	public int fillMissingOnStartup(LocalDateTime now) {
+		LocalDate target = lastWeekday(now);
+		if (exchangeRateRepository.existsByBaseDateGreaterThanEqual(target)) {
+			log.info("마지막 평일({}) 환율이 이미 있어 받지 않음", target);
+			return 0;
+		}
+		List<ExchangeRateResponse> latest = fetchLatestRates(now.toLocalDate());
+		log.info("마지막 평일({}) 환율이 없어 최근 발표({}) 환율을 받음", target, latest.getFirst().baseDate());
+		return save(latest);
+	}
+
+	/** 서버를 켤 때 쓰는 지금 시각(한국 시간) 기준 */
+	@Transactional
+	public int fillMissingOnStartup() {
+		return fillMissingOnStartup(LocalDateTime.now(SEOUL));
+	}
+
+	// 마지막 평일: 11:05 전이면 오늘 환율은 아직 받을 때가 아니라 전날부터, 토·일은 금요일로
+	static LocalDate lastWeekday(LocalDateTime now) {
+		LocalDate date = now.toLocalTime().isBefore(DAILY_FETCH_TIME) ? now.toLocalDate().minusDays(1) : now.toLocalDate();
+		while (date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY) {
+			date = date.minusDays(1);
+		}
+		return date;
 	}
 
 	// 같은 통화·발표 날짜가 이미 있으면 건너뜀 (통화 + 발표 날짜당 1행)
@@ -104,7 +143,7 @@ public class ExchangeRateService {
 
 	/**
 	 * from 날짜부터 하루씩 거꾸로 찾아 가장 최근 발표 환율을 받는다(저장하지 않음).
-	 * 표가 비어 있을 때 처음 채우는 데만 쓴다.
+	 * 표가 비어 있을 때 처음 채우기·서버를 켤 때 놓친 환율 받기(fillMissingOnStartup)에 쓴다.
 	 */
 	public List<ExchangeRateResponse> fetchLatestRates(LocalDate from) {
 		for (int i = 0; i < MAX_LOOKBACK_DAYS; i++) {
