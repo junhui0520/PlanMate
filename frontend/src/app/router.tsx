@@ -8,7 +8,6 @@
  * - /notifications: A-16 알림함은 덮개 창이라 component로 전환 예정
  * - C-12 추천안 비교(새 페이지): C 확인 대기
  * - E-09 FAQ 등록·수정, E-11 문의 상세·답변: 상세 경로 미정
- * - 여행 탭 주소 방식: B·D 확인 대기
  */
 import { createBrowserRouter, Navigate } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -24,6 +23,10 @@ import { OAuthCallbackPage } from '../features/auth/pages/OAuthCallbackPage';
 import { SignupPage } from '../features/auth/pages/SignupPage';
 import { SocialSignupPage } from '../features/auth/pages/SocialSignupPage';
 import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
+import { TripListPage } from '../features/trip/pages/TripListPage';
+import { MainPage } from '../features/trip/pages/MainPage';
+import { TrashPage } from '../features/trip/pages/TrashPage';
+import { TripDetailPage } from '../features/schedule/pages/TripDetailPage';
 import { AdminLayout } from './layouts/AdminLayout';
 import { MainLayout } from './layouts/MainLayout';
 import type { MainLayoutHandle } from './layouts/MainLayout';
@@ -45,18 +48,27 @@ const router = createBrowserRouter([
   {
     element: <MainLayout />,
     children: [
-      { index: true, element: <RoutePlaceholder screen="MAIN-01·02" title="메인" pageFile="trip/pages/MainPage.tsx" part="B" /> },
+      { index: true, element: <MainPage /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'signup', element: <SignupPage /> },
       { path: 'signup/social', element: <SocialSignupPage /> },
       { path: 'password/find', element: <RoutePlaceholder screen="A-04" title="비밀번호 찾기" pageFile="auth/pages/PasswordFindPage.tsx" part="A" /> },
       { path: 'password/reset', element: <RoutePlaceholder screen="A-05" title="새 비밀번호 설정" pageFile="auth/pages/PasswordResetPage.tsx" part="A" /> },
       { path: 'invite/:token', element: <RoutePlaceholder screen="A-11·12" title="초대 참여" pageFile="participant/pages/InviteJoinPage.tsx" part="A" /> },
-      { path: 'trips', element: <RoutePlaceholder screen="B-01" title="내 여행 목록" pageFile="trip/pages/TripListPage.tsx" part="B" /> },
+      { path: 'trips', element: <TripListPage /> },
       { path: 'trips/new', element: <TripCreatePage /> },
-      { path: 'trips/trash', element: <RoutePlaceholder screen="B-11" title="휴지통" pageFile="trip/pages/TrashPage.tsx" part="B" /> },
-      { path: 'trips/:tripId', element: <RoutePlaceholder screen="B-03" title="여행 화면(일정·후보·체크리스트 탭)" pageFile="schedule/pages/TripDetailPage.tsx" part="B" /> },
-      { path: 'trips/:tripId/budget', element: <BudgetPage /> },
+      { path: 'trips/trash', element: <TrashPage /> },
+      {
+        // 여행 화면 탭 (11/29 B·D 정함): 위쪽 제목·탭은 TripDetailPage가 그리고, 일정 탭도 직접 그린다.
+        // 후보·경비·체크리스트는 아래 하위 화면이 탭 아래에 들어간다. 공유하기(share)는 탭이 아니라 틀 밖 화면
+        path: 'trips/:tripId',
+        element: <TripDetailPage />,
+        children: [
+          { path: 'candidates', element: <RoutePlaceholder screen="B-06" title="후보 탭" pageFile="schedule/components/CandidatePanel.tsx" part="B" /> },
+          { path: 'budget', element: <BudgetPage /> },
+          { path: 'checklist', element: <RoutePlaceholder screen="E-02" title="체크리스트 탭" pageFile="checklist/components/ChecklistPanel.tsx" part="A(원래 E)" /> },
+        ],
+      },
       { path: 'trips/:tripId/share', element: <PostCreatePage /> },
       { path: 'community', element: <CommunityListPage /> },
       { path: 'community/:postId', element: <PostDetailPage /> },

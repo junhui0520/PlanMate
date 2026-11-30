@@ -56,3 +56,5 @@ planmate:
     google:
       client-id: ${GOOGLE_CLIENT_ID:}
       client-secret: ${GOOGLE_CLIENT_SECRET:}
+  place: # [C] 장소·지도 외부 API (PLC). 비어 있으면 그 제공자 호출만 실패, 앱은 정상 시작
+    google-api-key: ${GOOGLE_MAPS_API_KEY:}   # 구글 서버 키 (장소 다시 조회·상세)

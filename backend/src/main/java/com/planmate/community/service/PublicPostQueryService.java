@@ -24,6 +24,7 @@ import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PostBookmarkRepository;
 import com.planmate.community.repository.PostLikeRepository;
 import com.planmate.community.repository.PublicPostRepository;
+import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.service.TripService;
 
 import lombok.RequiredArgsConstructor;
@@ -48,16 +49,16 @@ public class PublicPostQueryService {
     private final ObjectProvider<TripStatusReader> tripStatusReaderProvider;
     private final PostLikeRepository postLikeRepository;
     private final PostBookmarkRepository postBookmarkRepository;
-    private final TripService tripService; // B: 원래 여행 시작일·종료일 (상세 일수)
+    private final TripService tripService; // B: 원래 여행 도시·지도 제공자·날짜 (카드·상세의 "도쿄 · 4일")
 
     private enum Sort { LATEST, LIKES }
 
     /**
      * PUB-03-01·02·03 공개 목록 10개.
      * 마지막 카드(after)의 정렬 값 다음부터 이어 받아, 그사이 새 게시물이 생겨도 같은 카드가 두 번 나오지 않는다.
-     * 휴지통 여행의 게시물은 읽은 뒤 빼므로, 10개가 찰 때까지 다음 묶음을 더 읽는다.
-     * TODO(B에 요청): cityId·days 검색은 원래 여행(TRIP·CITY) 값이라 지금은 범위만 검사하고 거르지 않는다.
-     *                 여행 기본 정보(도시·시작일·종료일)를 받을 방법이 생기면 거른다.
+     * 휴지통 여행·도시/일수 조건에 맞지 않는 게시물은 읽은 뒤 빼므로, 10개가 찰 때까지 다음 묶음을 더 읽는다.
+     * PUB-03-02 도시·일수는 원래 여행에서 찾는다(B findBasicInfo). 조건끼리는 모두 만족(그리고),
+     *   일수는 고른 값과 같은 여행만("3일" = 3일짜리 여행). 원래 여행을 못 읽으면 도시·일수 조건이 있을 때 뺀다.
      */
     @Transactional(readOnly = true)
     public PageResponse<PostListResponse> getPublicPosts(PostSearchRequest req) {
@@ -71,23 +72,28 @@ public class PublicPostQueryService {
                 : publicPostRepository.findById(req.after())
                         .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
 
-        // 10개 + 1개(다음이 있는지 확인용)가 찰 때까지 읽으면서 휴지통 여행은 뺀다
-        List<PublicPost> picked = new ArrayList<>();
+        // 10개 + 1개(다음이 있는지 확인용)가 찰 때까지 읽으면서 휴지통 여행·도시/일수 조건 밖은 뺀다
+        List<PostListResponse> picked = new ArrayList<>();
         while (picked.size() <= PAGE_SIZE) {
             List<PublicPost> batch = fetch(sort, titlePattern, cursor);
             for (PublicPost post : batch) {
                 if (picked.size() > PAGE_SIZE) break;
-                if (!isTrashed(post.getTripId())) picked.add(post);
+                if (isTrashed(post.getTripId())) continue;
+                Optional<TripBasicInfo> trip = tripService.findBasicInfo(post.getTripId());
+                if (matches(trip, req.cityId(), req.days())) picked.add(toCard(post, trip));
             }
             if (batch.size() < PAGE_SIZE + 1) break; // 더 읽을 게시물 없음
             cursor = batch.get(batch.size() - 1);
         }
         boolean hasNext = picked.size() > PAGE_SIZE;
-        List<PostListResponse> content = picked.stream().limit(PAGE_SIZE).map(PostListResponse::from).toList();
+        List<PostListResponse> content = picked.stream().limit(PAGE_SIZE).toList();
 
-        // "검색 결과 n개": 지금 조건에 맞는 전체 수 (휴지통 여행 제외)
+        // "검색 결과 n개": 지금 조건(제목·도시·일수)에 맞는 전체 수 (휴지통 여행 제외)
+        // 정한 내용(11/29): 도시·일수 조건이 있을 때만 게시물마다 원래 여행을 읽는다(게시물 수가 적은 동안은 이대로)
+        boolean byTrip = req.cityId() != null || req.days() != null;
         long total = publicPostRepository.findOpenTripIds(titlePattern).stream()
                 .filter(tripId -> !isTrashed(tripId))
+                .filter(tripId -> !byTrip || matches(tripService.findBasicInfo(tripId), req.cityId(), req.days()))
                 .count();
         int totalPages = (int) ((total + PAGE_SIZE - 1) / PAGE_SIZE);
         return new PageResponse<>(content, page, PAGE_SIZE, total, totalPages, hasNext);
@@ -103,7 +109,10 @@ public class PublicPostQueryService {
         PublicPost post = publicPostRepository.findById(postId)
                 .filter(this::isVisible)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PUBLIC_POST_NOT_VISIBLE));
-        return PostDetailResponse.of(post, days(post.getTripId()), viewer(post));
+        Optional<TripBasicInfo> trip = tripService.findBasicInfo(post.getTripId());
+        return PostDetailResponse.of(post, trip.map(TripBasicInfo::cityName).orElse(null),
+                trip.map(TripBasicInfo::mapProvider).orElse(null), trip.map(PublicPostQueryService::daysOf).orElse(null),
+                viewer(post));
     }
 
     /**
@@ -114,11 +123,32 @@ public class PublicPostQueryService {
         return post.isOpen() && !isTrashed(post.getTripId());
     }
 
-    // PUB-04-01 일수 "4일" = 원래 여행 종료일 - 시작일 + 1 (PUB-07-01 복제 창 종료일 계산에도 씀). 못 읽으면 null
-    private Integer days(Long tripId) {
-        return tripService.findBasicInfo(tripId)
-                .map(trip -> (int) ChronoUnit.DAYS.between(trip.startDate(), trip.endDate()) + 1)
-                .orElse(null);
+    /**
+     * PUB-03-01·PUB-06-02 공개 목록·내 북마크 카드: "도쿄 · 3일"은 원래 여행에서 읽는다(B findBasicInfo).
+     * 못 읽으면 도시·일수는 null(화면은 그 값만 빼고 표시).
+     */
+    public PostListResponse toCard(PublicPost post) {
+        return toCard(post, tripService.findBasicInfo(post.getTripId()));
+    }
+
+    private static PostListResponse toCard(PublicPost post, Optional<TripBasicInfo> trip) {
+        return PostListResponse.from(post, trip.map(TripBasicInfo::cityName).orElse(null),
+                trip.map(PublicPostQueryService::daysOf).orElse(null));
+    }
+
+    // PUB-03-02 도시·일수 조건 (없는 조건은 통과). 조건이 있는데 원래 여행을 못 읽으면 맞지 않는 것으로 본다
+    static boolean matches(Optional<TripBasicInfo> trip, Long cityId, Integer days) {
+        if (cityId == null && days == null) {
+            return true;
+        }
+        return trip.filter(t -> cityId == null || cityId.equals(t.cityId()))
+                .filter(t -> days == null || days == daysOf(t))
+                .isPresent();
+    }
+
+    // PUB-03·04 일수 "4일" = 원래 여행 종료일 - 시작일 + 1 (PUB-07-01 복제 창 종료일 계산에도 씀)
+    static int daysOf(TripBasicInfo trip) {
+        return (int) ChronoUnit.DAYS.between(trip.startDate(), trip.endDate()) + 1;
     }
 
     // PUB-04-03 보는 사람 기준 표시 값

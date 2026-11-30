@@ -6,8 +6,8 @@ info:
   description: |
     여행 생성·목록·수정·삭제 API 약속. 기준: 세부기능정의서 v33 TRP-01~05, DB설계서 v7 TRIP·TRIP_DAY·CITY.
     응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
-    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장)
-    - 다른 기능(TRP-02~05)은 만들 때 이 파일에 더한다.
+    - 지금 있는 API: TRP-01 여행 생성 (01-01 생성 가능 확인, 01-02 도시 검색·선택, 01-03 여행 생성 저장), TRP-02-01 내 여행 목록·검색, TRP-02-02 여행 상세 진입, TRP-03-01 여행 정보 수정, TRP-03-03 기간 변경 확정, TRP-05-01 여행 삭제, TRP-05-02 휴지통 목록, TRP-05-03 복원
+    - 다른 기능(TRP-02-03, TRP-05-04·05)은 만들 때 이 파일에 더한다.
 
     ## 이 파일에서 쓰는 B 파트 에러 코드
     | 상수 | HTTP 상태 | 문구 | 기능 ID |
@@ -19,6 +19,11 @@ info:
     | CITY_SEARCH_FAILED | 502 | 도시를 검색하지 못했어요. 다시 시도해 주세요. | TRP-01-02 |
     | CITY_INFO_FAILED | 502 | 도시 정보를 불러오지 못했어요. 다시 시도해 주세요. | TRP-01-02 |
     | TRIP_CREATE_FAILED | 500 | 여행을 만들지 못했어요. 잠시 후 다시 시도해 주세요. | TRP-01-03 |
+    | TRIP_PERIOD_CHANGE_FAILED | 500 | 기간을 바꾸지 못했어요. 다시 시도해 주세요. | TRP-03-03 |
+    | TRIP_DELETE_OWNER_ONLY | 403 | 여행 삭제는 소유자만 할 수 있어요. | TRP-05-01 |
+    | TRIP_DELETE_FAILED | 500 | 삭제하지 못했어요. 다시 시도해 주세요. | TRP-05-01 |
+    | TRIP_RESTORE_EXPIRED | 409 | 보관 기간이 지나 복원할 수 없어요. | TRP-05-03 |
+    | TRIP_RESTORE_LIMIT_EXCEEDED | 409 | 참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요. | TRP-05-03 |
 
 servers:
   - url: http://localhost:8080
@@ -65,6 +70,383 @@ paths:
           $ref: './common.yaml#/components/responses/Unauthorized'
         '409':
           $ref: '#/components/responses/TripLimitExceeded'
+
+  /api/trips/{tripId}:
+    get:
+      tags: [trip]
+      operationId: getTripDetail
+      summary: "TRP-02-02 여행 상세 진입·권한 재확인"
+      description: |
+        여행 화면(일정·후보·경비·체크리스트 탭)을 열 때마다 부른다. 카드를 눌러 오든 주소를 직접 입력해 오든 같다.
+        여는 시점의 참여 관계와 여행 상태를 다시 확인한다(목록을 불러온 시점 정보로 판단하지 않음).
+        통과하면 여행 화면 위쪽·일정 화면에 필요한 기본 정보와 내 역할을 돌려준다.
+        - 화면은 myRole로 버튼을 고른다. VIEWER = 일정·후보·메모 읽기 전용(편집 버튼 숨김), OWNER·EDITOR = 편집 버튼 표시
+        - 처음 고르는 날짜: 여행 도시 현지 오늘(city.timezone)이 기간 안이면 오늘, 아니면 1일차 (SCH-01-01)
+        권한: 이 여행의 참여자(소유자·편집·조회). 이용 제한 회원 포함.
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          description: "여행 ID. 숫자가 아니면 400 INVALID_INPUT"
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: "여행 기본 정보와 내 역할"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/TripDetailResponse'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data:
+                      tripId: 12
+                      title: "도쿄 3박 4일 가족여행"
+                      city:
+                        cityId: 1
+                        nameKo: "도쿄"
+                        nameEn: "Tokyo"
+                        countryCode: "JP"
+                        timezone: "Asia/Tokyo"
+                        utcOffset: "+09:00"
+                        mapProvider: "GOOGLE"
+                        centerLat: 35.6764
+                        centerLng: 139.65
+                      startDate: "2026-12-20"
+                      endDate: "2026-12-22"
+                      peopleCount: 4
+                      travelMode: "TRANSIT_WALK"
+                      myRole: "OWNER"
+                      days:
+                        - dayNo: 1
+                          dayDate: "2026-12-20"
+                        - dayNo: 2
+                          dayDate: "2026-12-21"
+                        - dayNo: 3
+                          dayDate: "2026-12-22"
+                    message: null
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          description: |
+            들어갈 수 없음 (RESOURCE_NOT_ACCESSIBLE): 없는 여행, 참여가 끝난(나가기·내보내기) 여행, 휴지통에 있는 여행.
+            화면은 창(팝업)으로 "이 여행에 더 이상 접근할 수 없어요."를 띄우고 [확인]을 누르면 내 여행 목록으로 이동해 목록을 새로 불러온다.
+            휴지통 여행을 참여자("소유자가 삭제한 여행이에요.")·소유자(휴지통 화면으로 안내)로 나누는 응답은 A 파트와 정하는 중이라
+            정해지면 이 약속에 더한다.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                RESOURCE_NOT_ACCESSIBLE:
+                  value:
+                    success: false
+                    data:
+                      code: "RESOURCE_NOT_ACCESSIBLE"
+                      fieldErrors: []
+                    message: "이미 삭제되었거나 볼 수 없는 내용이에요."
+
+    patch:
+      tags: [trip]
+      operationId: updateTripInfo
+      summary: "TRP-03-01 여행 정보 수정 (제목·인원)"
+      description: |
+        여행 설정 창 [일반] > 여행 정보 수정의 제목·인원을 바로 저장한다. 기간은 PUT /api/trips/{tripId}/period(TRP-03-03)로 따로 바꾼다.
+        - 제목·인원을 둘 다 보낸다(바꾸지 않은 칸은 지금 값 그대로). 규칙은 여행 만들기와 같다(TripCreateRequest 표)
+        - 도시는 바꿀 수 없다(칸 없음)
+        - 성공해도 안내 메시지는 없다(기준값 '성공 안내 메시지'). 화면 위쪽 제목·인원을 응답 값으로 바로 바꾼다
+        - 다른 참여자 화면에는 TRIP_INFO로 전파 (contracts/collab.yaml)
+        - 인원이 바뀌면 D 파트가 '1인당 금액' 경비 항목을 다시 계산한다(BUD-03-04, D와 정하는 중)
+        권한: 소유자·편집 참여자 (조회 참여자는 EDIT_PERMISSION_DENIED "편집 권한이 없어요.")
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripUpdateRequest'
+            examples:
+              OK:
+                value:
+                  title: "도쿄 3박 4일 가족여행"
+                  peopleCount: 5
+      responses:
+        '200':
+          description: "바뀐 여행 정보"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/TripDetailResponse'
+        '400':
+          description: "입력값 오류 (INVALID_INPUT). fieldErrors의 field(title·peopleCount) 칸 아래에 message를 표시"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: "편집 권한 없음 (EDIT_PERMISSION_DENIED \"편집 권한이 없어요.\"). CSRF 오류도 403"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: "들어갈 수 없는 여행 (RESOURCE_NOT_ACCESSIBLE)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+
+    delete:
+      tags: [trip]
+      operationId: moveTripToTrash
+      summary: "TRP-05-01 여행 삭제 (휴지통 이동)"
+      description: |
+        소유자가 여행을 휴지통으로 옮긴다. 상태 TRASHED, 삭제 시각 기록. 영구 삭제 시각 = 삭제 시각 + 7일(168시간)로 계산한다(따로 저장하지 않음).
+        바로 일어나는 일:
+        - 참여자 접근 막힘 (휴지통 여행은 GET /api/trips/{tripId}에서 RESOURCE_NOT_ACCESSIBLE)
+        - 공개 게시물 노출 중단 (공개 여부는 바꾸지 않음. D가 휴지통 여부를 보고 숨김)
+        - 초대 링크 사용 중단 (A)
+        - 소유자·참여자의 여행 개수에서 빠짐
+        - 소유자를 뺀 참여자에게 삭제 알림 (A 알림함)
+        화면 (TRP-05-01):
+        - 여행 설정 창 [일반] > [여행 삭제] -> 확인 창 "삭제하면 참여자 n명이 이 여행을 볼 수 없고, 공개 중이면 공개 목록에서도 내려가요. 7일 안에 복원할 수 있어요." [취소] [삭제]
+        - 성공: 내 여행 목록으로 이동 + "휴지통으로 이동 완료. 7일 안에 복원할 수 있어요." (3초)
+        - '7일 안에 ...' 문장은 복원 기능(TRP-05-03)이 생기기 전에는 빼고 표시
+        권한: 소유자 (이용 제한 회원 포함). 편집·조회 참여자는 TRIP_DELETE_OWNER_ONLY
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: "휴지통으로 옮김 (data 없음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data: null
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: "소유자가 아님 (TRIP_DELETE_OWNER_ONLY \"여행 삭제는 소유자만 할 수 있어요.\"). CSRF 오류도 403"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: "없는 여행·이미 휴지통·참여가 끝난 여행 (RESOURCE_NOT_ACCESSIBLE)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '500':
+          description: "저장 실패 (TRIP_DELETE_FAILED \"삭제하지 못했어요. 다시 시도해 주세요.\")"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+
+  /api/trips/{tripId}/period:
+    put:
+      tags: [trip]
+      operationId: changeTripPeriod
+      summary: "TRP-03-03 기간 변경 확정 (일정 비우기)"
+      description: |
+        새 기간을 저장하면서 이 여행의 방문 항목을 모두 일정에서 뺀다(날짜만 옮기고 일수가 같아도). 한 번에 전부 성공하거나 전부 취소한다.
+        - 장소는 공동 후보에 남고, 메모는 방문 항목과 함께 삭제, 고정은 모두 풀린다(11/23 결정)
+        - 일차(TRIP_DAY)를 새 기간으로 다시 만든다
+        - 기간이 지금과 같으면 아무것도 바꾸지 않고 지금 정보를 돌려준다
+        - 기간 규칙은 여행 만들기와 같다(TripCreateRequest 표). 단, 시작일을 바꾸지 않았으면 시작일 범위는 검사하지 않는다
+        화면 순서 (TRP-03-01·03):
+        1) 여행 정보 수정에서 기간을 바꾸고 [저장]
+        2) 지금 일정에 방문 항목이 있으면 확인 창 "기간을 바꿀까요? 일정에 있는 장소 n개가 모두 일정에서 빠져요. 장소는 후보에 남고 메모는 삭제되며, 고정 설정은 풀려요. 후보 탭에서 다시 일정에 넣어 주세요." [취소] [변경]. 0개면 확인 창 없이 바로
+        3) 성공하면 "기간 변경 완료" 안내(3초)
+        권한: 소유자·편집 참여자 (조회 참여자는 EDIT_PERMISSION_DENIED "편집 권한이 없어요.")
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripPeriodChangeRequest'
+            examples:
+              OK:
+                value:
+                  startDate: "2026-12-25"
+                  endDate: "2026-12-26"
+      responses:
+        '200':
+          description: "바뀐 여행 정보 (새 일차 목록 포함)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/TripDetailResponse'
+        '400':
+          description: |
+            입력값 오류. 화면은 기간 칸 아래에 message를 표시한다.
+            INVALID_INPUT(날짜가 없거나 형식이 틀림), TRIP_END_DATE_BEFORE_START, TRIP_PERIOD_TOO_LONG, TRIP_START_DATE_OUT_OF_RANGE (문구는 위 표)
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: "편집 권한 없음 (EDIT_PERMISSION_DENIED \"편집 권한이 없어요.\"). CSRF 오류도 403"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: "들어갈 수 없는 여행 (RESOURCE_NOT_ACCESSIBLE, GET /api/trips/{tripId}와 같음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '500':
+          description: "저장 실패 (TRIP_PERIOD_CHANGE_FAILED \"기간을 바꾸지 못했어요. 다시 시도해 주세요.\"). 일정은 그대로"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+
+  /api/trips/trash:
+    get:
+      tags: [trip]
+      operationId: getTrash
+      summary: "TRP-05-02 휴지통 목록"
+      description: |
+        내가 소유자이고 휴지통에 있는 여행을 삭제 시각 최신순으로 돌려준다(참여자에게는 보이지 않음).
+        영구 삭제 예정 시각(삭제 시각 + 7일)이 지난 여행은 영구 삭제 작업 전이라도 나오지 않는다.
+        목록은 10개씩 나누지 않고 한 번에 준다(소유한 여행이 휴지통에 쌓이는 수가 많지 않음).
+        화면: 비어 있으면 "휴지통이 비어 있어요." + [휴지통 비우기] 비활성
+        권한: 로그인 회원 본인(이용 제한 회원 포함).
+      responses:
+        '200':
+          description: "휴지통 여행 목록 (없으면 빈 배열)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/TrashListResponse'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data:
+                      - tripId: 12
+                        title: "부산 2박 3일"
+                        cityName: "부산"
+                        startDate: "2026-12-05"
+                        endDate: "2026-12-07"
+                        deletedAt: "2026-11-29T21:15:30"
+                        purgeAt: "2026-12-06T21:15:30"
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /api/trips/{tripId}/restore:
+    post:
+      tags: [trip]
+      operationId: restoreTrip
+      summary: "TRP-05-03 여행 복원"
+      description: |
+        휴지통의 여행을 삭제 전 상태(활성)로 되돌린다. 삭제 시각은 비운다.
+        - 영구 삭제 예정 시각(삭제 시각 + 7일)이 지났으면 복원 불가 (작업 주기와 상관없이 예정 시각 기준)
+        - 복원하면 소유자의 활성 여행(참여 중 포함)이 3개를 넘으면 복원 불가 (TRP-01-01 개수 규칙과 같음)
+        - 공개 게시물: 공개 여부를 바꾸지 않았으므로 공개였으면 다시 공개 목록에 보인다(11/05 결정)
+        - 참여 관계: 소유자만 남기고 모두 삭제 (A). 삭제 전 초대 링크는 폐기 상태 그대로. 복원 알림 없음
+        화면 (TRP-05-03): 확인 창 "복원하면 공개였던 여행은 다시 공개돼요. 참여자는 모두 빠지니 새 초대 링크로 다시 초대해야 해요." [취소] [복원]
+        -> 성공하면 내 여행 목록으로 이동 + "복원 완료" (3초)
+        권한: 휴지통 여행의 소유자 (이용 제한 회원 포함). 아니면 RESOURCE_NOT_ACCESSIBLE
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: "복원됨 (data 없음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          description: "휴지통에 없거나 내가 소유자가 아닌 여행 (RESOURCE_NOT_ACCESSIBLE)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: "보관 기간 지남(TRIP_RESTORE_EXPIRED) 또는 여행 개수 초과(TRIP_RESTORE_LIMIT_EXCEEDED). 화면은 message를 안내 메시지로 띄운다"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                TRIP_RESTORE_EXPIRED:
+                  value:
+                    success: false
+                    data:
+                      code: "TRIP_RESTORE_EXPIRED"
+                      fieldErrors: []
+                    message: "보관 기간이 지나 복원할 수 없어요."
+                TRIP_RESTORE_LIMIT_EXCEEDED:
+                  value:
+                    success: false
+                    data:
+                      code: "TRIP_RESTORE_LIMIT_EXCEEDED"
+                      fieldErrors: []
+                    message: "참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요."
 
   /api/cities/search:
     get:
@@ -194,6 +576,97 @@ paths:
                     message: "도시 정보를 불러오지 못했어요. 다시 시도해 주세요."
 
   /api/trips:
+    get:
+      tags: [trip]
+      operationId: getMyTrips
+      summary: "TRP-02-01 내 여행 목록·검색"
+      description: |
+        내가 지금 참여 중인(TRIP_MEMBER에 내 행이 있는, 역할 OWNER·EDITOR·VIEWER 모두) 활성(TRIP.STATUS = ACTIVE) 여행을 10개씩 돌려준다.
+        휴지통·영구 삭제된 여행, 참여가 끝난(나가기·내보내기) 여행은 나오지 않는다.
+        - 탭: '오늘'은 각 여행 도시의 현지 날짜(CITY.TIMEZONE)로 정한다.
+          - ALL: 아래 두 탭의 여행 모두
+          - UPCOMING: 종료일 >= 오늘 (진행 중 포함)
+          - PAST: 종료일 < 오늘
+        - 정렬: 만든 시각(CREATED_AT) 내림차순 -> 같으면 여행 ID 내림차순
+        - 이어 받기: 지금까지 받은 마지막 카드의 tripId를 after로 보내면 그 다음 10개를 준다.
+          불러오는 사이 여행이 생기거나 빠져도 같은 카드가 두 번 나오지 않는다 (PUB-03-01 규칙과 동일).
+        - 검색(q): 여행 제목, 도시명 한글(NAME_KO)·영문(NAME_EN) 중 하나라도 부분 일치, 영문 대소문자 구분 없음, 메모 제외. 탭 조건과 함께 적용(AND).
+        - totalElements: 지금 탭·검색 조건에 맞는 전체 여행 수 (검색 결과 개수 표시에 쓴다)
+        - 제목 옆 "n/3"은 이 API가 아니라 GET /api/trips/creation-check로 표시한다 (200이면 activeTripCount, 409면 3).
+        권한: 로그인 회원 본인(이용 제한 회원 포함).
+      parameters:
+        - name: tab
+          in: query
+          required: false
+          description: "탭. 없으면 ALL"
+          schema:
+            type: string
+            enum: [ALL, UPCOMING, PAST]
+            default: ALL
+        - name: q
+          in: query
+          required: false
+          description: "검색어. 앞뒤 공백 제거 후 1~50자. 없거나 공백만 있으면 검색하지 않고 목록을 준다. 50자 초과면 400 INVALID_INPUT"
+          schema:
+            type: string
+            maxLength: 50
+        - name: after
+          in: query
+          required: false
+          description: "지금까지 받은 마지막 카드의 tripId. 없으면 첫 10개. TRIP에 없는 여행이면 400 INVALID_INPUT"
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: page
+          in: query
+          required: false
+          description: "몇 번째 요청인지(0부터). 서버는 응답 page에 그대로 돌려준다"
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: "여행 카드 10개 (size = 10)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: './common.yaml#/components/schemas/PageResponse'
+                          - type: object
+                            properties:
+                              content:
+                                type: array
+                                items:
+                                  $ref: '#/components/schemas/TripListResponse'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data:
+                      content:
+                        - tripId: 12
+                          title: "도쿄 3박 4일 가족여행"
+                          cityName: "도쿄"
+                          startDate: "2026-12-20"
+                          endDate: "2026-12-23"
+                          peopleCount: 4
+                          myRole: "OWNER"
+                          traveling: false
+                      page: 0
+                      size: 10
+                      totalElements: 1
+                      totalPages: 1
+                      hasNext: false
+                    message: null
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
     post:
       tags: [trip]
       operationId: createTrip
@@ -327,6 +800,53 @@ paths:
                       fieldErrors: []
                     message: "여행을 만들지 못했어요. 잠시 후 다시 시도해 주세요."
 
+  /api/main:
+    get:
+      tags: [trip]
+      operationId: getMain
+      summary: "TRP-02-03 회원 메인 화면 (다가오는 여행)"
+      description: |
+        로고를 누르거나 처음 들어왔을 때 회원 메인(MAIN-02)에 보여 줄 다가오는 여행 1개.
+        - 다가오는 여행: 참여 중인 활성 여행 중 종료일 >= 여행 도시 현지 오늘인 여행에서 시작일이 가장 가까운 1개 (TRP-02-01 '다가오는 여행' 탭 규칙과 같음)
+        - 남은 날(D-n) = 시작일 - 여행 도시 현지 오늘. 진행 중이면 daysLeft는 null, traveling = true ("여행 중")
+        - 커뮤니티 인기 여행 3개는 이 API에 없다. 화면이 GET /api/community/posts?sort=LIKES 첫 3개를 쓴다(D, 같은 카드 모양)
+        - 비회원 메인(MAIN-01)은 서비스 소개라 이 API를 부르지 않는다
+        권한: 로그인 회원 본인(이용 제한 회원 포함).
+      responses:
+        '200':
+          description: "회원 메인 데이터"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/MainResponse'
+              examples:
+                OK:
+                  value:
+                    success: true
+                    data:
+                      upcomingTrip:
+                        tripId: 12
+                        title: "도쿄 3박 4일 가족여행"
+                        cityName: "도쿄"
+                        startDate: "2026-12-20"
+                        endDate: "2026-12-23"
+                        peopleCount: 4
+                        myRole: "OWNER"
+                        traveling: false
+                        daysLeft: 8
+                        visitCount: null
+                        candidateCount: null
+                        checklistDone: null
+                        checklistTotal: null
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
 components:
   schemas:
     TripCreationCheckResponse:
@@ -342,6 +862,69 @@ components:
           type: integer
           const: 3
           description: "최대 개수 (구독 기능 전까지 3)"
+
+    MainResponse:
+      type: object
+      description: "TRP-02-03 회원 메인 데이터"
+      required: [upcomingTrip]
+      properties:
+        upcomingTrip:
+          description: "다가오는 여행 1개. 없으면 null (화면: \"다가오는 여행이 없어요. 새 여행을 만들어 보세요.\")"
+          oneOf:
+            - $ref: '#/components/schemas/UpcomingTrip'
+            - type: 'null'
+
+    UpcomingTrip:
+      type: object
+      description: |
+        다가오는 여행 카드 (MAIN-02). 제목 + "D-8"(진행 중이면 "여행 중")
+        / "도쿄 · 2026.11.20(금) ~ 11.23(월) · 4일 · 4명 · 소유자" / "일정 4곳 · 후보 12곳 · 체크리스트 2/6 완료"
+      required: [tripId, title, cityName, startDate, endDate, peopleCount, myRole, traveling, daysLeft,
+                 visitCount, candidateCount, checklistDone, checklistTotal]
+      properties:
+        tripId:
+          $ref: './common.yaml#/components/schemas/Id'
+        title:
+          type: string
+          maxLength: 50
+        cityName:
+          type: string
+          maxLength: 100
+          description: "도시명 한글"
+        startDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        endDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        peopleCount:
+          type: integer
+          minimum: 1
+          maximum: 20
+        myRole:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+        traveling:
+          type: boolean
+          description: "진행 중 (시작일 <= 여행 도시 현지 오늘 <= 종료일)"
+        daysLeft:
+          type: [integer, 'null']
+          minimum: 1
+          description: "남은 날 D-n. 진행 중이면 null"
+        visitCount:
+          type: [integer, 'null']
+          minimum: 0
+          description: "방문 항목 수 (일정 기능 전까지 null)"
+        candidateCount:
+          type: [integer, 'null']
+          minimum: 0
+          description: "공동 후보 수 (공동 후보 기능 전까지 null)"
+        checklistDone:
+          type: [integer, 'null']
+          minimum: 0
+          description: "공동 체크리스트 완료 항목 수 (A 체크리스트 전까지 null)"
+        checklistTotal:
+          type: [integer, 'null']
+          minimum: 0
+          description: "공동 체크리스트 전체 항목 수"
 
     CitySearchResponse:
       type: object
@@ -451,6 +1034,140 @@ components:
       properties:
         tripId:
           $ref: './common.yaml#/components/schemas/Id'
+
+    TripListResponse:
+      type: object
+      description: |
+        TRP-02-01 내 여행 카드 한 장.
+        화면 표시: 첫 줄 제목 + 오른쪽 끝 "4명", 아래 줄 도시 · 기간("2026.10.20(월) ~ 10.22(수) · 3일") · 내 역할 배지 · 여행 중 배지
+      required: [tripId, title, cityName, startDate, endDate, peopleCount, myRole, traveling]
+      properties:
+        tripId:
+          $ref: './common.yaml#/components/schemas/Id'
+        title:
+          type: string
+          maxLength: 50
+          description: "여행 제목 (TITLE). 화면은 HTML로 해석하지 않고 글자 그대로 표시"
+        cityName:
+          type: string
+          maxLength: 100
+          description: "도시명 한글 (CITY.NAME_KO)"
+        startDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        endDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        peopleCount:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: "여행 인원 (PEOPLE_COUNT)"
+        myRole:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+          description: "내 역할 (TRIP_MEMBER.ROLE). 화면 배지: OWNER = 소유자, EDITOR = 편집, VIEWER = 조회"
+        traveling:
+          type: boolean
+          description: "진행 중인지 (시작일 <= 여행 도시 현지 오늘 <= 종료일). true면 \"여행 중\" 배지"
+
+    TripDetailResponse:
+      type: object
+      description: |
+        TRP-02-02 여행 화면 기본 정보.
+        여행 화면 위쪽 제목, 일정 화면의 "현지 시간 기준 · 도쿄(UTC+9)"·날짜 탭("1일차 10.20(월)")·지도 제공자, 여행 설정 창 [일반]의 제목·기간·인원에 쓴다.
+      required: [tripId, title, city, startDate, endDate, peopleCount, travelMode, myRole, days]
+      properties:
+        tripId:
+          $ref: './common.yaml#/components/schemas/Id'
+        title:
+          type: string
+          maxLength: 50
+          description: "여행 제목 (TITLE). 화면은 HTML로 해석하지 않고 글자 그대로 표시"
+        city:
+          $ref: '#/components/schemas/CityResponse'
+        startDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        endDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        peopleCount:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: "여행 인원 (PEOPLE_COUNT)"
+        travelMode:
+          type: string
+          enum: [TRANSIT_WALK, CAR]
+          description: "기본 이동수단 (TRAVEL_MODE, RTE-01-01)"
+        myRole:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+          description: "여는 시점의 내 역할 (TRIP_MEMBER.ROLE)"
+        days:
+          type: array
+          description: "일차 목록 (TRIP_DAY), 1일차부터 순서대로"
+          items:
+            type: object
+            required: [dayNo, dayDate]
+            properties:
+              dayNo:
+                type: integer
+                minimum: 1
+                maximum: 7
+                description: "일차 번호 (DAY_NO)"
+              dayDate:
+                $ref: './common.yaml#/components/schemas/LocalDate'
+
+    TripUpdateRequest:
+      type: object
+      description: "TRP-03-01 여행 정보 수정 입력. 제목·인원 규칙은 TripCreateRequest와 같다"
+      required: [title, peopleCount]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: "여행 제목. 앞뒤 공백 제거 후 1~50자(이모지 1자), 공백만 불가, 제어문자는 공백 1칸으로 바꿔 저장"
+        peopleCount:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: "여행 인원 (참여자 수와 별개)"
+
+    TripPeriodChangeRequest:
+      type: object
+      description: "TRP-03-03 새 기간 (현지 날짜)"
+      required: [startDate, endDate]
+      properties:
+        startDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        endDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+
+    TrashListResponse:
+      type: object
+      description: |
+        TRP-05-02 휴지통 여행 한 줄. 화면: 제목 / "도시 · 기간" / "삭제 11.03 · 영구 삭제 예정 11.10 오후 07:00" / [복원] [삭제]
+      required: [tripId, title, cityName, startDate, endDate, deletedAt, purgeAt]
+      properties:
+        tripId:
+          $ref: './common.yaml#/components/schemas/Id'
+        title:
+          type: string
+          maxLength: 50
+          description: "여행 제목"
+        cityName:
+          type: string
+          maxLength: 100
+          description: "도시명 한글 (CITY.NAME_KO)"
+        startDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        endDate:
+          $ref: './common.yaml#/components/schemas/LocalDate'
+        deletedAt:
+          $ref: './common.yaml#/components/schemas/LocalDateTime'
+        purgeAt:
+          allOf:
+            - $ref: './common.yaml#/components/schemas/LocalDateTime'
+          description: "영구 삭제 예정 시각 = 삭제 시각 + 7일 (DB에 저장하지 않고 서버가 계산, 11/23 결정)"
 
   responses:
     TripLimitExceeded:

@@ -1,0 +1,115 @@
+/* B-03 여행 화면 틀. 값은 shared/styles/variables.css */
+.trip-detail {
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+}
+
+/* 제목·요약 ........ [AI] [공유] [설정] */
+.trip-detail__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.trip-detail__heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.trip-detail__title {
+  margin: 0;
+  font-size: var(--font-size-xxl);
+  font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.trip-detail__summary {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.trip-detail__icons {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+/* 테두리가 있는 작은 정사각형 아이콘 버튼 */
+.trip-detail__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.trip-detail__icon--text {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+}
+
+.trip-detail__icon:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+/* 탭: 고른 탭은 검정 굵은 글자 + 아래 밑줄 */
+.trip-detail__tabs {
+  display: flex;
+  gap: var(--space-6);
+  margin: var(--space-3) 0 var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.trip-detail__tab {
+  padding: 0 0 var(--space-2);
+  border-bottom: 3px solid transparent;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-lg);
+  text-decoration: none;
+}
+
+.trip-detail__tab.is-active {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 일정 탭: 시간표 40% + 지도 60% (SCH-01-01) */
+.trip-schedule {
+  display: flex;
+  min-height: 600px;
+  border: 1px solid var(--color-border);
+}
+
+.trip-schedule__timetable {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 40%;
+  min-width: 0;
+  padding: var(--space-4);
+}
+
+.trip-schedule__local-time {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+/* 지도 자리 (C의 MapView가 들어올 곳) */
+.trip-schedule__map {
+  width: 60%;
+  background: var(--color-bg-sub);
+}

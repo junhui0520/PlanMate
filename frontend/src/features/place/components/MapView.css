@@ -1,0 +1,118 @@
+/* 공통 지도 (PLC-03-01). 부르는 화면의 지도 자리 크기를 그대로 채운다 */
+.map-view {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: inherit; /* D .post-map처럼 부모가 최소 높이만 정한 경우에도 같은 높이 */
+  box-sizing: border-box;
+}
+
+.map-view__frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+}
+
+/* 카카오·구글 지도가 그려지는 영역 (크기가 있어야 지도가 뜬다) */
+.map-view__canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* 불러오는 중·실패 안내: 지도 자리 위에 겹쳐 표시 */
+.map-view__status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-sub);
+}
+
+/* ===== 핀 (PLC-03-02) ===== */
+.map-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 var(--space-1);
+  border: 2px solid var(--color-bg);
+  border-radius: 14px;
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* 일정 핀: 원 안에 순서 번호, 일차 색 */
+.map-pin--visit {
+  position: relative;
+  justify-content: center;
+  background: var(--map-pin-color);
+  color: var(--color-bg);
+}
+
+.map-pin__no {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.map-pin__no--on {
+  text-decoration: underline;
+}
+
+.map-pin__sep {
+  opacity: 0.8;
+}
+
+/* 필수 방문: 핀 안(오른쪽 위)에 별 */
+.map-pin__star {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+  text-shadow: 0 0 2px var(--color-bg);
+}
+
+/* 검색 결과·후보 핀: 번호 없는 흰 원 + 표시 */
+.map-pin--place {
+  justify-content: center;
+  width: 28px;
+  border-color: var(--color-border-strong);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+/* 강조된 핀: 크기를 키우고 테두리 표시 */
+.map-pin--highlighted {
+  transform: scale(1.25);
+  border-color: var(--color-border-strong);
+}
+
+.map-pin:focus-visible,
+.map-pin__no:focus-visible {
+  outline: 2px solid var(--color-border-strong);
+  outline-offset: 2px;
+}
+
+/* 정보창: "카페 A · 오전 10:00~오전 11:30" (핀 위에 뜸) */
+.map-info {
+  transform: translateY(-20px);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}

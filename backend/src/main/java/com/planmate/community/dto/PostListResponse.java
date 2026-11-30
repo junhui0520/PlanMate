@@ -20,12 +20,11 @@ public record PostListResponse(
         LocalDateTime updatedAt) { // 고친 적 없으면 null
 
     /**
-     * TODO(B에 요청): cityName·days는 원래 여행(TRIP·CITY)에서 읽는다. TripService에 요청한 여행 기본 정보가 생기면 채운다.
-     * TODO(A에 요청): authorNickname은 MemberService 닉네임 조회가 생기면 채운다.
-     * 그때까지는 null로 보낸다(주소를 열기 전이라 화면 영향 없음).
+     * cityName·days는 원래 여행에서 서비스가 읽어 넘긴다(B findBasicInfo, 못 읽으면 null → 화면은 그 값만 빼고 표시).
+     * TODO(A에 요청): authorNickname은 MemberService 닉네임 조회가 생기면 채운다. 그때까지는 null.
      */
-    public static PostListResponse from(PublicPost post) {
+    public static PostListResponse from(PublicPost post, String cityName, Integer days) {
         return new PostListResponse(post.getPostId(), post.getPostTitle(), post.getPostImageUrl(),
-                null, null, null, post.getLikeCount(), post.getPublishedAt(), post.getUpdatedAt());
+                cityName, days, null, post.getLikeCount(), post.getPublishedAt(), post.getUpdatedAt());
     }
 }

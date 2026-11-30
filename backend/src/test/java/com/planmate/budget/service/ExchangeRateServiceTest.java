@@ -3,6 +3,7 @@ package com.planmate.budget.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -167,5 +169,76 @@ class ExchangeRateServiceTest {
 
 		assertEquals(ErrorCode.RESOURCE_NOT_ACCESSIBLE, e.getErrorCode());
 		verify(repository, never()).findLatestPerCurrency();
+	}
+
+	// ---- 서버를 켤 때: 마지막 평일 환율이 없으면 받기 (11:05에 서버가 꺼져 있어 놓친 날 메우기) ----
+	// 2026-11-27 금, 11-28 토, 11-29 일, 11-30 월
+
+	@Test
+	void 마지막_평일_환율이_이미_있으면_은행_API를_부르지_않는다() {
+		when(repository.existsByBaseDateGreaterThanEqual(LocalDate.of(2026, 11, 30))).thenReturn(true);
+
+		int saved = service.fillMissingOnStartup(LocalDateTime.of(2026, 11, 30, 14, 0)); // 월 14:00
+
+		assertEquals(0, saved);
+		verify(client, never()).fetchRates(any());
+		verify(repository, never()).save(any());
+	}
+
+	@Test
+	void 마지막_평일_환율이_없으면_받아_저장한다() {
+		when(repository.existsByBaseDateGreaterThanEqual(LocalDate.of(2026, 11, 30))).thenReturn(false);
+		when(client.fetchRates(LocalDate.of(2026, 11, 30))).thenReturn(List.of(JPY, USD));
+
+		int saved = service.fillMissingOnStartup(LocalDateTime.of(2026, 11, 30, 14, 0)); // 월 14:00, 11:05에 꺼져 있었음
+
+		assertEquals(2, saved);
+		ArgumentCaptor<ExchangeRate> captor = ArgumentCaptor.forClass(ExchangeRate.class);
+		verify(repository, times(2)).save(captor.capture());
+		assertEquals(LocalDate.of(2026, 11, 30), captor.getValue().getBaseDate());
+	}
+
+	@Test
+	void 주말에_켜면_금요일_기준으로_본다() {
+		when(repository.existsByBaseDateGreaterThanEqual(LocalDate.of(2026, 11, 27))).thenReturn(true);
+
+		service.fillMissingOnStartup(LocalDateTime.of(2026, 11, 28, 15, 0)); // 토
+		service.fillMissingOnStartup(LocalDateTime.of(2026, 11, 29, 9, 0)); // 일
+
+		verify(repository, times(2)).existsByBaseDateGreaterThanEqual(LocalDate.of(2026, 11, 27));
+		verify(client, never()).fetchRates(any());
+	}
+
+	@Test
+	void 주말에_켰는데_금요일_환율이_없으면_거꾸로_찾아_금요일_환율을_받는다() {
+		when(repository.existsByBaseDateGreaterThanEqual(LocalDate.of(2026, 11, 27))).thenReturn(false);
+		when(client.fetchRates(LocalDate.of(2026, 11, 29))).thenReturn(List.of()); // 일: 빈 값
+		when(client.fetchRates(LocalDate.of(2026, 11, 28))).thenReturn(List.of()); // 토: 빈 값
+		when(client.fetchRates(LocalDate.of(2026, 11, 27))).thenReturn(List.of(JPY)); // 금: 발표
+
+		int saved = service.fillMissingOnStartup(LocalDateTime.of(2026, 11, 29, 10, 0));
+
+		assertEquals(1, saved);
+		ArgumentCaptor<ExchangeRate> captor = ArgumentCaptor.forClass(ExchangeRate.class);
+		verify(repository).save(captor.capture());
+		assertEquals(LocalDate.of(2026, 11, 27), captor.getValue().getBaseDate());
+	}
+
+	@Test
+	void 월요일_11시5분_전에_켜면_오늘이_아니라_금요일_기준() {
+		when(repository.existsByBaseDateGreaterThanEqual(eq(LocalDate.of(2026, 11, 27)))).thenReturn(true);
+
+		service.fillMissingOnStartup(LocalDateTime.of(2026, 11, 30, 9, 0)); // 월 09:00 (오늘 발표 전)
+
+		verify(repository).existsByBaseDateGreaterThanEqual(LocalDate.of(2026, 11, 27));
+		verify(client, never()).fetchRates(any());
+	}
+
+	@Test
+	void 마지막_평일_계산() {
+		assertEquals(LocalDate.of(2026, 11, 30), ExchangeRateService.lastWeekday(LocalDateTime.of(2026, 11, 30, 11, 5))); // 월 11:05 정각
+		assertEquals(LocalDate.of(2026, 11, 27), ExchangeRateService.lastWeekday(LocalDateTime.of(2026, 11, 30, 11, 4))); // 월 11:04 → 금
+		assertEquals(LocalDate.of(2026, 11, 27), ExchangeRateService.lastWeekday(LocalDateTime.of(2026, 11, 28, 12, 0))); // 토 → 금
+		assertEquals(LocalDate.of(2026, 12, 1), ExchangeRateService.lastWeekday(LocalDateTime.of(2026, 12, 2, 8, 0))); // 수 08:00 → 화
 	}
 }

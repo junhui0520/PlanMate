@@ -15,7 +15,6 @@ import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.community.dto.BookmarkResponse;
 import com.planmate.community.dto.MyBookmarkResponse;
-import com.planmate.community.dto.PostListResponse;
 import com.planmate.community.entity.PostBookmark;
 import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PostBookmarkRepository;
@@ -105,7 +104,7 @@ public class PostBookmarkService {
             PublicPost post = posts.get(b.getPostId());
             boolean visible = post != null && publicPostQueryService.isVisible(post);
             return new MyBookmarkResponse(b.getBookmarkId(), b.getPostId(), visible,
-                    visible ? PostListResponse.from(post) : null, b.getCreatedAt());
+                    visible ? publicPostQueryService.toCard(post) : null, b.getCreatedAt());
         }).toList();
 
         long total = postBookmarkRepository.countByMemberId(memberId);

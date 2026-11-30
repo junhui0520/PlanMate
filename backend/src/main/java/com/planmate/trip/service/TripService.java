@@ -4,11 +4,18 @@ import com.planmate.common.duplicate.DuplicateRequestChecker;
 import com.planmate.common.duplicate.RequestLog;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.response.PageResponse;
+import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
+import com.planmate.participant.entity.TripMember;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.dto.TripCreateRequest;
 import com.planmate.trip.dto.TripCreateResponse;
 import com.planmate.trip.dto.TripCreationCheckResponse;
+import com.planmate.trip.dto.TripDetailResponse;
+import com.planmate.trip.dto.TripListResponse;
+import com.planmate.trip.dto.TripUpdateRequest;
+import com.planmate.trip.dto.TripSearchRequest;
 import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
 import com.planmate.trip.entity.TripDay;
@@ -22,12 +29,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
  * 여행 생성·목록·검색·상세·정보 수정 (TRP-01~03).
- * 지금은 TRP-01 여행 생성만 있다. D 파트 공개 여행 복제(PUB-07)도 create를 쓴다.
+ * 지금은 TRP-01 여행 생성, TRP-02-01 내 여행 목록, TRP-02-02 상세 진입, TRP-03-01 여행 정보 수정이 있다. D 파트 공개 여행 복제(PUB-07)도 create를 쓴다.
  */
 @Service
 @RequiredArgsConstructor
@@ -37,11 +47,19 @@ public class TripService {
     static final int MAX_ACTIVE_TRIPS = 3;
     // TRP-01-01 여행 기간 최대 일수 (11/13 결정)
     static final int MAX_TRIP_DAYS = 7;
+    // TRP-02-01 목록 한 번에 10개
+    static final int LIST_PAGE_SIZE = 10;
+    // TRP-02-01 검색어 최대 글자 수
+    static final int KEYWORD_MAX = 50;
+
+    /** TRP-02-01 목록 탭 */
+    private enum Tab { ALL, UPCOMING, PAST }
 
     private final TripRepository tripRepository;
     private final TripDayRepository tripDayRepository;
     private final CityService cityService;
     private final DuplicateRequestChecker duplicateRequestChecker;
+    private final TripAccessChecker tripAccessChecker;
 
     /**
      * TRP-01-01 '새 여행 만들기'를 누르면 생성 화면을 열기 전에 개수를 확인한다.
@@ -61,6 +79,17 @@ public class TripService {
      */
     @Transactional
     public TripCreateResponse create(TripCreateRequest req, Long memberId) {
+        // 화면에서 만드는 여행은 이동수단 TRANSIT_WALK로 시작 (RTE-01-01)
+        return create(req, memberId, Trip.TravelMode.TRANSIT_WALK);
+    }
+
+    /**
+     * 이동수단을 정해서 여행 생성 (서버 안에서만 사용, 화면 API에는 없음).
+     * D 파트 공개 여행 복제(PUB-07)가 공개본 이동수단을 그대로 넘길 때 쓴다 (11/29 D와 정함).
+     * 개수 제한·입력 검사·같은 요청 처리는 위 create와 같다.
+     */
+    @Transactional
+    public TripCreateResponse create(TripCreateRequest req, Long memberId, Trip.TravelMode travelMode) {
         // 1) 같은 요청을 이미 처리했으면 새로 만들지 않고 그때 만든 여행을 돌려준다 (더블 클릭 방지)
         Optional<RequestLog> done = duplicateRequestChecker.findProcessed(req.requestKey(), memberId);
         if (done.isPresent()) {
@@ -70,7 +99,7 @@ public class TripService {
         // 2) 입력값 검사 (칸 하나짜리 규칙은 DTO @Valid가 이미 검사함)
         String title = normalizeTitle(req.title());
         City city = cityService.getCity(req.cityId());
-        validatePeriod(req.startDate(), req.endDate(), city.getTimezone());
+        validatePeriod(req.startDate(), req.endDate(), city.getTimezone(), true);
 
         // 3) 생성 개수 확인: 활성 여행이 이미 3개면 만들지 않는다
         // TODO(A에 요청): 동시에 두 번 요청해도 4번째가 생기지 않게 회원 단위로 잠그는 방법
@@ -81,7 +110,7 @@ public class TripService {
 
         // 4) 여행 + 일차 저장
         Trip trip = saveTripWithDays(title, city.getCityId(), req.startDate(), req.endDate(),
-                req.peopleCount(), memberId);
+                req.peopleCount(), travelMode, memberId);
 
         // 5) 만든 사람을 소유자로 등록
         // TODO(A에 요청): participantService.addOwner(trip.getTripId(), memberId)
@@ -92,24 +121,219 @@ public class TripService {
     }
 
     /**
-     * 여행 기본 정보 (D 파트 경비가 사용). 인원·시작일·종료일·여행 도시의 나라 코드.
+     * 여행 기본 정보 (D 파트 경비·커뮤니티가 사용). 인원·날짜·나라 코드·도시·지도 제공자·이동수단.
      * 권한 검사는 부르는 쪽(D)에서 한다. 여행이 없으면 Optional.empty()
      */
     @Transactional(readOnly = true)
     public Optional<TripBasicInfo> findBasicInfo(Long tripId) {
         return tripRepository.findById(tripId)
-                .map(trip -> new TripBasicInfo(
-                        trip.getPeopleCount(),
-                        trip.getStartDate(),
-                        trip.getEndDate(),
-                        cityService.getCity(trip.getCityId()).getCountryCode().trim())); // CHAR(2)
+                .map(trip -> {
+                    City city = cityService.getCity(trip.getCityId());
+                    return new TripBasicInfo(
+                            trip.getPeopleCount(),
+                            trip.getStartDate(),
+                            trip.getEndDate(),
+                            city.getCountryCode().trim(), // CHAR(2)
+                            trip.getCityId(),
+                            city.getNameKo(),
+                            city.getMapProvider().name(), // "KAKAO" / "GOOGLE"
+                            trip.getTravelMode().name()); // "TRANSIT_WALK" / "CAR"
+                });
+    }
+
+    /**
+     * TRP-02-01 내 여행 목록·검색. 내가 지금 참여 중인 활성 여행만, 10개씩.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<TripListResponse> getMyTrips(TripSearchRequest req, Long memberId) {
+        // 내가 참여 중인 여행 ID와 내 역할. TRIP_MEMBER는 A 테이블이라 A의 ParticipantService에서 받는다
+        // TODO(A에 요청): Map<Long, TripMember.Role> myRoles = participantService.findMyTripRoles(memberId);
+        Map<Long, TripMember.Role> myRoles = Map.of();
+        return listTrips(req, myRoles);
+    }
+
+    /**
+     * TRP-02-02 여행 상세 진입. 열 때마다 참여 관계·여행 상태를 다시 확인한다(목록을 받은 뒤 바뀌었을 수 있음).
+     * 없는 여행·참여가 끝난 여행·휴지통 여행이면 A의 TripAccessChecker가 RESOURCE_NOT_ACCESSIBLE(404)을 던진다.
+     */
+    @Transactional(readOnly = true)
+    public TripDetailResponse getDetail(Long tripId, Long memberId) {
+        // TODO(A에 요청): 휴지통 여행을 참여자("소유자가 삭제한 여행이에요.")·소유자(휴지통 화면으로 안내)로 나누려면
+        //  이 여행의 내 역할을 주는 함수가 필요하다 (ParticipantService). 지금은 세 경우 모두 RESOURCE_NOT_ACCESSIBLE
+        TripMember.Role myRole = tripAccessChecker.requireParticipant(tripId, memberId);
+
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+        City city = cityService.getCity(trip.getCityId());
+        List<TripDay> days = tripDayRepository.findByTripIdOrderByDayNoAsc(tripId);
+        return TripDetailResponse.of(trip, city, myRole, days);
+    }
+
+    /**
+     * TRP-03-01 여행 정보 수정 - 제목·인원 (기간은 TripPeriodService.changePeriod).
+     * 소유자·편집 참여자만. 조회 참여자는 EDIT_PERMISSION_DENIED "편집 권한이 없어요."
+     * 성공하면 바뀐 여행 정보를 돌려준다 (화면 위쪽 제목·인원을 바로 바꾸려고).
+     */
+    @Transactional
+    public TripDetailResponse updateInfo(Long tripId, Long memberId, TripUpdateRequest req) {
+        // 활성 여행 + 소유자·편집 참여자인지 (휴지통·참여 끝남이면 RESOURCE_NOT_ACCESSIBLE)
+        tripAccessChecker.requireEditor(tripId, memberId);
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+
+        boolean peopleChanged = !trip.getPeopleCount().equals(req.peopleCount());
+        trip.updateInfo(normalizeTitle(req.title()), req.peopleCount(), memberId);
+
+        if (peopleChanged) {
+            // TODO(D에 요청): 인원이 바뀌면 '1인당 금액' 경비 항목 다시 계산 (BUD-03-04). 계산은 D가 한다
+        }
+        // TODO(B, COL-06): syncService.publishTripChange(tripId, TRIP_INFO, List.of(tripId), memberId)
+        return getDetail(tripId, memberId);
+    }
+
+    /**
+     * RTE-01-01 기본 이동수단 변경 (C 파트가 서버 안에서 부름, 11/29 C와 정함).
+     * 소유자·편집 참여자만. 바로 저장하고 다른 참여자 화면에 TRIP_INFO로 전파한다.
+     */
+    @Transactional
+    public void changeTravelMode(Long tripId, Long memberId, Trip.TravelMode travelMode) {
+        tripAccessChecker.requireEditor(tripId, memberId);
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+        trip.changeTravelMode(travelMode, memberId);
+        // TODO(B, COL-06): syncService.publishTripChange(tripId, TRIP_INFO, List.of(tripId), memberId)
+    }
+
+    /*
+     * TRP-02-01 목록 만들기 (참여 관계를 받은 뒤의 부분. 테스트에서 바로 부르려고 package-private).
+     * 활성 여행은 한 회원당 최대 3개(TRP-01-01)라 내 여행을 모두 읽은 뒤 코드에서 거른다.
+     * 탭의 '오늘'이 여행마다 도시 시간대에 따라 달라서 DB 쿼리보다 코드에서 거르는 편이 단순하다.
+     */
+    PageResponse<TripListResponse> listTrips(TripSearchRequest req, Map<Long, TripMember.Role> myRoles) {
+        // 1) 조건 검사
+        Tab tab = readTab(req.tab());
+        String keyword = readKeyword(req.q());
+        int page = readPage(req.page());
+        // 이어 받기 기준 = 마지막 카드. 그사이 휴지통으로 갔어도 TRIP 행은 남아 있어 기준으로 쓸 수 있다
+        Trip after = req.after() == null ? null
+                : tripRepository.findById(req.after())
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+
+        // 2) 내 활성 여행 중 탭·검색 조건에 맞는 여행 (만든 시각 최신순 -> 여행 ID 큰 순)
+        List<Trip> matched = new ArrayList<>();
+        Map<Long, City> cities = new HashMap<>();
+        if (!myRoles.isEmpty()) {
+            List<Trip> trips = tripRepository.findByTripIdInAndStatusOrderByCreatedAtDescTripIdDesc(
+                    myRoles.keySet(), Trip.Status.ACTIVE);
+            for (Trip trip : trips) {
+                City city = cities.computeIfAbsent(trip.getCityId(), cityService::getCity);
+                if (matchesTab(tab, trip, city) && matchesKeyword(keyword, trip, city)) {
+                    matched.add(trip);
+                }
+            }
+        }
+
+        // 3) 마지막 카드 다음 것만 남긴다 (그사이 여행이 생기거나 빠져도 같은 카드가 두 번 나오지 않음)
+        List<Trip> rest = after == null ? matched
+                : matched.stream().filter(trip -> comesAfter(trip, after)).toList();
+
+        // 4) 10개 + 다음이 있는지
+        boolean hasNext = rest.size() > LIST_PAGE_SIZE;
+        List<TripListResponse> content = rest.stream()
+                .limit(LIST_PAGE_SIZE)
+                .map(trip -> toListResponse(trip, cities.get(trip.getCityId()), myRoles.get(trip.getTripId())))
+                .toList();
+
+        // totalElements = 지금 탭·검색 조건에 맞는 전체 수 (검색 결과 개수 표시용)
+        long total = matched.size();
+        int totalPages = (int) ((total + LIST_PAGE_SIZE - 1) / LIST_PAGE_SIZE);
+        return new PageResponse<>(content, page, LIST_PAGE_SIZE, total, totalPages, hasNext);
+    }
+
+    // TRP-02-01 탭 값. 없으면 ALL, 모르는 값이면 INVALID_INPUT
+    private Tab readTab(String tab) {
+        if (tab == null) {
+            return Tab.ALL;
+        }
+        try {
+            return Tab.valueOf(tab);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+    }
+
+    // TRP-02-01 검색어: 앞뒤 공백 제거 후 1~50자(이모지 1자). 없거나 공백만이면 검색하지 않음(null)
+    private String readKeyword(String q) {
+        if (q == null || q.isBlank()) {
+            return null;
+        }
+        String keyword = q.strip();
+        if (keyword.codePointCount(0, keyword.length()) > KEYWORD_MAX) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        return keyword.toLowerCase(Locale.ROOT); // 영문 대소문자 구분 없이 비교
+    }
+
+    // 몇 번째 요청인지. 없으면 0, 음수면 INVALID_INPUT
+    private int readPage(Integer page) {
+        if (page == null) {
+            return 0;
+        }
+        if (page < 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        return page;
+    }
+
+    /*
+     * TRP-02-01 탭 구분. '오늘'은 여행 도시 현지 날짜.
+     * 예) 종료일 11/29, 서울은 11/30이지만 호놀룰루는 아직 11/29 -> 호놀룰루 여행은 '다가오는 여행'
+     */
+    private boolean matchesTab(Tab tab, Trip trip, City city) {
+        LocalDate localToday = DateTimeUtil.todayIn(city.getTimezone());
+        boolean upcoming = !trip.getEndDate().isBefore(localToday); // 종료일 >= 오늘 (진행 중 포함)
+        return switch (tab) {
+            case ALL -> true;
+            case UPCOMING -> upcoming;
+            case PAST -> !upcoming;
+        };
+    }
+
+    // TRP-02-01 검색: 제목·도시명 한글·영문 중 하나라도 부분 일치 (keyword는 이미 소문자)
+    private boolean matchesKeyword(String keyword, Trip trip, City city) {
+        if (keyword == null) {
+            return true;
+        }
+        return contains(trip.getTitle(), keyword)
+                || contains(city.getNameKo(), keyword)
+                || contains(city.getNameEn(), keyword);
+    }
+
+    private boolean contains(String text, String lowerKeyword) {
+        return text != null && text.toLowerCase(Locale.ROOT).contains(lowerKeyword);
+    }
+
+    // 정렬(만든 시각 최신순 -> 여행 ID 큰 순)에서 trip이 마지막 카드(after)보다 뒤에 오는지
+    private boolean comesAfter(Trip trip, Trip after) {
+        int byTime = trip.getCreatedAt().compareTo(after.getCreatedAt());
+        if (byTime != 0) {
+            return byTime < 0; // 더 먼저 만든 여행이 뒤에 온다
+        }
+        return trip.getTripId() < after.getTripId();
+    }
+
+    private TripListResponse toListResponse(Trip trip, City city, TripMember.Role myRole) {
+        LocalDate localToday = DateTimeUtil.todayIn(city.getTimezone());
+        boolean traveling = !trip.getStartDate().isAfter(localToday) && !trip.getEndDate().isBefore(localToday);
+        return new TripListResponse(trip.getTripId(), trip.getTitle(), city.getNameKo(),
+                trip.getStartDate(), trip.getEndDate(), trip.getPeopleCount(), myRole, traveling);
     }
 
     /*
      * TRP-01-01 제목 정리: 제어문자(줄바꿈·탭 등) 묶음은 공백 1칸으로 바꾸고 앞뒤 공백을 지운다.
      * 예) "  도쿄\n\n여행 " -> "도쿄 여행"
      */
-    private String normalizeTitle(String rawTitle) {
+    static String normalizeTitle(String rawTitle) {
         String title = rawTitle.replaceAll("\\p{Cc}+", " ").strip();
         // 보이지 않는 제어문자만 있던 제목은 지우고 나면 비어 버린다
         if (title.isEmpty()) {
@@ -119,18 +343,22 @@ public class TripService {
     }
 
     /*
-     * TRP-01-01 기간 검사.
+     * TRP-01-01 기간 검사 (TRP-03-03 기간 변경도 같이 씀).
      * - 종료일 >= 시작일 (당일치기 허용)
      * - 일수(종료일 - 시작일 + 1) 1~7일
-     * - 시작일: 여행지 현지 오늘 ~ 1년 후(다음 해 같은 날짜)
+     * - 시작일: 여행지 현지 오늘 ~ 1년 후(다음 해 같은 날짜).
+     *   checkStartRange가 false면 검사하지 않는다 (여행 정보 수정에서 시작일을 안 바꾼 경우, 기준값 '시작일 허용 범위')
      */
-    private void validatePeriod(LocalDate startDate, LocalDate endDate, String cityTimezone) {
+    static void validatePeriod(LocalDate startDate, LocalDate endDate, String cityTimezone, boolean checkStartRange) {
         if (endDate.isBefore(startDate)) {
             throw new BusinessException(ErrorCode.TRIP_END_DATE_BEFORE_START);
         }
         long days = ChronoUnit.DAYS.between(startDate, endDate) + 1;
         if (days > MAX_TRIP_DAYS) {
             throw new BusinessException(ErrorCode.TRIP_PERIOD_TOO_LONG);
+        }
+        if (!checkStartRange) {
+            return;
         }
         LocalDate localToday = DateTimeUtil.todayIn(cityTimezone);
         if (startDate.isBefore(localToday) || startDate.isAfter(localToday.plusYears(1))) {
@@ -142,7 +370,7 @@ public class TripService {
      * TRP-01-01 내가 참여 중인 활성 여행 수 (소유·편집·조회 모두, 휴지통·참여 끝난 여행 제외).
      * TRIP_MEMBER는 A 테이블이라 내 여행 ID 목록은 A의 ParticipantService에서 받는다.
      */
-    private int countActiveTrips(Long memberId) {
+    int countActiveTrips(Long memberId) { // TRP-05-03 복원도 같은 개수 규칙을 써서 package-private
         // TODO(A에 요청): List<Long> myTripIds = participantService.findTripIdsByMember(memberId);
         List<Long> myTripIds = List.of();
         if (myTripIds.isEmpty()) {
@@ -157,10 +385,10 @@ public class TripService {
      * DB 저장이 실패하면 기능정의서 문구(TRIP_CREATE_FAILED)로 바꾼다.
      */
     private Trip saveTripWithDays(String title, Long cityId, LocalDate startDate, LocalDate endDate,
-                                  Integer peopleCount, Long memberId) {
+                                  Integer peopleCount, Trip.TravelMode travelMode, Long memberId) {
         try {
             Trip trip = tripRepository.saveAndFlush(
-                    Trip.create(title, cityId, startDate, endDate, peopleCount, memberId));
+                    Trip.create(title, cityId, startDate, endDate, peopleCount, travelMode, memberId));
 
             List<TripDay> days = new ArrayList<>();
             int dayNo = 1;

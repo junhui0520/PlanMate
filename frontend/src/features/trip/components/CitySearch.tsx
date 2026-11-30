@@ -12,7 +12,7 @@ import type { KeyboardEvent } from 'react';
 import { Input } from '../../../shared/components/Input';
 import { useDebounce } from '../../../shared/hooks/useDebounce';
 import { useToast } from '../../../shared/hooks/useToast';
-import { searchCities, selectCity } from '../api/tripApi';
+import { formatUtcOffset, searchCities, selectCity } from '../api/tripApi';
 import type { CityResponse, CitySearchResponse, MapProvider } from '../api/tripApi';
 import './CitySearch.css';
 
@@ -35,15 +35,6 @@ type SearchState =
 
 const MAX_KEYWORD = 50; // 기능정의서: 50자가 되면 더 입력되지 않음
 const MAP_LABEL: Record<MapProvider, string> = { KAKAO: '카카오', GOOGLE: '구글' };
-
-/** "+09:00" -> "UTC+9", "+05:30" -> "UTC+5:30", "-10:00" -> "UTC-10" */
-function formatUtcOffset(offset: string): string {
-  const match = /^([+-])(\d{2}):(\d{2})$/.exec(offset);
-  if (!match) return `UTC${offset}`;
-  const [, sign, hh, mm] = match;
-  const hours = Number(hh);
-  return `UTC${hours === 0 && mm === '00' ? '+' : sign}${hours}${mm === '00' ? '' : `:${mm}`}`;
-}
 
 function cityLabel(cityName: string, countryName: string): string {
   return `${cityName} · ${countryName}`;

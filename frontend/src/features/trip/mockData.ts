@@ -6,14 +6,47 @@
  * - "[3개]": 활성 여행 3개 초과 (409 TRIP_LIMIT_EXCEEDED)
  * - "[실패]": 저장 실패 (500 TRIP_CREATE_FAILED)
  * - "[기간]": 시작일 범위 오류 (400 TRIP_START_DATE_OUT_OF_RANGE)
+ *
+ * 내 여행 목록 화면 확인용
+ * - MOCK_TRIP_COUNT를 바꾸면 내 여행 수가 바뀐다.
+ *   0: 여행 없음 화면 / 2: 2/3, [새 여행 만들기]로 생성 화면 이동 / 3: 3/3, 개수 초과 안내 창 / 12: 무한 스크롤
+ * - 검색어에 "[실패]"를 넣으면 목록 조회 실패 (500)
+ *
+ * 여행 화면 확인용
+ * - 목록 카드를 누르면 그 여행 정보. 주소를 /trips/999로 바꾸면 들어갈 수 없는 여행(404)
+ * - 여행 설정 창에서 고친 제목·인원·기간은 새로고침 전까지 기억한다
+ * - 고칠 때 제목에 "[실패]"를 넣으면 저장 실패(500), 조회 참여자(부산 당일치기)는 편집 권한 없음(403)
+ * - 여행 삭제: 소유자 여행(제주)만 지울 수 있고, 지운 여행은 새로고침 전까지 목록·상세에서 빠진다
+ *   제목에 "[실패]"가 들어간 여행은 삭제 실패(500)
+ * - 휴지통: 지운 여행이 보이고 [복원]하면 목록으로 돌아온다. 제목에 "[만료]"가 들어간 여행은 보관 기간 지남(409)
+ *
+ * 메인 화면 확인용
+ * - 로그인 없이 회원 메인을 보려면 MOCK_MEMBER_PREVIEW를 true로 (로그인 화면(A)·실제 서버를 켜기 전까지만)
+ *   이때 커뮤니티 인기 여행(D 실제 서버)은 부르지 않는다
  */
+
+// 회원 메인 미리 보기 (true면 로그인하지 않아도 회원 메인을 보여 준다)
+export const MOCK_MEMBER_PREVIEW = false;
+
+// 실시간 연결 미리 보기 (true면 가짜 데이터여도 여행 화면이 /api/ws에 연결을 시도한다)
+// 서버를 끈 채로 켜면 "연결이 끊겼어요. 다시 연결하는 중..." -> 1·2·4·8·16·30초 재시도 -> "연결이 불안정해요." 순서를 볼 수 있다
+export const MOCK_SYNC_PREVIEW = false;
 import { ApiError } from '../../shared/api/client';
+import type { PageResponse } from '../../shared/api/client';
+import { addDays, todayIn } from '../../shared/utils/date';
 import type {
   CityResponse,
   CitySearchResponse,
   TripCreateRequest,
   TripCreateResponse,
   TripCreationCheckResponse,
+  TripDetailResponse,
+  TripListQuery,
+  TripListResponse,
+  MainResponse,
+  TrashListResponse,
+  TripPeriodChangeRequest,
+  TripUpdateRequest,
 } from './api/tripApi';
 
 // 서버를 부른 것처럼 잠깐 기다린다 (버튼 '...중' 표시를 눈으로 확인하려고)
@@ -24,6 +57,7 @@ function wait(ms = 400): Promise<void> {
 // 검색에 쓸 도시 목록 (검색 결과 + 선택했을 때 돌려줄 도시 정보)
 const MOCK_CITIES: (CitySearchResponse & Omit<CityResponse, 'cityId'>)[] = [
   { googlePlaceId: 'mock-seoul', cityName: '서울', countryName: '대한민국', nameKo: '서울', nameEn: 'Seoul', countryCode: 'KR', timezone: 'Asia/Seoul', utcOffset: '+09:00', mapProvider: 'KAKAO', centerLat: 37.5665, centerLng: 126.978 },
+  { googlePlaceId: 'mock-jeju', cityName: '제주', countryName: '대한민국', nameKo: '제주', nameEn: 'Jeju', countryCode: 'KR', timezone: 'Asia/Seoul', utcOffset: '+09:00', mapProvider: 'KAKAO', centerLat: 33.4996, centerLng: 126.5312 },
   { googlePlaceId: 'mock-busan', cityName: '부산', countryName: '대한민국', nameKo: '부산', nameEn: 'Busan', countryCode: 'KR', timezone: 'Asia/Seoul', utcOffset: '+09:00', mapProvider: 'KAKAO', centerLat: 35.1796, centerLng: 129.0756 },
   { googlePlaceId: 'mock-tokyo', cityName: '도쿄', countryName: '일본', nameKo: '도쿄', nameEn: 'Tokyo', countryCode: 'JP', timezone: 'Asia/Tokyo', utcOffset: '+09:00', mapProvider: 'GOOGLE', centerLat: 35.6764, centerLng: 139.65 },
   { googlePlaceId: 'mock-osaka', cityName: '오사카', countryName: '일본', nameKo: '오사카', nameEn: 'Osaka', countryCode: 'JP', timezone: 'Asia/Tokyo', utcOffset: '+09:00', mapProvider: 'GOOGLE', centerLat: 34.6937, centerLng: 135.5023 },
@@ -31,9 +65,98 @@ const MOCK_CITIES: (CitySearchResponse & Omit<CityResponse, 'cityId'>)[] = [
   { googlePlaceId: 'mock-honolulu', cityName: '호놀룰루', countryName: '미국', nameKo: '호놀룰루', nameEn: 'Honolulu', countryCode: 'US', timezone: 'Pacific/Honolulu', utcOffset: '-10:00', mapProvider: 'GOOGLE', centerLat: 21.3099, centerLng: -157.8581 },
 ];
 
+// 내 여행 수 (위 설명 참고). 실제 서버에서는 활성 여행이 최대 3개라 12는 화면 확인용
+const MOCK_TRIP_COUNT: 0 | 2 | 3 | 12 = 3;
+
 export async function mockCheckTripCreatable(): Promise<TripCreationCheckResponse> {
   await wait();
-  return { activeTripCount: 1, maxTripCount: 3 };
+  const count = mockTrips().length; // 휴지통으로 옮긴 여행은 빠진다
+  if (count >= 3) {
+    throw new ApiError(409, 'TRIP_LIMIT_EXCEEDED', [], '참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 기존 여행을 삭제하거나 나가면 더 만들 수 있어요.');
+  }
+  return { activeTripCount: count, maxTripCount: 3 };
+}
+
+// 설정 창에서 고친 제목·인원·기간 (여행 ID별)
+const mockEdits = new Map<number, Partial<TripListResponse>>();
+// 휴지통으로 옮긴 여행 ID -> 삭제 시각 (목록·상세에서 빠짐)
+const mockTrashed = new Map<number, Date>();
+
+// "2026-11-29T21:15:30" (서버 기록 시각과 같은 모양, 브라우저 시각 기준)
+function toLocalDateTime(date: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())}`;
+}
+
+// 가짜 내 여행 (날짜는 서울 오늘 기준으로 만든다). 배열 앞쪽이 최근에 만든 여행
+// 휴지통 여행까지 모두 (휴지통 목록·복원용)
+function allMockTrips(): (TripListResponse & { nameEn: string })[] {
+  const today = todayIn('Asia/Seoul');
+  const base: (TripListResponse & { nameEn: string })[] = [
+    // 진행 중 (어제 ~ 내일) -> '다가오는 여행' + "여행 중"
+    { tripId: 3, title: '제주 2박 3일', cityName: '제주', nameEn: 'Jeju', startDate: addDays(today, -1), endDate: addDays(today, 1), peopleCount: 3, myRole: 'OWNER', traveling: true },
+    // 다가오는 여행
+    { tripId: 2, title: '도쿄 3박 4일 가족여행', cityName: '도쿄', nameEn: 'Tokyo', startDate: addDays(today, 20), endDate: addDays(today, 23), peopleCount: 4, myRole: 'EDITOR', traveling: false },
+    // 지난 여행
+    { tripId: 1, title: '부산 당일치기', cityName: '부산', nameEn: 'Busan', startDate: addDays(today, -30), endDate: addDays(today, -30), peopleCount: 2, myRole: 'VIEWER', traveling: false },
+  ];
+  // 설정 창에서 고친 값 반영 (새로고침하면 처음으로)
+  for (const trip of base) {
+    Object.assign(trip, mockEdits.get(trip.tripId));
+    trip.traveling = trip.startDate <= today && today <= trip.endDate; // 기간을 바꾸면 "여행 중"도 다시 계산
+  }
+  if (MOCK_TRIP_COUNT <= 3) return base.slice(0, MOCK_TRIP_COUNT);
+  // 12개: 다가오는 여행을 더 만든다 (ID가 클수록 최근)
+  const extra = Array.from({ length: MOCK_TRIP_COUNT - 3 }, (_, i) => ({
+    tripId: 100 - i,
+    title: `오사카 여행 ${i + 1}`,
+    cityName: '오사카',
+    nameEn: 'Osaka',
+    startDate: addDays(today, 40 + i),
+    endDate: addDays(today, 41 + i),
+    peopleCount: 1,
+    myRole: 'OWNER' as const,
+    traveling: false,
+  }));
+  return [...extra, ...base];
+}
+
+// 내 활성 여행 (휴지통 여행은 빠짐)
+function mockTrips(): (TripListResponse & { nameEn: string })[] {
+  return allMockTrips().filter((t) => !mockTrashed.has(t.tripId));
+}
+
+// TRP-02-01 서버와 같은 규칙: 탭·검색(제목·도시명 한·영, 대소문자 무시) -> 마지막 카드 다음부터 10개
+export async function mockGetMyTrips(query: TripListQuery): Promise<PageResponse<TripListResponse>> {
+  await wait(600);
+  const keyword = (query.q ?? '').trim().toLowerCase();
+  if (keyword.includes('[실패]')) {
+    throw new ApiError(500, 'INTERNAL_SERVER_ERROR', [], '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
+  const today = todayIn('Asia/Seoul');
+  const matched = mockTrips()
+    .filter((t) => {
+      const upcoming = t.endDate >= today; // "YYYY-MM-DD"는 글자 비교로 날짜 순서를 알 수 있음
+      if (query.tab === 'UPCOMING' && !upcoming) return false;
+      if (query.tab === 'PAST' && upcoming) return false;
+      return (
+        keyword === '' ||
+        t.title.toLowerCase().includes(keyword) ||
+        t.cityName.includes(keyword) ||
+        t.nameEn.toLowerCase().includes(keyword)
+      );
+    })
+    .map(({ nameEn: _nameEn, ...card }) => card);
+  const start = query.after === undefined ? 0 : matched.findIndex((t) => t.tripId === query.after) + 1;
+  const rest = matched.slice(start);
+  return {
+    content: rest.slice(0, 10),
+    page: query.page ?? 0,
+    size: 10,
+    totalElements: matched.length,
+    totalPages: Math.ceil(matched.length / 10),
+    hasNext: rest.length > 10,
+  };
 }
 
 // 도시명(한·영)·국가명에 검색어가 들어 있으면 결과, 최대 3개
@@ -67,4 +190,133 @@ export async function mockCreateTrip(request: TripCreateRequest): Promise<TripCr
     throw new ApiError(400, 'TRIP_START_DATE_OUT_OF_RANGE', [], '시작일은 오늘부터 1년 후까지 고를 수 있어요.');
   }
   return { tripId: 1 };
+}
+
+// TRP-02-02 여행 상세: 목록의 가짜 여행이면 그 정보, 아니면 들어갈 수 없음(404)
+// 주소를 /trips/999처럼 바꾸면 "이 여행에 더 이상 접근할 수 없어요." 창을 볼 수 있다
+export async function mockGetTripDetail(tripId: number): Promise<TripDetailResponse> {
+  await wait(500);
+  const trip = mockTrips().find((t) => t.tripId === tripId);
+  const index = MOCK_CITIES.findIndex((c) => c.nameKo === trip?.cityName);
+  if (!trip || index < 0) {
+    throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  }
+  const { nameKo, nameEn, countryCode, timezone, utcOffset, mapProvider, centerLat, centerLng } = MOCK_CITIES[index];
+  const days = [];
+  for (let date = trip.startDate, dayNo = 1; date <= trip.endDate; date = addDays(date, 1), dayNo++) {
+    days.push({ dayNo, dayDate: date });
+  }
+  return {
+    tripId: trip.tripId,
+    title: trip.title,
+    city: { cityId: index + 1, nameKo, nameEn, countryCode, timezone, utcOffset, mapProvider, centerLat, centerLng },
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    peopleCount: trip.peopleCount,
+    travelMode: 'TRANSIT_WALK',
+    myRole: trip.myRole,
+    days,
+  };
+}
+
+// TRP-03-01·03 공통: 조회 참여자면 403
+function mockRequireEditor(tripId: number): void {
+  const trip = mockTrips().find((t) => t.tripId === tripId);
+  if (!trip) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  if (trip.myRole === 'VIEWER') throw new ApiError(403, 'EDIT_PERMISSION_DENIED', [], '편집 권한이 없어요.');
+}
+
+// TRP-03-01 제목·인원 바로 저장
+export async function mockUpdateTripInfo(tripId: number, request: TripUpdateRequest): Promise<TripDetailResponse> {
+  await wait(600);
+  mockRequireEditor(tripId);
+  if (request.title.includes('[실패]')) {
+    throw new ApiError(500, 'INTERNAL_SERVER_ERROR', [], '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
+  mockEdits.set(tripId, { ...mockEdits.get(tripId), title: request.title, peopleCount: request.peopleCount });
+  return mockGetTripDetail(tripId);
+}
+
+// TRP-03-03 기간 변경 (지금은 방문 항목이 없어서 일차만 새로 만든다)
+export async function mockChangeTripPeriod(tripId: number, request: TripPeriodChangeRequest): Promise<TripDetailResponse> {
+  await wait(600);
+  mockRequireEditor(tripId);
+  mockEdits.set(tripId, { ...mockEdits.get(tripId), startDate: request.startDate, endDate: request.endDate });
+  return mockGetTripDetail(tripId);
+}
+
+// TRP-05-01 여행 삭제 (소유자만)
+export async function mockDeleteTrip(tripId: number): Promise<void> {
+  await wait(600);
+  const trip = mockTrips().find((t) => t.tripId === tripId);
+  if (!trip) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  if (trip.myRole !== 'OWNER') throw new ApiError(403, 'TRIP_DELETE_OWNER_ONLY', [], '여행 삭제는 소유자만 할 수 있어요.');
+  if (trip.title.includes('[실패]')) throw new ApiError(500, 'TRIP_DELETE_FAILED', [], '삭제하지 못했어요. 다시 시도해 주세요.');
+  mockTrashed.set(tripId, new Date());
+}
+
+// TRP-05-02 휴지통 목록 (가짜 여행 중 휴지통에 있는 것, 삭제 시각 최신순)
+export async function mockGetTrash(): Promise<TrashListResponse[]> {
+  await wait(500);
+  return allMockTrips()
+    .filter((t) => mockTrashed.has(t.tripId))
+    .map((t) => {
+      const deletedAt = mockTrashed.get(t.tripId) as Date;
+      const purgeAt = new Date(deletedAt.getTime() + 7 * 24 * 60 * 60 * 1000);
+      return {
+        tripId: t.tripId,
+        title: t.title,
+        cityName: t.cityName,
+        startDate: t.startDate,
+        endDate: t.endDate,
+        deletedAt: toLocalDateTime(deletedAt),
+        purgeAt: toLocalDateTime(purgeAt),
+      };
+    })
+    .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+}
+
+// TRP-05-03 복원
+export async function mockRestoreTrip(tripId: number): Promise<void> {
+  await wait(600);
+  const trip = allMockTrips().find((t) => t.tripId === tripId);
+  if (!trip || !mockTrashed.has(tripId)) {
+    throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  }
+  if (trip.title.includes('[만료]')) {
+    throw new ApiError(409, 'TRIP_RESTORE_EXPIRED', [], '보관 기간이 지나 복원할 수 없어요.');
+  }
+  if (mockTrips().length >= 3) {
+    throw new ApiError(409, 'TRIP_RESTORE_LIMIT_EXCEEDED', [], '참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요.');
+  }
+  mockTrashed.delete(tripId);
+}
+
+// TRP-02-03 다가오는 여행: 종료일 >= 오늘인 여행 중 시작일이 가장 가까운 1개
+export async function mockGetMain(): Promise<MainResponse> {
+  await wait(500);
+  const today = todayIn('Asia/Seoul');
+  const next = mockTrips()
+    .filter((t) => t.endDate >= today)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.tripId - b.tripId)[0];
+  if (!next) return { upcomingTrip: null };
+  const traveling = next.startDate <= today;
+  const daysLeft = traveling ? null : Math.round((Date.parse(next.startDate) - Date.parse(today)) / 86_400_000);
+  return {
+    upcomingTrip: {
+      tripId: next.tripId,
+      title: next.title,
+      cityName: next.cityName,
+      startDate: next.startDate,
+      endDate: next.endDate,
+      peopleCount: next.peopleCount,
+      myRole: next.myRole,
+      traveling,
+      daysLeft,
+      visitCount: null,
+      candidateCount: null,
+      checklistDone: null,
+      checklistTotal: null,
+    },
+  };
 }

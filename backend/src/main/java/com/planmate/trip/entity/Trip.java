@@ -86,13 +86,13 @@ public class Trip {
     private LocalDateTime deletedAt;
 
     private Trip(String title, Long cityId, LocalDate startDate, LocalDate endDate,
-                 Integer peopleCount, Long createdBy) {
+                 Integer peopleCount, TravelMode travelMode, Long createdBy) {
         this.title = title;
         this.cityId = cityId;
         this.startDate = startDate;
         this.endDate = endDate;
         this.peopleCount = peopleCount;
-        this.travelMode = TravelMode.TRANSIT_WALK;
+        this.travelMode = travelMode;
         this.status = Status.ACTIVE;
         this.createdBy = createdBy;
         this.createdAt = DateTimeUtil.now();
@@ -101,6 +101,48 @@ public class Trip {
     /** TRP-01-03 새 여행 (상태 ACTIVE, 이동수단 TRANSIT_WALK). 값 검사는 서비스에서 끝낸 뒤 부른다 */
     public static Trip create(String title, Long cityId, LocalDate startDate, LocalDate endDate,
                               Integer peopleCount, Long createdBy) {
-        return new Trip(title, cityId, startDate, endDate, peopleCount, createdBy);
+        return create(title, cityId, startDate, endDate, peopleCount, TravelMode.TRANSIT_WALK, createdBy);
+    }
+
+    /** 이동수단을 정해서 만드는 새 여행 (D 파트 공개 여행 복제 PUB-07: 공개본 이동수단 그대로) */
+    public static Trip create(String title, Long cityId, LocalDate startDate, LocalDate endDate,
+                              Integer peopleCount, TravelMode travelMode, Long createdBy) {
+        return new Trip(title, cityId, startDate, endDate, peopleCount, travelMode, createdBy);
+    }
+
+    /** TRP-03-01 제목·인원 수정. 값 검사는 서비스에서 끝낸 뒤 부른다 */
+    public void updateInfo(String title, Integer peopleCount, Long updatedBy) {
+        this.title = title;
+        this.peopleCount = peopleCount;
+        this.updatedBy = updatedBy;
+    }
+
+    /** TRP-03-03 기간 변경. 일차(TRIP_DAY)는 서비스가 새 기간으로 다시 만든다 */
+    public void changePeriod(LocalDate startDate, LocalDate endDate, Long updatedBy) {
+        this.startDate = startDate;
+        this.endDate = endDate;
+        this.updatedBy = updatedBy;
+    }
+
+    /** RTE-01-01 기본 이동수단 변경 (C 파트가 TripService.changeTravelMode로 부름) */
+    public void changeTravelMode(TravelMode travelMode, Long updatedBy) {
+        this.travelMode = travelMode;
+        this.updatedBy = updatedBy;
+    }
+
+    /**
+     * TRP-05-01 휴지통으로 옮기기. 영구 삭제 시각은 따로 저장하지 않고 삭제 시각 + 7일로 계산한다(11/23 결정).
+     */
+    public void moveToTrash(LocalDateTime deletedAt, Long updatedBy) {
+        this.status = Status.TRASHED;
+        this.deletedAt = deletedAt;
+        this.updatedBy = updatedBy;
+    }
+
+    /** TRP-05-03 휴지통에서 복원: 다시 활성, 삭제 시각은 비운다 */
+    public void restore(Long updatedBy) {
+        this.status = Status.ACTIVE;
+        this.deletedAt = null;
+        this.updatedBy = updatedBy;
     }
 }
