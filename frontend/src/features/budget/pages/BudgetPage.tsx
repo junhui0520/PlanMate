@@ -8,7 +8,7 @@ import { ConfirmDialog } from '../../../shared/components/ConfirmDialog'
 import { EmptyState } from '../../../shared/components/EmptyState'
 import { Loading } from '../../../shared/components/Loading'
 import { useToast } from '../../../shared/hooks/useToast'
-import { useTripChanges } from '../../collab/hooks/useTripSync'
+import { useTripChanges, useTripRejoined } from '../../collab/hooks/useTripSync'
 import {
   deleteBudgetItem,
   getBudgetList,
@@ -76,6 +76,9 @@ export default function BudgetPage() {
   useTripChanges(Number.isFinite(tripId) ? tripId : null, (message) => {
     if (message.changeType === 'BUDGET_ITEM') refresh()
   })
+
+  // COL-06-01 실시간 연결이 끊겼다 다시 붙음: 끊긴 동안 놓친 변경이 있을 수 있어 경비 목록·합계를 다시 불러옴
+  useTripRejoined(Number.isFinite(tripId) ? tripId : null, refresh)
 
   // BUD-01-02·04 저장 성공: 창을 닫고 다시 불러옴
   const onSaved = () => {
