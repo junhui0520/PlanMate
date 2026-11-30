@@ -8,8 +8,9 @@
  * - 들어갈 수 없음(404): 창 "이 여행에 더 이상 접근할 수 없어요." [확인] -> 내 여행 목록
  * - 실시간 (COL-06-01): 열어 둔 동안 이 여행에 들어가서, 다른 참여자가 제목·인원·기간을 바꾸면 다시 조회한다.
  *   참여가 끝나면(나가기·내보내기·휴지통) 접근 불가 창, 끊겼다 다시 붙으면 다시 조회
+ * - 일정 탭 (SCH-01-01): 왼쪽 시간표 40% + 오른쪽 지도 60%. 시간표 항목과 지도 핀(방문 항목 ID)을 서로 강조
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate, useOutlet, useParams } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
 import { Button } from '../../../shared/components/Button';
@@ -21,16 +22,23 @@ import { formatPeriod, todayIn } from '../../../shared/utils/date';
 import { SyncStatus } from '../../collab/components/SyncStatus';
 import { useTripSync } from '../../collab/hooks/useTripSync';
 import { MapView } from '../../place/components/MapView';
+import type { MapPin } from '../../place/components/MapView';
 import { formatUtcOffset, getTripDetail, getTripShareStatus, USE_MOCK } from '../../trip/api/tripApi';
 import type { TripDetailResponse } from '../../trip/api/tripApi';
 import { TripEditModal } from '../../trip/components/TripEditModal';
 import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
+import { endTimeOf, getCandidatePlaces, visitPlaceName } from '../api/scheduleApi';
+import type { PlaceNameLoad, VisitItem } from '../api/scheduleApi';
 import { DayTabs } from '../components/DayTabs';
+import { Timetable } from '../components/Timetable';
+import { useSchedule, useScheduleSave } from '../hooks/useSchedule';
 import './TripDetailPage.css';
 
 /** 하위 탭 화면이 받는 값: useOutletContext<TripDetailOutletContext>() */
 export interface TripDetailOutletContext {
   trip: TripDetailResponse;
+  /** 여행 정보(내 역할 포함)를 조용히 다시 받기. 예: 일정 저장이 '편집 권한이 바뀜'으로 실패했을 때 */
+  refreshTrip: () => void;
 }
 
 // 안내 문구 (기능정의서 TRP-02-02·SCH-01-01 그대로)
@@ -200,7 +208,7 @@ export function TripDetailPage() {
   const noAccessMessage = !loading && state?.status === 'noAccess' ? state.message : null;
 
   // 후보·경비·체크리스트 탭 화면 (일정 탭이면 null). 하위 화면에 여행 정보를 넘긴다
-  const outletContext: TripDetailOutletContext | undefined = trip ? { trip } : undefined;
+  const outletContext: TripDetailOutletContext | undefined = trip ? { trip, refreshTrip } : undefined;
   const outlet = useOutlet(outletContext);
 
   return (
@@ -269,6 +277,7 @@ export function TripDetailPage() {
                   : defaultDayNo(trip)
               }
               onSelectDay={(dayNo) => setPicked({ tripId: trip.tripId, dayNo })}
+              onPermissionChanged={refreshTrip}
             />
           )}
 
@@ -297,10 +306,94 @@ interface ScheduleTabProps {
   trip: TripDetailResponse;
   selectedDayNo: number;
   onSelectDay: (dayNo: number) => void;
+  onPermissionChanged: () => void;
 }
 
-// 일정 탭: 왼쪽 시간표 40% + 오른쪽 지도 60% (SCH-01-01, PC 기준 폭 1024px 이상)
-function ScheduleTab({ trip, selectedDayNo, onSelectDay }: ScheduleTabProps) {
+/*
+ * 일정 탭: 왼쪽 시간표 40% + 오른쪽 지도 60% (SCH-01-01, PC 기준 폭 1024px 이상)
+ * - 여행 전체 시간표를 한 번 받고, 날짜 탭을 바꿀 때는 다시 부르지 않는다
+ * - 구글 장소(해외)는 이름을 저장하지 않아 고른 날의 장소만 이름을 받는다(공동 후보와 같은 방식)
+ * - 지도 핀 id = 방문 항목 ID (C 경로선이 핀에 이어지는 기준), 핀 번호 = 시간표 순서 번호
+ */
+function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: ScheduleTabProps) {
+  const tripId = trip.tripId;
+  const canEdit = trip.myRole === 'OWNER' || trip.myRole === 'EDITOR';
+  const navigate = useNavigate();
+  const { state, reload, retry, replace } = useSchedule(tripId);
+  const { save } = useScheduleSave(tripId, { onSaved: replace, onReload: reload, onPermissionChanged });
+  const [highlightedId, setHighlightedId] = useState<number | null>(null);
+
+  const timetable = state.status === 'done' ? state.timetable : null;
+  const day = timetable?.days.find((d) => d.dayNo === selectedDayNo) ?? null;
+
+  // ===== 구글 장소 이름: 고른 날의 장소 중 아직 안 받은 것만 =====
+  const [placeNames, setPlaceNames] = useState<Map<number, PlaceNameLoad>>(new Map());
+  const requested = useRef<Set<number>>(new Set());
+  const loadPlaceNames = useCallback(
+    (candidateIds: number[]) => {
+      if (candidateIds.length === 0) return;
+      candidateIds.forEach((id) => requested.current.add(id));
+      setPlaceNames((prev) => {
+        const next = new Map(prev);
+        candidateIds.forEach((id) => next.set(id, { status: 'loading' }));
+        return next;
+      });
+      getCandidatePlaces(tripId, candidateIds)
+        .then((places) => {
+          setPlaceNames((prev) => {
+            const next = new Map(prev);
+            candidateIds.forEach((id) => {
+              const place = places.find((p) => p.candidateId === id);
+              next.set(
+                id,
+                place?.placeName ? { status: 'loaded', placeName: place.placeName, category: place.category } : { status: 'failed' },
+              );
+            });
+            return next;
+          });
+        })
+        .catch(() => {
+          setPlaceNames((prev) => {
+            const next = new Map(prev);
+            candidateIds.forEach((id) => next.set(id, { status: 'failed' }));
+            return next;
+          });
+        });
+    },
+    [tripId],
+  );
+  useEffect(() => {
+    if (!day) return;
+    const missing = [
+      ...new Set(
+        day.visits
+          .filter((v) => v.place.placeName === null && !requested.current.has(v.candidateId))
+          .map((v) => v.candidateId),
+      ),
+    ];
+    loadPlaceNames(missing);
+  }, [day, loadPlaceNames]);
+
+  // SCH-02-01 [삭제]: 그 방문 하나만 (메모 확인 창은 Timetable이 띄움)
+  const deleteVisit = (visit: VisitItem) => save([{ type: 'DELETE', visitId: visit.visitId }]);
+
+  // 지도 핀: 여행 전체 방문 (지도가 고른 일차만 보여 줌). 같은 장소 여러 번 방문은 핀 하나에 "2·5"
+  const pins: MapPin[] = (timetable?.days ?? []).flatMap((d) =>
+    d.visits.map((visit, index) => ({
+      kind: 'VISIT' as const,
+      id: visit.visitId,
+      order: index + 1,
+      day: d.dayNo,
+      placeName: visitPlaceName(visit, placeNames) ?? '',
+      lat: visit.place.lat,
+      lng: visit.place.lng,
+      startTime: visit.startTime,
+      endTime: endTimeOf(visit.startTime, visit.stayMinutes),
+      isRequired: visit.place.required,
+      placeKey: `${visit.place.provider}:${visit.place.placeId}`,
+    })),
+  );
+
   return (
     <div className="trip-schedule">
       <div className="trip-schedule__timetable">
@@ -308,21 +401,47 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay }: ScheduleTabProps) {
         <p className="trip-schedule__local-time">
           현지 시간 기준 · {trip.city.nameKo}({formatUtcOffset(trip.city.utcOffset)})
         </p>
-        {/* TODO(B): 날씨(SUP-01-01)·이동수단(RTE-01-01)·나의 출발 안내(RTE-04-02)·시간표(SCH-01-01, 공동 후보 결정 후) */}
-        <EmptyState message={`${selectedDayNo}일차 시간표 · SCH-01-01 · B 파트 구현 예정`} />
+        {/* TODO(B): 날씨(SUP-01-01, E)·이동수단(RTE-01-01, C)·나의 출발 안내(RTE-04-02, C) */}
+
+        {/* 불러오는 중: 빈 카드 3개, 스피너 없음 (TRP-02-01 규칙과 동일) */}
+        {state.status === 'loading' && <Loading count={3} />}
+        {state.status === 'error' && (
+          <EmptyState
+            message={MSG_LOAD_FAILED}
+            action={
+              <Button variant="secondary" onClick={retry}>
+                다시 시도
+              </Button>
+            }
+          />
+        )}
+        {day && (
+          <Timetable
+            day={day}
+            placeNames={placeNames}
+            canEdit={canEdit}
+            highlightedId={highlightedId}
+            onSelect={setHighlightedId}
+            onDelete={deleteVisit}
+            // 후보 탭 검색창에 바로 커서 (11/30 C와 정함)
+            onAddFromCandidates={() => navigate(`/trips/${tripId}/candidates`, { state: { focusSearch: true } })}
+          />
+        )}
       </div>
       {/*
-        C의 공통 지도 (PLC-03-01, 국내 카카오·해외 구글). 여행 도시로 지도 종류를 정한다.
-        핀이 0개면 도시 중심을 보여 준다. 고른 일차를 넘겨 그날 핀만 보이게 한다.
-        TODO(B, SCH-01-01): 시간표를 만들면 그날 방문 항목을 pins로, 이동 구간을 segments로 넘기고 핀·항목 클릭을 서로 연결
+        C의 공통 지도 (PLC-03-01, 국내 카카오·해외 구글). 고른 일차의 핀만 보인다.
+        시간표 항목을 누르면 그 핀 강조, 핀을 누르면 그 항목 강조·스크롤 (SCH-01-01)
+        TODO(B, C RouteService 합친 뒤): segments = getSegments 결과를 toMapSegment(구간, 일차)로
       */}
       <div className="trip-schedule__map">
         <MapView
           provider={trip.city.mapProvider}
           mode="EDIT"
           center={{ lat: trip.city.centerLat, lng: trip.city.centerLng }}
-          pins={[]}
+          pins={pins}
           selectedDay={selectedDayNo}
+          highlightedId={highlightedId}
+          onPinClick={(id) => setHighlightedId(typeof id === 'number' ? id : Number(id))}
         />
       </div>
     </div>

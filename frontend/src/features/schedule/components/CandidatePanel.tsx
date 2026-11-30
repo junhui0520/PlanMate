@@ -6,6 +6,7 @@
  * - 필터 [전체] [일정 없음] [필수 방문], 일정에 없는 후보가 있으면 필터 아래 안내 문구, 그 카드에는 "일정 없음" 글씨
  * - 구글 장소(해외)는 이름을 저장하지 않아 보이는 카드만 장소 정보를 받는다(11/30 결정). 국내(카카오)는 바로 보임
  * - 다른 참여자가 후보·일정·기간을 바꾸거나 끊겼다 다시 붙으면 목록을 다시 받는다(COL-06-01)
+ * - 후보 카드 [...] > [일정에 추가](SCH-02-01): 일차 선택 창 -> 그날 마지막 일정 뒤에 바로 저장(시간은 서버가 채움)
  * TODO(A·E에 요청): [내 보관함에서 불러오기](PLC-05-01, SavedPlaceService) / 검색 결과 하트(즐겨찾기, PLC-04-01)
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -15,6 +16,8 @@ import { Button } from '../../../shared/components/Button';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { EmptyState } from '../../../shared/components/EmptyState';
 import { Loading } from '../../../shared/components/Loading';
+import { Modal } from '../../../shared/components/Modal';
+import { formatDateShort } from '../../../shared/utils/date';
 import { useToast } from '../../../shared/hooks/useToast';
 import { useTripChanges, useTripRejoined } from '../../collab/hooks/useTripSync';
 import { placeKey } from '../../place/api/placeApi';
@@ -29,10 +32,13 @@ import {
   deleteCandidate,
   getCandidatePlaces,
   getCandidates,
+  getTimetable,
   MAX_PLACE_LOOKUP,
+  MAX_VISITS_PER_DAY,
   setCandidateRequired,
 } from '../api/scheduleApi';
-import type { CandidateResponse } from '../api/scheduleApi';
+import type { CandidateResponse, TimetableDay } from '../api/scheduleApi';
+import { useScheduleSave } from '../hooks/useSchedule';
 import type { TripDetailOutletContext } from '../pages/TripDetailPage';
 import { CandidateItem } from './CandidateItem';
 import type { PlaceLoad } from './CandidateItem';
@@ -56,7 +62,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 type ListState = { status: 'loading' } | { status: 'error' } | { status: 'done'; items: CandidateResponse[] };
 
 export function CandidatePanel() {
-  const { trip } = useOutletContext<TripDetailOutletContext>();
+  const { trip, refreshTrip } = useOutletContext<TripDetailOutletContext>();
   const tripId = trip.tripId;
   const canEdit = trip.myRole === 'OWNER' || trip.myRole === 'EDITOR';
   const toast = useToast();
@@ -72,6 +78,7 @@ export function CandidatePanel() {
   const [adding, setAdding] = useState<Set<string>>(new Set()); // [후보에 추가] 처리 중인 장소 키
   const [deleteTarget, setDeleteTarget] = useState<CandidateResponse | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [scheduleTarget, setScheduleTarget] = useState<CandidateResponse | null>(null); // [일정에 추가]를 누른 후보
 
   // ===== 후보 목록 =====
   useEffect(() => {
@@ -273,6 +280,33 @@ export function CandidatePanel() {
     }
   };
 
+  // ===== SCH-02-01 [일정에 추가] (일차 선택 창에서 [추가]) =====
+  const { save: saveSchedule, saving: scheduling } = useScheduleSave(tripId, {
+    // 성공 안내 없음: 카드의 "일정 없음"이 바로 사라진다
+    onSaved: () => {
+      const target = scheduleTarget;
+      setScheduleTarget(null);
+      if (!target) return;
+      setState((prev) =>
+        prev.status === 'done'
+          ? {
+              status: 'done',
+              items: prev.items.map((c) => (c.candidateId === target.candidateId ? { ...c, scheduled: true } : c)),
+            }
+          : prev,
+      );
+    },
+    onReload: reload,
+    onPermissionChanged: () => {
+      setScheduleTarget(null);
+      refreshTrip();
+    },
+  });
+  const addToSchedule = (dayNo: number) => {
+    if (!scheduleTarget) return;
+    void saveSchedule([{ type: 'ADD', candidateId: scheduleTarget.candidateId, dayNo }]);
+  };
+
   // ===== 지도 핀 (검색 중이면 검색 결과, 아니면 지금 필터의 후보) =====
   const pins: MapPin[] =
     results !== null
@@ -361,6 +395,7 @@ export function CandidatePanel() {
                     onVisible={() => requestPlaces([candidate.candidateId])}
                     onRetry={() => requestPlaces([candidate.candidateId])}
                     onToggleRequired={() => void toggleRequired(candidate)}
+                    onAddToSchedule={() => setScheduleTarget(candidate)}
                     onDelete={() => setDeleteTarget(candidate)}
                   />
                 ))}
@@ -401,7 +436,100 @@ export function CandidatePanel() {
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {scheduleTarget && (
+        <DayPickModal
+          tripId={tripId}
+          saving={scheduling}
+          onAdd={addToSchedule}
+          onCancel={() => setScheduleTarget(null)}
+        />
+      )}
     </div>
+  );
+}
+
+// 안내 문구 (기능정의서 SCH-02-01 그대로)
+const MSG_DAY_FULL = '그날은 이미 25개의 일정이 있어요.';
+const MSG_DAYS_FAILED = '일정을 불러오지 못했어요.';
+
+interface DayPickModalProps {
+  tripId: number;
+  saving: boolean;
+  onAdd: (dayNo: number) => void;
+  onCancel: () => void;
+}
+
+/*
+ * SCH-02-01 일차 선택 창: 일차별 한 줄 "1일차 11.05(목) · 일정 4개", 하나만 선택.
+ * 그날 일정이 25개면 고를 수 없음. [추가]는 일차를 골랐을 때만 활성. 시간 입력 칸 없음(추가한 뒤 [수정]에서 바꿈)
+ * 열 때마다 시간표를 받아 그날 일정 개수를 보여 준다(다른 참여자가 그사이 추가했을 수 있어서)
+ */
+function DayPickModal({ tripId, saving, onAdd, onCancel }: DayPickModalProps) {
+  const [days, setDays] = useState<TimetableDay[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [selected, setSelected] = useState<number | null>(null);
+
+  useEffect(() => {
+    let ignore = false;
+    getTimetable(tripId)
+      .then((timetable) => {
+        if (!ignore) setDays(timetable.days);
+      })
+      .catch(() => {
+        if (!ignore) setFailed(true);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [tripId]);
+
+  return (
+    <Modal
+      open
+      title="일정에 추가"
+      size="sm"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel} disabled={saving}>
+            취소
+          </Button>
+          <Button
+            disabled={selected === null}
+            loading={saving}
+            loadingText="추가 중..."
+            onClick={() => selected !== null && onAdd(selected)}
+          >
+            추가
+          </Button>
+        </>
+      }
+    >
+      {days === null && !failed && <Loading count={3} />}
+      {failed && <p className="day-pick__failed">{MSG_DAYS_FAILED}</p>}
+      {days && (
+        <ul className="day-pick" role="radiogroup" aria-label="일차">
+          {days.map((day) => {
+            const full = day.visits.length >= MAX_VISITS_PER_DAY;
+            return (
+              <li key={day.dayNo}>
+                <label className={full ? 'day-pick__row is-disabled' : 'day-pick__row'} title={full ? MSG_DAY_FULL : undefined}>
+                  <input
+                    type="radio"
+                    name="day-pick"
+                    value={day.dayNo}
+                    checked={selected === day.dayNo}
+                    disabled={full || saving}
+                    onChange={() => setSelected(day.dayNo)}
+                  />
+                  {day.dayNo}일차 {formatDateShort(day.date)} · 일정 {day.visits.length}개
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Modal>
   );
 }
 

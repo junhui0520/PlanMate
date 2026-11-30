@@ -29,6 +29,7 @@ export interface CandidateItemProps {
   onVisible: () => void; // 구글 장소 카드가 화면에 보임 -> 장소 정보 요청
   onRetry: () => void; // 받아 오지 못한 카드의 [다시 시도]
   onToggleRequired: () => void;
+  onAddToSchedule: () => void; // [...] > [일정에 추가] -> 일차 선택 창 (SCH-02-01)
   onDelete: () => void;
 }
 
@@ -41,6 +42,7 @@ export function CandidateItem({
   onVisible,
   onRetry,
   onToggleRequired,
+  onAddToSchedule,
   onDelete,
 }: CandidateItemProps) {
   const ref = useRef<HTMLLIElement>(null);
@@ -138,9 +140,16 @@ export function CandidateItem({
           </button>
           {menuOpen && (
             <ul className="candidate-item__menu-list" role="menu">
-              {/* TODO(B, SCH-02-01): [일정에 추가] -> 일차 선택 창. 방문 일정 추가를 만들 때 켠다 */}
+              {/* SCH-02-01 [일정에 추가] -> 일차 선택 창 */}
               <li role="none">
-                <button type="button" role="menuitem" disabled>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onAddToSchedule();
+                  }}
+                >
                   일정에 추가
                 </button>
               </li>

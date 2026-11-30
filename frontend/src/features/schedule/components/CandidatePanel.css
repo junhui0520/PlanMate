@@ -214,3 +214,39 @@ span.candidate-item__star {
   color: var(--color-text-disabled);
   cursor: default;
 }
+
+/* ===== SCH-02-01 일차 선택 창 ===== */
+.day-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day-pick__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.day-pick__row:has(input:checked) {
+  border-color: var(--color-border-strong);
+}
+
+/* 그날 일정이 25개: 고를 수 없음 */
+.day-pick__row.is-disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.day-pick__failed {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
