@@ -243,7 +243,7 @@ export default function PostCreatePage() {
           <div className="post-map" aria-label="지도" />
         </div>
       )}
-      {preview.status === 'done' && <PublicSchedule schedule={preview.preview.schedule} />}
+      {preview.status === 'done' && <PublicSchedule schedule={preview.preview.schedule} mapProvider={preview.preview.mapProvider} />}
 
       <ConfirmDialog
         open={confirmPublish}

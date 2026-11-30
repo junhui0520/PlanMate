@@ -49,6 +49,27 @@
   border-radius: var(--radius-md);
 }
 
+/* PUB-04-02 장소 카드는 눌러서 지도 핀을 강조하는 버튼 */
+button.post-place {
+  width: 100%;
+  background: var(--color-bg);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 강조된 장소 카드 (지도에서도 같은 핀이 강조됨) */
+.post-place--highlighted {
+  border-color: var(--color-border-strong);
+  background: var(--color-bg-sub);
+}
+
+.post-place:focus-visible {
+  outline: 2px solid var(--color-border-strong);
+  outline-offset: 2px;
+}
+
 /* 순서 번호 (지도 핀 번호와 같음) */
 .post-place__no {
   display: inline-flex;
@@ -65,12 +86,14 @@
 }
 
 .post-place__name {
+  display: block;
   margin: 0;
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-bold);
 }
 
 .post-place__sub {
+  display: block;
   margin: 0;
   font-size: var(--font-size-xs);
   color: var(--color-text-sub);
@@ -114,9 +137,15 @@
   list-style: none;
 }
 
-/* 지도 자리 (C의 MapView가 생기면 그 부품이 채움) */
+/* 지도 자리: C의 MapView가 이 크기를 채움 (PUB-04-02) */
 .post-map {
   min-height: 288px;
+  overflow: hidden;
   border-radius: var(--radius-md);
   background: var(--color-disabled-bg);
+}
+
+/* 지도를 그릴 수 없을 때(지도 제공자·좌표 없음) 빈 지도 자리 */
+.post-map__empty {
+  min-height: inherit;
 }
