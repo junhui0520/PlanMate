@@ -1,5 +1,7 @@
 package com.planmate.trip.service;
 
+import com.planmate.collab.dto.SyncMessage.ChangeType;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.duplicate.DuplicateRequestChecker;
 import com.planmate.common.duplicate.RequestLog;
 import com.planmate.common.exception.BusinessException;
@@ -63,6 +65,7 @@ public class TripService {
     private final DuplicateRequestChecker duplicateRequestChecker;
     private final TripAccessChecker tripAccessChecker;
     private final ParticipantService participantService; // TRIP_MEMBER(A 테이블)는 이 서비스로만 읽고 쓴다
+    private final SyncService syncService; // 저장한 뒤 다른 참여자 화면에 알림 (COL-06-01, 실제 전송은 커밋 뒤)
 
     /**
      * TRP-01-01 '새 여행 만들기'를 누르면 생성 화면을 열기 전에 개수를 확인한다.
@@ -162,7 +165,7 @@ public class TripService {
      * - 참여 중이 아님(없는 여행·나가기·내보내기) -> RESOURCE_NOT_ACCESSIBLE "이 여행에 더 이상 접근할 수 없어요."
      *   (참여자가 아니면 휴지통인지도 알려 주지 않는다)
      * - 참여 중 + 휴지통 -> 소유자면 TRIP_IN_TRASH(화면은 바로 휴지통으로), 아니면 TRIP_DELETED_BY_OWNER "소유자가 삭제한 여행이에요."
-     * - 참여 중 + 활성 -> 통과 (12/01 A와 정함)
+     * - 참여 중 + 활성 -> 통과 (11/30 A와 정함)
      * 상세 안의 저장 같은 동작 권한은 지금처럼 TripAccessChecker로 검사한다.
      */
     @Transactional(readOnly = true)
@@ -204,7 +207,8 @@ public class TripService {
         if (peopleChanged) {
             // TODO(D에 요청): 인원이 바뀌면 '1인당 금액' 경비 항목 다시 계산 (BUD-03-04). 계산은 D가 한다
         }
-        // TODO(B, COL-06): syncService.publishTripChange(tripId, TRIP_INFO, List.of(tripId), memberId)
+        // 다른 참여자 화면의 제목·인원을 바꾸게 (COL-06-01)
+        syncService.publishTripChange(tripId, ChangeType.TRIP_INFO, List.of(tripId), memberId);
         return toDetail(trip, tripAccessChecker.requireParticipant(tripId, memberId));
     }
 
@@ -218,7 +222,7 @@ public class TripService {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
         trip.changeTravelMode(travelMode, memberId);
-        // TODO(B, COL-06): syncService.publishTripChange(tripId, TRIP_INFO, List.of(tripId), memberId)
+        syncService.publishTripChange(tripId, ChangeType.TRIP_INFO, List.of(tripId), memberId);
     }
 
     /*

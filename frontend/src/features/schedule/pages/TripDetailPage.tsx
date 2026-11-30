@@ -51,7 +51,7 @@ type DetailState =
   | { status: 'error'; key: string };
 
 /*
- * 들어갈 수 없는 응답 나누기 (TRP-02-02, 12/01 A와 정함)
+ * 들어갈 수 없는 응답 나누기 (TRP-02-02, 11/30 A와 정함)
  * - TRIP_IN_TRASH: 내가 소유자인 휴지통 여행 -> 창 없이 바로 휴지통 화면
  * - TRIP_DELETED_BY_OWNER: 소유자가 휴지통으로 옮김 -> "소유자가 삭제한 여행이에요."
  * - RESOURCE_NOT_ACCESSIBLE: 참여 중이 아님 -> "이 여행에 더 이상 접근할 수 없어요."
@@ -143,7 +143,7 @@ export function TripDetailPage() {
         // 위쪽 제목·기간·인원과 날짜 탭에 쓰는 값이 바뀌었으면 조용히 다시 조회 (빈 카드 없이)
         if (message.changeType === 'TRIP_INFO' || message.changeType === 'TRIP_PERIOD') refreshTrip();
       },
-      onAccessEnded: () => setState({ status: 'noAccess', key, message: MSG_NO_ACCESS }),
+      onAccessEnded: () => recheckAccess(), // 왜 끝났는지(휴지통·나가기 등) 다시 조회해서 맞는 문구로
       onRejoined: () => refreshTrip(), // 끊긴 동안 바뀐 것까지 다시 받기
     },
     !USE_MOCK || MOCK_SYNC_PREVIEW,
@@ -157,6 +157,18 @@ export function TripDetailPage() {
         const blocked = readBlocked(error);
         if (blocked?.kind === 'trash') navigate('/trips/trash', { replace: true });
         else if (blocked) setState({ status: 'noAccess', key, message: blocked.message });
+      });
+  };
+
+  // 실시간으로 접근이 끝났다고 받음 -> 여행 정보를 다시 조회해 이유에 맞는 창을 띄운다
+  // (휴지통이면 "소유자가 삭제한 여행이에요.", 그 밖이면 "이 여행에 더 이상 접근할 수 없어요.")
+  const recheckAccess = () => {
+    getTripDetail(tripId)
+      .then((next) => setState({ status: 'done', key, trip: next })) // 그사이 다시 들어갈 수 있게 됐으면 그대로 보여 줌
+      .catch((error: unknown) => {
+        const blocked = readBlocked(error);
+        if (blocked?.kind === 'trash') navigate('/trips/trash', { replace: true });
+        else setState({ status: 'noAccess', key, message: blocked?.message ?? MSG_NO_ACCESS });
       });
   };
 

@@ -57,7 +57,12 @@ info:
       방문 항목·메모처럼 버전이 있는 항목 (COL-06-02 '변경 후 버전'). 예: List.of(new ChangedTarget(301L, 4))
       (위와 이름이 같으면 자바에서 List<Long>과 List<ChangedTarget>을 구별하지 못해 이름을 나눔)
     - `sendUnreadCount(Long memberId, long unreadCount)`: A 알림 배지. 알림을 저장·읽음 처리한 뒤 A가 부른다
-    - `disconnectFromTrip(Long tripId, Long memberId)`: 참여가 끝났을 때(나가기·내보내기·휴지통). 그 사람 화면에 TRIP_ACCESS_ENDED를 보낸다
+    - `disconnectFromTrip(Long tripId, Long memberId)`: 참여가 끝났을 때(나가기·내보내기). 그 사람 화면에 TRIP_ACCESS_ENDED를 보낸다
+    - `endTripAccess(Long tripId, Long exceptMemberId)`: 여행이 휴지통으로 갔을 때(TRP-05-01, B). 그 여행에 들어와 있는 화면 중
+      지운 사람(exceptMemberId)을 뺀 모두에게 TRIP_ACCESS_ENDED를 보낸다. 커밋 뒤에 보낸다
+    - `disconnectMember(Long memberId)`: 그 회원의 실시간 연결을 모두 닫는다(A: ACC-04 비밀번호 변경·재설정 성공 뒤, 11/30 A 요청).
+      비밀번호 저장이 끝난 뒤 부르므로 커밋을 기다리지 않고 바로 닫는다(닫는 코드 1008 POLICY_VIOLATION).
+      화면은 끊긴 것으로 보고 다시 연결을 시도하지만 로그인이 끝나서 연결되지 않는다. 로그인 화면 이동은 A
     이름·입력은 이 약속이 정해지면 그대로 쓴다.
 
 servers:
@@ -218,7 +223,9 @@ components:
       type: object
       description: |
         이 여행에 더 이상 들어갈 수 없음 (JOIN_TRIP 실패, 또는 들어와 있는 동안 나가기·내보내기·휴지통 이동).
-        화면은 창(팝업)으로 "이 여행에 더 이상 접근할 수 없어요."를 띄우고 [확인]을 누르면 내 여행 목록으로 이동한다 (COL-06-01, TRP-02-02).
+        화면은 여행 정보를 한 번 다시 조회해서 이유에 맞는 창(팝업)을 띄우고 [확인]을 누르면 내 여행 목록으로 이동한다 (COL-06-01, TRP-02-02).
+        - 휴지통으로 감(참여자): "소유자가 삭제한 여행이에요." (조회 응답 TRIP_DELETED_BY_OWNER)
+        - 그 밖(나가기·내보내기 등): "이 여행에 더 이상 접근할 수 없어요."
       required: [type, tripId]
       properties:
         type:

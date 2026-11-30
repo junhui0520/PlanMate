@@ -12,6 +12,8 @@ import com.planmate.trip.entity.Trip;
 import com.planmate.trip.repository.TripDayRepository;
 import com.planmate.trip.repository.TripRepository;
 import com.planmate.participant.service.ParticipantService;
+import com.planmate.collab.dto.SyncMessage.ChangeType;
+import com.planmate.collab.service.SyncService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -27,6 +29,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.lenient;
 
@@ -54,6 +57,9 @@ class TripServiceEditTest {
     @Mock
     private ParticipantService participantService;
 
+    @Mock
+    private SyncService syncService;
+
     @InjectMocks
     private TripService tripService;
 
@@ -72,6 +78,8 @@ class TripServiceEditTest {
         assertThat(trip.getUpdatedBy()).isEqualTo(MEMBER_ID);
         assertThat(detail.title()).isEqualTo("도쿄 가족여행 2탄");
         assertThat(detail.peopleCount()).isEqualTo(5);
+        // 다른 참여자 화면의 제목·인원을 바꾸게 알린다 (COL-06-01)
+        then(syncService).should().publishTripChange(TRIP_ID, ChangeType.TRIP_INFO, List.of(TRIP_ID), MEMBER_ID);
     }
 
     @Test
@@ -83,6 +91,7 @@ class TripServiceEditTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.EDIT_PERMISSION_DENIED);
+        then(syncService).shouldHaveNoInteractions(); // 저장하지 않았으니 알리지도 않는다
     }
 
     @Test
@@ -94,6 +103,7 @@ class TripServiceEditTest {
 
         assertThat(trip.getTravelMode()).isEqualTo(Trip.TravelMode.CAR);
         assertThat(trip.getUpdatedBy()).isEqualTo(MEMBER_ID);
+        then(syncService).should().publishTripChange(TRIP_ID, ChangeType.TRIP_INFO, List.of(TRIP_ID), MEMBER_ID);
     }
 
     // 도쿄 3일 여행 4명 + 상세 응답에 필요한 가짜 값

@@ -11,6 +11,7 @@ import com.planmate.trip.repository.PurgeLogRepository;
 import com.planmate.trip.repository.TripRepository;
 import com.planmate.participant.entity.TripMember.Role;
 import com.planmate.participant.service.ParticipantService;
+import com.planmate.collab.service.SyncService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -66,6 +67,9 @@ class TrashServiceTest {
     @Mock
     private PlatformTransactionManager transactionManager; // 가짜라 실제 DB 트랜잭션 없이 안쪽 코드만 실행된다
 
+    @Mock
+    private SyncService syncService;
+
     @InjectMocks
     private TrashService trashService;
 
@@ -85,6 +89,8 @@ class TrashServiceTest {
         assertThat(trip.getStatus()).isEqualTo(Trip.Status.TRASHED);
         assertThat(trip.getDeletedAt()).isAfterOrEqualTo(before); // 영구 삭제 시각 = 이 시각 + 7일
         assertThat(trip.getUpdatedBy()).isEqualTo(OWNER_ID);
+        // 열어 둔 참여자 화면에 접근 종료를 보낸다 (지운 소유자 화면은 빼고)
+        then(syncService).should().endTripAccess(TRIP_ID, OWNER_ID);
     }
 
     @Test
@@ -94,6 +100,7 @@ class TrashServiceTest {
 
         assertError(() -> trashService.moveToTrash(TRIP_ID, 2L), ErrorCode.TRIP_DELETE_OWNER_ONLY);
         then(tripRepository).should(never()).findById(anyLong());
+        then(syncService).shouldHaveNoInteractions();
     }
 
     // ===== TRP-05-02 휴지통 목록 =====

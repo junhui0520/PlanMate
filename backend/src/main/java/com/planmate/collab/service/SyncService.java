@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.json.JsonMapper;
@@ -134,6 +135,39 @@ public class SyncService {
                     c.tripId = null;
                     send(c, SyncMessage.tripAccessEnded(tripId));
                 }));
+    }
+
+    /**
+     * 여행이 휴지통으로 가서 모두 접근이 끝났을 때 (TRP-05-01). 그 여행에 들어와 있는 화면에 TRIP_ACCESS_ENDED를 보내고 여행에서 뺀다.
+     * 지운 사람(exceptMemberId)의 화면은 삭제 뒤 스스로 목록으로 가므로 보내지 않는다.
+     * 참여자 목록을 따로 받지 않고 연결 목록에서 그 여행에 들어와 있는 화면만 찾는다.
+     */
+    public void endTripAccess(Long tripId, Long exceptMemberId) {
+        afterCommit(() -> connections.values().stream()
+                .filter(c -> Objects.equals(c.tripId, tripId) && !Objects.equals(c.memberId, exceptMemberId))
+                .forEach(c -> {
+                    c.tripId = null;
+                    send(c, SyncMessage.tripAccessEnded(tripId));
+                }));
+    }
+
+    /**
+     * 그 회원의 실시간 연결을 모두 닫는다 (A: ACC-04 비밀번호 변경·재설정 성공 뒤 모든 로그인 끊기, 11/30 A 요청).
+     * 비밀번호 저장이 끝난 뒤에 부르므로 커밋을 기다리지 않고 바로 닫는다.
+     * 화면은 연결이 끊긴 것으로 보고 다시 연결을 시도하지만, 로그인이 끝나서 연결되지 않는다(로그인 화면 이동은 A).
+     */
+    public void disconnectMember(Long memberId) {
+        connections.values().stream()
+                .filter(c -> Objects.equals(c.memberId, memberId))
+                .toList() // 닫으면서 목록에서 빼므로 먼저 복사
+                .forEach(c -> {
+                    connections.remove(c.session.getId());
+                    try {
+                        c.session.close(CloseStatus.POLICY_VIOLATION);
+                    } catch (IOException | RuntimeException e) {
+                        log.debug("실시간 연결 닫기 실패: sessionId={}", c.session.getId());
+                    }
+                });
     }
 
     // ===== 내부 =====

@@ -12,6 +12,7 @@ import com.planmate.trip.entity.Trip;
 import com.planmate.trip.entity.TripDay;
 import com.planmate.trip.repository.TripDayRepository;
 import com.planmate.trip.repository.TripRepository;
+import com.planmate.collab.service.SyncService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -53,6 +54,9 @@ class TripServiceDetailTest {
     private TripAccessChecker tripAccessChecker;
     @Mock
     private ParticipantService participantService;
+
+    @Mock
+    private SyncService syncService;
 
     @InjectMocks
     private TripService tripService;
