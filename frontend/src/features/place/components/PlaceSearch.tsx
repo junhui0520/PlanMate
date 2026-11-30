@@ -13,6 +13,7 @@
  *
  * 아직 없는 것: [이 지역에서 다시 검색](MapView가 지도 움직임을 알려 줘야 함), 대표 사진
  * 카드 버튼(하트·[후보에 추가], PLC-01-03)은 부르는 화면이 renderActions로 넣는다.
+ * 검색창 바로 커서(autoFocus)는 B 요청(11/30): 빈 일정의 [후보에서 장소 추가하기]로 왔을 때만.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
@@ -43,6 +44,11 @@ export interface PlaceSearchProps {
   renderActions?: (item: PlaceSearchItem) => ReactNode;
   /** 지도에서 누른 핀의 장소 키("provider:placeId"). 그 카드를 강조하고 보이게 스크롤한다 */
   highlightedKey?: string | null;
+  /**
+   * 화면이 열릴 때 검색창에 바로 커서를 둔다. 기본 false.
+   * B: 일정 탭 빈 날짜의 [후보에서 장소 추가하기]로 왔을 때만 켠다([후보] 탭을 그냥 눌러 왔을 때는 끔)
+   */
+  autoFocus?: boolean;
 }
 
 const MAX_QUERY = 50; // 기능정의서: 50자가 되면 더 입력되지 않음
@@ -85,7 +91,14 @@ function newSessionToken(): string | null {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : null;
 }
 
-export function PlaceSearch({ tripId, onSelectPlace, onResultsChange, renderActions, highlightedKey }: PlaceSearchProps) {
+export function PlaceSearch({
+  tripId,
+  onSelectPlace,
+  onResultsChange,
+  renderActions,
+  highlightedKey,
+  autoFocus = false,
+}: PlaceSearchProps) {
   const listId = useId();
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -110,6 +123,12 @@ export function PlaceSearch({ tripId, onSelectPlace, onResultsChange, renderActi
 
   // 화면을 떠나면 진행 중인 검색을 취소한다
   useEffect(() => () => searchControllerRef.current?.abort(), []);
+
+  // 처음 열릴 때 한 번만 커서를 둔다(나중에 값이 바뀌어도 다시 옮기지 않음)
+  const autoFocusRef = useRef(autoFocus);
+  useEffect(() => {
+    if (autoFocusRef.current) inputRef.current?.focus();
+  }, []);
 
   // ===== 자동완성 =====
 
