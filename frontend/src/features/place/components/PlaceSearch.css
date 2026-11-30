@@ -1,0 +1,177 @@
+/* PLC-01-01 장소 검색창·자동완성·결과 목록. 값은 shared/styles/variables.css */
+.place-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* 검색창 + [검색] 버튼 */
+.place-search__bar {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.place-search__field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 오른쪽 X 버튼 자리만큼 글자를 비운다 */
+.place-search__input {
+  padding-right: calc(var(--space-3) + 28px);
+}
+
+.place-search__clear {
+  position: absolute;
+  top: 6px;
+  right: var(--space-2);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-lg);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.place-search__clear:hover {
+  background: var(--color-bg-sub);
+}
+
+/* 자동완성 목록 (CitySearch와 같은 모양) */
+.place-search__suggestions {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  right: 0;
+  z-index: 10;
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.place-search__option,
+.place-search__status {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-md);
+}
+
+.place-search__option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.place-search__option:hover,
+.place-search__option.is-active {
+  background: var(--color-bg-sub);
+}
+
+.place-search__option-address,
+.place-search__status {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+/* 결과 카드 목록 */
+.place-search__results {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-search__card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* 지도에서 누른 핀의 카드 */
+.place-search__card.is-highlighted {
+  background: var(--color-bg-sub);
+}
+
+.place-search__card-main {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-2);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.place-search__card-main:focus-visible {
+  outline: 2px solid var(--color-border-strong);
+  outline-offset: -2px;
+}
+
+/* 대표 사진 자리: 사진이 없으면 카테고리 이름 */
+.place-search__thumb {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sub);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+.place-search__card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.place-search__name {
+  overflow: hidden;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place-search__meta,
+.place-search__address {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.place-search__warning {
+  color: var(--color-danger);
+  font-size: var(--font-size-sm);
+}
+
+.place-search__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  padding-right: var(--space-2);
+}
+
+/* 목록 끝 표시 (다음 10개 불러오기). 불러오는 중이면 빈 카드 3개 */
+.place-search__more {
+  min-height: 1px;
+}
