@@ -7,6 +7,7 @@ import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.participant.entity.TripMember.Role;
 import com.planmate.trip.dto.TripListResponse;
 import com.planmate.trip.dto.TripSearchRequest;
+import com.planmate.trip.service.TripPeriodService;
 import com.planmate.trip.service.TripService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -43,6 +44,9 @@ class TripControllerListTest {
 
     @MockitoBean
     private TripService tripService;
+
+    @MockitoBean
+    private TripPeriodService tripPeriodService; // 컨트롤러가 들고 있어서 가짜로 둠 (이 테스트에서는 안 씀)
 
     @MockitoBean
     private AccountStatusChecker accountStatusChecker;

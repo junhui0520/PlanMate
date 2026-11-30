@@ -12,4 +12,7 @@ public interface TripDayRepository extends JpaRepository<TripDay, Long> {
 
     // 여행의 일차 목록 (1일차부터 순서대로)
     List<TripDay> findByTripIdOrderByDayNoAsc(Long tripId);
+
+    // TRP-03-03 기간 변경: 이 여행의 일차를 모두 지운다 (새 기간으로 다시 만들기 전)
+    void deleteByTripId(Long tripId);
 }

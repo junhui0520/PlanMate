@@ -109,4 +109,24 @@ public class Trip {
                               Integer peopleCount, TravelMode travelMode, Long createdBy) {
         return new Trip(title, cityId, startDate, endDate, peopleCount, travelMode, createdBy);
     }
+
+    /** TRP-03-01 제목·인원 수정. 값 검사는 서비스에서 끝낸 뒤 부른다 */
+    public void updateInfo(String title, Integer peopleCount, Long updatedBy) {
+        this.title = title;
+        this.peopleCount = peopleCount;
+        this.updatedBy = updatedBy;
+    }
+
+    /** TRP-03-03 기간 변경. 일차(TRIP_DAY)는 서비스가 새 기간으로 다시 만든다 */
+    public void changePeriod(LocalDate startDate, LocalDate endDate, Long updatedBy) {
+        this.startDate = startDate;
+        this.endDate = endDate;
+        this.updatedBy = updatedBy;
+    }
+
+    /** RTE-01-01 기본 이동수단 변경 (C 파트가 TripService.changeTravelMode로 부름) */
+    public void changeTravelMode(TravelMode travelMode, Long updatedBy) {
+        this.travelMode = travelMode;
+        this.updatedBy = updatedBy;
+    }
 }

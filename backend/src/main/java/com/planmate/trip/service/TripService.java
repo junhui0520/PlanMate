@@ -14,6 +14,7 @@ import com.planmate.trip.dto.TripCreateResponse;
 import com.planmate.trip.dto.TripCreationCheckResponse;
 import com.planmate.trip.dto.TripDetailResponse;
 import com.planmate.trip.dto.TripListResponse;
+import com.planmate.trip.dto.TripUpdateRequest;
 import com.planmate.trip.dto.TripSearchRequest;
 import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
@@ -36,7 +37,7 @@ import java.util.Optional;
 
 /**
  * 여행 생성·목록·검색·상세·정보 수정 (TRP-01~03).
- * 지금은 TRP-01 여행 생성, TRP-02-01 내 여행 목록, TRP-02-02 상세 진입이 있다. D 파트 공개 여행 복제(PUB-07)도 create를 쓴다.
+ * 지금은 TRP-01 여행 생성, TRP-02-01 내 여행 목록, TRP-02-02 상세 진입, TRP-03-01 여행 정보 수정이 있다. D 파트 공개 여행 복제(PUB-07)도 create를 쓴다.
  */
 @Service
 @RequiredArgsConstructor
@@ -98,7 +99,7 @@ public class TripService {
         // 2) 입력값 검사 (칸 하나짜리 규칙은 DTO @Valid가 이미 검사함)
         String title = normalizeTitle(req.title());
         City city = cityService.getCity(req.cityId());
-        validatePeriod(req.startDate(), req.endDate(), city.getTimezone());
+        validatePeriod(req.startDate(), req.endDate(), city.getTimezone(), true);
 
         // 3) 생성 개수 확인: 활성 여행이 이미 3개면 만들지 않는다
         // TODO(A에 요청): 동시에 두 번 요청해도 4번째가 생기지 않게 회원 단위로 잠그는 방법
@@ -166,6 +167,41 @@ public class TripService {
         City city = cityService.getCity(trip.getCityId());
         List<TripDay> days = tripDayRepository.findByTripIdOrderByDayNoAsc(tripId);
         return TripDetailResponse.of(trip, city, myRole, days);
+    }
+
+    /**
+     * TRP-03-01 여행 정보 수정 - 제목·인원 (기간은 TripPeriodService.changePeriod).
+     * 소유자·편집 참여자만. 조회 참여자는 EDIT_PERMISSION_DENIED "편집 권한이 없어요."
+     * 성공하면 바뀐 여행 정보를 돌려준다 (화면 위쪽 제목·인원을 바로 바꾸려고).
+     */
+    @Transactional
+    public TripDetailResponse updateInfo(Long tripId, Long memberId, TripUpdateRequest req) {
+        // 활성 여행 + 소유자·편집 참여자인지 (휴지통·참여 끝남이면 RESOURCE_NOT_ACCESSIBLE)
+        tripAccessChecker.requireEditor(tripId, memberId);
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+
+        boolean peopleChanged = !trip.getPeopleCount().equals(req.peopleCount());
+        trip.updateInfo(normalizeTitle(req.title()), req.peopleCount(), memberId);
+
+        if (peopleChanged) {
+            // TODO(D에 요청): 인원이 바뀌면 '1인당 금액' 경비 항목 다시 계산 (BUD-03-04). 계산은 D가 한다
+        }
+        // TODO(B, COL-06): syncService.publishTripChange(tripId, TRIP_INFO, List.of(tripId), memberId)
+        return getDetail(tripId, memberId);
+    }
+
+    /**
+     * RTE-01-01 기본 이동수단 변경 (C 파트가 서버 안에서 부름, 11/29 C와 정함).
+     * 소유자·편집 참여자만. 바로 저장하고 다른 참여자 화면에 TRIP_INFO로 전파한다.
+     */
+    @Transactional
+    public void changeTravelMode(Long tripId, Long memberId, Trip.TravelMode travelMode) {
+        tripAccessChecker.requireEditor(tripId, memberId);
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+        trip.changeTravelMode(travelMode, memberId);
+        // TODO(B, COL-06): syncService.publishTripChange(tripId, TRIP_INFO, List.of(tripId), memberId)
     }
 
     /*
@@ -297,7 +333,7 @@ public class TripService {
      * TRP-01-01 제목 정리: 제어문자(줄바꿈·탭 등) 묶음은 공백 1칸으로 바꾸고 앞뒤 공백을 지운다.
      * 예) "  도쿄\n\n여행 " -> "도쿄 여행"
      */
-    private String normalizeTitle(String rawTitle) {
+    static String normalizeTitle(String rawTitle) {
         String title = rawTitle.replaceAll("\\p{Cc}+", " ").strip();
         // 보이지 않는 제어문자만 있던 제목은 지우고 나면 비어 버린다
         if (title.isEmpty()) {
@@ -307,18 +343,22 @@ public class TripService {
     }
 
     /*
-     * TRP-01-01 기간 검사.
+     * TRP-01-01 기간 검사 (TRP-03-03 기간 변경도 같이 씀).
      * - 종료일 >= 시작일 (당일치기 허용)
      * - 일수(종료일 - 시작일 + 1) 1~7일
-     * - 시작일: 여행지 현지 오늘 ~ 1년 후(다음 해 같은 날짜)
+     * - 시작일: 여행지 현지 오늘 ~ 1년 후(다음 해 같은 날짜).
+     *   checkStartRange가 false면 검사하지 않는다 (여행 정보 수정에서 시작일을 안 바꾼 경우, 기준값 '시작일 허용 범위')
      */
-    private void validatePeriod(LocalDate startDate, LocalDate endDate, String cityTimezone) {
+    static void validatePeriod(LocalDate startDate, LocalDate endDate, String cityTimezone, boolean checkStartRange) {
         if (endDate.isBefore(startDate)) {
             throw new BusinessException(ErrorCode.TRIP_END_DATE_BEFORE_START);
         }
         long days = ChronoUnit.DAYS.between(startDate, endDate) + 1;
         if (days > MAX_TRIP_DAYS) {
             throw new BusinessException(ErrorCode.TRIP_PERIOD_TOO_LONG);
+        }
+        if (!checkStartRange) {
+            return;
         }
         LocalDate localToday = DateTimeUtil.todayIn(cityTimezone);
         if (startDate.isBefore(localToday) || startDate.isAfter(localToday.plusYears(1))) {

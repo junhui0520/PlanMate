@@ -1,0 +1,90 @@
+package com.planmate.trip.service;
+
+import com.planmate.common.exception.BusinessException;
+import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.security.TripAccessChecker;
+import com.planmate.trip.dto.TripDetailResponse;
+import com.planmate.trip.dto.TripPeriodChangeRequest;
+import com.planmate.trip.entity.City;
+import com.planmate.trip.entity.Trip;
+import com.planmate.trip.entity.TripDay;
+import com.planmate.trip.repository.TripDayRepository;
+import com.planmate.trip.repository.TripRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 기간 변경 확정·일정 비우기 (TRP-03-03).
+ * 새 기간을 저장하면서 일정의 방문 항목을 모두 뺀다. 날짜만 옮기고 일수가 같아도 모두 비운다.
+ * 장소는 공동 후보에 남고, 메모는 방문 항목과 함께 삭제, 고정은 풀린다(11/23 결정).
+ * 전부 성공 또는 전부 취소(한 트랜잭션).
+ */
+@Service
+@RequiredArgsConstructor
+public class TripPeriodService {
+
+    private final TripRepository tripRepository;
+    private final TripDayRepository tripDayRepository;
+    private final CityService cityService;
+    private final TripService tripService;
+    private final TripAccessChecker tripAccessChecker;
+
+    /**
+     * TRP-03-03 기간 변경 확정. 소유자·편집 참여자만 ("편집 권한이 없어요.").
+     * 기간이 지금과 같으면 아무것도 바꾸지 않는다(일정도 그대로).
+     * 성공하면 바뀐 여행 정보(새 일차 목록 포함)를 돌려준다.
+     */
+    @Transactional
+    public TripDetailResponse changePeriod(Long tripId, Long memberId, TripPeriodChangeRequest req) {
+        tripAccessChecker.requireEditor(tripId, memberId);
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+
+        boolean startChanged = !trip.getStartDate().equals(req.startDate());
+        boolean endChanged = !trip.getEndDate().equals(req.endDate());
+        if (!startChanged && !endChanged) {
+            return tripService.getDetail(tripId, memberId);
+        }
+
+        // 기간 검사 (TRP-01-01과 같음). 시작일을 안 바꿨으면 시작일 범위는 보지 않는다
+        City city = cityService.getCity(trip.getCityId());
+        TripService.validatePeriod(req.startDate(), req.endDate(), city.getTimezone(), startChanged);
+
+        try {
+            // TODO(B, SCH): 이 여행의 모든 방문 항목(VISIT)과 그 메모(VISIT_MEMO) 삭제. 공동 후보는 남긴다
+            //  (방문 항목 테이블을 만들 때 여기에 넣는다. 지금은 방문 항목이 없어 비울 것이 없음)
+
+            trip.changePeriod(req.startDate(), req.endDate(), memberId);
+            tripRepository.flush(); // 저장 실패를 여기서 잡으려고 바로 반영
+            rebuildDays(tripId, req.startDate(), req.endDate());
+        } catch (DataAccessException e) {
+            throw new BusinessException(ErrorCode.TRIP_PERIOD_CHANGE_FAILED);
+        }
+
+        // TODO(B, COL-06): syncService.publishTripChange(tripId, TRIP_PERIOD, List.of(tripId), memberId)
+        return tripService.getDetail(tripId, memberId);
+    }
+
+    /*
+     * 일차를 새 기간으로 다시 만든다. 예) 12/20~12/22 -> 12/25~12/26이면 1일차 12/25, 2일차 12/26
+     * 지운 것을 먼저 DB에 반영(flush)해야 같은 일차 번호(UQ_TRIP_DAY_01)로 새로 넣을 때 겹치지 않는다.
+     */
+    private void rebuildDays(Long tripId, LocalDate startDate, LocalDate endDate) {
+        tripDayRepository.deleteByTripId(tripId);
+        tripDayRepository.flush();
+
+        List<TripDay> days = new ArrayList<>();
+        int dayNo = 1;
+        for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+            days.add(TripDay.of(tripId, dayNo, date));
+            dayNo++;
+        }
+        tripDayRepository.saveAllAndFlush(days);
+    }
+}
