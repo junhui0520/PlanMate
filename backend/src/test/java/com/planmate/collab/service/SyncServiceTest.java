@@ -164,6 +164,18 @@ class SyncServiceTest {
         then(bobSession).should(never()).sendMessage(any());
     }
 
+    @Test
+    void 구간_경로_조회가_끝나면_저장한_사람_없이_모두에게_보낸다() throws Exception {
+        joinBoth();
+
+        syncService.publishTripChange(TRIP_ID, ChangeType.ROUTE_SEGMENT, List.of(301L), null);
+
+        // 일정을 저장한 사람도 경로 결과를 받아야 해서 둘 다 받는다
+        assertThat(lastSent(aliceSession)).contains("\"changeType\":\"ROUTE_SEGMENT\"").contains("\"id\":301")
+                .doesNotContain("\"savedBy\"");
+        assertThat(lastSent(bobSession)).contains("\"changeType\":\"ROUTE_SEGMENT\"");
+    }
+
     // ===== 도우미 =====
 
     private void joinBoth() {

@@ -16,7 +16,15 @@ import type { SocketConnection } from '../../../shared/api/websocket';
 // ===== 메시지 모양 (contracts/collab.yaml) =====
 
 /** 바뀐 항목 종류 */
-export type ChangeType = 'VISIT' | 'MEMO' | 'CANDIDATE' | 'TRIP_INFO' | 'TRIP_PERIOD' | 'CHECKLIST_ITEM' | 'BUDGET_ITEM';
+export type ChangeType =
+  | 'VISIT'
+  | 'MEMO'
+  | 'CANDIDATE'
+  | 'TRIP_INFO'
+  | 'TRIP_PERIOD'
+  | 'CHECKLIST_ITEM'
+  | 'BUDGET_ITEM'
+  | 'ROUTE_SEGMENT'; // C 구간 경로 조회 끝남 (대상 = 그 구간의 출발 방문 ID)
 
 /** 바뀐 항목 ID와 바뀐 뒤 버전 (버전이 없는 항목이면 version 없음) */
 export interface ChangedTarget {
@@ -30,7 +38,7 @@ export interface TripChangedMessage {
   tripId: number;
   changeType: ChangeType;
   targets: ChangedTarget[];
-  savedBy: number; // 저장한 회원 ID
+  savedBy?: number; // 저장한 회원 ID. 시스템 작업(구간 경로 조회 등)이면 없음
   savedAt: string; // "2026-11-29T21:15:30"
 }
 
