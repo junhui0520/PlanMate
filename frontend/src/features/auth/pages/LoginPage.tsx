@@ -116,7 +116,7 @@ export function LoginPage() {
           </Link>
         </div>
         <hr className="pm-auth__divider" />
-        <SocialLoginButtons />
+        <SocialLoginButtons returnTo={searchParams.get('returnTo')} disabled={submitting} />
       </form>
     </div>
   );

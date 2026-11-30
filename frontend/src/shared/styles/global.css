@@ -434,6 +434,19 @@ a {
   max-width: var(--auth-card-width-wide);
 }
 
+/* 소셜 가입 카드 폭 440 (Figma A-03) */
+.pm-auth__card--social {
+  max-width: var(--auth-card-width-social);
+}
+
+/* 소셜 가입 안내 상자: 회색 바탕 (Figma A-03 "이메일로 가입한 계정과는 별도 계정이에요.", ACC-03-02) */
+.pm-auth__notice {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sub);
+  font-size: var(--font-size-sm);
+}
+
 /* 입력칸 + 오른쪽 버튼 한 줄: 이메일 줄·인증번호 줄 (ACC-01-02·03) */
 .pm-auth__row {
   display: flex;

@@ -53,6 +53,7 @@
   --side-menu-width: 220px;
   --auth-card-width: 400px; /* 로그인 카드 폭 (Figma A-01) */
   --auth-card-width-wide: 480px; /* 회원가입 카드 폭 (Figma A-02) */
+  --auth-card-width-social: 440px; /* 소셜 가입 카드 폭 (Figma A-03) */
 
   /* 겹침 순서 */
   --z-gnb: 100;

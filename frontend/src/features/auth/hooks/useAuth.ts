@@ -79,11 +79,19 @@ export function useAuth(): UseAuthResult {
   return { status: current.status, member: current.member, isAdmin: current.member?.systemRole === 'ADMIN' };
 }
 
+/**
+ * 로그인 결과를 저장소에 넣는다 (ACC-02-01 이메일 로그인, ACC-03-01·02 소셜 로그인·최초 가입).
+ * 동작 번호를 올려 그 전에 시작한 me 응답을 버린다.
+ */
+export function applyLogin(member: LoginResponse): void {
+  generation += 1;
+  setState({ status: 'ready', member });
+}
+
 /** ACC-02-01 로그인. 성공하면 저장소에 넣고 결과를 돌려준다. 실패는 ApiError 그대로 던진다 */
 export async function login(email: string, password: string): Promise<LoginResponse> {
   const member = await loginRequest({ email, password });
-  generation += 1;
-  setState({ status: 'ready', member });
+  applyLogin(member);
   return member;
 }
 

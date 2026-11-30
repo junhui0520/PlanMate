@@ -20,7 +20,9 @@ import PostCreatePage from '../features/community/pages/PostCreatePage';
 import PostDetailPage from '../features/community/pages/PostDetailPage';
 import { EmptyState } from '../shared/components/EmptyState';
 import { LoginPage } from '../features/auth/pages/LoginPage';
+import { OAuthCallbackPage } from '../features/auth/pages/OAuthCallbackPage';
 import { SignupPage } from '../features/auth/pages/SignupPage';
+import { SocialSignupPage } from '../features/auth/pages/SocialSignupPage';
 import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
 import { AdminLayout } from './layouts/AdminLayout';
 import { MainLayout } from './layouts/MainLayout';
@@ -46,7 +48,7 @@ const router = createBrowserRouter([
       { index: true, element: <RoutePlaceholder screen="MAIN-01·02" title="메인" pageFile="trip/pages/MainPage.tsx" part="B" /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'signup', element: <SignupPage /> },
-      { path: 'signup/social', element: <RoutePlaceholder screen="A-03" title="소셜 최초 가입" pageFile="auth/pages/SocialSignupPage.tsx" part="A" /> },
+      { path: 'signup/social', element: <SocialSignupPage /> },
       { path: 'password/find', element: <RoutePlaceholder screen="A-04" title="비밀번호 찾기" pageFile="auth/pages/PasswordFindPage.tsx" part="A" /> },
       { path: 'password/reset', element: <RoutePlaceholder screen="A-05" title="새 비밀번호 설정" pageFile="auth/pages/PasswordResetPage.tsx" part="A" /> },
       { path: 'invite/:token', element: <RoutePlaceholder screen="A-11·12" title="초대 참여" pageFile="participant/pages/InviteJoinPage.tsx" part="A" /> },
@@ -98,7 +100,7 @@ const router = createBrowserRouter([
     ],
   },
   // 레이아웃 없음
-  { path: 'oauth/callback/:provider', element: <RoutePlaceholder screen="" title="소셜 로그인 복귀" pageFile="auth/pages/OAuthCallbackPage.tsx" part="A" /> },
+  { path: 'oauth/callback/:provider', element: <OAuthCallbackPage /> },
   { path: '*', element: <Navigate to="/" replace /> },
 ]);
 
