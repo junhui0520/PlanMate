@@ -21,7 +21,7 @@ import { formatPeriod, todayIn } from '../../../shared/utils/date';
 import { SyncStatus } from '../../collab/components/SyncStatus';
 import { useTripSync } from '../../collab/hooks/useTripSync';
 import { MapView } from '../../place/components/MapView';
-import { formatUtcOffset, getTripDetail, USE_MOCK } from '../../trip/api/tripApi';
+import { formatUtcOffset, getTripDetail, getTripShareStatus, USE_MOCK } from '../../trip/api/tripApi';
 import type { TripDetailResponse } from '../../trip/api/tripApi';
 import { TripEditModal } from '../../trip/components/TripEditModal';
 import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
@@ -178,6 +178,25 @@ export function TripDetailPage() {
   const [settingsOpen, setSettingsOpen] = useState(false); // 여행 설정 창
 
   const trip = !loading && state?.status === 'done' ? state.trip : null;
+
+  // PUB-01-01 공개 중이면 [공유하기] 끄기. 소유자일 때만 D에게 묻는다. 못 받아 오면 켜 둔다(공유 화면에서 다시 막힘)
+  const shareTripId = trip?.myRole === 'OWNER' ? trip.tripId : null;
+  const [publicTripId, setPublicTripId] = useState<number | null>(null); // 공개 중이라고 확인된 여행
+  useEffect(() => {
+    if (shareTripId === null) return;
+    let ignore = false;
+    getTripShareStatus(shareTripId)
+      .then((status) => {
+        if (!ignore) setPublicTripId(status === 'PUBLIC' ? shareTripId : null);
+      })
+      .catch(() => {
+        if (!ignore) setPublicTripId(null);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [shareTripId]);
+  const sharedPublicly = shareTripId !== null && publicTripId === shareTripId;
   const noAccessMessage = !loading && state?.status === 'noAccess' ? state.message : null;
 
   // 후보·경비·체크리스트 탭 화면 (일정 탭이면 null). 하위 화면에 여행 정보를 넘긴다
@@ -195,7 +214,6 @@ export function TripDetailPage() {
           <header className="trip-detail__header">
             <div className="trip-detail__heading">
               <h1 className="trip-detail__title">{trip.title}</h1>
-              {/* TODO(D): 소유자에게만 제목 옆 "공개"/"비공개" (PUB-02-03) */}
               <p className="trip-detail__summary">
                 {formatPeriod(trip.startDate, trip.endDate)} · {trip.peopleCount}명 · {trip.city.nameKo} ·{' '}
                 {countryName(trip.city.countryCode)}
@@ -206,13 +224,14 @@ export function TripDetailPage() {
               <button type="button" className="trip-detail__icon trip-detail__icon--text" disabled>
                 AI
               </button>
-              {/* 공유하기는 소유자에게만 (Figma B-13). D 화면 /trips/:tripId/share는 틀 밖에 따로 연다
-                  TODO(D): 공개 중이면 비활성 (공개 상태를 받는 방법을 D와 정한 뒤) */}
+              {/* 공유하기는 소유자에게만 (Figma B-13). D 화면 /trips/:tripId/share는 틀 밖에 따로 연다.
+                  공개 중이면 비활성 (TRP-02-02 '공유하기(PUB-01-01, 공개 중이면 비활성)') */}
               {trip.myRole === 'OWNER' && (
                 <button
                   type="button"
                   className="trip-detail__icon"
-                  aria-label="공유하기"
+                  aria-label={sharedPublicly ? '공유하기 (공개 중)' : '공유하기'}
+                  disabled={sharedPublicly}
                   onClick={() => navigate(`/trips/${trip.tripId}/share`)}
                 >
                   <ShareIcon />

@@ -34,6 +34,7 @@ export const MOCK_SYNC_PREVIEW = false;
 import { ApiError } from '../../shared/api/client';
 import type { PageResponse } from '../../shared/api/client';
 import { addDays, todayIn } from '../../shared/utils/date';
+import type { ShareState } from '../community/api/communityApi';
 import type {
   CityResponse,
   CitySearchResponse,
@@ -96,11 +97,12 @@ function allMockTrips(): (TripListResponse & { nameEn: string })[] {
   const today = todayIn('Asia/Seoul');
   const base: (TripListResponse & { nameEn: string })[] = [
     // 진행 중 (어제 ~ 내일) -> '다가오는 여행' + "여행 중"
-    { tripId: 3, title: '제주 2박 3일', cityName: '제주', nameEn: 'Jeju', startDate: addDays(today, -1), endDate: addDays(today, 1), peopleCount: 3, myRole: 'OWNER', traveling: true },
+    // 소유자 + 커뮤니티 공개 중 -> 카드 "공개", 여행 화면 [공유하기] 꺼짐
+    { tripId: 3, title: '제주 2박 3일', cityName: '제주', nameEn: 'Jeju', startDate: addDays(today, -1), endDate: addDays(today, 1), peopleCount: 3, myRole: 'OWNER', traveling: true, shareStatus: 'PUBLIC', publicPostId: 1 },
     // 다가오는 여행
-    { tripId: 2, title: '도쿄 3박 4일 가족여행', cityName: '도쿄', nameEn: 'Tokyo', startDate: addDays(today, 20), endDate: addDays(today, 23), peopleCount: 4, myRole: 'EDITOR', traveling: false },
+    { tripId: 2, title: '도쿄 3박 4일 가족여행', cityName: '도쿄', nameEn: 'Tokyo', startDate: addDays(today, 20), endDate: addDays(today, 23), peopleCount: 4, myRole: 'EDITOR', traveling: false, shareStatus: null, publicPostId: null },
     // 지난 여행
-    { tripId: 1, title: '부산 당일치기', cityName: '부산', nameEn: 'Busan', startDate: addDays(today, -30), endDate: addDays(today, -30), peopleCount: 2, myRole: 'VIEWER', traveling: false },
+    { tripId: 1, title: '부산 당일치기', cityName: '부산', nameEn: 'Busan', startDate: addDays(today, -30), endDate: addDays(today, -30), peopleCount: 2, myRole: 'VIEWER', traveling: false, shareStatus: null, publicPostId: null },
   ];
   // 설정 창에서 고친 값 반영 (새로고침하면 처음으로)
   for (const trip of base) {
@@ -119,6 +121,8 @@ function allMockTrips(): (TripListResponse & { nameEn: string })[] {
     peopleCount: 1,
     myRole: 'OWNER' as const,
     traveling: false,
+    shareStatus: 'NONE' as const, // 공유한 적 없음 -> 카드 "비공개"
+    publicPostId: null,
   }));
   return [...extra, ...base].filter((t) => !mockPurged.has(t.tripId));
 }
@@ -296,6 +300,12 @@ export async function mockRestoreTrip(tripId: number): Promise<void> {
     throw new ApiError(409, 'TRIP_RESTORE_LIMIT_EXCEEDED', [], '참여 중인 여행을 포함해 여행은 최대 3개까지 가질 수 있어요. 다른 여행을 삭제하거나 나간 뒤 복원해 주세요.');
   }
   mockTrashed.delete(tripId);
+}
+
+// PUB-01-01 [공유하기] 상태 (소유자 여행만 있다고 보고 카드 값 그대로)
+export async function mockGetShareStatus(tripId: number): Promise<ShareState> {
+  await wait(300);
+  return mockTrips().find((t) => t.tripId === tripId)?.shareStatus ?? 'NONE';
 }
 
 // TRP-05-05 휴지통 비우기: 휴지통 여행 전부 영구 삭제. 제목에 "[실패]"가 있는 여행만 남기고 실패 응답 (나머지는 지워짐)

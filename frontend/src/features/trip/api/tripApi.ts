@@ -9,12 +9,15 @@
  */
 import { api } from '../../../shared/api/client';
 import type { PageResponse } from '../../../shared/api/client';
+import { getShareStatus } from '../../community/api/communityApi';
+import type { ShareState } from '../../community/api/communityApi';
 import {
   mockCheckTripCreatable,
   mockCreateTrip,
   mockGetMyTrips,
   mockChangeTripPeriod,
   mockDeleteTrip,
+  mockGetShareStatus,
   mockEmptyTrash,
   mockPurgeTrip,
   mockGetMain,
@@ -111,6 +114,9 @@ export interface TripListResponse {
   peopleCount: number;
   myRole: TripRole;
   traveling: boolean; // 진행 중이면 true -> "여행 중" 배지
+  // PUB-02-03 커뮤니티 공개 상태 (소유자 카드에만, 아니면 null). PUBLIC = "공개", 나머지 = "비공개"
+  shareStatus: ShareState | null;
+  publicPostId: number | null; // 공개 중이면 게시물 ID ("공개"를 누르면 /community/:postId)
 }
 
 /** 기본 이동수단 (RTE-01-01) */
@@ -270,6 +276,15 @@ export function emptyTrash(): Promise<void> {
 export function purgeTrip(tripId: number): Promise<void> {
   if (USE_MOCK) return mockPurgeTrip(tripId);
   return api.delete<void>(`/api/trips/trash/${tripId}`);
+}
+
+/**
+ * PUB-01-01 여행 화면 [공유하기] 상태 (D GET /api/trips/{tripId}/post, 소유자만). 공개 중(PUBLIC)이면 [공유하기]를 끈다.
+ * 실제 호출은 D의 communityApi.getShareStatus. 가짜 데이터일 때만 여기서 가짜 값을 준다
+ */
+export function getTripShareStatus(tripId: number): Promise<ShareState> {
+  if (USE_MOCK) return mockGetShareStatus(tripId);
+  return getShareStatus(tripId).then((res) => res.status);
 }
 
 /** TRP-02-03 회원 메인 (다가오는 여행 1개). 인기 여행은 D의 getPublicPosts({ sort: 'LIKES' })로 따로 */
