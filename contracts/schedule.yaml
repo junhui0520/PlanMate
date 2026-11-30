@@ -6,9 +6,12 @@ info:
   description: |
     일정·공동 후보·메모 API 약속. 기준: 세부기능정의서 v34 PLC-05·SCH-01~06, DB설계서 v8 TRIP_CANDIDATE·VISIT·VISIT_MEMO.
     응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
-    - 지금 있는 API: PLC-05-01 공동 후보 추가·삭제, PLC-05-02 후보 목록·배치 상태(+ 보이는 카드 장소 정보), PLC-05-03 필수 방문
-    - 시간표·방문 일정(SCH-01~06)·메모(SCH-05)는 만들 때 이 파일에 더한다.
+    - 지금 있는 API: PLC-05-01 공동 후보 추가·삭제, PLC-05-02 후보 목록·배치 상태(+ 보이는 카드 장소 정보), PLC-05-03 필수 방문,
+      SCH-01-01 시간표 조회, SCH-06-01 일정 저장(SCH-02-01 추가·삭제, SCH-03-01 순서 변경, SCH-04-01 수정, SCH-04-02 고정, SCH-05-01 메모)
     - 후보를 바꾸면 다른 참여자 화면에 TRIP_CHANGED(changeType = CANDIDATE, 대상 = 후보 ID)를 보낸다(contracts/collab.yaml)
+    - 일정을 저장하면 TRIP_CHANGED(changeType = VISIT, 대상 = 방문 항목 ID + 바뀐 뒤 버전, 삭제면 버전 없음)와
+      메모가 바뀌면 TRIP_CHANGED(changeType = MEMO, 대상 = 그 메모의 방문 항목 ID + 메모 버전)를 보낸다
+    - 구간 이동시간(C RouteService)은 C의 PR이 합쳐지면 시간표 응답에 더한다(11/30 C와 정함)
 
     ## 공동 후보 저장 기준 (11/30 결정, A·C·D 의견)
     - 카카오 장소(국내 여행): 장소명·주소·좌표·카테고리를 저장해서 목록에 바로 준다
@@ -22,6 +25,10 @@ info:
     | CANDIDATE_DUPLICATE | 409 | 이미 이 여행 후보에 있는 장소예요. | PLC-05-01 |
     | CANDIDATE_LIMIT_EXCEEDED | 409 | 후보는 최대 100개까지 추가할 수 있어요. | PLC-05-01 |
     | CANDIDATE_IN_SCHEDULE | 409 | 이 장소의 일정이 시간표에 있어서 후보에서 삭제할 수 없어요. 시간표에서 일정을 먼저 삭제해 주세요. | PLC-05-01 |
+    | SCHEDULE_INVALID | 400 | 확인이 필요한 일정이 n개 있어요. 아무 변경도 저장되지 않았어요. (n = fieldErrors 개수, 화면이 바꿈) | SCH-06-01 |
+    | VISIT_PINNED | 409 | 다른 참여자가 고정한 일정이 있어 저장하지 못했어요. 표시된 일정을 확인해 주세요. | SCH-06-01 |
+    | VISIT_ALREADY_DELETED | 409 | 이미 삭제된 일정이라 저장할 수 없어요. | SCH-06-01 |
+    | SCHEDULE_EDIT_PERMISSION_CHANGED | 403 | 편집 권한이 바뀌어 저장할 수 없어요. | SCH-06-01 |
     공통: EDIT_PERMISSION_DENIED(403) "편집 권한이 없어요.", RESOURCE_NOT_ACCESSIBLE(404), INVALID_INPUT(400)
 
 servers:
@@ -31,6 +38,8 @@ servers:
 tags:
   - name: candidate
     description: "공동 후보 (PLC-05)"
+  - name: schedule
+    description: "시간표·일정 저장·메모 (SCH-01~06)"
 
 paths:
   /api/trips/{tripId}/candidates:
@@ -45,7 +54,8 @@ paths:
         - 필터 [전체] [일정 없음](scheduled = false) [필수 방문](required = true)은 화면이 이 목록에서 거른다
         - 구글 장소는 placeName·address·category가 null → 보이는 카드만 /places로 받는다
         - 화면: 후보 없음 "아직 후보가 없어요. 장소를 검색해 추가해 보세요." / 조회 실패 "후보를 불러오지 못했어요."
-          일정에 없는 후보가 1개 이상이면 필터 아래 "후보 중에 일정에 없는 장소가 있습니다.", 일정에 없는 카드는 흐리게
+          일정에 없는 후보가 1개 이상이면 필터 아래 "후보 중에 일정에 없는 장소가 있습니다.",
+          일정에 없는 카드는 장소명 옆에 작은 회색 글씨 "일정 없음"(흐리게 대신, 11/30 변경, v35 반영 요청함)
         권한: 이 여행의 참여자(조회 참여자 포함).
       responses:
         '200':
@@ -277,6 +287,96 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
 
+  /api/trips/{tripId}/schedule:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      tags: [schedule]
+      operationId: getSchedule
+      summary: "SCH-01-01 시간표 (여행 전체 일차)"
+      description: |
+        여행 전체 일차를 한 번에 준다(최대 7일 x 하루 25개). 날짜 탭을 바꿀 때 다시 부르지 않는다.
+        - 일차 안의 방문은 방문시간 -> 추가된 순서. 목록 순서 = 순서 번호 = 지도 핀 번호
+        - 시간은 여행지 현지 값 그대로(시간대 변환 없음). 기기 시간대와 상관없이 같은 값을 보인다
+        - 경고(겹침·이동시간 부족·활동시간 초과·자정 넘김)는 저장하지 않으므로 화면이 계산한다(SCH-04-01)
+        - 구글 장소는 place.placeName·address·category가 null → 후보의 /places로 채운다(공동 후보와 같은 값)
+        권한: 이 여행의 참여자(조회 참여자 포함). 편집 버튼은 소유자·편집 참여자에게만.
+      responses:
+        '200':
+          description: "시간표"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ScheduleResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    post:
+      tags: [schedule]
+      operationId: saveSchedule
+      summary: "SCH-06-01 일정 저장 (편집 동작마다 바로 저장)"
+      description: |
+        저장 버튼 없이 편집 동작 1건마다 부른다. AI 적용(C)·복제(D)처럼 여러 변경은 changes에 한 번에 담는다.
+        성공하면 저장한 뒤의 여행 전체 시간표를 돌려준다(화면은 이것으로 갱신, 성공 안내 메시지 없음).
+        - 한 번에 보낸 변경 중 하나라도 권한·형식·고정 오류면 전체를 저장하지 않는다(일부만 저장 금지)
+        - 다른 참여자가 먼저 바꾼 항목도 내 값으로 덮어쓴다. 저장한 방문 항목·메모는 VERSION +1 (COL-06-02)
+        - 같은 requestKey는 한 번만 저장한다. 다시 오면 저장하지 않고 지금 시간표를 돌려준다
+        - 겹침·이동시간 부족·활동시간 초과·자정 넘김은 막지 않는다(경고만, 화면이 계산)
+        화면의 실패 처리(그 동작만 원래대로 되돌림):
+        - 네트워크·서버(5xx·응답 없음): "저장하지 못했어요. (이유: 서버 연결이 끊겼어요)" [다시 시도] [닫기]
+        - 403 SCHEDULE_EDIT_PERMISSION_CHANGED / 404 RESOURCE_NOT_ACCESSIBLE: 편집 불가로 바꾸고 최신 상태 다시 조회
+        - 400 SCHEDULE_INVALID: n = fieldErrors 개수, 문제 항목 강조
+        - 409 VISIT_PINNED: 문제 항목 강조 + 시간표를 다시 조회해 최신 고정 상태 표시
+        - 409 VISIT_ALREADY_DELETED: 시간표 다시 조회
+        권한: 소유자·편집 참여자(요청 시점의 현재 역할), 여행 활성.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleSaveRequest'
+            examples:
+              add:
+                summary: "SCH-02-01 후보 카드 [...] > [일정에 추가] > 2일차 (시간은 서버가 채움)"
+                value: { requestKey: "4f1c...", changes: [ { type: ADD, candidateId: 301, dayNo: 2 } ] }
+              drag:
+                summary: "SCH-03-01 드래그 (화면이 계산한 새 방문시간만)"
+                value: { requestKey: "9a2b...", changes: [ { type: UPDATE, visitId: 501, startTime: "11:30" } ] }
+              editReleasePin:
+                summary: "SCH-04-01 시간 고정 항목을 [풀고 저장]"
+                value: { requestKey: "c3d4...", changes: [ { type: UPDATE, visitId: 501, dayNo: 1, startTime: "14:00", stayMinutes: 90, releasePin: true } ] }
+              memo:
+                summary: "SCH-05-01 메모 [완료]"
+                value: { requestKey: "e5f6...", changes: [ { type: MEMO_SAVE, visitId: 501, content: "입장권 미리 사기" } ] }
+      responses:
+        '200':
+          description: "저장됨. 저장한 뒤의 시간표"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ScheduleResponse'
+        '400':
+          description: "SCHEDULE_INVALID(data.fieldErrors: field = \"changes[순번]\", message = 그 항목 문구) 또는 INVALID_INPUT(요청 모양 오류)"
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: "SCHEDULE_EDIT_PERMISSION_CHANGED"
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          description: "VISIT_PINNED(data.fieldErrors 포함) · VISIT_ALREADY_DELETED · DUPLICATE_REQUEST(다른 회원의 requestKey)"
+
 components:
   parameters:
     TripId:
@@ -373,4 +473,177 @@ components:
           description: "추가한 사람 회원 ID. 화면 \"지은 추가\"의 닉네임은 A MemberService가 생기면 더한다(지금은 표시 안 함)"
         scheduled:
           type: boolean
-          description: "이 후보로 만든 방문 항목이 시간표에 1개 이상 있는지 (PLC-05-02 배치 상태). false면 카드를 흐리게"
+          description: "이 후보로 만든 방문 항목이 시간표에 1개 이상 있는지 (PLC-05-02 배치 상태). false면 장소명 옆 \"일정 없음\""
+
+    ScheduleSaveRequest:
+      type: object
+      required: [requestKey, changes]
+      properties:
+        requestKey:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: "요청 식별값. 화면이 편집 동작마다 새로 만든다([다시 시도]는 같은 값)"
+        changes:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/ScheduleChange'
+
+    ScheduleChange:
+      type: object
+      description: |
+        편집 동작 1건. 비운 칸은 지금 값 그대로(UPDATE).
+        | type | 쓰는 칸 | 기능 |
+        |---|---|---|
+        | ADD | candidateId, dayNo, (startTime, stayMinutes) | SCH-02-01 그날 마지막 일정 뒤에 추가 |
+        | UPDATE | visitId, (dayNo, startTime, stayMinutes, pinType, releasePin) | SCH-03-01 순서 변경 · SCH-04-01 수정 · SCH-04-02 고정 |
+        | DELETE | visitId | SCH-02-01 방문 하나만 삭제(메모도 함께, 같은 장소 다른 방문·후보는 남음) |
+        | MEMO_SAVE | visitId, content | SCH-05-01 메모 작성·수정. 공백만 있으면 삭제로 처리 |
+        | MEMO_DELETE | visitId | SCH-05-01 메모 삭제 |
+
+        ADD 기본값(시간을 비우면 서버가 채움, SCH-02-01)
+        - 방문시간: 그날 마지막 방문(시간표 순서)의 종료시각을 5분 단위로 올림. 그날 방문이 없으면 09:00, 23:55를 넘으면 23:55
+        - 체류시간: 카테고리별 권장 체류시간(관광명소 180 / 식당 90 / 카페 60 / 쇼핑 90 / 기타 60분), 숙소·교통처럼 없으면 30분.
+          구글 장소는 카테고리를 저장하지 않아 서버가 C의 장소 정보로 받는다(받지 못하면 30분)
+
+        고정(SCH-04-02): 날짜 고정(DATE)은 일차, 시간 고정(TIME)은 일차·방문시간·체류시간을 막는다.
+        막힌 값을 바꾸려면 releasePin = true([풀고 저장], 고정 해제와 변경을 한 번에). 아니면 VISIT_PINNED.
+        고정 항목은 DELETE 불가(먼저 고정 해제).
+
+        형식(SCHEDULE_INVALID, 항목별 문구)
+        - 방문시간 00:00~23:55·5분 단위: "방문시간은 5분 단위로 입력해 주세요."
+        - 체류시간 10~720분·5분 단위: "체류시간은 10분~720분 사이로 입력해 주세요."
+        - 하루 최대 25개: "그날은 이미 25개의 일정이 있어요."
+        - 여행 기간 밖 일차, 이 여행 후보가 아님, 메모 1,000자 초과: "입력값을 확인해 주세요."
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [ADD, UPDATE, DELETE, MEMO_SAVE, MEMO_DELETE]
+        visitId:
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Id'
+            - type: 'null'
+        candidateId:
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Id'
+            - type: 'null'
+        dayNo:
+          type: [integer, 'null']
+          minimum: 1
+          description: "일차 1~여행 일수"
+        startTime:
+          type: [string, 'null']
+          pattern: '^([01][0-9]|2[0-3]):[0-5][05]$'
+          description: "방문시간 HH:mm (현지, 24시간)"
+        stayMinutes:
+          type: [integer, 'null']
+          minimum: 10
+          maximum: 720
+          multipleOf: 5
+        pinType:
+          oneOf:
+            - $ref: '#/components/schemas/PinType'
+            - type: 'null'
+          description: "바꿀 고정 상태. null이면 그대로. 수정 창에서 고정 선택을 바꿨을 때만 보낸다"
+        releasePin:
+          type: [boolean, 'null']
+          description: "[풀고 저장]. pinType이 없으면 NONE이 된다"
+        content:
+          type: [string, 'null']
+          maxLength: 1000
+          description: "메모 내용(줄바꿈 허용, HTML은 글자 그대로 저장·표시)"
+
+    PinType:
+      type: string
+      enum: [NONE, DATE, TIME]
+      description: "고정 안 함 / 날짜 고정 / 시간 고정(날짜 + 방문시간 + 체류시간)"
+
+    ScheduleResponse:
+      type: object
+      required: [tripId, days]
+      properties:
+        tripId:
+          $ref: './common.yaml#/components/schemas/Id'
+        days:
+          type: array
+          description: "1일차부터 순서대로. 방문이 없는 날은 visits = [] (\"이 날은 아직 일정이 없어요.\")"
+          items:
+            type: object
+            required: [dayNo, date, visits]
+            properties:
+              dayNo:
+                type: integer
+              date:
+                type: string
+                format: date
+                description: "그 일차의 현지 날짜 (탭 \"1일차 10.20(월)\")"
+              visits:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VisitItem'
+
+    VisitItem:
+      type: object
+      required: [visitId, candidateId, startTime, stayMinutes, pinType, version, place, memo]
+      properties:
+        visitId:
+          $ref: './common.yaml#/components/schemas/Id'
+        candidateId:
+          $ref: './common.yaml#/components/schemas/Id'
+        startTime:
+          type: string
+          description: "방문시간 HH:mm (현지). 화면은 \"오전 10:00~오전 11:30\""
+        stayMinutes:
+          type: integer
+        pinType:
+          $ref: '#/components/schemas/PinType'
+        version:
+          type: integer
+          description: "VISIT.VERSION (COL-06-02 전파 확인용, 덮어쓰기 판정에 쓰지 않음)"
+        place:
+          type: object
+          description: "그 방문의 공동 후보"
+          required: [provider, placeId, placeName, address, lat, lng, category, required]
+          properties:
+            provider:
+              $ref: '#/components/schemas/PlaceProvider'
+            placeId:
+              type: string
+            placeName:
+              type: [string, 'null']
+            address:
+              type: [string, 'null']
+            lat:
+              type: [number, 'null']
+            lng:
+              type: [number, 'null']
+            category:
+              oneOf:
+                - $ref: '#/components/schemas/PlaceCategory'
+                - type: 'null'
+            required:
+              type: boolean
+              description: "필수 방문(지도 핀 별)"
+        memo:
+          description: "메모 없으면 null"
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [content, updatedBy, updatedAt, version]
+              properties:
+                content:
+                  type: string
+                updatedBy:
+                  oneOf:
+                    - $ref: './common.yaml#/components/schemas/Id'
+                    - type: 'null'
+                  description: "마지막 수정자. null이면 탈퇴 → \"탈퇴한 회원\". 닉네임은 A MemberService가 생기면 더한다"
+                updatedAt:
+                  type: string
+                  format: date-time
+                  description: "\"최종 수정 지은 · 오후 02:05\"(오늘) / \"10.28\"(다른 날) / \"2025.12\"(올해 아님)"
+                version:
+                  type: integer

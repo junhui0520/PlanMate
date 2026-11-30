@@ -6,12 +6,16 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Set;
 
 /**
  * VISIT (방문 항목) 넣기·꺼내기 (SCH-01~06).
  */
 public interface VisitRepository extends JpaRepository<Visit, Long> {
+
+    // SCH-01-01 시간표: 이 여행의 방문 항목 전체 (일차 -> 방문시간 -> 추가된 순서)
+    List<Visit> findByTripIdOrderByDayNoAscStartTimeAscVisitIdAsc(Long tripId);
 
     // TRP-02-03 메인 카드 "일정 n곳"
     long countByTripId(Long tripId);

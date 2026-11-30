@@ -1,0 +1,44 @@
+package com.planmate.schedule.controller;
+
+import com.planmate.common.response.ApiResponse;
+import com.planmate.common.security.AccountStatusChecker;
+import com.planmate.schedule.dto.ScheduleResponse;
+import com.planmate.schedule.dto.ScheduleSaveRequest;
+import com.planmate.schedule.service.ScheduleSaveService;
+import com.planmate.schedule.service.ScheduleService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 시간표 조회·일정 저장 요청 받기 (SCH-01-01, SCH-06-01). 약속: contracts/schedule.yaml
+ */
+@RestController
+@RequestMapping("/api/trips/{tripId}/schedule")
+@RequiredArgsConstructor
+public class ScheduleController {
+
+    private final ScheduleService scheduleService;
+    private final ScheduleSaveService scheduleSaveService;
+    private final AccountStatusChecker accountStatusChecker;
+
+    // SCH-01-01 여행 전체 시간표 (일차별 방문 항목·장소·메모)
+    @GetMapping
+    public ApiResponse<ScheduleResponse> getSchedule(@PathVariable("tripId") Long tripId) {
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        return ApiResponse.ok(scheduleService.getSchedule(tripId, memberId));
+    }
+
+    // SCH-06-01 일정 저장 (편집 동작마다 바로). 저장한 뒤의 여행 전체 시간표를 돌려준다
+    @PostMapping
+    public ApiResponse<ScheduleResponse> save(@PathVariable("tripId") Long tripId,
+                                              @Valid @RequestBody ScheduleSaveRequest request) {
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        return ApiResponse.ok(scheduleSaveService.save(tripId, memberId, request));
+    }
+}

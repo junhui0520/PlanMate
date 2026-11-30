@@ -94,6 +94,13 @@ public enum ErrorCode {
     CANDIDATE_DUPLICATE(HttpStatus.CONFLICT, "이미 이 여행 후보에 있는 장소예요."),
     CANDIDATE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "후보는 최대 100개까지 추가할 수 있어요."),
     CANDIDATE_IN_SCHEDULE(HttpStatus.CONFLICT, "이 장소의 일정이 시간표에 있어서 후보에서 삭제할 수 없어요. 시간표에서 일정을 먼저 삭제해 주세요."),
+    // SCH-06-01 일정 저장 (기능정의서 문구 그대로). 한 번에 보낸 변경 중 하나라도 걸리면 전체를 저장하지 않는다
+    // - SCHEDULE_INVALID·VISIT_PINNED는 문제 항목을 fieldErrors로 준다(field = "changes[순번]", message = 그 항목의 안내 문구)
+    // - SCHEDULE_INVALID 문구의 n은 화면이 fieldErrors 개수로 바꿔 보인다
+    SCHEDULE_INVALID(HttpStatus.BAD_REQUEST, "확인이 필요한 일정이 n개 있어요. 아무 변경도 저장되지 않았어요."),
+    VISIT_PINNED(HttpStatus.CONFLICT, "다른 참여자가 고정한 일정이 있어 저장하지 못했어요. 표시된 일정을 확인해 주세요."),
+    VISIT_ALREADY_DELETED(HttpStatus.CONFLICT, "이미 삭제된 일정이라 저장할 수 없어요."),
+    SCHEDULE_EDIT_PERMISSION_CHANGED(HttpStatus.FORBIDDEN, "편집 권한이 바뀌어 저장할 수 없어요."),
     // TRP-05-05 휴지통 비우기·개별 영구 삭제 (일부만 지워졌으면 다시 시도할 때 이어서 삭제)
     TRASH_EMPTY_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "휴지통을 비우지 못했어요. 다시 시도해 주세요."),
     TRIP_PURGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "삭제하지 못했어요. 다시 시도해 주세요."),
