@@ -1,13 +1,34 @@
 /*
- * 가입·로그인 서버 호출 (contracts/auth.yaml). 모든 호출은 shared/api/client.ts를 거친다.
+ * 가입·로그인·비밀번호 서버 호출 (contracts/auth.yaml). 모든 호출은 shared/api/client.ts를 거친다.
  */
 import { api } from '../../../shared/api/client';
+import { formatTime } from '../../../shared/utils/date';
 
-/** 로그인한 회원 요약 (ACC-02-01 로그인 결과, GET /api/auth/me) */
+/** 가입 방식 (MEMBER.PROVIDER 이름) */
+export type MemberProvider = 'EMAIL' | 'KAKAO' | 'NAVER' | 'GOOGLE';
+
+/** 로그인한 회원 요약 (ACC-02-01 로그인 결과, GET /api/auth/me, ACC-03-01·02 소셜 로그인 결과) */
 export interface LoginResponse {
   memberId: number;
   nickname: string;
   systemRole: 'ADMIN' | 'USER';
+  provider: MemberProvider; // ACC-04-01 비밀번호 변경 폼·소셜 안내 분기에만 쓴다(서버가 다시 검사)
+}
+
+const MSG_REQUEST_LIMITED = '잠시 후 다시 요청해 주세요.';
+
+/**
+ * 인증번호 요청 제한 429 안내 (ACC-01-02·ACC-04-02 VERIFICATION_REQUEST_LIMITED): "잠시 후 다시 요청해 주세요. (오후 02:05부터 가능)".
+ * 지금 + Retry-After를 분 단위로 올린다(초가 있으면 다음 분). Retry-After가 없으면 앞 문장만.
+ */
+export function requestLimitedMessage(retryAfterSeconds: number | null): string {
+  if (retryAfterSeconds === null) return MSG_REQUEST_LIMITED;
+  const at = new Date(Date.now() + retryAfterSeconds * 1000);
+  if (at.getSeconds() > 0 || at.getMilliseconds() > 0) {
+    at.setMinutes(at.getMinutes() + 1, 0, 0);
+  }
+  const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  return `${MSG_REQUEST_LIMITED} (${formatTime(hhmm)}부터 가능)`;
 }
 
 /** 로그인 입력 (ACC-02-01). 이메일은 서버가 정규화하고, 비밀번호는 trim하지 않는다 */
@@ -33,7 +54,7 @@ export interface VerificationSendResponse {
   resendAfterSeconds: number; // 다시 받기 대기 (60초)
 }
 
-/** 인증번호 확인 결과 (ACC-01-03). confirmToken은 가입 요청에만 쓰고 화면 메모리에만 둔다 */
+/** 인증번호 확인 결과 (ACC-01-03·ACC-04-03). confirmToken은 가입·재설정 요청에만 쓰고 화면 메모리에만 둔다 */
 export interface VerificationConfirmResponse {
   confirmToken: string;
   confirmExpiresInSeconds: number;
@@ -138,4 +159,80 @@ export function fetchSocialSignup(): Promise<SocialSignupInfo | null> {
 /** ACC-03-02 소셜 최초 가입 완료. 성공하면 바로 로그인된다(새 세션·새 CSRF 토큰) */
 export function socialSignup(request: SocialSignupRequest): Promise<OAuthCallbackResponse> {
   return api.post<OAuthCallbackResponse>('/api/auth/oauth/signup', request);
+}
+
+// ===== 비밀번호 재설정·변경 (ACC-04-01~03, contracts/auth.yaml password 태그) =====
+
+/**
+ * 소셜 가입자 공통 도움말 (ACC-04-01 "각 서비스 계정 관리 안내", ACC-04-02 "공통 도움말").
+ * Figma A-04 글자에서 Apple만 뺐다(11/29 결정, v34 변경이력). 특정 이메일의 가입 방식은 알려 주지 않는다
+ */
+export const SOCIAL_ACCOUNT_HELP = '카카오·네이버·구글로 가입한 계정은 각 서비스에서 계정을 관리해요.';
+
+/** 재설정 입력 (ACC-04-03). 이메일은 번호를 받을 때 입력한 그대로, 비밀번호는 trim하지 않는다 */
+export interface PasswordResetRequest {
+  email: string;
+  confirmToken: string;
+  newPassword: string;
+  newPasswordConfirm: string;
+}
+
+/** 변경 입력 (ACC-04-01). 회원은 로그인 세션으로만 정한다(회원 ID를 보내지 않음) */
+export interface PasswordChangeRequest {
+  currentPassword: string;
+  newPassword: string;
+  newPasswordConfirm: string;
+}
+
+/** ACC-04-02 재설정 인증번호 받기·다시 받기. 계정이 있든 없든 같은 응답 */
+export function sendPasswordResetCode(email: string): Promise<VerificationSendResponse> {
+  return api.post<VerificationSendResponse>('/api/auth/password-reset/verification-codes', { email });
+}
+
+/** ACC-04-03 재설정 인증번호 확인. 성공하면 일회 확인값(5분·1회) */
+export function confirmPasswordResetCode(requestId: number, code: string): Promise<VerificationConfirmResponse> {
+  return api.post<VerificationConfirmResponse>('/api/auth/password-reset/verification-codes/confirm', { requestId, code });
+}
+
+/** ACC-04-03 새 비밀번호 저장. 성공하면 그 회원의 모든 로그인이 끝난다(자동 로그인 없음) */
+export function resetPassword(request: PasswordResetRequest): Promise<null> {
+  return api.post<null>('/api/auth/password-reset', request);
+}
+
+/** ACC-04-01 로그인 상태 비밀번호 변경. 성공하면 지금 기기를 포함한 모든 로그인이 끝난다 */
+export function changePassword(request: PasswordChangeRequest): Promise<null> {
+  return api.post<null>('/api/auth/password/change', request);
+}
+
+/*
+ * 재설정 확인값 화면 메모리 보관 (ACC-04-03, 결정 ⑦).
+ * 비밀번호 찾기(A-04)에서 번호 확인에 성공하면 넣고, 새 비밀번호 설정(A-05)에서 꺼내 쓴다.
+ * 모듈 변수에만 둔다: 웹 저장소·URL·history state·로그에 두지 않는다(새로고침하면 사라짐).
+ * 읽기는 지우지 않는다(같은 비밀번호로 거절되면 다시 쓸 수 있게). 성공·RESET_EXPIRED·만료 때 비운다.
+ */
+export interface PasswordResetTicket {
+  email: string;
+  confirmToken: string;
+}
+
+let resetTicket: (PasswordResetTicket & { expiresAt: number }) | null = null;
+
+/** 확인값 넣기. expiresInSeconds는 confirm 응답의 confirmExpiresInSeconds */
+export function savePasswordResetTicket(email: string, confirmToken: string, expiresInSeconds: number): void {
+  resetTicket = { email, confirmToken, expiresAt: Date.now() + Math.max(0, expiresInSeconds) * 1000 };
+}
+
+/** 확인값 읽기. 없거나 만료면 null(만료면 비운다) */
+export function readPasswordResetTicket(): PasswordResetTicket | null {
+  if (!resetTicket) return null;
+  if (Date.now() >= resetTicket.expiresAt) {
+    resetTicket = null;
+    return null;
+  }
+  return { email: resetTicket.email, confirmToken: resetTicket.confirmToken };
+}
+
+/** 확인값 비우기 */
+export function clearPasswordResetTicket(): void {
+  resetTicket = null;
 }
