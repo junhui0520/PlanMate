@@ -1,7 +1,9 @@
 package com.planmate.trip.repository;
 
 import com.planmate.trip.entity.Trip;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -9,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * TRIP (여행) 넣기·꺼내기 (TRP-01~05).
@@ -37,6 +40,14 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
      * TRP-05-04 영구 삭제 대상: 상태가 status이고 삭제 시각이 deletedAt 이전(같으면 포함)인 여행.
      * 부르는 쪽이 deletedAt = 지금 - 7일을 넘긴다 (지금 >= 삭제 시각 + 7일).
      */
+    /*
+     * 여행 행을 잠그고 읽는다. 같은 여행의 다른 잠금 요청은 이 트랜잭션이 끝날 때까지 기다린다.
+     * PLC-05-01 후보 100개 확인: 두 사람이 동시에 추가해도 101개가 되지 않게.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Trip t where t.tripId = :tripId")
+    Optional<Trip> findByIdForUpdate(@Param("tripId") Long tripId);
+
     List<Trip> findByStatusAndDeletedAtLessThanEqual(Trip.Status status, LocalDateTime deletedAt);
 
     /*
