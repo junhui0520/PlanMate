@@ -17,6 +17,8 @@ import com.planmate.budget.dto.ExchangeRateResponse;
 import com.planmate.budget.entity.BudgetItem;
 import com.planmate.budget.entity.BudgetItem.Scope;
 import com.planmate.budget.repository.BudgetItemRepository;
+import com.planmate.collab.dto.SyncMessage.ChangeType;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.AccountStatusChecker;
@@ -45,6 +47,7 @@ public class BudgetService {
 	private final AccountStatusChecker accountStatusChecker; // A: 로그인 회원
 	private final TripAccessChecker tripAccessChecker; // A: 여행 참여자·역할·휴지통 검사
 	private final TripService tripService; // B: 여행 인원·날짜·나라 코드 (findBasicInfo)
+	private final SyncService syncService; // B: 저장 뒤 다른 참여자 화면에 알림 (COL-06-01)
 
 	/**
 	 * BUD-01-01 여행 경비 목록 (공통·개인 모두, 추가한 순서) + 경비 탭이 쓰는 여행 정보.
@@ -81,7 +84,7 @@ public class BudgetService {
 	/**
 	 * BUD-01-02 경비 항목 추가. 화면에서 막는 값도 서버에서 다시 검사한다(AGENTS §6).
 	 * 권한: 공통·개인 모두 소유자·편집 참여자만(조회 참여자 불가), 저장 직전에 역할을 다시 확인한다(ACC-07).
-	 * TODO(B에 요청): 저장 후 다른 참여자 화면 반영은 SyncService (COL-06-01)
+	 * 저장 후 다른 참여자 화면 반영은 B의 SyncService (COL-06-01, 커밋된 뒤에만 보냄)
 	 * 예산 기준 계산(BUD-02-01)의 여행 인원은 B의 여행 기본 정보에서 읽는다.
 	 */
 	@Transactional
@@ -114,7 +117,9 @@ public class BudgetService {
 		if (rule != null) {
 			item.recordBasis(rule.calcNote(), rule.estimateBasis());
 		}
-		return BudgetItemResponse.from(budgetItemRepository.save(item));
+		BudgetItem saved = budgetItemRepository.save(item);
+		publishChange(tripId, saved.getItemId(), memberId);
+		return BudgetItemResponse.from(saved);
 	}
 
 	/** BUD-02-01 계산 결과: 금액, 사람이 읽는 문장(CALC_NOTE), 다시 계산할 수 있는 기준값(ESTIMATE_BASIS) */
@@ -188,11 +193,12 @@ public class BudgetService {
 	/**
 	 * BUD-01-04 경비 항목 수정. 입력 규칙은 추가(BUD-01-02)와 같고, 개수 제한은 보지 않는다.
 	 * 동시 수정은 나중에 저장한 값으로 덮어쓴다(COL-06-02).
-	 * TODO(B에 요청): 저장 후 다른 참여자 화면 반영은 SyncService (COL-06-01)
+	 * 저장 후 다른 참여자 화면 반영은 B의 SyncService (COL-06-01)
 	 */
 	@Transactional
 	public BudgetItemResponse updateBudgetItem(Long tripId, Long itemId, BudgetItemRequest req) {
-		BudgetItem item = findEditableItem(tripId, itemId);
+		Long memberId = accountStatusChecker.requireLoginMemberId();
+		BudgetItem item = findEditableItem(tripId, itemId, memberId);
 		// 구분(공통·개인)은 수정으로 바꿀 수 없음. 예산 기준 계산은 추가 창에서만(정한 내용 11/26)
 		if (req.scope() != item.getScope() || req.category() == null || req.budgetRule() != null) {
 			throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -206,41 +212,51 @@ public class BudgetService {
 		BigDecimal amount = checkAmount(req.amount(), req.priceUnknown(), currency);
 
 		item.update(req.category(), name, common ? req.calcType() : null, amount, currency, memo);
+		publishChange(tripId, itemId, memberId);
 		return BudgetItemResponse.from(item);
 	}
 
 	/**
 	 * BUD-01-04 경비 항목 삭제. 교통비로 반영된 항목이면 구간 연결 기록(FARE_EXPENSE_LINK)도
 	 * DB의 ON DELETE CASCADE로 함께 삭제된다(RTE-03-02).
-	 * TODO(B에 요청): 삭제 후 다른 참여자 화면 반영은 SyncService (COL-06-01)
+	 * 삭제 후 다른 참여자 화면 반영은 B의 SyncService (COL-06-01, 지운 항목 ID를 보냄)
 	 */
 	@Transactional
 	public void deleteBudgetItem(Long tripId, Long itemId) {
-		budgetItemRepository.delete(findEditableItem(tripId, itemId));
+		Long memberId = accountStatusChecker.requireLoginMemberId();
+		budgetItemRepository.delete(findEditableItem(tripId, itemId, memberId));
+		publishChange(tripId, itemId, memberId);
 	}
 
 	/**
 	 * BUD-02-03 펼친 칸에서 메모 작성·수정·삭제 (공통 경비만, 비우면 삭제).
 	 * 규칙은 BUD-01-02 메모와 같다: 0~200자, 앞뒤 공백 제거, 제어문자 불가. 동시 수정은 나중 값으로 덮어씀.
 	 * 정한 내용(11/26): 권한 없음은 BUD-01-04 문구 "이 경비를 고칠 권한이 없어요."를 같이 쓴다.
-	 * TODO(B에 요청): 저장 후 다른 참여자 화면 반영은 SyncService (COL-06-01)
+	 * 저장 후 다른 참여자 화면 반영은 B의 SyncService (COL-06-01, 메모도 경비 항목 변경으로 보냄)
 	 */
 	@Transactional
 	public BudgetItemResponse updateBudgetMemo(Long tripId, Long itemId, String memo) {
-		BudgetItem item = findEditableItem(tripId, itemId);
+		Long memberId = accountStatusChecker.requireLoginMemberId();
+		BudgetItem item = findEditableItem(tripId, itemId, memberId);
 		if (item.getScope() != Scope.COMMON) {
 			throw new BusinessException(ErrorCode.INVALID_INPUT); // 개인 경비 항목에는 메모 아이콘 없음
 		}
 		item.updateMemo(checkMemo(true, memo));
+		publishChange(tripId, itemId, memberId);
 		return BudgetItemResponse.from(item);
+	}
+
+	// COL-06-01 경비 항목이 바뀌었다고 같은 여행에 들어와 있는 다른 참여자 화면에 알린다.
+	// 값은 보내지 않고 화면이 다시 조회한다. 실제 전송은 SyncService가 커밋 뒤에 한다(실패한 저장은 안 보냄).
+	private void publishChange(Long tripId, Long itemId, Long memberId) {
+		syncService.publishTripChange(tripId, ChangeType.BUDGET_ITEM, List.of(itemId), memberId);
 	}
 
 	// BUD-01-04 고칠 수 있는 항목 찾기 (저장 직전에 역할을 다시 확인, ACC-07)
 	// 1) 로그인 2) 이 여행의 소유자·편집 참여자(조회 참여자·휴지통 여행 막음) 3) 없거나 다른 여행의 항목이면 "이미 삭제된 경비예요."
 	// 4) 개인 경비는 주인 본인만 — 소유자도 남의 개인 경비는 불가, "이 경비를 고칠 권한이 없어요."
 	//    (정한 내용 11/26: requireSelf 대신 직접 비교해서 BUD-01-04 문구를 그대로 씀)
-	private BudgetItem findEditableItem(Long tripId, Long itemId) {
-		Long memberId = accountStatusChecker.requireLoginMemberId();
+	private BudgetItem findEditableItem(Long tripId, Long itemId, Long memberId) {
 		tripAccessChecker.requireEditor(tripId, memberId, ErrorCode.BUDGET_EDIT_FORBIDDEN);
 		BudgetItem item = budgetItemRepository.findById(itemId)
 				.filter(found -> found.getTripId().equals(tripId))
