@@ -102,6 +102,11 @@ public class PublicPost {
         this.updatedAt = DateTimeUtil.now();
     }
 
+    /** COL-05-02 소유권 이전: 게시물 작성자·수정 권한을 새 소유자에게 (제목·좋아요·공개 상태·수정 시각은 그대로) */
+    public void changeAuthor(Long newAuthorId) {
+        this.authorId = newAuthorId;
+    }
+
     /** PUB-02-02 비공개 전환 (좋아요·댓글·북마크는 그대로) */
     public void makePrivate() {
         this.isPublic = false;

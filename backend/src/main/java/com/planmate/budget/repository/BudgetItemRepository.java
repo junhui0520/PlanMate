@@ -20,4 +20,7 @@ public interface BudgetItemRepository extends JpaRepository<BudgetItem, Long> {
 	// BUD-01-02 개인 경비 회원마다 최대 200개 (이 여행 안에서)
 	long countByTripIdAndScopeAndCreatedBy(Long tripId, BudgetItem.Scope scope, Long createdBy);
 
+	// COL-04-01·02, ACC-06-03 그 여행의 그 회원 개인 경비 (나가기·내보내기·탈퇴 정리)
+	List<BudgetItem> findByTripIdAndScopeAndCreatedBy(Long tripId, BudgetItem.Scope scope, Long createdBy);
+
 }

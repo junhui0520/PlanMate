@@ -415,6 +415,7 @@ paths:
                       memberId: 5
                       nickname: "여행자_1"
                       systemRole: "USER"
+                      provider: "EMAIL"
                     message: null
         '400':
           description: "빈 칸 (INVALID_INPUT). 시도 기록을 남기지 않는다"
@@ -570,6 +571,7 @@ paths:
                       memberId: 5
                       nickname: "여행자_1"
                       systemRole: "USER"
+                      provider: "EMAIL"
                     message: null
                 ANONYMOUS:
                   value:
@@ -720,6 +722,7 @@ paths:
                         memberId: 5
                         nickname: "여행자_1"
                         systemRole: "USER"
+                        provider: "KAKAO"
                       returnTo: "/trips"
                     message: null
                 SIGNUP_REQUIRED:
@@ -844,6 +847,7 @@ paths:
                         memberId: 6
                         nickname: "여행자_1"
                         systemRole: "USER"
+                        provider: "KAKAO"
                       returnTo: "/trips"
                     message: null
         '400':
@@ -1257,8 +1261,8 @@ components:
 
     LoginResponse:
       type: object
-      description: "로그인한 회원 요약 (ACC-02-01 로그인 결과, GET /api/auth/me)"
-      required: [memberId, nickname, systemRole]
+      description: "로그인한 회원 요약 (ACC-02-01 로그인 결과, GET /api/auth/me, ACC-03-01·02 소셜 로그인 결과의 member)"
+      required: [memberId, nickname, systemRole, provider]
       properties:
         memberId:
           $ref: './common.yaml#/components/schemas/Id'
@@ -1269,6 +1273,12 @@ components:
           type: string
           enum: [ADMIN, USER]
           description: "Member.SystemRole 이름. 화면은 관리자 메뉴 표시에만 쓰고, 실제 권한 판정은 서버가 한다(ACC-07-03)"
+        provider:
+          type: string
+          enum: [EMAIL, KAKAO, NAVER, GOOGLE]
+          description: |
+            가입 방식 (MEMBER.PROVIDER 이름). 화면은 비밀번호 변경 폼과 소셜 안내 분기(ACC-04-01)·가입 방식 표시(ACC-05-01)에만 쓴다.
+            비밀번호 변경 가능 여부는 서버가 다시 검사한다(소셜 회원은 CURRENT_PASSWORD_MISMATCH).
 
     OAuthStartRequest:
       type: object

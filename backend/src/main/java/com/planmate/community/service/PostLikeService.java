@@ -1,5 +1,7 @@
 package com.planmate.community.service;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,7 +21,7 @@ import lombok.RequiredArgsConstructor;
  * 게시물 행을 잠그고(findByIdForUpdate) "있는지 확인 → 넣기·지우기 → 좋아요 수 바꾸기"를 한 번에 해서,
  * 빠르게 여러 번 눌러도 좋아요 수는 1만 바뀐다.
  * 권한: 로그인한 정상 회원(이용 제한 회원 불가). 내 게시물에도 좋아요 할 수 있다(PUB-04-03).
- * TODO(A에 요청): 탈퇴 절차에서 본인 좋아요 삭제·좋아요 수 감소를 부를 함수는 A와 이름을 맞춘 뒤 만든다.
+ * 탈퇴 정리(ACC-06-03)는 deleteAllByMember. A의 탈퇴 절차가 부른다(함수 이름은 A와 맞추기 전 제안).
  */
 @Service
 @RequiredArgsConstructor
@@ -66,5 +68,22 @@ public class PostLikeService {
             post.decreaseLikeCount();
         });
         return new LikeResponse(false, post.getLikeCount());
+    }
+
+    /**
+     * ACC-06-03·PUB-05-02 탈퇴: 그 회원의 좋아요를 모두 지우고, 게시물마다 좋아요 수를 1 줄인다(0 아래로 안 감).
+     * 회원 행을 지울 때 DB가 좋아요 행은 같이 지우지만(ON DELETE CASCADE) 좋아요 수는 줄이지 않아서, 탈퇴할 때 D가 먼저 맞춘다.
+     * 권한 검사 없음: A의 탈퇴 처리 안에서(같은 트랜잭션) 부른다. 게시물이 비공개·숨김이어도 지운다.
+     * 돌려주는 값: 지운 좋아요 수
+     */
+    @Transactional
+    public int deleteAllByMember(Long memberId) {
+        List<PostLike> likes = postLikeRepository.findByMemberIdOrderByPostIdAsc(memberId);
+        for (PostLike like : likes) {
+            // 좋아요 누르기·취소와 같은 순서(게시물 행 잠금 → 좋아요 행 → 좋아요 수)로 처리해 수가 어긋나지 않게
+            publicPostRepository.findByIdForUpdate(like.getPostId()).ifPresent(PublicPost::decreaseLikeCount);
+            postLikeRepository.delete(like);
+        }
+        return likes.size();
     }
 }

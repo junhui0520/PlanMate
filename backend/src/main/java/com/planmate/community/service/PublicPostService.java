@@ -210,6 +210,33 @@ public class PublicPostService {
     }
 
     /**
+     * ACC-06-03 탈퇴: 그 회원이 작성자인 공개 게시물을 모두 비공개로 바꾼다(IS_PUBLIC = 'N').
+     * 좋아요·댓글·북마크·관리자 숨김은 그대로(PUB-02-02 비공개 전환과 같음). 휴지통 여행의 게시물도 바꾼다.
+     * 권한 검사 없음: A의 탈퇴 처리 안에서(같은 트랜잭션) 부른다.
+     * 돌려주는 값: 비공개로 바꾼 게시물 ID (2주 안에 재가입해 복원할 때 A가 쓸 수 있게)
+     */
+    @Transactional
+    public List<Long> makePrivateByWithdrawal(Long memberId) {
+        List<PublicPost> posts = publicPostRepository.findPublicByAuthorId(memberId);
+        posts.forEach(PublicPost::makePrivate);
+        return posts.stream().map(PublicPost::getPostId).toList();
+    }
+
+    /**
+     * COL-05-02 소유권 이전 수락: 그 여행의 공개 게시물 작성자·수정 권한을 새 소유자에게 넘긴다.
+     * 게시물이 없으면 아무것도 하지 않는다. 제목·공개 상태·좋아요·댓글·수정 시각은 그대로.
+     * 권한 검사 없음: A의 소유권 이전 처리 안에서(같은 트랜잭션) 부른다.
+     * 돌려주는 값: 작성자를 바꾼 게시물이 있었는지
+     */
+    @Transactional
+    public boolean changeAuthor(Long tripId, Long newOwnerId) {
+        return publicPostRepository.findByTripId(tripId).map(post -> {
+            post.changeAuthor(newOwnerId);
+            return true;
+        }).orElse(false);
+    }
+
+    /**
      * PUB-02-04 내 게시글: 내가 작성자인 게시물(휴지통 여행 제외), 게시·수정 시각 최신순 10개.
      * 마지막 카드(after) 다음부터 이어 받는다. page는 화면이 몇 번째로 불렀는지(0부터) 그대로 돌려준다.
      * 이용 제한 회원도 목록은 볼 수 있고, 카드의 communityWritable = false로 버튼을 비활성으로 보여 준다.

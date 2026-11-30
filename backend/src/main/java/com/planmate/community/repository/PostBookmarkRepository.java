@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -24,6 +25,11 @@ public interface PostBookmarkRepository extends JpaRepository<PostBookmark, Long
 
     // PUB-06-01 회원당 최대 200개
     long countByMemberId(Long memberId);
+
+    // ACC-06-03 탈퇴: 그 회원의 북마크 전부 지우기. 돌려주는 값은 지운 행 수
+    @Modifying
+    @Query("delete from PostBookmark b where b.memberId = :memberId")
+    int deleteAllByMemberId(@Param("memberId") Long memberId);
 
     // PUB-06-02 내 북마크 첫 묶음
     @Query("""

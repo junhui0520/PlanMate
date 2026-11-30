@@ -1,5 +1,6 @@
 package com.planmate.community.repository;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -15,4 +16,7 @@ public interface PostLikeRepository extends JpaRepository<PostLike, Long> {
     boolean existsByPostIdAndMemberId(Long postId, Long memberId);
 
     Optional<PostLike> findByPostIdAndMemberId(Long postId, Long memberId);
+
+    // ACC-06-03 탈퇴: 그 회원의 좋아요 전부 (게시물 ID 순서로 잠가 서로 기다리다 멈추지 않게)
+    List<PostLike> findByMemberIdOrderByPostIdAsc(Long memberId);
 }

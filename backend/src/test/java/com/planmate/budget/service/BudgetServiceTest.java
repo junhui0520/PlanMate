@@ -667,4 +667,29 @@ class BudgetServiceTest {
 
 		verifyNoInteractions(syncService);
 	}
+
+	// ==================== COL-04-01·02, ACC-06-03 나가기·내보내기·탈퇴: 개인 경비 지우기 ====================
+
+	@Test
+	void 그_여행의_그_회원_개인_경비를_모두_지우고_화면에_알린다() {
+		BudgetItem a = existing(5L, Scope.PERSONAL, TRIP, OTHER, AmountSource.MANUAL);
+		BudgetItem b = existing(6L, Scope.PERSONAL, TRIP, OTHER, AmountSource.MANUAL);
+		when(repository.findByTripIdAndScopeAndCreatedBy(TRIP, Scope.PERSONAL, OTHER)).thenReturn(List.of(a, b));
+
+		assertEquals(2, service.deletePersonalItems(TRIP, OTHER));
+
+		verify(repository).deleteAll(List.of(a, b));
+		verify(syncService).publishTripChange(TRIP, ChangeType.BUDGET_ITEM, List.of(5L, 6L), OTHER);
+		verify(tripAccess, never()).requireEditor(anyLong(), anyLong(), any()); // 권한 검사는 A가 함
+	}
+
+	@Test
+	void 지울_개인_경비가_없으면_0이고_알리지_않는다() {
+		when(repository.findByTripIdAndScopeAndCreatedBy(TRIP, Scope.PERSONAL, OTHER)).thenReturn(List.of());
+
+		assertEquals(0, service.deletePersonalItems(TRIP, OTHER));
+
+		verify(repository, never()).deleteAll(any());
+		verifyNoInteractions(syncService);
+	}
 }
