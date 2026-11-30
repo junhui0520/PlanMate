@@ -4,11 +4,13 @@ import com.planmate.common.util.DateTimeUtil;
 import com.planmate.place.client.GoogleMapClient;
 import com.planmate.place.client.GoogleMapClient.GooglePlace;
 import com.planmate.place.dto.PlaceResponse;
+import com.planmate.place.dto.RecommendedStayResponse;
 import com.planmate.place.dto.PlaceResponse.Provider;
 import com.planmate.place.entity.ApiCallLog;
 import com.planmate.place.entity.ApiCallLog.CallType;
 import com.planmate.place.entity.ApiCallLog.Result;
 import com.planmate.place.repository.ApiCallLogRepository;
+import com.planmate.place.entity.RecommendedStay;
 import com.planmate.place.repository.RecommendedStayRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -132,6 +134,24 @@ public class PlaceDetailService {
                 .map(stay -> stay.getStayMinutes())
                 .filter(PlaceDetailService::isValidStayMinutes)
                 .orElse(null);
+    }
+
+    /**
+     * 카테고리 7개의 권장 체류시간 (화면이 한 번 받아 두고 쓴다). 카테고리 순서 그대로.
+     * 숙소·교통이거나 기준 값이 없으면 stayMinutes = null
+     */
+    @Transactional(readOnly = true)
+    public List<RecommendedStayResponse> getRecommendedStays() {
+        Map<String, Integer> byCategory = new LinkedHashMap<>();
+        for (RecommendedStay stay : recommendedStayRepository.findAll()) {
+            byCategory.put(stay.getCategory(), stay.getStayMinutes());
+        }
+        List<RecommendedStayResponse> stays = new ArrayList<>();
+        for (PlaceResponse.Category category : PlaceResponse.Category.values()) {
+            Integer minutes = byCategory.get(category.name());
+            stays.add(new RecommendedStayResponse(category, isValidStayMinutes(minutes) ? minutes : null));
+        }
+        return stays;
     }
 
     /** {@link #getRecommendedStayMinutes(String)}와 같음 (카테고리를 enum으로 가진 곳용) */

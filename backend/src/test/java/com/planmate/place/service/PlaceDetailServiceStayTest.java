@@ -2,6 +2,7 @@ package com.planmate.place.service;
 
 import com.planmate.place.client.GoogleMapClient;
 import com.planmate.place.dto.PlaceResponse.Category;
+import com.planmate.place.dto.RecommendedStayResponse;
 import com.planmate.place.entity.RecommendedStay;
 import com.planmate.place.repository.ApiCallLogRepository;
 import com.planmate.place.repository.RecommendedStayRepository;
@@ -10,7 +11,9 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -37,6 +40,13 @@ class PlaceDetailServiceStayTest {
         rows.put("LODGING", null);
         rows.put("TRANSPORT", null);
         repository = mock(RecommendedStayRepository.class);
+        given(repository.findAll()).willAnswer(call -> {
+            List<RecommendedStay> all = new ArrayList<>();
+            for (Map.Entry<String, Integer> row : rows.entrySet()) {
+                all.add(stay(row.getKey(), row.getValue()));
+            }
+            return all;
+        });
         given(repository.findById(anyString())).willAnswer(call -> {
             String category = call.getArgument(0);
             return rows.containsKey(category) ? Optional.of(stay(category, rows.get(category))) : Optional.empty();
@@ -83,6 +93,15 @@ class PlaceDetailServiceStayTest {
         assertThat(service.getRecommendedStayMinutes("FOOD")).isNull();
         assertThat(service.getRecommendedStayMinutes("CAFE")).isNull();
         assertThat(service.getRecommendedStayMinutes("SHOPPING")).isNull();
+    }
+
+    @Test
+    void 카테고리_7개를_순서대로_돌려주고_숙소_교통은_비운다() {
+        List<RecommendedStayResponse> stays = service.getRecommendedStays();
+
+        assertThat(stays).extracting(RecommendedStayResponse::category).containsExactly(Category.values());
+        assertThat(stays).extracting(RecommendedStayResponse::stayMinutes)
+                .containsExactly(180, 90, 60, 90, null, null, 60);
     }
 
     // 기준 데이터 한 줄 (엔티티는 읽기 전용이라 생성자가 없어 리플렉션으로 만든다)

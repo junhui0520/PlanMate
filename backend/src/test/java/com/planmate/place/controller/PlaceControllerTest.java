@@ -9,6 +9,8 @@ import com.planmate.place.dto.PlaceResponse.Provider;
 import com.planmate.place.dto.PlaceSearchRequest;
 import com.planmate.place.dto.PlaceSearchResponse;
 import com.planmate.place.dto.PlaceSuggestion;
+import com.planmate.place.dto.RecommendedStayResponse;
+import com.planmate.place.service.PlaceDetailService;
 import com.planmate.place.service.PlaceSearchService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +49,9 @@ class PlaceControllerTest {
 
     @MockitoBean
     private AccountStatusChecker accountStatusChecker;
+
+    @MockitoBean
+    private PlaceDetailService placeDetailService;
 
     @Test
     @WithMockUser
@@ -129,5 +134,20 @@ class PlaceControllerTest {
                 .andExpect(jsonPath("$.data[0].provider").value("GOOGLE"))
                 .andExpect(jsonPath("$.data[0].mainText").value("도쿄 타워"))
                 .andExpect(jsonPath("$.data[0].secondaryText").value(nullValue()));
+    }
+
+    @Test
+    @WithMockUser
+    void 권장_체류시간_목록을_카테고리_순서대로_돌려준다() throws Exception {
+        given(placeDetailService.getRecommendedStays()).willReturn(List.of(
+                new RecommendedStayResponse(Category.ATTRACTION, 180),
+                new RecommendedStayResponse(Category.LODGING, null)));
+
+        mockMvc.perform(get("/api/places/recommended-stays"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].category").value("ATTRACTION"))
+                .andExpect(jsonPath("$.data[0].stayMinutes").value(180))
+                .andExpect(jsonPath("$.data[1].category").value("LODGING"))
+                .andExpect(jsonPath("$.data[1].stayMinutes").value(nullValue()));
     }
 }

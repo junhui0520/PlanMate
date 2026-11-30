@@ -5,9 +5,10 @@
  * A(보관함)·B(공동 후보·일정)·D(공개 화면)도 장소 모양과 카테고리 한글 이름은 여기 것을 가져다 쓴다.
  * (MapView.tsx처럼 C 폴더에 두고 같이 쓴다)
  *
- * 장소 상세(PLC-02-01) 호출 함수는 만들 때 여기에 더한다.
+ * 장소 상세(PLC-02-01)·권장 체류시간 호출과 영업시간 글자도 여기 있다.
  */
 import { api } from '../../../shared/api/client';
+import { formatTime } from '../../../shared/utils/date';
 
 // ===== 서버와 주고받는 모양 (contracts/place.yaml components/schemas와 같다) =====
 
@@ -109,3 +110,104 @@ export function autocompletePlaces(
 ): Promise<PlaceSuggestion[]> {
   return api.get<PlaceSuggestion[]>('/api/places/autocomplete', { tripId, q, sessionToken }, signal);
 }
+
+// ===== PLC-02-01 장소 상세·권장 체류시간 =====
+
+/** 카테고리별 권장 체류시간. 숙소·교통이거나 기준 값이 없으면 stayMinutes = null(표시 안 함) */
+export interface RecommendedStay {
+  category: PlaceCategory;
+  stayMinutes: number | null;
+}
+
+/** 권장 체류시간 7개 (기준 데이터라 화면이 한 번 받아 두고 쓴다) */
+export function getRecommendedStays(signal?: AbortSignal): Promise<RecommendedStay[]> {
+  return api.get<RecommendedStay[]>('/api/places/recommended-stays', undefined, signal);
+}
+
+/** 카카오맵 장소 상세 링크 (카카오 키워드 검색 응답의 place_url 형식) */
+export function kakaoPlaceUrl(placeId: string): string {
+  return `http://place.map.kakao.com/${encodeURIComponent(placeId)}`;
+}
+
+/** 요일별 영업 시간 한 칸. day: 0 = 일 ~ 6 = 토, open·close: "HH:mm"(close가 open보다 작으면 다음 날까지) */
+export interface OpeningPeriod {
+  day: number;
+  open: string;
+  close: string;
+}
+
+/**
+ * 장소 상세 (서버 응답, 해외 구글). 없는 항목은 null -> 화면에 '정보 없음'(임의로 만들지 않음).
+ * 사진은 요청하지 않는다(11/05 결정). 국내 카카오는 상세 조회 API가 없어 서버를 부르지 않는다.
+ */
+export interface PlaceDetailInfo {
+  provider: 'KAKAO' | 'GOOGLE';
+  placeId: string;
+  placeName: string | null;
+  category: PlaceCategory | null;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  phone: string | null;
+  website: string | null;
+  providerUrl: string | null; // 구글 지도 상세 링크
+  openingHours: OpeningPeriod[] | null; // null = 정보 없음
+}
+
+/**
+ * 구글 장소 상세 (열 때마다 조회, 캐시 없음).
+ * sessionToken: 검색창 자동완성 세션 토큰(상세 1번으로 세션을 끝낸다). 다시 시도할 때는 null
+ * 실패는 ApiError (404 = 제공자에서 사라진 장소)
+ */
+export function getGooglePlaceDetail(
+  placeId: string,
+  sessionToken: string | null,
+  signal?: AbortSignal,
+): Promise<PlaceDetailInfo> {
+  return api.get<PlaceDetailInfo>('/api/places/detail', { provider: 'GOOGLE', placeId, sessionToken }, signal);
+}
+
+// 월요일부터 (기능정의서 예: "월~금 … / 토 … / 일 휴무")
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const DAY_LABEL = ['일', '월', '화', '수', '목', '금', '토'];
+function dayText(periods: OpeningPeriod[], day: number): string {
+  const today = periods.filter((period) => period.day === day).sort((a, b) => a.open.localeCompare(b.open));
+  if (today.length === 0) return '휴무';
+  return today
+    .map((period) =>
+      period.open === '00:00' && (period.close === '24:00' || period.close === '00:00')
+        ? '24시간'
+        : `${formatTime(period.open)}~${formatTime(period.close)}`,
+    )
+    .join(', ');
+}
+
+/**
+ * 영업시간 한 줄 (PLC-02-01 화면 표시).
+ * 예: "월~금 오전 10:00~오후 10:00 / 토 오전 10:00~오후 08:00 / 일 휴무". 같은 시간이 이어지는 요일은 묶는다.
+ * 정보가 없으면(null·빈 목록) null -> 화면에 '정보 없음'
+ */
+export function formatOpeningHours(periods: OpeningPeriod[] | null): string | null {
+  if (!periods || periods.length === 0) return null;
+  const groups: { from: number; to: number; text: string }[] = [];
+  for (const day of WEEK_ORDER) {
+    const text = dayText(periods, day);
+    const last = groups[groups.length - 1];
+    if (last && last.text === text) last.to = day;
+    else groups.push({ from: day, to: day, text });
+  }
+  return groups
+    .map((group) =>
+      group.from === group.to
+        ? `${DAY_LABEL[group.from]} ${group.text}`
+        : `${DAY_LABEL[group.from]}~${DAY_LABEL[group.to]} ${group.text}`,
+    )
+    .join(' / ');
+}
+
+/** 휴무 요일 (영업 시간이 없는 요일, 월요일부터). 정보가 없으면 null, 휴무 요일이 없으면 빈 목록 */
+export function closedDays(periods: OpeningPeriod[] | null): string[] | null {
+  if (!periods || periods.length === 0) return null;
+  return WEEK_ORDER.filter((day) => !periods.some((period) => period.day === day)).map((day) => DAY_LABEL[day]);
+}
+

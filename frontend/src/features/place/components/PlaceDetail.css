@@ -1,0 +1,102 @@
+/* PLC-02-01 장소 상세 (검색창 바로 아래 목록 자리). 값은 shared/styles/variables.css */
+.place-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.place-detail__back {
+  align-self: flex-start;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-sub);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+/* 장소명 + 오른쪽 버튼 */
+.place-detail__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.place-detail__name {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  word-break: keep-all;
+}
+
+.place-detail__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+}
+
+.place-detail__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.place-detail__row {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.place-detail__row dt {
+  color: var(--color-text-sub);
+}
+
+.place-detail__row dd {
+  margin: 0;
+  word-break: break-all;
+}
+
+.place-detail__link {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.place-detail__error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+/* 불러오는 중: 나머지 항목 자리 빈 줄 */
+.place-detail__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.place-detail__skeleton span {
+  height: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sub);
+}
+
+.place-detail__skeleton span:nth-child(2) {
+  width: 70%;
+}
+
+.place-detail__skeleton span:nth-child(3) {
+  width: 50%;
+}
+
+.place-detail__source {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}

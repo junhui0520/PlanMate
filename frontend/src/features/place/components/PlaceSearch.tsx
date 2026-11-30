@@ -8,7 +8,7 @@
  * - 입력이 빨리 바뀌어도 마지막 검색어 결과만 보여 준다(이전 요청은 취소)
  * - 결과 없음 / 조회 실패 [다시 시도] / 호출 한도 초과 / 미지원 도시를 따로 보여 준다(실패를 빈 결과로 보여 주지 않음)
  * - 카드: 카테고리, 장소명, 주소, 도시 중심에서의 거리. 대표 사진이 없으면 카테고리 표시. 먼 장소는 경고 문구
- * - 카드 클릭 -> 장소 상세(PLC-02-01, onSelectPlace) / X -> 다시 후보 목록(onResultsChange(null))
+ * - 카드 클릭 -> 목록 자리에 장소 상세(PLC-02-01, [이전]으로 목록 복귀) + onSelectPlace 알림 / X -> 다시 후보 목록(onResultsChange(null))
  * - 구글 자동완성 세션 토큰: 검색 세션마다 새로 만들고, 검색창을 비우거나 상세를 열면 새로 시작
  *
  * 아직 없는 것: [이 지역에서 다시 검색](MapView가 지도 움직임을 알려 줘야 함), 대표 사진
@@ -32,11 +32,15 @@ import {
   searchPlaces,
 } from '../api/placeApi';
 import type { PlaceResponse, PlaceSearchItem, PlaceSuggestion } from '../api/placeApi';
+import { PlaceDetail } from './PlaceDetail';
 import './PlaceSearch.css';
 
 export interface PlaceSearchProps {
   tripId: number;
-  /** 카드를 눌렀을 때 -> 장소 상세(PLC-02-01). sessionToken은 상세 요청에 같이 보낸다(구글 세션 마무리) */
+  /**
+   * 카드를 눌렀을 때 (지도 핀 강조 등). 상세(PLC-02-01)는 이 부품이 목록 자리에 직접 연다.
+   * sessionToken은 상세 요청에 이미 쓰므로 부르는 쪽은 쓰지 않아도 된다
+   */
   onSelectPlace?: (place: PlaceResponse, sessionToken: string | null) => void;
   /** 검색 결과가 바뀔 때 (지도 핀용). null = 검색 결과 화면이 아님(부르는 화면이 후보 목록을 보여 줄 때) */
   onResultsChange?: (items: PlaceSearchItem[] | null) => void;
@@ -110,6 +114,8 @@ export function PlaceSearch({
   // 마지막으로 받은 자동완성과 그 검색어. suggestions가 null이면 실패
   const [found, setFound] = useState<{ query: string; suggestions: PlaceSuggestion[] | null }>();
   const [result, setResult] = useState<ResultState>({ status: 'idle' });
+  // 목록 자리에 연 장소 상세 (null = 목록). 세션 토큰은 연 순간의 값
+  const [detail, setDetail] = useState<{ item: PlaceSearchItem; sessionToken: string | null } | null>(null);
 
   const sessionTokenRef = useRef<string | null>(null);
   const searchControllerRef = useRef<AbortController | null>(null);
@@ -174,6 +180,7 @@ export function PlaceSearch({
       setOpen(false);
       setTyped('');
       setActiveIndex(-1);
+      setDetail(null);
       toast.close(); // 이전 검색의 '다음 10개 실패' 안내는 닫는다
       setResult({ status: 'loading', query: q });
       searchPlaces({ tripId, q }, controller.signal)
@@ -298,12 +305,15 @@ export function PlaceSearch({
     setOpen(false);
     setActiveIndex(-1);
     setResult({ status: 'idle' });
+    setDetail(null);
     sessionTokenRef.current = null;
     inputRef.current?.focus();
   };
 
   const selectPlace = (item: PlaceSearchItem) => {
-    onSelectPlace?.(item.place, sessionTokenRef.current);
+    const token = sessionTokenRef.current;
+    onSelectPlace?.(item.place, token);
+    setDetail({ item, sessionToken: token });
     sessionTokenRef.current = null; // 상세를 열면 세션이 끝난다 -> 다음 검색은 새 세션
   };
 
@@ -365,9 +375,19 @@ export function PlaceSearch({
         </Button>
       </div>
 
-      {result.status === 'loading' && <Loading count={3} />}
+      {detail && (
+        <PlaceDetail
+          key={placeKey(detail.item.place)}
+          place={detail.item.place}
+          sessionToken={detail.sessionToken}
+          onBack={() => setDetail(null)}
+          renderActions={renderActions ? () => renderActions(detail.item) : undefined}
+        />
+      )}
 
-      {result.status === 'error' && (
+      {!detail && result.status === 'loading' && <Loading count={3} />}
+
+      {!detail && result.status === 'error' && (
         <EmptyState
           message={result.message}
           action={
@@ -380,9 +400,9 @@ export function PlaceSearch({
         />
       )}
 
-      {result.status === 'done' && result.items.length === 0 && <EmptyState message={msgEmpty(result.query)} />}
+      {!detail && result.status === 'done' && result.items.length === 0 && <EmptyState message={msgEmpty(result.query)} />}
 
-      {result.status === 'done' && result.items.length > 0 && (
+      {!detail && result.status === 'done' && result.items.length > 0 && (
         <ul className="place-search__results" aria-label={`'${result.query}' 검색 결과`}>
           {result.items.map((item) => {
             const key = placeKey(item.place);

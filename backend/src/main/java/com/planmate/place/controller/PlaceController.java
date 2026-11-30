@@ -5,6 +5,8 @@ import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.place.dto.PlaceSearchRequest;
 import com.planmate.place.dto.PlaceSearchResponse;
 import com.planmate.place.dto.PlaceSuggestion;
+import com.planmate.place.dto.RecommendedStayResponse;
+import com.planmate.place.service.PlaceDetailService;
 import com.planmate.place.service.PlaceSearchService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +27,7 @@ import java.util.List;
 public class PlaceController {
 
     private final PlaceSearchService placeSearchService;
+    private final PlaceDetailService placeDetailService;
     private final AccountStatusChecker accountStatusChecker;
 
     // PLC-01-01 키워드 검색 (예: /api/places/search?tripId=12&q=카페&cursor=2)
@@ -50,5 +53,12 @@ public class PlaceController {
             @RequestParam(name = "sessionToken", required = false) String sessionToken) {
         Long memberId = accountStatusChecker.requireLoginMemberId();
         return ApiResponse.ok(placeSearchService.autocomplete(tripId, q, sessionToken, memberId));
+    }
+
+    // PLC-02-01 카테고리별 권장 체류시간 7개 (장소 상세 "권장 체류 90분"·일정 추가 기본 체류시간).
+    // 기준 데이터라 화면이 한 번 받아 두고 쓴다. 숙소·교통은 stayMinutes = null
+    @GetMapping("/recommended-stays")
+    public ApiResponse<List<RecommendedStayResponse>> recommendedStays() {
+        return ApiResponse.ok(placeDetailService.getRecommendedStays());
     }
 }
