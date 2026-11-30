@@ -246,7 +246,7 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
       </header>
       {post.intro && <p className="post-detail__intro">{post.intro}</p>}
 
-      <PublicSchedule schedule={post.schedule} />
+      <PublicSchedule schedule={post.schedule} mapProvider={post.mapProvider} />
 
       {/* PUB-08 댓글: 목록·입력칸·본인 댓글 수정·삭제 */}
       <CommentList postId={post.postId} loggedIn={viewer.loggedIn} />
