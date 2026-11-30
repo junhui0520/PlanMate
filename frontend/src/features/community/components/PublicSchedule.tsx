@@ -59,6 +59,9 @@ function SegmentRow({ segment }: { segment: PublicSegment }) {
   )
 }
 
+// PUB-04-02 지도 로딩 실패 문구 (C 기본 문구 대신 기능정의서 PUB-04-02 문구)
+const MAP_LOAD_FAIL_MESSAGE = '지도를 불러오지 못했어요. 일정은 계속 볼 수 있어요.'
+
 // PUB-04-02 지도 핀 id: 화면 안에서 겹치지 않게 "일차-순서" (예: "2-3")
 function pinId(dayNo: number, order: number): string {
   return `${dayNo}-${order}`
@@ -176,6 +179,7 @@ export default function PublicSchedule({ schedule, mapProvider }: PublicSchedule
               selectedDay={dayNo}
               highlightedId={highlightedId}
               onPinClick={onPinClick}
+              loadFailMessage={MAP_LOAD_FAIL_MESSAGE}
             />
           ) : (
             <div className="post-map__empty" aria-label="지도" />
