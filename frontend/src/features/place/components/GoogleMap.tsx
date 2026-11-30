@@ -39,6 +39,13 @@ const FIT_PADDING = 40; // 핀 2개 이상일 때 여백(px)
 const FIT_RELEASE_MS = 1000; // 범위 맞춤 뒤 'idle'이 오지 않을 때를 대비해 사용자 조작 감지를 다시 켜는 시간
 const PIN_ANCHOR_TOP = '-50%'; // 핀 가운데를 좌표에 맞춘다(기본값 -100%는 아래 가운데, 카카오 핀과 같게)
 
+/*
+ * Map ID (Advanced Marker에 필요). 준희님 구글 Cloud 프로젝트의 "PlanMate 지도"(자바스크립트·벡터, 기울기·회전 끔).
+ * 키가 아니라 숨길 값이 아니다(구글 문서 예시도 코드에 적음). 팀이 같은 프로젝트를 써서 각자 설정할 것이 없다.
+ * 비어 있으면 구글 문서의 시험용 'DEMO_MAP_ID'(운영용 아님)
+ */
+const PLANMATE_MAP_ID = '';
+
 type GoogleMapProps = Omit<MapViewProps, 'provider' | 'segments'>;
 
 export function GoogleMap({ mode, center, zoom, pins, selectedDay, highlightedId, onPinClick }: GoogleMapProps) {
@@ -75,13 +82,14 @@ export function GoogleMap({ mode, center, zoom, pins, selectedDay, highlightedId
       map = new api.Map(container, {
         center: { lat: first.center.lat, lng: first.center.lng },
         zoom: first.zoom ?? GOOGLE_CITY_ZOOM,
-        // TODO(C): 실서비스용 Map ID로 바꾸기. DEMO_MAP_ID는 문서상 시험용이고 운영용이 아님(구글 Cloud 콘솔에서 발급, 준희님 프로젝트)
-        mapId: api.Map.DEMO_MAP_ID,
+        mapId: PLANMATE_MAP_ID || 'DEMO_MAP_ID',
         disableDefaultUI: true, // 기본 버튼은 끄고
         zoomControl: true, // 확대·축소 버튼(+ / -)만 켠다
         clickableIcons: false, // 구글 지도 자체 장소 아이콘을 눌러도 정보창이 뜨지 않게
       });
     } catch {
+      // 지도 객체 만들기 실패는 드물게 한 번뿐이라 여기서 바로 실패 안내로 바꾼다(다시 그리기가 이어지지 않음)
+      // oxlint-disable-next-line react/set-state-in-effect
       setMapFailed(true);
       return undefined;
     }

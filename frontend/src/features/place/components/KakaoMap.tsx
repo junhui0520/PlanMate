@@ -76,6 +76,8 @@ export function KakaoMap({ mode, center, zoom, pins, selectedDay, highlightedId,
         level: first.zoom ?? KAKAO_CITY_LEVEL,
       });
     } catch {
+      // 지도 객체 만들기 실패는 드물게 한 번뿐이라 여기서 바로 실패 안내로 바꾼다(다시 그리기가 이어지지 않음)
+      // oxlint-disable-next-line react/set-state-in-effect
       setMapFailed(true);
       return undefined;
     }

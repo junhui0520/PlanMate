@@ -10,6 +10,7 @@
  * 국내(KAKAO)는 KakaoMap.tsx, 해외(GOOGLE)는 GoogleMap.tsx가 그린다(핀·정보창·범위 맞춤·VIEW 직선 연결).
  * TODO(C): EDIT 모드 경로선(RouteLine.tsx, PLC-03-03)
  */
+import { useMemo } from 'react';
 import { GoogleMap } from './GoogleMap';
 import { KakaoMap } from './KakaoMap';
 import './MapView.css';
@@ -80,11 +81,15 @@ export interface MapViewProps {
 // ===== 부품 =====
 
 /** 여행 도시의 지도 제공자에 맞는 지도를 그린다. 부르는 화면의 지도 자리 크기를 채운다 */
-export function MapView({ provider, segments, ...rest }: MapViewProps) {
+export function MapView({ provider, segments, pins, ...rest }: MapViewProps) {
   void segments; // TODO(C, PLC-03-03): EDIT 모드 경로선에 쓴다. 지금은 받기만 한다
+  // 부르는 화면이 그릴 때마다 새 배열(pins={[]}, visits.map(...))을 넘겨도, 내용이 같으면 같은 배열을 넘겨
+  // 지도가 핀을 지웠다 다시 그리거나 범위를 다시 맞추지 않게 한다
+  const pinsKey = JSON.stringify(pins);
+  const stablePins = useMemo(() => JSON.parse(pinsKey) as MapPin[], [pinsKey]);
   return (
     <div className="map-view" aria-label="지도">
-      {provider === 'KAKAO' ? <KakaoMap {...rest} /> : <GoogleMap {...rest} />}
+      {provider === 'KAKAO' ? <KakaoMap {...rest} pins={stablePins} /> : <GoogleMap {...rest} pins={stablePins} />}
     </div>
   );
 }

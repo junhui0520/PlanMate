@@ -9,7 +9,7 @@
  *
  * 구글은 아래 '구글' 부분 참고.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 // ===== 카카오 지도 API 중 이 부품이 쓰는 부분의 타입 (카카오맵 Web API 레퍼런스) =====
 
@@ -129,31 +129,33 @@ function useMapLoader<T>(
   retryKey: number,
 ): MapScriptState<T> {
   const appKey = (rawKey ?? '').trim();
-  const [state, setState] = useState<MapScriptState<T>>(() =>
-    appKey === '' ? { status: 'error' } : { status: 'loading' },
-  );
+  // 시도(retryKey)마다 받은 결과. maps가 null이면 실패
+  const [loaded, setLoaded] = useState<{ attempt: number; maps: T | null } | null>(null);
 
   useEffect(() => {
     if (appKey === '') {
       console.warn(`지도 키가 없어요. frontend/.env.local에 ${keyName} 확인`);
-      setState({ status: 'error' });
       return;
     }
     let active = true;
-    setState({ status: 'loading' });
     load(appKey)
       .then((maps) => {
-        if (active) setState({ status: 'ready', maps });
+        if (active) setLoaded({ attempt: retryKey, maps });
       })
       .catch(() => {
-        if (active) setState({ status: 'error' });
+        if (active) setLoaded({ attempt: retryKey, maps: null });
       });
     return () => {
       active = false;
     };
   }, [appKey, keyName, load, retryKey]);
 
-  return state;
+  // 상태는 따로 저장하지 않고 계산한다. 결과가 같으면 같은 객체를 돌려줘야 지도를 다시 만들지 않는다
+  return useMemo<MapScriptState<T>>(() => {
+    if (appKey === '') return { status: 'error' };
+    if (!loaded || loaded.attempt !== retryKey) return { status: 'loading' }; // [다시 시도] 직후 포함
+    return loaded.maps === null ? { status: 'error' } : { status: 'ready', maps: loaded.maps };
+  }, [appKey, loaded, retryKey]);
 }
 
 /**
