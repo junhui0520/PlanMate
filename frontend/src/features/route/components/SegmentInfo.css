@@ -1,0 +1,49 @@
+/* RTE-02-02 구간 이동 정보 (시간표 카드 사이 연결 영역). 값은 shared/styles/variables.css */
+.segment-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.segment-info__line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* 펼칠 수 있는 줄 (대중교통 노선 요약이 있을 때) */
+.segment-info__toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.segment-info__toggle:focus-visible {
+  outline: 2px solid var(--color-border-strong);
+  outline-offset: 2px;
+}
+
+.segment-info__chevron {
+  font-size: var(--font-size-xs);
+}
+
+/* 미확인: 0분처럼 보이지 않게 기울여 구분 */
+.segment-info--unknown .segment-info__line,
+.segment-info--checking .segment-info__line {
+  font-style: italic;
+}
+
+.segment-info__detail {
+  flex-basis: 100%;
+  margin: 0;
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--color-border);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
