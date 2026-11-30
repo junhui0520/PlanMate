@@ -246,6 +246,26 @@ public class BudgetService {
 		return BudgetItemResponse.from(item);
 	}
 
+	/**
+	 * COL-04-01 나가기·COL-04-02 내보내기·ACC-06-03 탈퇴: 그 여행의 그 회원 개인 경비를 모두 지운다(공통 경비는 그대로).
+	 * 다시 참여해도 복구하지 않는다(A-U03). 탈퇴는 탈퇴 순간이 아니라 2주 뒤 회원 행을 지우기 전에 부른다(ACC-06-03).
+	 * (개인 경비는 만든 사람이 꼭 있어야 해서(CK_BUDGET_ITEM_01) 회원 행보다 먼저 지워야 한다)
+	 * 권한 검사 없음: A의 나가기·내보내기·탈퇴 처리 안에서(같은 트랜잭션) 부른다.
+	 * 지운 항목이 있으면 그 여행 경비 화면에 변경을 알린다(커밋된 뒤에만 보냄).
+	 * 돌려주는 값: 지운 개인 경비 수
+	 */
+	@Transactional
+	public int deletePersonalItems(Long tripId, Long memberId) {
+		List<BudgetItem> items = budgetItemRepository.findByTripIdAndScopeAndCreatedBy(tripId, Scope.PERSONAL, memberId);
+		if (items.isEmpty()) {
+			return 0;
+		}
+		budgetItemRepository.deleteAll(items);
+		syncService.publishTripChange(tripId, ChangeType.BUDGET_ITEM,
+				items.stream().map(BudgetItem::getItemId).toList(), memberId);
+		return items.size();
+	}
+
 	// COL-06-01 경비 항목이 바뀌었다고 같은 여행에 들어와 있는 다른 참여자 화면에 알린다.
 	// 값은 보내지 않고 화면이 다시 조회한다. 실제 전송은 SyncService가 커밋 뒤에 한다(실패한 저장은 안 보냄).
 	private void publishChange(Long tripId, Long itemId, Long memberId) {
