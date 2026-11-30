@@ -3,6 +3,7 @@ package com.planmate.trip.controller;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.AccountStatusChecker;
+import com.planmate.trip.dto.TrashListResponse;
 import com.planmate.trip.service.TrashService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,16 +12,22 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * TRP-05-01 여행 삭제 API 확인 (contracts/trip.yaml DELETE /api/trips/{tripId}).
+ * TRP-05 휴지통 API 확인 (contracts/trip.yaml DELETE /api/trips/{tripId}, GET /api/trips/trash, POST /api/trips/{tripId}/restore).
  */
 @WebMvcTest(TrashController.class)
 class TrashControllerTest {
@@ -57,5 +64,42 @@ class TrashControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.data.code").value("TRIP_DELETE_OWNER_ONLY"))
                 .andExpect(jsonPath("$.message").value("여행 삭제는 소유자만 할 수 있어요."));
+    }
+
+    @Test
+    @WithMockUser
+    void 휴지통_목록을_공통_응답으로_돌려준다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        LocalDateTime deletedAt = LocalDateTime.of(2026, 11, 29, 21, 15, 30);
+        given(trashService.getTrash(MEMBER_ID)).willReturn(List.of(new TrashListResponse(12L, "부산 2박 3일", "부산",
+                LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 7), deletedAt, deletedAt.plusDays(7))));
+
+        mockMvc.perform(get("/api/trips/trash"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].tripId").value(12))
+                .andExpect(jsonPath("$.data[0].deletedAt").value("2026-11-29T21:15:30"))
+                .andExpect(jsonPath("$.data[0].purgeAt").value("2026-12-06T21:15:30"));
+    }
+
+    @Test
+    @WithMockUser
+    void 복원하면_성공_응답만_돌려준다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+
+        mockMvc.perform(post("/api/trips/12/restore").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+        then(trashService).should().restore(12L, MEMBER_ID);
+    }
+
+    @Test
+    @WithMockUser
+    void 보관_기간이_지나면_409와_안내() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        willThrow(new BusinessException(ErrorCode.TRIP_RESTORE_EXPIRED)).given(trashService).restore(12L, MEMBER_ID);
+
+        mockMvc.perform(post("/api/trips/12/restore").with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("보관 기간이 지나 복원할 수 없어요."));
     }
 }
