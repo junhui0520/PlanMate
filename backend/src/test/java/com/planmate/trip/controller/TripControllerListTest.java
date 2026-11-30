@@ -4,6 +4,7 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
+import com.planmate.community.dto.PostShareStatusResponse;
 import com.planmate.participant.entity.TripMember.Role;
 import com.planmate.trip.dto.TripListResponse;
 import com.planmate.trip.dto.TripSearchRequest;
@@ -56,7 +57,8 @@ class TripControllerListTest {
     void 목록을_공통_페이지_응답으로_돌려준다() throws Exception {
         given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
         TripListResponse card = new TripListResponse(12L, "도쿄 가족여행", "도쿄",
-                LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 23), 4, Role.OWNER, false);
+                LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 23), 4, Role.OWNER, false,
+                PostShareStatusResponse.Status.PUBLIC, 7L);
         given(tripService.getMyTrips(any(), eq(MEMBER_ID)))
                 .willReturn(new PageResponse<>(List.of(card), 0, 10, 1, 1, false));
 
@@ -68,6 +70,8 @@ class TripControllerListTest {
                 .andExpect(jsonPath("$.data.content[0].startDate").value("2026-12-20"))
                 .andExpect(jsonPath("$.data.content[0].myRole").value("OWNER"))
                 .andExpect(jsonPath("$.data.content[0].traveling").value(false))
+                .andExpect(jsonPath("$.data.content[0].shareStatus").value("PUBLIC"))
+                .andExpect(jsonPath("$.data.content[0].publicPostId").value(7))
                 .andExpect(jsonPath("$.data.size").value(10))
                 .andExpect(jsonPath("$.data.hasNext").value(false));
     }

@@ -34,10 +34,15 @@ info:
     - 바뀐 항목 점은 이 메시지가 아니라 A의 일정 변경 알림(읽지 않은 알림)이 있을 때 표시한다
     - 다른 파트 화면도 TRIP_CHANGED를 받을 수 있다. 연결은 B의 features/collab/hooks/useTripSync.ts가 하나만 관리하고,
       다른 화면은 B가 여는 구독 훅으로 필요한 종류만 받는다(직접 연결을 열지 않음).
-      예: C AI 미리보기(AIT-05-01)는 VISIT를 받으면 [적용하기]를 막는다. 훅 이름은 만들 때 이 약속에 적는다.
+      예: C AI 미리보기(AIT-05-01)는 VISIT를 받으면 [적용하기]를 막는다.
+      - useTripChanges(tripId, onChanged): 이 여행의 TRIP_CHANGED를 받는다. 필요한 changeType만 골라 쓴다
+      - useTripRejoined(tripId, onRejoined): 끊겼다 이 여행에 다시 들어갔을 때(처음 들어갈 때는 아님). 그 화면을 다시 조회한다(11/30 D 요청)
+      두 훅 모두 여행 화면(일정·후보·경비·체크리스트 탭) 안에서 쓴다. 여행에 들어가기(JOIN_TRIP)는 B 여행 화면이 한다.
 
     ## 전파하지 않는 것
-    - C의 구간 경로·개인 출발(나의 출발 안내)은 보내지 않는다. 개인 출발은 본인만 보는 정보라 다른 참여자에게 가면 안 된다.
+    - C의 개인 출발(나의 출발 안내)은 보내지 않는다. 본인만 보는 정보라 다른 참여자에게 가면 안 된다.
+    - 구간 경로는 보낸다(11/30 C 정정): 경로 조회는 일정 저장이 끝난 뒤 따로 돌고('경로 확인 중'), 끝나면 시간표·지도를 갱신해야 해서
+      C가 조회가 끝난 뒤 ROUTE_SEGMENT로 보낸다. 저장한 사람도 결과를 받아야 하므로 savedBy 없이(null) 모두에게 보낸다.
 
     ## 끊겼다 다시 붙을 때 (COL-06-01)
     - 끊기면 화면 아래 가운데 상태 창 "연결이 끊겼어요. 다시 연결하는 중..."(다시 연결될 때까지 유지)
@@ -163,7 +168,8 @@ components:
       description: |
         다른 참여자가 저장한 변경 (COL-06-01 '보내는 내용'). 바뀐 값은 넣지 않으니 화면이 항목 종류에 맞는 API로 다시 조회한다.
         저장한 사람 자신에게는 보내지 않는다.
-      required: [type, tripId, changeType, targets, savedBy, savedAt]
+        시스템 작업(ROUTE_SEGMENT 구간 경로 조회 완료)은 저장한 사람이 없어 savedBy가 빠지고, 여행에 들어와 있는 모두에게 보낸다.
+      required: [type, tripId, changeType, targets, savedAt]
       properties:
         type:
           const: TRIP_CHANGED
@@ -178,7 +184,9 @@ components:
           items:
             $ref: '#/components/schemas/ChangedTarget'
         savedBy:
-          $ref: './common.yaml#/components/schemas/Id'
+          allOf:
+            - $ref: './common.yaml#/components/schemas/Id'
+          description: "저장한 회원 ID. 시스템 작업(ROUTE_SEGMENT)이면 없음"
         savedAt:
           $ref: './common.yaml#/components/schemas/LocalDateTime'
       examples:
@@ -206,7 +214,8 @@ components:
         | TRIP_PERIOD | 여행 기간(일정이 모두 비워짐, TRP-03-03) | TRIP_ID | B |
         | CHECKLIST_ITEM | 체크리스트 항목 | 체크리스트 항목 ID | A(원래 E) |
         | BUDGET_ITEM | 경비 항목 | 경비 항목 ID | D |
-      enum: [VISIT, MEMO, CANDIDATE, TRIP_INFO, TRIP_PERIOD, CHECKLIST_ITEM, BUDGET_ITEM]
+        | ROUTE_SEGMENT | 구간 경로·이동시간 조회 끝남(RTE-02-01, 성공·미확인 모두) | 그 구간의 출발 VISIT_ID (같은 날 다음 방문까지의 구간) | C (savedBy 없음) |
+      enum: [VISIT, MEMO, CANDIDATE, TRIP_INFO, TRIP_PERIOD, CHECKLIST_ITEM, BUDGET_ITEM, ROUTE_SEGMENT]
 
     ChangedTarget:
       type: object

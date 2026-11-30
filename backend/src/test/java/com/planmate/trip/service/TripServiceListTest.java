@@ -14,11 +14,14 @@ import com.planmate.trip.repository.TripDayRepository;
 import com.planmate.trip.repository.TripRepository;
 import com.planmate.participant.service.ParticipantService;
 import com.planmate.collab.service.SyncService;
+import com.planmate.community.dto.PostShareStatusResponse;
+import com.planmate.community.service.PublicPostService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -63,6 +66,11 @@ class TripServiceListTest {
 
     @Mock
     private SyncService syncService;
+
+    @Mock
+    private ObjectProvider<PublicPostService> publicPostServiceProvider;
+    @Mock
+    private PublicPostService publicPostService;
 
     @InjectMocks
     private TripService tripService;
@@ -113,6 +121,46 @@ class TripServiceListTest {
         assertThat(card.myRole()).isEqualTo(Role.VIEWER);
         // 휴지통 여행도 받은 ID에 들어 있어서, 활성만 DB에서 거른다
         then(tripRepository).should().findByTripIdInAndStatusOrderByCreatedAtDescTripIdDesc(Set.of(12L), Trip.Status.ACTIVE);
+    }
+
+    @Test
+    void 소유자_카드에는_공개_상태와_공개_중인_게시물_ID를_담는다() {
+        Trip trip = trip(12L, "도쿄 가족여행", today.plusDays(10), today.plusDays(13), 0);
+        givenMyTrips(List.of(trip));
+        given(publicPostServiceProvider.getIfAvailable()).willReturn(publicPostService);
+        given(publicPostService.findShareStatus(12L))
+                .willReturn(new PostShareStatusResponse(PostShareStatusResponse.Status.PUBLIC, 7L, "도쿄", null));
+
+        TripListResponse card = tripService.listTrips(search(null, null, null), Map.of(12L, Role.OWNER)).content().get(0);
+
+        assertThat(card.shareStatus()).isEqualTo(PostShareStatusResponse.Status.PUBLIC); // 화면 "공개"
+        assertThat(card.publicPostId()).isEqualTo(7L); // "공개"를 누르면 공개 상세로
+    }
+
+    @Test
+    void 비공개로_바꾼_게시물이면_게시물_ID는_주지_않는다() {
+        Trip trip = trip(12L, "도쿄 가족여행", today.plusDays(10), today.plusDays(13), 0);
+        givenMyTrips(List.of(trip));
+        given(publicPostServiceProvider.getIfAvailable()).willReturn(publicPostService);
+        given(publicPostService.findShareStatus(12L))
+                .willReturn(new PostShareStatusResponse(PostShareStatusResponse.Status.PRIVATE, 7L, "도쿄", null));
+
+        TripListResponse card = tripService.listTrips(search(null, null, null), Map.of(12L, Role.OWNER)).content().get(0);
+
+        assertThat(card.shareStatus()).isEqualTo(PostShareStatusResponse.Status.PRIVATE); // 화면 "비공개"
+        assertThat(card.publicPostId()).isNull();
+    }
+
+    @Test
+    void 편집_조회_참여자_카드에는_공개_상태를_담지_않고_D를_부르지_않는다() {
+        Trip trip = trip(12L, "도쿄 가족여행", today.plusDays(10), today.plusDays(13), 0);
+        givenMyTrips(List.of(trip));
+
+        TripListResponse card = tripService.listTrips(search(null, null, null), Map.of(12L, Role.EDITOR)).content().get(0);
+
+        assertThat(card.shareStatus()).isNull();
+        assertThat(card.publicPostId()).isNull();
+        then(publicPostServiceProvider).shouldHaveNoInteractions();
     }
 
     @Test

@@ -12,8 +12,8 @@ info:
       PUB-05 좋아요·취소, PUB-06 북마크·내 북마크, PUB-07 내 여행으로 복제, PUB-08 댓글 목록·작성·수정·삭제,
       PUB-09-01 신고 접수
     - 관리자 신고 목록·처리(ADM-02)는 A의 주소다(같은 REPORT 표를 읽음).
-    - PUB-09-02 관리자 비공개·해제·신고 댓글 삭제는 HTTP 주소가 아니라 A의 관리자 서비스가 부르는 D 서비스 함수다
-      (PublicPostService.hideByAdmin·unhideByAdmin, PostCommentService.deleteByAdmin). 관리자 주소는 A가 만든다.
+    - PUB-09-02 관리자 비공개·해제·신고 댓글 삭제는 HTTP 주소가 아니라 A의 관리자 서비스가 부르는 D 서비스 함수다.
+      관리자 주소는 A가 만든다(아래 "A가 부르는 관리자 함수").
     - 게시물 사진(POST_IMAGE_URL)은 형식·크기·저장 위치가 정해지지 않아 아직 받지 않는다(항상 null → 기본 배경).
 
     ## 로그인 없이 쓰는 API (A 파트 SecurityConfig에 요청)
@@ -24,6 +24,33 @@ info:
     - `GET /api/community/posts/{postId}/comments` (PUB-08-02 댓글 목록)
     로그인한 회원이 부르면 상세의 `viewer`에 내 게시물·좋아요·북마크·이용 제한 여부를 채운다.
     그 밖의 주소(공유·게시·내 게시글·수정·비공개)는 로그인이 필요하다.
+
+    ## A가 부르는 관리자 함수 (PUB-09-02, ADM-02-03·04)
+    관리자 화면 주소(`/api/admin/...`)와 신고 처리 흐름은 A의 AdminReportController·ReportReviewService가 맡는다(폴더구조4).
+    D는 주소를 따로 열지 않는다. 신고 처리 이력(REPORT_ACTION)·신고 상태(DONE)·결과 알림을 남기지 않고 숨기는 길이 생기지 않게 하려고다.
+    세 함수 모두 안에서 `AdminAccessChecker.requireAdmin()`으로 관리자를 다시 확인한다(아니면 ADMIN_ONLY 403).
+    본인 재확인(ADMIN_REAUTH_REQUIRED)이 필요하면 A가 부르기 전에 확인한다.
+
+    | 함수 | 하는 일 | 돌려주는 값 | 대상이 없을 때 |
+    |---|---|---|---|
+    | `PublicPostService.hideByAdmin(Long postId)` | 관리자 비공개(ADMIN_HIDDEN = 'Y'). 공개 여부(IS_PUBLIC)는 그대로. 이미 숨김이면 그대로 성공. 원래 여행이 휴지통이어도 됨 | `AdminPostStateResponse` | RESOURCE_NOT_ACCESSIBLE(404) → A는 TARGET_GONE으로 종료 |
+    | `PublicPostService.unhideByAdmin(Long postId)` | 관리자 비공개 해제(ADMIN_HIDDEN = 'N'). 소유자가 비공개로 둔 게시물은 강제로 공개하지 않음. 숨김이 아니면 그대로 성공 | `AdminPostStateResponse` | RESOURCE_NOT_ACCESSIBLE(404). 화면 문구 "삭제된 콘텐츠는 복구할 수 없어요."는 A가 보여 준다 |
+    | `PostCommentService.deleteByAdmin(Long commentId)` | 신고된 댓글을 숨김 없이 바로 행 삭제(되돌릴 수 없음). 신고·조치 행의 댓글 ID는 DB가 비운다(ON DELETE SET NULL). 게시물 상태와 관계없이 지움 | `AdminCommentDeletedResponse` | RESOURCE_NOT_ACCESSIBLE(404) → A는 TARGET_GONE으로 종료 |
+
+    - `AdminPostStateResponse { postId, tripId, authorId, isPublic, adminHidden }`
+      - authorId: 게시물 작성자(탈퇴했으면 null). "관리자에 의해 비공개 처리되었습니다." 알림을 받을 사람
+      - isPublic: 소유자가 정한 공개 여부(관리자 조치로 바뀌지 않음). 해제 후 isPublic = false면 "관리자 비공개 해제 · 비공개 유지"
+    - `AdminCommentDeletedResponse { commentId, postId, authorId }`: authorId는 댓글 작성자(탈퇴했으면 null), 조치 안내를 받을 사람
+    - 알림은 D가 보내지 않는다. 처리 뒤 A가 SUP-03으로 신고자·작성자에게 보낸다(ADM-02-03, 두 번 가지 않게 한 곳만).
+
+    ## B가 쓰는 공개 상태 (PUB-02-03 공개 상태 표시, PUB-01-01 공유하기 비활성)
+    B 화면의 내 여행 카드(TripCard)와 여행 화면(TripDetailPage) 제목 옆 "공개" / "비공개" 글자, 공유하기 아이콘 비활성에 쓴다.
+    - 서버에서(예: B 여행 목록 응답에 넣을 때): `PublicPostService.findShareStatus(Long tripId)` → `PostShareStatusResponse`.
+      권한 검사가 없으니 소유자에게 보여 줄 때만 부른다. 휴지통 여행 카드는 B가 보여 주지 않으므로 휴지통 여부는 보지 않는다.
+    - 화면에서: `GET /api/trips/{tripId}/post` (소유자만, 아니면 POST_OWNER_ONLY 403, 휴지통 여행이면 404).
+    - 글자 규칙: status가 PUBLIC이면 "공개", NONE·PRIVATE·ADMIN_HIDDEN이면 "비공개"(색 구분 없이 글자만, 소유자에게만).
+    - 공유하기 아이콘: PUBLIC이면 비활성. 그 밖에는 `/trips/{tripId}/share`로 이동(ADMIN_HIDDEN이면 D 화면이 안내 문구를 보여 줌).
+    - '공개' 글자를 누르면 공개 상세 `/community/{postId}`로 이동(postId는 같은 응답에 있음).
 
     ## 공개 게시물로 보이는 조건 (PUB-03-01·04-01, 목록·상세 같음)
     IS_PUBLIC = 'Y' 이고 ADMIN_HIDDEN = 'N' 이고 원래 여행이 휴지통(TRIP.STATUS = TRASHED)에 있지 않을 때만.
@@ -489,6 +516,7 @@ paths:
         - PRIVATE: 소유자가 비공개로 바꿈 → 예전 공개용 제목·소개를 넣어 다시 공유
         - ADMIN_HIDDEN: 관리자 비공개 → 누르면 "관리자가 비공개로 바꾼 게시물이라 다시 공유할 수 없어요."
         권한: 여행 소유자(아니면 POST_OWNER_ONLY 403). 휴지통 여행이면 404.
+        B도 이 주소로 여행 화면 제목 옆 "공개"/"비공개" 글자와 공유하기 비활성을 정한다(PUB-02-03, 맨 위 "B가 쓰는 공개 상태").
       responses:
         '200':
           description: "게시 상태"

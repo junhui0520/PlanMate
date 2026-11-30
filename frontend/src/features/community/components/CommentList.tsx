@@ -29,7 +29,7 @@ type ListState =
   | { status: 'done'; items: CommentItem[]; hasNext: boolean; page: number }
 
 const LOAD_FAILED = '댓글을 불러오지 못했어요.' // PUB-08-02 실패
-const COMMON_FAILED = '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.' // 수정 실패 문구는 기능정의서에 없어 공통 문구
+const EDIT_FAILED = '댓글을 고치지 못했어요. 다시 시도해 주세요.' // PUB-08-03 수정 실패
 
 // 댓글 [···] 메뉴: 내 댓글은 [수정] [삭제], 남의 댓글은 [신고]
 function CommentMenu({ items }: { items: Array<{ label: string; onClick: () => void }> }) {
@@ -167,7 +167,7 @@ export default function CommentList({ postId, loggedIn }: { postId: number; logg
       setEditingId(null)
       return true
     } catch (e) {
-      toast.show({ message: failMessage(e, COMMON_FAILED), type: 'error' })
+      toast.show({ message: failMessage(e, EDIT_FAILED), type: 'error' })
       return false
     }
   }

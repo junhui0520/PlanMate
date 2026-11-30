@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -33,6 +34,8 @@ import com.planmate.budget.entity.BudgetItem.CalcType;
 import com.planmate.budget.entity.BudgetItem.Category;
 import com.planmate.budget.entity.BudgetItem.Scope;
 import com.planmate.budget.repository.BudgetItemRepository;
+import com.planmate.collab.dto.SyncMessage.ChangeType;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.AccountStatusChecker;
@@ -53,6 +56,7 @@ class BudgetServiceTest {
 	private BudgetItemRepository repository;
 	private TripAccessChecker tripAccess;
 	private TripService tripService;
+	private SyncService syncService;
 	private BudgetService service;
 
 	@BeforeEach
@@ -75,7 +79,9 @@ class BudgetServiceTest {
 		tripService = mock(TripService.class);
 		when(tripService.findBasicInfo(TRIP)).thenReturn(Optional.of(
 				new TripBasicInfo(4, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 23), "JP")));
-		service = new BudgetService(repository, rates, account, tripAccess, tripService);
+		// 가짜 B 실시간 전파: 실제로 보내지 않고 불렸는지만 확인 (COL-06-01)
+		syncService = mock(SyncService.class);
+		service = new BudgetService(repository, rates, account, tripAccess, tripService, syncService);
 	}
 
 	// 나를 조회 참여자로: requireEditor가 넘겨받은 기능별 문구로 거부한다 (진짜 TripAccessChecker와 같은 동작)
@@ -610,5 +616,55 @@ class BudgetServiceTest {
 		when(tripService.findBasicInfo(TRIP)).thenReturn(Optional.empty());
 
 		assertError(ErrorCode.RESOURCE_NOT_ACCESSIBLE, () -> service.getBudgetList(TRIP));
+	}
+
+	// ==================== COL-06-01 저장 뒤 다른 참여자 화면에 알림 ====================
+
+	@Test
+	void 경비를_추가하면_새_항목_ID로_알린다() {
+		add(common("저녁 식사", "30000", "KRW"));
+
+		verify(syncService).publishTripChange(TRIP, ChangeType.BUDGET_ITEM, List.of(14L), ME);
+	}
+
+	@Test
+	void 경비를_수정하면_그_항목_ID로_알린다() {
+		existing(3L, Scope.COMMON, TRIP, OTHER, AmountSource.MANUAL);
+
+		service.updateBudgetItem(TRIP, 3L, common("점심", "100", "KRW"));
+
+		verify(syncService).publishTripChange(TRIP, ChangeType.BUDGET_ITEM, List.of(3L), ME);
+	}
+
+	@Test
+	void 경비를_삭제하면_지운_항목_ID로_알린다() {
+		existing(1L, Scope.COMMON, TRIP, ME, AmountSource.MANUAL);
+
+		service.deleteBudgetItem(TRIP, 1L);
+
+		verify(syncService).publishTripChange(TRIP, ChangeType.BUDGET_ITEM, List.of(1L), ME);
+	}
+
+	@Test
+	void 메모를_저장해도_경비_항목_변경으로_알린다() {
+		existing(3L, Scope.COMMON, TRIP, OTHER, AmountSource.MANUAL);
+
+		service.updateBudgetMemo(TRIP, 3L, "조식 포함");
+
+		verify(syncService).publishTripChange(TRIP, ChangeType.BUDGET_ITEM, List.of(3L), ME);
+	}
+
+	@Test
+	void 검사에_걸리거나_권한이_없으면_알리지_않는다() {
+		existing(3L, Scope.COMMON, TRIP, OTHER, AmountSource.MANUAL);
+		existing(7L, Scope.PERSONAL, TRIP, OTHER, AmountSource.MANUAL); // 남의 개인 경비
+
+		assertThrows(BusinessException.class, () -> add(common(" ", "100", "KRW")));
+		assertThrows(BusinessException.class, () -> service.updateBudgetItem(TRIP, 3L, common("점심", "-5", "KRW")));
+		assertThrows(BusinessException.class, () -> service.deleteBudgetItem(TRIP, 7L));
+		assertThrows(BusinessException.class, () -> service.updateBudgetMemo(TRIP, 3L, "가".repeat(201)));
+		assertThrows(BusinessException.class, () -> service.deleteBudgetItem(TRIP, 99L)); // 이미 삭제된 경비
+
+		verifyNoInteractions(syncService);
 	}
 }

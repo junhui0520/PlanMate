@@ -4,6 +4,7 @@
  *   (A 알림 배지도 이 연결을 쓰기로 해서, A가 붙으면 로그인한 동안 계속 열어 둔다)
  * - 여행 화면은 useTripSync로 그 여행에 들어가고(JOIN_TRIP) 나간다(LEAVE_TRIP).
  * - 다른 파트 화면은 useTripChanges로 필요한 변경만 받는다(직접 연결을 열지 않음).
+ *   끊겼다 다시 붙은 것은 useTripRejoined로 받아 그 화면을 다시 조회한다(11/30 D 요청).
  * - 끊기면 1·2·4·8·16초, 이후 30초마다 다시 연결 (기준값 '재연결 간격').
  *   다시 붙으면 보고 있던 여행에 다시 들어가고, 화면은 onRejoined에서 전체 최신 상태를 다시 조회한다.
  * 화면 안내(끊김·다시 연결됨·불안정)는 components/SyncStatus.tsx가 한다.
@@ -15,7 +16,15 @@ import type { SocketConnection } from '../../../shared/api/websocket';
 // ===== 메시지 모양 (contracts/collab.yaml) =====
 
 /** 바뀐 항목 종류 */
-export type ChangeType = 'VISIT' | 'MEMO' | 'CANDIDATE' | 'TRIP_INFO' | 'TRIP_PERIOD' | 'CHECKLIST_ITEM' | 'BUDGET_ITEM';
+export type ChangeType =
+  | 'VISIT'
+  | 'MEMO'
+  | 'CANDIDATE'
+  | 'TRIP_INFO'
+  | 'TRIP_PERIOD'
+  | 'CHECKLIST_ITEM'
+  | 'BUDGET_ITEM'
+  | 'ROUTE_SEGMENT'; // C 구간 경로 조회 끝남 (대상 = 그 구간의 출발 방문 ID)
 
 /** 바뀐 항목 ID와 바뀐 뒤 버전 (버전이 없는 항목이면 version 없음) */
 export interface ChangedTarget {
@@ -29,7 +38,7 @@ export interface TripChangedMessage {
   tripId: number;
   changeType: ChangeType;
   targets: ChangedTarget[];
-  savedBy: number; // 저장한 회원 ID
+  savedBy?: number; // 저장한 회원 ID. 시스템 작업(구간 경로 조회 등)이면 없음
   savedAt: string; // "2026-11-29T21:15:30"
 }
 
@@ -58,8 +67,10 @@ let retryCount = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let users = 0; // 연결을 쓰는 화면 수
 let joinedTripId: number | null = null; // 지금 들어가 있는 여행 (다시 붙으면 다시 들어간다)
+let rejoinPending = false; // 끊겼다 다시 연결돼서 JOIN_TRIP을 다시 보냈고, 서버 답(TRIP_JOINED)을 기다리는 중
 const statusListeners = new Set<() => void>();
 const messageListeners = new Set<(message: ServerMessage) => void>();
+const rejoinListeners = new Set<(tripId: number) => void>(); // 다시 붙은 여행 ID를 받는 화면들
 
 function setStatus(next: SyncStatus): void {
   if (next === status) return;
@@ -78,13 +89,23 @@ function open(): void {
     const created: SocketConnection = connectSocket<ServerMessage>('/api/ws', {
       onOpen: () => {
         if (connection !== created) return;
+        // 처음 연결(connecting)이 아니라 끊겼다 다시 붙은 것인지
+        const reconnected = status === 'reconnecting' || status === 'unstable';
         retryCount = 0;
         setStatus('connected');
-        if (joinedTripId !== null) send({ type: 'JOIN_TRIP', tripId: joinedTripId });
+        if (joinedTripId !== null) {
+          rejoinPending = reconnected;
+          send({ type: 'JOIN_TRIP', tripId: joinedTripId });
+        }
       },
       onMessage: (message) => {
         if (connection !== created) return;
         messageListeners.forEach((listener) => listener(message));
+        // 다시 붙은 뒤 그 여행에 다시 들어갔으면(TRIP_JOINED) "다시 붙음"을 알린다. 들어가지 못했으면(TRIP_ACCESS_ENDED) 알리지 않음
+        if (rejoinPending && (message.type === 'TRIP_JOINED' || message.type === 'TRIP_ACCESS_ENDED') && message.tripId === joinedTripId) {
+          rejoinPending = false;
+          if (message.type === 'TRIP_JOINED') rejoinListeners.forEach((listener) => listener(message.tripId));
+        }
       },
       onClose: () => {
         if (connection !== created) return;
@@ -123,6 +144,7 @@ function release(): void {
   retryTimer = null;
   retryCount = 0;
   joinedTripId = null;
+  rejoinPending = false;
   const closing = connection;
   connection = null;
   closing?.close();
@@ -149,23 +171,25 @@ export function useTripSync(tripId: number | null, handlers: TripSyncHandlers, e
 
   useEffect(() => {
     if (!enabled || tripId === null) return;
-    let joinedOnce = false;
     const listener = (message: ServerMessage) => {
-      if (message.type === 'TRIP_JOINED' && message.tripId === tripId) {
-        if (joinedOnce) handlersRef.current.onRejoined?.(); // 처음 들어갈 때는 화면이 이미 조회했음
-        joinedOnce = true;
-      } else if (message.type === 'TRIP_CHANGED' && message.tripId === tripId) {
+      if (message.type === 'TRIP_CHANGED' && message.tripId === tripId) {
         handlersRef.current.onChanged?.(message);
       } else if (message.type === 'TRIP_ACCESS_ENDED' && message.tripId === tripId) {
         handlersRef.current.onAccessEnded?.();
       }
     };
+    // 끊겼다 다시 붙음 (처음 들어갈 때는 화면이 이미 조회해서 알리지 않음)
+    const rejoinListener = (rejoinedTripId: number) => {
+      if (rejoinedTripId === tripId) handlersRef.current.onRejoined?.();
+    };
     messageListeners.add(listener);
+    rejoinListeners.add(rejoinListener);
     acquire();
     joinedTripId = tripId;
     send({ type: 'JOIN_TRIP', tripId });
     return () => {
       messageListeners.delete(listener);
+      rejoinListeners.delete(rejoinListener);
       if (joinedTripId === tripId) {
         send({ type: 'LEAVE_TRIP', tripId });
         joinedTripId = null;
@@ -195,6 +219,31 @@ export function useTripChanges(tripId: number | null, onChanged: (message: TripC
     acquire();
     return () => {
       messageListeners.delete(listener);
+      release();
+    };
+  }, [tripId, enabled]);
+}
+
+/**
+ * 다른 파트 화면용: 연결이 끊겼다 이 여행에 다시 들어갔을 때 알림 (11/30 D 요청).
+ * 끊긴 동안 놓친 변경이 있을 수 있으니 받으면 그 화면 데이터를 다시 조회한다. 처음 들어갈 때는 부르지 않는다.
+ * 예) D 경비: useTripRejoined(tripId, () => reloadBudget());
+ */
+export function useTripRejoined(tripId: number | null, onRejoined: () => void, enabled = true): void {
+  const onRejoinedRef = useRef(onRejoined);
+  useEffect(() => {
+    onRejoinedRef.current = onRejoined;
+  });
+
+  useEffect(() => {
+    if (!enabled || tripId === null) return;
+    const listener = (rejoinedTripId: number) => {
+      if (rejoinedTripId === tripId) onRejoinedRef.current();
+    };
+    rejoinListeners.add(listener);
+    acquire();
+    return () => {
+      rejoinListeners.delete(listener);
       release();
     };
   }, [tripId, enabled]);
