@@ -7,10 +7,11 @@
  * - 핀 번호는 넘겨받은 order 그대로(C가 다시 계산하지 않음). 핀 표시·클릭만으로는 아무것도 저장하지 않는다.
  * - lat·lng가 null인 핀은 오류 없이 핀만 뺀다(위치 미확인).
  *
- * 지금은 속성 모양(타입)과 자리만 있다.
- * TODO(C): 카카오·구글 지도 그리기(KakaoMap.tsx·GoogleMap.tsx·MapPins.tsx·useMapScript.ts), 경로선(RouteLine.tsx, PLC-03-03)
+ * 국내(KAKAO)는 KakaoMap.tsx가 그린다(핀·정보창·범위 맞춤·VIEW 직선 연결).
+ * TODO(C): 구글 지도(GoogleMap.tsx, Maps JavaScript API 문서 확인 후), EDIT 모드 경로선(RouteLine.tsx, PLC-03-03)
  */
 import { EmptyState } from '../../../shared/components/EmptyState';
+import { KakaoMap } from './KakaoMap';
 import './MapView.css';
 
 // ===== 속성 (이름을 바꾸려면 B·D와 먼저 맞춘다) =====
@@ -78,12 +79,16 @@ export interface MapViewProps {
 
 // ===== 부품 =====
 
-/** 지금은 자리만 차지한다. 지도 그리기는 카카오·구글 지도 문서를 확인한 뒤 채운다 */
-export function MapView({ provider }: MapViewProps) {
-  const label = provider === 'KAKAO' ? '카카오' : '구글';
+/** 여행 도시의 지도 제공자에 맞는 지도를 그린다. 부르는 화면의 지도 자리 크기를 채운다 */
+export function MapView({ provider, segments, ...rest }: MapViewProps) {
+  void segments; // TODO(C, PLC-03-03): EDIT 모드 경로선에 쓴다. 지금은 받기만 한다
   return (
     <div className="map-view" aria-label="지도">
-      <EmptyState message={`${label} 지도 · PLC-03-01 · C 파트 구현 예정`} />
+      {provider === 'KAKAO' ? (
+        <KakaoMap {...rest} />
+      ) : (
+        <EmptyState message="구글 지도 · PLC-03-01 · C 파트 구현 예정" />
+      )}
     </div>
   );
 }
