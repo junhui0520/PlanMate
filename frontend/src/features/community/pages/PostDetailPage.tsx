@@ -161,7 +161,8 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
       toast.show({ message: res.bookmarked ? '북마크 완료' : '북마크에서 뺐어요' })
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) {
-        toast.show({ message: failMessage(e, '북마크에 담지 못했어요.'), type: 'error' })
+        // 실패 문구: 담기 "북마크에 담지 못했어요."(PUB-06-01) / 빼기 "북마크에서 빼지 못했어요."
+        toast.show({ message: failMessage(e, adding ? '북마크에 담지 못했어요.' : '북마크에서 빼지 못했어요.'), type: 'error' })
       }
     } finally {
       setBookmarkBusy(false)

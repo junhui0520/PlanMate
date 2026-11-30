@@ -124,7 +124,7 @@ export default function MyBookmarksPage() {
       )
       toast.show({ message: '북마크에서 뺐어요' })
     } catch (e) {
-      toast.show({ message: failMessage(e, '북마크에 담지 못했어요.'), type: 'error' })
+      toast.show({ message: failMessage(e, '북마크에서 빼지 못했어요.'), type: 'error' }) // PUB-06-01 해제 실패
     } finally {
       setRemoving(null)
     }

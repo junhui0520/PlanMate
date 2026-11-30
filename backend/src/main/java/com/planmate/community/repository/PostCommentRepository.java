@@ -17,9 +17,13 @@ import com.planmate.community.entity.PostComment;
 public interface PostCommentRepository extends JpaRepository<PostComment, Long> {
 
     // PUB-02-04 내 게시글 카드의 "댓글 3"
+    // TODO(A에 요청): ACC-06-03 탈퇴 처리 중(MEMBER.STATUS = WITHDRAWN, 2주 보관) 회원의 댓글은 다른 사람에게 보이지 않아야 한다.
+    //   A가 탈퇴 처리 중 회원 ID 목록 함수를 만들면 그 작성자를 댓글 수에서 뺀다(MEMBER 표는 A 것이라 직접 읽지 않음).
     long countByPostId(Long postId);
 
     // PUB-08-02 댓글 첫 묶음
+    // TODO(A에 요청): 위 댓글 수와 같이, 탈퇴 처리 중 회원의 댓글은 목록(첫 묶음·이어 받기)에서도 뺀다(ACC-06-03).
+    //   2주 뒤 실제 삭제와 재가입 복원은 A의 탈퇴 절차가 한다.
     @Query("""
             select c from PostComment c
             where c.postId = :postId
