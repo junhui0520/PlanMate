@@ -30,6 +30,7 @@ import { TripListPage } from '../features/trip/pages/TripListPage';
 import { MainPage } from '../features/trip/pages/MainPage';
 import { TrashPage } from '../features/trip/pages/TrashPage';
 import { TripDetailPage } from '../features/schedule/pages/TripDetailPage';
+import { CandidatePanel } from '../features/schedule/components/CandidatePanel';
 import { AdminLayout } from './layouts/AdminLayout';
 import { MainLayout } from './layouts/MainLayout';
 import type { MainLayoutHandle } from './layouts/MainLayout';
@@ -67,7 +68,7 @@ const router = createBrowserRouter([
         path: 'trips/:tripId',
         element: <TripDetailPage />,
         children: [
-          { path: 'candidates', element: <RoutePlaceholder screen="B-06" title="후보 탭" pageFile="schedule/components/CandidatePanel.tsx" part="B" /> },
+          { path: 'candidates', element: <CandidatePanel /> },
           { path: 'budget', element: <BudgetPage /> },
           { path: 'checklist', element: <RoutePlaceholder screen="E-02" title="체크리스트 탭" pageFile="checklist/components/ChecklistPanel.tsx" part="A(원래 E)" /> },
         ],

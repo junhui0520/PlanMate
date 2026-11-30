@@ -1,0 +1,216 @@
+/* B-06 후보 탭: 왼쪽 검색·후보 목록 40% + 오른쪽 지도 60% (일정 탭과 같은 비율). 값은 shared/styles/variables.css */
+.candidate-tab {
+  display: flex;
+  min-height: 600px;
+  border: 1px solid var(--color-border);
+}
+
+.candidate-tab__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 40%;
+  min-width: 0;
+  max-height: 600px;
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+
+/* 지도 자리: C의 MapView가 이 크기를 그대로 채운다 */
+.candidate-tab__map {
+  width: 60%;
+  min-height: inherit;
+  background: var(--color-bg-sub);
+}
+
+/* 필터 [전체] [일정 없음] [필수 방문] */
+.candidate-tab__filters {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.candidate-tab__filter {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.candidate-tab__filter.is-active {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* "후보 중에 일정에 없는 장소가 있습니다." */
+.candidate-tab__notice {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+.candidate-tab__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 검색 결과 카드 버튼: [후보에 추가] 앞 빈 체크 / "후보에 있음" 앞 채운 체크 */
+.candidate-tab__check {
+  margin-right: var(--space-1);
+  vertical-align: -2px;
+}
+
+.candidate-tab__in-list {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+/* ===== 후보 카드 (CandidateItem) ===== */
+.candidate-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+}
+
+/* 지도에서 고른 카드: 테두리 강조 */
+.candidate-item.is-highlighted {
+  border-color: var(--color-border-strong);
+}
+
+/* PLC-05-02 일정에 없는 후보: 장소명 옆 작은 회색 글씨 "일정 없음" (흐리게 대신, 11/30) */
+.candidate-item__unscheduled {
+  flex: none;
+  margin-left: var(--space-1);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.candidate-item__main {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.candidate-item__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.candidate-item__name {
+  overflow: hidden;
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 구글 장소 이름을 받는 중: 회색 빈 줄 (스피너 없음) */
+.candidate-item__name--loading {
+  display: inline-block;
+  width: 120px;
+  height: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sub);
+}
+
+.candidate-item__failed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.candidate-item__sub {
+  margin: var(--space-1) 0 0;
+  overflow: hidden;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 장소명 앞 별: 채운 별 = 필수 방문 */
+.candidate-item__star {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+span.candidate-item__star {
+  cursor: default;
+}
+
+/* 오른쪽 [...] 메뉴 */
+.candidate-item__menu {
+  position: relative;
+  flex: none;
+}
+
+.candidate-item__menu-button {
+  display: inline-flex;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-sub);
+  cursor: pointer;
+}
+
+.candidate-item__menu-button:hover {
+  background: var(--color-bg-sub);
+}
+
+.candidate-item__menu-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  min-width: 120px;
+  margin: 0;
+  padding: var(--space-1) 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  list-style: none;
+}
+
+.candidate-item__menu-list button {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.candidate-item__menu-list button:hover:not(:disabled) {
+  background: var(--color-bg-sub);
+}
+
+.candidate-item__menu-list button:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
