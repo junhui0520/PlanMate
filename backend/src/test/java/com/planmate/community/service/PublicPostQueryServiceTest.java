@@ -372,4 +372,115 @@ class PublicPostQueryServiceTest {
         return new TripBasicInfo(2, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 23), "JP",
                 3L, "도쿄", "GOOGLE", "TRANSIT_WALK");
     }
+
+    // ---- PUB-03-02 도시·일수 검색 (원래 여행에서 찾음) ----
+
+    // 원래 여행: 도시 cityId, 11/20부터 days일
+    private static Optional<TripBasicInfo> trip(long cityId, int days) {
+        return Optional.of(new TripBasicInfo(2, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 20).plusDays(days - 1L),
+                "JP", cityId, "도시" + cityId, "GOOGLE", "TRANSIT_WALK"));
+    }
+
+    private static PostSearchRequest filter(Long cityId, Integer days) {
+        return new PostSearchRequest(null, null, cityId, days, null, null);
+    }
+
+    // 게시물 3·2·1 (여행 1003·1002·1001): 도쿄(3번) 4일 / 오사카(5번) 4일 / 도쿄(3번) 2일
+    private void threePosts() {
+        when(repository.findLatest(eq("%"), any(Limit.class))).thenReturn(openPosts(3, 3));
+        when(repository.findOpenTripIds("%")).thenReturn(List.of(1003L, 1002L, 1001L));
+        when(tripService.findBasicInfo(1003L)).thenReturn(trip(3, 4));
+        when(tripService.findBasicInfo(1002L)).thenReturn(trip(5, 4));
+        when(tripService.findBasicInfo(1001L)).thenReturn(trip(3, 2));
+    }
+
+    @Test
+    void 도시로_거른다() {
+        threePosts();
+
+        PageResponse<PostListResponse> res = service.getPublicPosts(filter(3L, null));
+
+        assertEquals(List.of(3L, 1L), ids(res));
+        assertEquals(2, res.totalElements()); // "검색 결과 2개"
+    }
+
+    @Test
+    void 일수로_거른다_고른_일수와_같은_여행만() {
+        threePosts();
+
+        PageResponse<PostListResponse> res = service.getPublicPosts(filter(null, 4));
+
+        assertEquals(List.of(3L, 2L), ids(res));
+        assertEquals(2, res.totalElements());
+    }
+
+    @Test
+    void 도시와_일수는_모두_만족해야_한다() {
+        threePosts();
+
+        PageResponse<PostListResponse> res = service.getPublicPosts(filter(3L, 2));
+
+        assertEquals(List.of(1L), ids(res));
+        assertEquals(1, res.totalElements());
+        assertEquals("도시3", res.content().get(0).cityName());
+        assertEquals(2, res.content().get(0).days());
+    }
+
+    @Test
+    void 조건에_맞는_게_없으면_빈_목록과_0개() {
+        threePosts();
+
+        PageResponse<PostListResponse> res = service.getPublicPosts(filter(9L, null));
+
+        assertTrue(res.content().isEmpty());
+        assertEquals(0, res.totalElements());
+        assertFalse(res.hasNext());
+    }
+
+    @Test
+    void 조건이_있는데_원래_여행을_못_읽으면_뺀다() {
+        when(repository.findLatest(eq("%"), any(Limit.class))).thenReturn(openPosts(3, 1));
+        when(repository.findOpenTripIds("%")).thenReturn(List.of(1003L)); // findBasicInfo는 빈 값
+
+        PageResponse<PostListResponse> res = service.getPublicPosts(filter(3L, null));
+
+        assertTrue(res.content().isEmpty());
+        assertEquals(0, res.totalElements());
+    }
+
+    @Test
+    void 조건에_맞는_10개가_찰_때까지_다음_묶음을_더_읽는다() {
+        List<PublicPost> first = openPosts(30, 11); // 30~20
+        when(repository.findLatest(eq("%"), any(Limit.class))).thenReturn(first);
+        when(repository.findLatestAfter(eq("%"), eq(first.get(10).getPublishedAt()), eq(20L), any(Limit.class)))
+                .thenReturn(openPosts(19, 11)); // 19~9
+        // 짝수 번호 게시물만 도쿄 3일
+        for (long id = 9; id <= 30; id++) {
+            when(tripService.findBasicInfo(id + 1000)).thenReturn(id % 2 == 0 ? trip(3, 3) : trip(5, 3));
+        }
+        when(repository.findOpenTripIds("%")).thenReturn(List.of());
+
+        PageResponse<PostListResponse> res = service.getPublicPosts(filter(3L, 3));
+
+        assertEquals(List.of(30L, 28L, 26L, 24L, 22L, 20L, 18L, 16L, 14L, 12L), ids(res));
+        assertTrue(res.hasNext()); // 10번이 남음
+    }
+
+    @Test
+    void 도시_일수_조건이_없으면_전체_수를_셀_때_원래_여행을_읽지_않는다() {
+        when(repository.findLatest(eq("%"), any(Limit.class))).thenReturn(List.of());
+        when(repository.findOpenTripIds("%")).thenReturn(List.of(1003L, 1002L));
+
+        assertEquals(2, service.getPublicPosts(search(null, null, null)).totalElements());
+        verify(tripService, never()).findBasicInfo(anyLong());
+    }
+
+    @Test
+    void 조건_검사() {
+        assertTrue(PublicPostQueryService.matches(Optional.empty(), null, null)); // 조건 없음
+        assertTrue(PublicPostQueryService.matches(trip(3, 4), 3L, 4));
+        assertFalse(PublicPostQueryService.matches(trip(3, 4), 3L, 3));
+        assertFalse(PublicPostQueryService.matches(trip(3, 4), 5L, null));
+        assertFalse(PublicPostQueryService.matches(Optional.empty(), null, 4));
+    }
 }
