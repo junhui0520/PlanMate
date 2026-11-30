@@ -42,7 +42,7 @@ public class GlobalExceptionHandler {
         if (e.getRetryAfter() != null) {
             builder.header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds(e.getRetryAfter())));
         }
-        return builder.body(ApiResponse.fail(errorCode));
+        return builder.body(ApiResponse.fail(errorCode, e.getFieldErrors()));
     }
 
     // 남은 시간을 초로 올림, 최소 1초
