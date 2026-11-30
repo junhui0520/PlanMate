@@ -35,7 +35,13 @@ import { ApiError } from '../../shared/api/client';
 import type { PageResponse } from '../../shared/api/client';
 import { addDays, todayIn } from '../../shared/utils/date';
 import type { ShareState } from '../community/api/communityApi';
-import type { CandidateAddRequest, CandidateResponse } from '../schedule/api/scheduleApi';
+import type {
+  CandidateAddRequest,
+  CandidateResponse,
+  ScheduleSaveRequest,
+  TimetableResponse,
+  VisitItem,
+} from '../schedule/api/scheduleApi';
 import type {
   CityResponse,
   CitySearchResponse,
@@ -366,12 +372,13 @@ export async function mockGetMain(): Promise<MainResponse> {
 }
 
 // ===== PLC-05 공동 후보 (가짜) =====
+// scheduled(일정에 있는지)는 아래 가짜 시간표(mockVisits)로 매번 계산한다
 // 제주(3, 소유자·카카오): 이름이 저장돼 있음 / 도쿄(2, 편집·구글): 이름이 비어 있어 보이는 카드만 다시 받음
 // 부산(1, 조회·카카오): 조회 참여자 화면 확인용. 구글 장소 ID에 "fail"이 있으면 다시 받기 실패
 let mockCandidateSeq = 400;
 const mockCandidates = new Map<number, CandidateResponse[]>([
   [3, [
-    { candidateId: 303, provider: 'KAKAO', placeId: 'kakao-303', placeName: '동문재래시장', address: '제주 제주시 관덕로14길 20', lat: 33.5118, lng: 126.5283, category: 'FOOD', required: false, addedBy: 1, scheduled: false },
+    { candidateId: 303, provider: 'KAKAO', placeId: 'kakao-303', placeName: '동문재래시장', address: '제주 제주시 관덕로14길 20', lat: 33.5118, lng: 126.5283, category: 'FOOD', required: false, addedBy: 1, scheduled: true },
     { candidateId: 302, provider: 'KAKAO', placeId: 'kakao-302', placeName: '우도', address: '제주 제주시 우도면', lat: 33.5064, lng: 126.9543, category: 'ATTRACTION', required: false, addedBy: 2, scheduled: true },
     { candidateId: 301, provider: 'KAKAO', placeId: 'kakao-301', placeName: '성산일출봉', address: '제주 서귀포시 성산읍 성산리 1', lat: 33.4581, lng: 126.9426, category: 'ATTRACTION', required: true, addedBy: 1, scheduled: false },
   ]],
@@ -401,7 +408,7 @@ function mockCandidateList(tripId: number): CandidateResponse[] {
 
 export async function mockGetCandidates(tripId: number): Promise<CandidateResponse[]> {
   await wait(500);
-  return mockCandidateList(tripId).map((c) => ({ ...c }));
+  return mockCandidateList(tripId).map((c) => ({ ...c, scheduled: mockIsScheduled(tripId, c.candidateId) }));
 }
 
 export async function mockGetCandidatePlaces(tripId: number, candidateIds: number[]): Promise<CandidateResponse[]> {
@@ -410,7 +417,8 @@ export async function mockGetCandidatePlaces(tripId: number, candidateIds: numbe
   return candidateIds
     .map((id) => list.find((c) => c.candidateId === id))
     .filter((c): c is CandidateResponse => c !== undefined)
-    .map((c) => (c.provider === 'GOOGLE' ? { ...c, ...MOCK_GOOGLE_NAMES[c.placeId] } : { ...c }));
+    .map((c) => ({ ...c, scheduled: mockIsScheduled(tripId, c.candidateId) }))
+    .map((c) => (c.provider === 'GOOGLE' ? { ...c, ...MOCK_GOOGLE_NAMES[c.placeId] } : c));
 }
 
 export async function mockAddCandidate(tripId: number, request: CandidateAddRequest): Promise<CandidateResponse> {
@@ -445,7 +453,7 @@ export async function mockDeleteCandidate(tripId: number, candidateId: number): 
   const list = mockCandidateList(tripId);
   const index = list.findIndex((c) => c.candidateId === candidateId);
   if (index < 0) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
-  if (list[index].scheduled) {
+  if (mockIsScheduled(tripId, candidateId)) {
     throw new ApiError(409, 'CANDIDATE_IN_SCHEDULE', [], '이 장소의 일정이 시간표에 있어서 후보에서 삭제할 수 없어요. 시간표에서 일정을 먼저 삭제해 주세요.');
   }
   list.splice(index, 1);
@@ -457,4 +465,201 @@ export async function mockSetCandidateRequired(tripId: number, candidateId: numb
   const candidate = mockCandidateList(tripId).find((c) => c.candidateId === candidateId);
   if (!candidate) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
   candidate.required = required;
+}
+
+// ===== SCH-01-01 시간표 · SCH-06-01 일정 저장 (가짜) =====
+// 제주(3, 소유자): 1일차 우도(시간 고정·메모) + 동문재래시장, 2·3일차 비어 있음
+// 도쿄(2, 편집): 1일차 도쿄 타워(날짜 고정) / 부산(1, 조회): 1일차 해운대(메모)
+type MockVisit = Omit<VisitItem, 'place'> & { dayNo: number };
+let mockVisitSeq = 600;
+const mockVisits = new Map<number, MockVisit[]>([
+  [3, [
+    { visitId: 501, candidateId: 302, dayNo: 1, startTime: '10:00', stayMinutes: 180, pinType: 'TIME', version: 2,
+      memo: { content: '배 시간 확인하기\n왕복 표 미리 사기', updatedBy: 2, updatedAt: '2026-11-30T14:05:00', version: 1 } },
+    { visitId: 502, candidateId: 303, dayNo: 1, startTime: '13:30', stayMinutes: 90, pinType: 'NONE', version: 1, memo: null },
+  ]],
+  [2, [
+    { visitId: 401, candidateId: 202, dayNo: 1, startTime: '14:00', stayMinutes: 90, pinType: 'DATE', version: 1, memo: null },
+  ]],
+  [1, [
+    { visitId: 301, candidateId: 101, dayNo: 1, startTime: '09:00', stayMinutes: 120, pinType: 'NONE', version: 1,
+      memo: { content: '파라솔 자리 일찍 잡기', updatedBy: null, updatedAt: '2026-10-28T09:12:00', version: 3 } },
+  ]],
+]);
+
+function mockVisitList(tripId: number): MockVisit[] {
+  mockCandidateList(tripId); // 없는 여행이면 404
+  const list = mockVisits.get(tripId) ?? [];
+  mockVisits.set(tripId, list);
+  return list;
+}
+
+function mockIsScheduled(tripId: number, candidateId: number): boolean {
+  return (mockVisits.get(tripId) ?? []).some((v) => v.candidateId === candidateId);
+}
+
+function mockDayCount(tripId: number): number {
+  const trip = mockTrips().find((t) => t.tripId === tripId);
+  if (!trip) return 0;
+  let count = 0;
+  for (let date = trip.startDate; date <= trip.endDate; date = addDays(date, 1)) count++;
+  return count;
+}
+
+// 시간표 순서: 일차 -> 방문시간 -> 방문 항목 ID
+function mockSortVisits(list: MockVisit[]): void {
+  list.sort((a, b) => a.dayNo - b.dayNo || a.startTime.localeCompare(b.startTime) || a.visitId - b.visitId);
+}
+
+function mockTimetable(tripId: number): TimetableResponse {
+  const trip = mockTrips().find((t) => t.tripId === tripId);
+  const visits = mockVisitList(tripId);
+  mockSortVisits(visits);
+  const candidates = mockCandidateList(tripId);
+  const days = [];
+  for (let date = trip!.startDate, dayNo = 1; date <= trip!.endDate; date = addDays(date, 1), dayNo++) {
+    const no = dayNo;
+    days.push({
+      dayNo: no,
+      date,
+      visits: visits
+        .filter((v) => v.dayNo === no)
+        .map((v) => {
+          const c = candidates.find((candidate) => candidate.candidateId === v.candidateId)!;
+          return {
+            ...v,
+            memo: v.memo ? { ...v.memo } : null,
+            place: {
+              provider: c.provider, placeId: c.placeId, placeName: c.placeName, address: c.address,
+              lat: c.lat, lng: c.lng, category: c.category, required: c.required,
+            },
+          };
+        }),
+    });
+  }
+  return { tripId, days };
+}
+
+export async function mockGetTimetable(tripId: number): Promise<TimetableResponse> {
+  await wait(500);
+  return mockTimetable(tripId);
+}
+
+const MOCK_STAY: Partial<Record<NonNullable<CandidateResponse['category']>, number>> = {
+  ATTRACTION: 180, FOOD: 90, CAFE: 60, SHOPPING: 90, ETC: 60,
+};
+const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+const toHhMm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+const isStartTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value) && toMinutes(value) % 5 === 0;
+const isStay = (value: number) => Number.isInteger(value) && value >= 10 && value <= 720 && value % 5 === 0;
+
+/** 서버 ScheduleSaveService와 같은 규칙을 간단히 흉내 낸다(하나라도 오류면 아무것도 저장하지 않음) */
+export async function mockSaveSchedule(tripId: number, request: ScheduleSaveRequest): Promise<TimetableResponse> {
+  await wait(500);
+  const trip = mockTrips().find((t) => t.tripId === tripId);
+  if (!trip) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  if (trip.myRole === 'VIEWER') {
+    throw new ApiError(403, 'SCHEDULE_EDIT_PERMISSION_CHANGED', [], '편집 권한이 바뀌어 저장할 수 없어요.');
+  }
+  const candidates = mockCandidateList(tripId);
+  const dayCount = mockDayCount(tripId);
+  const work = mockVisitList(tripId).map((v) => ({ ...v, memo: v.memo ? { ...v.memo } : null }));
+  const invalid: { field: string; message: string }[] = [];
+  const pinned: { field: string; message: string }[] = [];
+  const touched = new Map<MockVisit, string>();
+
+  request.changes.forEach((change, index) => {
+    const field = `changes[${index}]`;
+    if (change.type === 'ADD') {
+      const candidate = candidates.find((c) => c.candidateId === change.candidateId);
+      if (!candidate || change.dayNo < 1 || change.dayNo > dayCount) {
+        invalid.push({ field, message: '입력값을 확인해 주세요.' });
+        return;
+      }
+      const sameDay = work.filter((v) => v.dayNo === change.dayNo);
+      mockSortVisits(sameDay);
+      const last = sameDay[sameDay.length - 1];
+      const end = last ? Math.ceil((toMinutes(last.startTime) + last.stayMinutes) / 5) * 5 : toMinutes('09:00');
+      const category = candidate.provider === 'GOOGLE' ? MOCK_GOOGLE_NAMES[candidate.placeId]?.category : candidate.category;
+      const visit: MockVisit = {
+        visitId: ++mockVisitSeq,
+        candidateId: candidate.candidateId,
+        dayNo: change.dayNo,
+        startTime: change.startTime ?? toHhMm(Math.min(end, toMinutes('23:55'))),
+        stayMinutes: change.stayMinutes ?? (category ? (MOCK_STAY[category] ?? 30) : 30),
+        pinType: 'NONE',
+        version: 1,
+        memo: null,
+      };
+      work.push(visit);
+      touched.set(visit, field);
+      return;
+    }
+    const visit = work.find((v) => v.visitId === change.visitId);
+    if (!visit) throw new ApiError(409, 'VISIT_ALREADY_DELETED', [], '이미 삭제된 일정이라 저장할 수 없어요.');
+    if (change.type === 'DELETE') {
+      if (visit.pinType !== 'NONE') {
+        pinned.push({ field, message: '고정을 해제한 뒤 삭제할 수 있어요.' });
+        return;
+      }
+      work.splice(work.indexOf(visit), 1);
+      return;
+    }
+    if (change.type === 'MEMO_SAVE' || change.type === 'MEMO_DELETE') {
+      const content = change.type === 'MEMO_SAVE' ? change.content : '';
+      if ([...content].length > 1000) {
+        invalid.push({ field, message: '입력값을 확인해 주세요.' });
+        return;
+      }
+      visit.memo = content.trim() === ''
+        ? null
+        : { content, updatedBy: 1, updatedAt: new Date().toISOString().slice(0, 19), version: (visit.memo?.version ?? 0) + 1 };
+      return;
+    }
+    // UPDATE
+    const dayNo = change.dayNo ?? visit.dayNo;
+    const startTime = change.startTime ?? visit.startTime;
+    const stayMinutes = change.stayMinutes ?? visit.stayMinutes;
+    const dayChanged = dayNo !== visit.dayNo;
+    const timeChanged = startTime !== visit.startTime || stayMinutes !== visit.stayMinutes;
+    if (!change.releasePin && ((visit.pinType === 'TIME' && (dayChanged || timeChanged)) || (visit.pinType === 'DATE' && dayChanged))) {
+      pinned.push({ field, message: '고정을 풀어야 바꿀 수 있어요.' });
+      return;
+    }
+    if (dayNo < 1 || dayNo > dayCount) {
+      invalid.push({ field, message: '입력값을 확인해 주세요.' });
+      return;
+    }
+    if (!isStartTime(startTime)) {
+      invalid.push({ field, message: '방문시간은 5분 단위로 입력해 주세요.' });
+      return;
+    }
+    if (!isStay(stayMinutes)) {
+      invalid.push({ field, message: '체류시간은 10분~720분 사이로 입력해 주세요.' });
+      return;
+    }
+    Object.assign(visit, {
+      dayNo,
+      startTime,
+      stayMinutes,
+      pinType: change.pinType ?? (change.releasePin ? 'NONE' : visit.pinType),
+      version: visit.version + 1,
+    });
+    touched.set(visit, field);
+  });
+
+  // 하루 최대 25개
+  touched.forEach((field, visit) => {
+    if (work.includes(visit) && work.filter((v) => v.dayNo === visit.dayNo).length > 25) {
+      invalid.push({ field, message: '그날은 이미 25개의 일정이 있어요.' });
+    }
+  });
+  if (pinned.length > 0) {
+    throw new ApiError(409, 'VISIT_PINNED', pinned, '다른 참여자가 고정한 일정이 있어 저장하지 못했어요. 표시된 일정을 확인해 주세요.');
+  }
+  if (invalid.length > 0) {
+    throw new ApiError(400, 'SCHEDULE_INVALID', invalid, '확인이 필요한 일정이 n개 있어요. 아무 변경도 저장되지 않았어요.');
+  }
+  mockVisits.set(tripId, work);
+  return mockTimetable(tripId);
 }
