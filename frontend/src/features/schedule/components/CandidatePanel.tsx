@@ -1,0 +1,423 @@
+/*
+ * B-06 후보 탭 (PLC-05-01 후보 추가·삭제, PLC-05-02 목록·배치 상태, PLC-05-03 필수 방문). 주소: /trips/:tripId/candidates
+ * 왼쪽 40%: C의 장소 검색창(PLC-01-01) + 후보 목록 / 오른쪽 60%: C의 지도(MapView)
+ * - 검색창에 입력하기 전에는 후보 목록, 입력하면 C의 검색 결과, X를 누르면 다시 후보 목록
+ * - 검색 결과 카드의 [후보에 추가](PLC-01-03, 소유자·편집 참여자만). 이미 후보면 "후보에 있음"
+ * - 필터 [전체] [일정 없음] [필수 방문], 일정에 없는 후보가 있으면 필터 아래 안내 문구, 그 카드에는 "일정 없음" 글씨
+ * - 구글 장소(해외)는 이름을 저장하지 않아 보이는 카드만 장소 정보를 받는다(11/30 결정). 국내(카카오)는 바로 보임
+ * - 다른 참여자가 후보·일정·기간을 바꾸거나 끊겼다 다시 붙으면 목록을 다시 받는다(COL-06-01)
+ * TODO(A·E에 요청): [내 보관함에서 불러오기](PLC-05-01, SavedPlaceService) / 검색 결과 하트(즐겨찾기, PLC-04-01)
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useOutletContext } from 'react-router';
+import { ApiError } from '../../../shared/api/client';
+import { Button } from '../../../shared/components/Button';
+import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
+import { EmptyState } from '../../../shared/components/EmptyState';
+import { Loading } from '../../../shared/components/Loading';
+import { useToast } from '../../../shared/hooks/useToast';
+import { useTripChanges, useTripRejoined } from '../../collab/hooks/useTripSync';
+import { placeKey } from '../../place/api/placeApi';
+import type { PlaceSearchItem } from '../../place/api/placeApi';
+import { MapView } from '../../place/components/MapView';
+import type { MapPin } from '../../place/components/MapView';
+import { PlaceSearch } from '../../place/components/PlaceSearch';
+import { USE_MOCK } from '../../trip/api/tripApi';
+import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
+import {
+  addCandidate,
+  deleteCandidate,
+  getCandidatePlaces,
+  getCandidates,
+  MAX_PLACE_LOOKUP,
+  setCandidateRequired,
+} from '../api/scheduleApi';
+import type { CandidateResponse } from '../api/scheduleApi';
+import type { TripDetailOutletContext } from '../pages/TripDetailPage';
+import { CandidateItem } from './CandidateItem';
+import type { PlaceLoad } from './CandidateItem';
+import './CandidatePanel.css';
+
+// 안내 문구 (기능정의서 PLC-05-01·02·03 그대로)
+const MSG_EMPTY = '아직 후보가 없어요. 장소를 검색해 추가해 보세요.';
+const MSG_LOAD_FAILED = '후보를 불러오지 못했어요.';
+const MSG_UNSCHEDULED = '후보 중에 일정에 없는 장소가 있습니다.';
+const MSG_DELETE_CONFIRM = '후보에서 삭제할까요?';
+const MSG_DELETE_REQUIRED = '필수 방문으로 표시된 장소예요.'; // 필수 방문 후보면 확인 창 맨 앞에 한 줄
+const MSG_REQUIRED_FAILED = '바꾸지 못했어요. 다시 시도해 주세요.';
+
+type Filter = 'ALL' | 'UNSCHEDULED' | 'REQUIRED';
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: 'ALL', label: '전체' },
+  { value: 'UNSCHEDULED', label: '일정 없음' },
+  { value: 'REQUIRED', label: '필수 방문' },
+];
+
+type ListState = { status: 'loading' } | { status: 'error' } | { status: 'done'; items: CandidateResponse[] };
+
+export function CandidatePanel() {
+  const { trip } = useOutletContext<TripDetailOutletContext>();
+  const tripId = trip.tripId;
+  const canEdit = trip.myRole === 'OWNER' || trip.myRole === 'EDITOR';
+  const toast = useToast();
+  const location = useLocation();
+  // 일정 탭 빈 날짜의 [후보에서 장소 추가하기]로 왔을 때만 검색창에 바로 커서 (11/30 C와 정함)
+  const focusSearch = (location.state as { focusSearch?: boolean } | null)?.focusSearch === true;
+
+  const [state, setState] = useState<ListState>({ status: 'loading' });
+  const [reloadKey, setReloadKey] = useState(0);
+  const [filter, setFilter] = useState<Filter>('ALL');
+  const [results, setResults] = useState<PlaceSearchItem[] | null>(null); // null = 후보 목록을 보여 줌
+  const [highlightedId, setHighlightedId] = useState<number | string | null>(null);
+  const [adding, setAdding] = useState<Set<string>>(new Set()); // [후보에 추가] 처리 중인 장소 키
+  const [deleteTarget, setDeleteTarget] = useState<CandidateResponse | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // ===== 후보 목록 =====
+  useEffect(() => {
+    let ignore = false;
+    getCandidates(tripId)
+      .then((items) => {
+        if (!ignore) setState({ status: 'done', items });
+      })
+      .catch((error: unknown) => {
+        if (ignore || (error instanceof ApiError && error.status === 401)) return;
+        setState({ status: 'error' });
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [tripId, reloadKey]);
+
+  // 조용히 다시 받기 (빈 카드 없이). 다른 참여자 변경·다시 연결·일부 실패 뒤
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+  const syncEnabled = !USE_MOCK || MOCK_SYNC_PREVIEW;
+  useTripChanges(
+    tripId,
+    (message) => {
+      // 후보 추가·삭제·별, 일정 추가·삭제(배치 상태), 기간 변경(일정 비움)
+      if (message.changeType === 'CANDIDATE' || message.changeType === 'VISIT' || message.changeType === 'TRIP_PERIOD') reload();
+    },
+    syncEnabled,
+  );
+  useTripRejoined(tripId, reload, syncEnabled);
+
+  const items = useMemo(() => (state.status === 'done' ? state.items : []), [state]);
+
+  // ===== 구글 장소: 보이는 카드만 장소 정보 받기 =====
+  const [placeLoads, setPlaceLoads] = useState<Map<number, PlaceLoad>>(new Map());
+  const pending = useRef<Set<number>>(new Set());
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 화면에 들어온 카드를 잠깐 모았다가 한 번에 요청 (스크롤 중 한 장씩 따로 부르지 않게)
+  const requestPlaces = useCallback(
+    (candidateIds: number[]) => {
+      candidateIds.forEach((id) => pending.current.add(id));
+      setPlaceLoads((prev) => {
+        const next = new Map(prev);
+        candidateIds.forEach((id) => next.set(id, { status: 'loading' }));
+        return next;
+      });
+      if (timer.current !== null) return;
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        const ids = [...pending.current].slice(0, MAX_PLACE_LOOKUP);
+        ids.forEach((id) => pending.current.delete(id));
+        getCandidatePlaces(tripId, ids)
+          .then((places) => {
+            setPlaceLoads((prev) => {
+              const next = new Map(prev);
+              ids.forEach((id) => {
+                const place = places.find((p) => p.candidateId === id);
+                // 이름이 비어 있으면 구글에서 받아 오지 못한 것 -> 그 카드만 실패 표시
+                next.set(id, place && place.placeName ? { status: 'loaded', place } : { status: 'failed' });
+              });
+              return next;
+            });
+          })
+          .catch(() => {
+            setPlaceLoads((prev) => {
+              const next = new Map(prev);
+              ids.forEach((id) => next.set(id, { status: 'failed' }));
+              return next;
+            });
+          });
+      }, 100);
+    },
+    [tripId],
+  );
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  // ===== 필터·안내 =====
+  const shownItems = items.filter((c) =>
+    filter === 'UNSCHEDULED' ? !c.scheduled : filter === 'REQUIRED' ? c.required : true,
+  );
+  const hasUnscheduled = items.some((c) => !c.scheduled);
+  const candidateKeys = useMemo(() => new Set(items.map((c) => placeKey(c))), [items]);
+
+  // ===== PLC-05-01 [후보에 추가] (검색 결과 카드) =====
+  const add = async (item: PlaceSearchItem) => {
+    const { place } = item;
+    if (place.provider === 'ADDRESS' || place.placeId === null || place.lat === null || place.lng === null) return;
+    const key = placeKey(place);
+    setAdding((prev) => new Set(prev).add(key));
+    try {
+      const created = await addCandidate(tripId, {
+        provider: place.provider,
+        placeId: place.placeId,
+        placeName: place.placeName,
+        address: place.address,
+        lat: place.lat,
+        lng: place.lng,
+        category: place.category,
+      });
+      // 새 후보는 맨 위. 구글 장소는 저장하지 않아 이름이 없으니 검색 결과 값을 그대로 보여 준다
+      if (created.provider === 'GOOGLE') {
+        setPlaceLoads((prev) =>
+          new Map(prev).set(created.candidateId, {
+            status: 'loaded',
+            place: { ...created, placeName: place.placeName, address: place.address, category: place.category },
+          }),
+        );
+      }
+      setState((prev) => (prev.status === 'done' ? { status: 'done', items: [created, ...prev.items] } : prev));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return;
+      // 중복·개수 초과·권한 없음은 서버 문구 그대로 (기능정의서 PLC-05-01)
+      if (error instanceof ApiError && error.message) toast.show({ message: error.message, type: 'error' });
+      if (error instanceof ApiError && error.code === 'CANDIDATE_DUPLICATE') reload(); // 그사이 다른 참여자가 추가
+    } finally {
+      setAdding((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+    }
+  };
+
+  // 검색 결과 카드 오른쪽 버튼 (소유자·편집 참여자만)
+  const renderActions = (item: PlaceSearchItem) => {
+    const key = placeKey(item.place);
+    if (candidateKeys.has(key)) {
+      return (
+        <span className="candidate-tab__in-list">
+          <CheckIcon filled />
+          후보에 있음
+        </span>
+      );
+    }
+    // 장소 ID·장소명·좌표가 없으면 넘길 수 없음 (PLC-01-03 '넘기기 전 필수값 확인')
+    const incomplete = !item.place.placeId || !item.place.placeName || item.place.lat === null || item.place.lng === null;
+    return (
+      <Button
+        variant="secondary"
+        disabled={incomplete}
+        loading={adding.has(key)}
+        loadingText="추가 중..."
+        onClick={() => void add(item)}
+      >
+        <CheckIcon filled={false} />
+        후보에 추가
+      </Button>
+    );
+  };
+
+  // ===== PLC-05-03 별 (누르면 화면 먼저 바꾸고, 실패하면 되돌림) =====
+  const toggleRequired = async (candidate: CandidateResponse) => {
+    const next = !candidate.required;
+    const apply = (required: boolean) =>
+      setState((prev) =>
+        prev.status === 'done'
+          ? {
+              status: 'done',
+              items: prev.items.map((c) => (c.candidateId === candidate.candidateId ? { ...c, required } : c)),
+            }
+          : prev,
+      );
+    apply(next);
+    try {
+      await setCandidateRequired(tripId, candidate.candidateId, next);
+    } catch (error) {
+      apply(!next);
+      if (error instanceof ApiError && error.status === 401) return;
+      const message = error instanceof ApiError && error.code === 'EDIT_PERMISSION_DENIED' ? error.message : MSG_REQUIRED_FAILED;
+      toast.show({ message, type: 'error' });
+    }
+  };
+
+  // ===== PLC-05-01 [후보에서 삭제] =====
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleting(true);
+    try {
+      await deleteCandidate(tripId, target.candidateId);
+      setState((prev) =>
+        prev.status === 'done' ? { status: 'done', items: prev.items.filter((c) => c.candidateId !== target.candidateId) } : prev,
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return;
+      if (error instanceof ApiError && error.code === 'RESOURCE_NOT_ACCESSIBLE') {
+        reload(); // 그사이 다른 참여자가 지움 -> 목록에서 빠진다
+      } else if (error instanceof ApiError && error.message) {
+        toast.show({ message: error.message, type: 'error' }); // 시간표에 있음·권한 없음
+      }
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
+    }
+  };
+
+  // ===== 지도 핀 (검색 중이면 검색 결과, 아니면 지금 필터의 후보) =====
+  const pins: MapPin[] =
+    results !== null
+      ? results.map((item) => {
+          const key = placeKey(item.place);
+          const candidate = items.find((c) => placeKey(c) === key);
+          return {
+            kind: 'PLACE',
+            id: key,
+            placeName: item.place.placeName ?? '',
+            lat: item.place.lat,
+            lng: item.place.lng,
+            mark: candidate ? (candidate.required ? 'REQUIRED' : 'CANDIDATE') : 'NONE',
+          };
+        })
+      : shownItems.map((c) => {
+          const load = placeLoads.get(c.candidateId);
+          return {
+            kind: 'PLACE',
+            id: c.candidateId,
+            placeName: (load?.status === 'loaded' ? load.place.placeName : c.placeName) ?? '',
+            lat: c.lat,
+            lng: c.lng,
+            mark: c.required ? 'REQUIRED' : 'CANDIDATE', // 후보는 체크, 필수 방문은 별 (PLC-05-02)
+          };
+        });
+
+  return (
+    <div className="candidate-tab">
+      <div className="candidate-tab__list">
+        <PlaceSearch
+          tripId={tripId}
+          autoFocus={focusSearch}
+          onResultsChange={setResults}
+          renderActions={canEdit ? renderActions : undefined}
+          highlightedKey={typeof highlightedId === 'string' ? highlightedId : null}
+        />
+
+        {results === null && (
+          <>
+            <div className="candidate-tab__filters" role="group" aria-label="후보 필터">
+              {FILTERS.map((f) => (
+                <button
+                  key={f.value}
+                  type="button"
+                  className={`candidate-tab__filter${filter === f.value ? ' is-active' : ''}`}
+                  aria-pressed={filter === f.value}
+                  onClick={() => setFilter(f.value)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            {state.status === 'done' && hasUnscheduled && <p className="candidate-tab__notice">{MSG_UNSCHEDULED}</p>}
+
+            {/* 불러오는 중: 빈 카드 3개, 스피너 없음 */}
+            {state.status === 'loading' && <Loading count={3} />}
+            {state.status === 'error' && (
+              <EmptyState
+                message={MSG_LOAD_FAILED}
+                action={
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setState({ status: 'loading' });
+                      reload();
+                    }}
+                  >
+                    다시 시도
+                  </Button>
+                }
+              />
+            )}
+            {state.status === 'done' && items.length === 0 && <EmptyState message={MSG_EMPTY} />}
+
+            {shownItems.length > 0 && (
+              <ul className="candidate-tab__items">
+                {shownItems.map((candidate) => (
+                  <CandidateItem
+                    key={candidate.candidateId}
+                    candidate={candidate}
+                    placeLoad={placeLoads.get(candidate.candidateId)}
+                    canEdit={canEdit}
+                    highlighted={highlightedId === candidate.candidateId}
+                    onSelect={() => setHighlightedId(candidate.candidateId)}
+                    onVisible={() => requestPlaces([candidate.candidateId])}
+                    onRetry={() => requestPlaces([candidate.candidateId])}
+                    onToggleRequired={() => void toggleRequired(candidate)}
+                    onDelete={() => setDeleteTarget(candidate)}
+                  />
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
+
+      <div className="candidate-tab__map">
+        <MapView
+          provider={trip.city.mapProvider}
+          mode="EDIT"
+          center={{ lat: trip.city.centerLat, lng: trip.city.centerLng }}
+          pins={pins}
+          selectedDay="ALL"
+          highlightedId={highlightedId}
+          onPinClick={setHighlightedId}
+        />
+      </div>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        message={
+          deleteTarget?.required ? (
+            <>
+              {MSG_DELETE_REQUIRED}
+              <br />
+              {MSG_DELETE_CONFIRM}
+            </>
+          ) : (
+            MSG_DELETE_CONFIRM
+          )
+        }
+        confirmLabel="삭제"
+        confirmLoading={deleting}
+        confirmLoadingText="삭제 중..."
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+}
+
+// [후보에 추가] 앞 빈 체크 / "후보에 있음" 앞 채운 체크 (PLC-01-03, 11/13 결정)
+function CheckIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg className="candidate-tab__check" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="6.5" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.3" />
+      <path
+        d="m5 8.2 2 2 4-4.2"
+        fill="none"
+        stroke={filled ? 'var(--color-bg)' : 'currentColor'}
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

@@ -20,6 +20,9 @@ import PostDetailPage from '../features/community/pages/PostDetailPage';
 import { EmptyState } from '../shared/components/EmptyState';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { OAuthCallbackPage } from '../features/auth/pages/OAuthCallbackPage';
+import { PasswordChangePage } from '../features/auth/pages/PasswordChangePage';
+import { PasswordFindPage } from '../features/auth/pages/PasswordFindPage';
+import { PasswordResetPage } from '../features/auth/pages/PasswordResetPage';
 import { SignupPage } from '../features/auth/pages/SignupPage';
 import { SocialSignupPage } from '../features/auth/pages/SocialSignupPage';
 import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
@@ -27,6 +30,7 @@ import { TripListPage } from '../features/trip/pages/TripListPage';
 import { MainPage } from '../features/trip/pages/MainPage';
 import { TrashPage } from '../features/trip/pages/TrashPage';
 import { TripDetailPage } from '../features/schedule/pages/TripDetailPage';
+import { CandidatePanel } from '../features/schedule/components/CandidatePanel';
 import { AdminLayout } from './layouts/AdminLayout';
 import { MainLayout } from './layouts/MainLayout';
 import type { MainLayoutHandle } from './layouts/MainLayout';
@@ -52,8 +56,8 @@ const router = createBrowserRouter([
       { path: 'login', element: <LoginPage /> },
       { path: 'signup', element: <SignupPage /> },
       { path: 'signup/social', element: <SocialSignupPage /> },
-      { path: 'password/find', element: <RoutePlaceholder screen="A-04" title="비밀번호 찾기" pageFile="auth/pages/PasswordFindPage.tsx" part="A" /> },
-      { path: 'password/reset', element: <RoutePlaceholder screen="A-05" title="새 비밀번호 설정" pageFile="auth/pages/PasswordResetPage.tsx" part="A" /> },
+      { path: 'password/find', element: <PasswordFindPage /> },
+      { path: 'password/reset', element: <PasswordResetPage /> },
       { path: 'invite/:token', element: <RoutePlaceholder screen="A-11·12" title="초대 참여" pageFile="participant/pages/InviteJoinPage.tsx" part="A" /> },
       { path: 'trips', element: <TripListPage /> },
       { path: 'trips/new', element: <TripCreatePage /> },
@@ -64,7 +68,7 @@ const router = createBrowserRouter([
         path: 'trips/:tripId',
         element: <TripDetailPage />,
         children: [
-          { path: 'candidates', element: <RoutePlaceholder screen="B-06" title="후보 탭" pageFile="schedule/components/CandidatePanel.tsx" part="B" /> },
+          { path: 'candidates', element: <CandidatePanel /> },
           { path: 'budget', element: <BudgetPage /> },
           { path: 'checklist', element: <RoutePlaceholder screen="E-02" title="체크리스트 탭" pageFile="checklist/components/ChecklistPanel.tsx" part="A(원래 E)" /> },
         ],
@@ -77,7 +81,7 @@ const router = createBrowserRouter([
         handle: { sideMenu: 'mypage' } satisfies MainLayoutHandle,
         children: [
           { index: true, element: <RoutePlaceholder screen="A-06·07" title="내 정보" pageFile="member/pages/MyPage.tsx" part="A" /> },
-          { path: 'password', element: <RoutePlaceholder screen="A-08" title="비밀번호 변경" pageFile="auth/pages/PasswordChangePage.tsx" part="A" /> },
+          { path: 'password', element: <PasswordChangePage /> },
           { path: 'withdrawal', element: <RoutePlaceholder screen="A-09" title="회원 탈퇴" pageFile="member/pages/WithdrawalPage.tsx" part="A" /> },
           { path: 'saved-places', element: <RoutePlaceholder screen="E-01" title="내 보관함" pageFile="savedplace/pages/SavedPlacePage.tsx" part="A(원래 E)" /> },
           { path: 'bookmarks', element: <MyBookmarksPage /> },

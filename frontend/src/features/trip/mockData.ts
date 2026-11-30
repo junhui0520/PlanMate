@@ -35,6 +35,7 @@ import { ApiError } from '../../shared/api/client';
 import type { PageResponse } from '../../shared/api/client';
 import { addDays, todayIn } from '../../shared/utils/date';
 import type { ShareState } from '../community/api/communityApi';
+import type { CandidateAddRequest, CandidateResponse } from '../schedule/api/scheduleApi';
 import type {
   CityResponse,
   CitySearchResponse,
@@ -229,7 +230,7 @@ export async function mockGetTripDetail(tripId: number): Promise<TripDetailRespo
   };
 }
 
-// TRP-03-01·03 공통: 조회 참여자면 403
+// TRP-03-01·03, PLC-05 공통: 조회 참여자면 403
 function mockRequireEditor(tripId: number): void {
   const trip = mockTrips().find((t) => t.tripId === tripId);
   if (!trip) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
@@ -362,4 +363,98 @@ export async function mockGetMain(): Promise<MainResponse> {
       checklistTotal: null,
     },
   };
+}
+
+// ===== PLC-05 공동 후보 (가짜) =====
+// 제주(3, 소유자·카카오): 이름이 저장돼 있음 / 도쿄(2, 편집·구글): 이름이 비어 있어 보이는 카드만 다시 받음
+// 부산(1, 조회·카카오): 조회 참여자 화면 확인용. 구글 장소 ID에 "fail"이 있으면 다시 받기 실패
+let mockCandidateSeq = 400;
+const mockCandidates = new Map<number, CandidateResponse[]>([
+  [3, [
+    { candidateId: 303, provider: 'KAKAO', placeId: 'kakao-303', placeName: '동문재래시장', address: '제주 제주시 관덕로14길 20', lat: 33.5118, lng: 126.5283, category: 'FOOD', required: false, addedBy: 1, scheduled: false },
+    { candidateId: 302, provider: 'KAKAO', placeId: 'kakao-302', placeName: '우도', address: '제주 제주시 우도면', lat: 33.5064, lng: 126.9543, category: 'ATTRACTION', required: false, addedBy: 2, scheduled: true },
+    { candidateId: 301, provider: 'KAKAO', placeId: 'kakao-301', placeName: '성산일출봉', address: '제주 서귀포시 성산읍 성산리 1', lat: 33.4581, lng: 126.9426, category: 'ATTRACTION', required: true, addedBy: 1, scheduled: false },
+  ]],
+  [2, [
+    { candidateId: 203, provider: 'GOOGLE', placeId: 'ChIJ-fail-203', placeName: null, address: null, lat: 35.6595, lng: 139.7005, category: null, required: false, addedBy: 1, scheduled: false },
+    { candidateId: 202, provider: 'GOOGLE', placeId: 'ChIJ-202', placeName: null, address: null, lat: 35.6586, lng: 139.7454, category: null, required: true, addedBy: 2, scheduled: true },
+    { candidateId: 201, provider: 'GOOGLE', placeId: 'ChIJ-201', placeName: null, address: null, lat: 35.7148, lng: 139.7967, category: null, required: false, addedBy: 1, scheduled: false },
+  ]],
+  [1, [
+    { candidateId: 101, provider: 'KAKAO', placeId: 'kakao-101', placeName: '해운대해수욕장', address: '부산 해운대구 우동', lat: 35.1587, lng: 129.1604, category: 'ATTRACTION', required: true, addedBy: 1, scheduled: true },
+  ]],
+]);
+// 구글에서 "다시 받은" 이름 (가짜)
+const MOCK_GOOGLE_NAMES: Record<string, { placeName: string; address: string; category: CandidateResponse['category'] }> = {
+  'ChIJ-201': { placeName: '센소지', address: '2 Chome-3-1 Asakusa, Taito City, Tokyo', category: 'ATTRACTION' },
+  'ChIJ-202': { placeName: '도쿄 타워', address: '4 Chome-2-8 Shibakoen, Minato City, Tokyo', category: 'ATTRACTION' },
+};
+
+function mockCandidateList(tripId: number): CandidateResponse[] {
+  if (!mockTrips().some((t) => t.tripId === tripId)) {
+    throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  }
+  const list = mockCandidates.get(tripId) ?? [];
+  mockCandidates.set(tripId, list);
+  return list;
+}
+
+export async function mockGetCandidates(tripId: number): Promise<CandidateResponse[]> {
+  await wait(500);
+  return mockCandidateList(tripId).map((c) => ({ ...c }));
+}
+
+export async function mockGetCandidatePlaces(tripId: number, candidateIds: number[]): Promise<CandidateResponse[]> {
+  await wait(700);
+  const list = mockCandidateList(tripId);
+  return candidateIds
+    .map((id) => list.find((c) => c.candidateId === id))
+    .filter((c): c is CandidateResponse => c !== undefined)
+    .map((c) => (c.provider === 'GOOGLE' ? { ...c, ...MOCK_GOOGLE_NAMES[c.placeId] } : { ...c }));
+}
+
+export async function mockAddCandidate(tripId: number, request: CandidateAddRequest): Promise<CandidateResponse> {
+  await wait(500);
+  mockRequireEditor(tripId);
+  const list = mockCandidateList(tripId);
+  if (list.some((c) => c.provider === request.provider && c.placeId === request.placeId)) {
+    throw new ApiError(409, 'CANDIDATE_DUPLICATE', [], '이미 이 여행 후보에 있는 장소예요.');
+  }
+  if (list.length >= 100) throw new ApiError(409, 'CANDIDATE_LIMIT_EXCEEDED', [], '후보는 최대 100개까지 추가할 수 있어요.');
+  const google = request.provider === 'GOOGLE';
+  const created: CandidateResponse = {
+    candidateId: ++mockCandidateSeq,
+    provider: request.provider,
+    placeId: request.placeId,
+    placeName: google ? null : request.placeName,
+    address: google ? null : request.address,
+    lat: request.lat,
+    lng: request.lng,
+    category: google ? null : request.category,
+    required: false,
+    addedBy: 1,
+    scheduled: false,
+  };
+  list.unshift(created);
+  return { ...created };
+}
+
+export async function mockDeleteCandidate(tripId: number, candidateId: number): Promise<void> {
+  await wait(500);
+  mockRequireEditor(tripId);
+  const list = mockCandidateList(tripId);
+  const index = list.findIndex((c) => c.candidateId === candidateId);
+  if (index < 0) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  if (list[index].scheduled) {
+    throw new ApiError(409, 'CANDIDATE_IN_SCHEDULE', [], '이 장소의 일정이 시간표에 있어서 후보에서 삭제할 수 없어요. 시간표에서 일정을 먼저 삭제해 주세요.');
+  }
+  list.splice(index, 1);
+}
+
+export async function mockSetCandidateRequired(tripId: number, candidateId: number, required: boolean): Promise<void> {
+  await wait(400);
+  mockRequireEditor(tripId);
+  const candidate = mockCandidateList(tripId).find((c) => c.candidateId === candidateId);
+  if (!candidate) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  candidate.required = required;
 }
