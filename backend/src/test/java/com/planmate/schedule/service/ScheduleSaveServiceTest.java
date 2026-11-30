@@ -12,9 +12,8 @@ import com.planmate.common.security.TripAccessChecker;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.place.dto.PlaceResponse.Category;
 import com.planmate.place.service.PlaceDetailService;
-import com.planmate.schedule.dto.ScheduleChange;
-import com.planmate.schedule.dto.ScheduleChange.Type;
-import com.planmate.schedule.dto.ScheduleResponse;
+import com.planmate.schedule.dto.ScheduleSaveRequest.Change.Type;
+import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.dto.ScheduleSaveRequest;
 import com.planmate.schedule.entity.TripCandidate;
 import com.planmate.schedule.entity.Visit;
@@ -97,7 +96,7 @@ class ScheduleSaveServiceTest {
     @InjectMocks
     private ScheduleSaveService scheduleSaveService;
 
-    private final ScheduleResponse latest = new ScheduleResponse(TRIP_ID, List.of());
+    private final TimetableResponse latest = new TimetableResponse(TRIP_ID, List.of());
     private final TripCandidate tower = kakao(301L, "ATTRACTION");   // 관광명소 180분
     private final TripCandidate cafe = kakao(302L, "CAFE");          // 카페 60분
     private final TripCandidate airport = kakao(303L, "TRANSPORT");  // 권장값 없음 -> 30분
@@ -128,7 +127,7 @@ class ScheduleSaveServiceTest {
 
     @Test
     void 일정이_없는_날에_추가하면_09시_권장_체류시간으로_저장하고_최신_시간표를_돌려준다() {
-        ScheduleResponse res = save(add(301L, 1));
+        TimetableResponse res = save(add(301L, 1));
 
         Visit visit = savedVisits().getFirst();
         assertThat(visit.getDayNo()).isEqualTo(1);
@@ -201,7 +200,7 @@ class ScheduleSaveServiceTest {
 
     @Test
     void 시간을_보내면_그_값으로_추가하고_구글을_부르지_않는다() {
-        save(new ScheduleChange(Type.ADD, null, 304L, 3, "14:05", 45, null, null, null));
+        save(new ScheduleSaveRequest.Change(Type.ADD, null, 304L, 3, "14:05", 45, null, null, null));
 
         Visit visit = savedVisits().getFirst();
         assertThat(visit.getStartTime()).isEqualTo("14:05");
@@ -223,10 +222,10 @@ class ScheduleSaveServiceTest {
     @Test
     void 방문시간이_5분_단위가_아니거나_체류시간이_범위_밖이면_항목별_문구() {
         assertInvalid(List.of(
-                        new ScheduleChange(Type.ADD, null, 301L, 1, "10:03", 60, null, null, null),
-                        new ScheduleChange(Type.ADD, null, 301L, 1, "25:00", 60, null, null, null),
-                        new ScheduleChange(Type.ADD, null, 301L, 1, "10:00", 800, null, null, null),
-                        new ScheduleChange(Type.ADD, null, 301L, 1, "10:00", 7, null, null, null)),
+                        new ScheduleSaveRequest.Change(Type.ADD, null, 301L, 1, "10:03", 60, null, null, null),
+                        new ScheduleSaveRequest.Change(Type.ADD, null, 301L, 1, "25:00", 60, null, null, null),
+                        new ScheduleSaveRequest.Change(Type.ADD, null, 301L, 1, "10:00", 800, null, null, null),
+                        new ScheduleSaveRequest.Change(Type.ADD, null, 301L, 1, "10:00", 7, null, null, null)),
                 List.of(new FieldErrorData("changes[0]", "방문시간은 5분 단위로 입력해 주세요."),
                         new FieldErrorData("changes[1]", "방문시간은 5분 단위로 입력해 주세요."),
                         new FieldErrorData("changes[2]", "체류시간은 10분~720분 사이로 입력해 주세요."),
@@ -247,7 +246,7 @@ class ScheduleSaveServiceTest {
         Visit target = visit(11L, 301L, 1, "10:00", 60);
         givenVisits(target, visit(12L, 302L, 1, "11:00", 60));
 
-        save(new ScheduleChange(Type.UPDATE, 11L, null, null, "11:30", null, null, null, null)); // 드래그: 방문시간만
+        save(new ScheduleSaveRequest.Change(Type.UPDATE, 11L, null, null, "11:30", null, null, null, null)); // 드래그: 방문시간만
 
         assertThat(target.getStartTime()).isEqualTo("11:30");
         assertThat(target.getStayMinutes()).isEqualTo(60);
@@ -263,7 +262,7 @@ class ScheduleSaveServiceTest {
         Visit other = visit(12L, 302L, 2, "10:30", 60);
         givenVisits(target, other);
 
-        save(new ScheduleChange(Type.UPDATE, 11L, null, 2, "10:00", 120, null, null, null)); // 겹쳐도 저장(경고만)
+        save(new ScheduleSaveRequest.Change(Type.UPDATE, 11L, null, 2, "10:00", 120, null, null, null)); // 겹쳐도 저장(경고만)
 
         assertThat(target.getDayNo()).isEqualTo(2);
         assertThat(target.getStayMinutes()).isEqualTo(120);
@@ -273,7 +272,7 @@ class ScheduleSaveServiceTest {
 
     @Test
     void 이미_삭제된_일정을_저장하면_오류() {
-        assertThatThrownBy(() -> save(new ScheduleChange(Type.UPDATE, 77L, null, null, "10:00", null, null, null, null)))
+        assertThatThrownBy(() -> save(new ScheduleSaveRequest.Change(Type.UPDATE, 77L, null, null, "10:00", null, null, null, null)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.VISIT_ALREADY_DELETED);
     }
@@ -286,7 +285,7 @@ class ScheduleSaveServiceTest {
         pinned.change(1, "10:00", 60, PinType.TIME);
         givenVisits(pinned);
 
-        assertThatThrownBy(() -> save(new ScheduleChange(Type.UPDATE, 11L, null, null, "11:00", null, null, null, null)))
+        assertThatThrownBy(() -> save(new ScheduleSaveRequest.Change(Type.UPDATE, 11L, null, null, "11:00", null, null, null, null)))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> {
                     BusinessException be = (BusinessException) e;
@@ -303,7 +302,7 @@ class ScheduleSaveServiceTest {
         pinned.change(1, "10:00", 60, PinType.TIME);
         givenVisits(pinned);
 
-        save(new ScheduleChange(Type.UPDATE, 11L, null, 2, "11:00", null, null, true, null));
+        save(new ScheduleSaveRequest.Change(Type.UPDATE, 11L, null, 2, "11:00", null, null, true, null));
 
         assertThat(pinned.getPinType()).isEqualTo(PinType.NONE);
         assertThat(pinned.getDayNo()).isEqualTo(2);
@@ -316,11 +315,11 @@ class ScheduleSaveServiceTest {
         pinned.change(1, "10:00", 60, PinType.DATE);
         givenVisits(pinned);
 
-        save(new ScheduleChange(Type.UPDATE, 11L, null, null, "13:00", null, null, null, null));
+        save(new ScheduleSaveRequest.Change(Type.UPDATE, 11L, null, null, "13:00", null, null, null, null));
         assertThat(pinned.getStartTime()).isEqualTo("13:00");
         assertThat(pinned.getPinType()).isEqualTo(PinType.DATE);
 
-        assertThatThrownBy(() -> save(new ScheduleChange(Type.UPDATE, 11L, null, 2, null, null, null, null, null)))
+        assertThatThrownBy(() -> save(new ScheduleSaveRequest.Change(Type.UPDATE, 11L, null, 2, null, null, null, null, null)))
                 .extracting("errorCode").isEqualTo(ErrorCode.VISIT_PINNED);
     }
 
@@ -329,7 +328,7 @@ class ScheduleSaveServiceTest {
         Visit target = visit(11L, 301L, 1, "10:00", 60);
         givenVisits(target);
 
-        save(new ScheduleChange(Type.UPDATE, 11L, null, null, null, null, PinType.TIME, null, null));
+        save(new ScheduleSaveRequest.Change(Type.UPDATE, 11L, null, null, null, null, PinType.TIME, null, null));
 
         assertThat(target.getPinType()).isEqualTo(PinType.TIME);
         assertThat(target.getVersion()).isEqualTo(2);
@@ -341,7 +340,7 @@ class ScheduleSaveServiceTest {
     void 삭제하면_그_방문만_지우고_버전_없이_전파한다() {
         givenVisits(visit(11L, 301L, 1, "10:00", 60), visit(12L, 301L, 2, "10:00", 60)); // 같은 장소 다른 방문
 
-        save(new ScheduleChange(Type.DELETE, 11L, null, null, null, null, null, null, null));
+        save(new ScheduleSaveRequest.Change(Type.DELETE, 11L, null, null, null, null, null, null, null));
 
         then(visitRepository).should().deleteAllById(java.util.Set.of(11L));
         then(syncService).should().publishVersionedChange(TRIP_ID, ChangeType.VISIT,
@@ -354,7 +353,7 @@ class ScheduleSaveServiceTest {
         pinned.change(1, "10:00", 60, PinType.DATE);
         givenVisits(pinned);
 
-        assertThatThrownBy(() -> save(new ScheduleChange(Type.DELETE, 11L, null, null, null, null, null, null, null)))
+        assertThatThrownBy(() -> save(new ScheduleSaveRequest.Change(Type.DELETE, 11L, null, null, null, null, null, null, null)))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> assertThat(((BusinessException) e).getFieldErrors())
                         .containsExactly(new FieldErrorData("changes[0]", "고정을 해제한 뒤 삭제할 수 있어요.")));
@@ -369,8 +368,8 @@ class ScheduleSaveServiceTest {
 
         assertThatThrownBy(() -> save(
                 add(302L, 1),
-                new ScheduleChange(Type.DELETE, 11L, null, null, null, null, null, null, null),
-                new ScheduleChange(Type.ADD, null, 301L, 1, "10:01", 60, null, null, null)))
+                new ScheduleSaveRequest.Change(Type.DELETE, 11L, null, null, null, null, null, null, null),
+                new ScheduleSaveRequest.Change(Type.ADD, null, 301L, 1, "10:01", 60, null, null, null)))
                 .extracting("errorCode").isEqualTo(ErrorCode.SCHEDULE_INVALID);
 
         then(visitRepository).should(never()).saveAll(anyList());
@@ -382,7 +381,7 @@ class ScheduleSaveServiceTest {
     void 같은_요청_식별값이면_다시_저장하지_않고_지금_시간표를_돌려준다() {
         given(duplicateRequestChecker.findProcessed(KEY, MEMBER_ID)).willReturn(Optional.of(mock(RequestLog.class)));
 
-        ScheduleResponse res = save(add(301L, 1));
+        TimetableResponse res = save(add(301L, 1));
 
         assertThat(res).isSameAs(latest);
         then(visitRepository).should(never()).saveAll(anyList());
@@ -453,11 +452,11 @@ class ScheduleSaveServiceTest {
 
     // ===== 도우미 =====
 
-    private ScheduleResponse save(ScheduleChange... changes) {
+    private TimetableResponse save(ScheduleSaveRequest.Change... changes) {
         return scheduleSaveService.save(TRIP_ID, MEMBER_ID, new ScheduleSaveRequest(KEY, List.of(changes)));
     }
 
-    private void assertInvalid(List<ScheduleChange> changes, List<FieldErrorData> expected) {
+    private void assertInvalid(List<ScheduleSaveRequest.Change> changes, List<FieldErrorData> expected) {
         assertThatThrownBy(() -> scheduleSaveService.save(TRIP_ID, MEMBER_ID, new ScheduleSaveRequest(KEY, changes)))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(e -> {
@@ -468,12 +467,12 @@ class ScheduleSaveServiceTest {
         then(visitRepository).should(never()).saveAll(anyList());
     }
 
-    private static ScheduleChange add(Long candidateId, int dayNo) {
-        return new ScheduleChange(Type.ADD, null, candidateId, dayNo, null, null, null, null, null);
+    private static ScheduleSaveRequest.Change add(Long candidateId, int dayNo) {
+        return new ScheduleSaveRequest.Change(Type.ADD, null, candidateId, dayNo, null, null, null, null, null);
     }
 
-    private static ScheduleChange memo(Long visitId, String content) {
-        return new ScheduleChange(Type.MEMO_SAVE, visitId, null, null, null, null, null, null, content);
+    private static ScheduleSaveRequest.Change memo(Long visitId, String content) {
+        return new ScheduleSaveRequest.Change(Type.MEMO_SAVE, visitId, null, null, null, null, null, null, content);
     }
 
     private void givenVisits(Visit... visits) {

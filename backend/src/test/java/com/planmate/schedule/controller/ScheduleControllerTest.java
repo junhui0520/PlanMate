@@ -6,8 +6,7 @@ import com.planmate.common.response.ApiResponse.FieldErrorData;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.place.dto.PlaceResponse.Category;
 import com.planmate.place.dto.PlaceResponse.Provider;
-import com.planmate.schedule.dto.ScheduleChange;
-import com.planmate.schedule.dto.ScheduleResponse;
+import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.dto.ScheduleSaveRequest;
 import com.planmate.schedule.entity.Visit.PinType;
 import com.planmate.schedule.service.ScheduleSaveService;
@@ -57,13 +56,13 @@ class ScheduleControllerTest {
     @MockitoBean
     private AccountStatusChecker accountStatusChecker;
 
-    private final ScheduleResponse schedule = new ScheduleResponse(12L, List.of(
-            new ScheduleResponse.Day(1, LocalDate.of(2026, 12, 20), List.of(
-                    new ScheduleResponse.VisitItem(501L, 301L, "10:00", 90, PinType.TIME, 3,
-                            new ScheduleResponse.Place(Provider.KAKAO, "kakao-1", "성산일출봉", "제주 서귀포시",
+    private final TimetableResponse schedule = new TimetableResponse(12L, List.of(
+            new TimetableResponse.Day(1, LocalDate.of(2026, 12, 20), List.of(
+                    new TimetableResponse.VisitItem(501L, 301L, "10:00", 90, PinType.TIME, 3,
+                            new TimetableResponse.Place(Provider.KAKAO, "kakao-1", "성산일출봉", "제주 서귀포시",
                                     new BigDecimal("33.4580000"), new BigDecimal("126.9420000"), Category.ATTRACTION, true),
-                            new ScheduleResponse.Memo("일출 보기", MEMBER_ID, LocalDateTime.of(2026, 11, 30, 14, 5), 2)))),
-            new ScheduleResponse.Day(2, LocalDate.of(2026, 12, 21), List.of())));
+                            new TimetableResponse.Memo("일출 보기", MEMBER_ID, LocalDateTime.of(2026, 11, 30, 14, 5), 2)))),
+            new TimetableResponse.Day(2, LocalDate.of(2026, 12, 21), List.of())));
 
     @Test
     @WithMockUser
@@ -101,8 +100,8 @@ class ScheduleControllerTest {
         ArgumentCaptor<ScheduleSaveRequest> captor = ArgumentCaptor.forClass(ScheduleSaveRequest.class);
         then(scheduleSaveService).should().save(eq(12L), eq(MEMBER_ID), captor.capture());
         assertThat(captor.getValue().changes()).containsExactly(
-                new ScheduleChange(ScheduleChange.Type.ADD, null, 301L, 1, null, null, null, null, null),
-                new ScheduleChange(ScheduleChange.Type.UPDATE, 501L, null, null, "11:00", null, null, true, null));
+                new ScheduleSaveRequest.Change(ScheduleSaveRequest.Change.Type.ADD, null, 301L, 1, null, null, null, null, null),
+                new ScheduleSaveRequest.Change(ScheduleSaveRequest.Change.Type.UPDATE, 501L, null, null, "11:00", null, null, true, null));
     }
 
     @Test

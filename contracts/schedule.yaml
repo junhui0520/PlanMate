@@ -312,7 +312,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/ScheduleResponse'
+                        $ref: '#/components/schemas/TimetableResponse'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
         '404':
@@ -365,7 +365,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/ScheduleResponse'
+                        $ref: '#/components/schemas/TimetableResponse'
         '400':
           description: "SCHEDULE_INVALID(data.fieldErrors: field = \"changes[순번]\", message = 그 항목 문구) 또는 INVALID_INPUT(요청 모양 오류)"
         '401':
@@ -561,7 +561,7 @@ components:
       enum: [NONE, DATE, TIME]
       description: "고정 안 함 / 날짜 고정 / 시간 고정(날짜 + 방문시간 + 체류시간)"
 
-    ScheduleResponse:
+    TimetableResponse:
       type: object
       required: [tripId, days]
       properties:

@@ -2,7 +2,7 @@ package com.planmate.schedule.controller;
 
 import com.planmate.common.response.ApiResponse;
 import com.planmate.common.security.AccountStatusChecker;
-import com.planmate.schedule.dto.ScheduleResponse;
+import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.dto.ScheduleSaveRequest;
 import com.planmate.schedule.service.ScheduleSaveService;
 import com.planmate.schedule.service.ScheduleService;
@@ -29,14 +29,14 @@ public class ScheduleController {
 
     // SCH-01-01 여행 전체 시간표 (일차별 방문 항목·장소·메모)
     @GetMapping
-    public ApiResponse<ScheduleResponse> getSchedule(@PathVariable("tripId") Long tripId) {
+    public ApiResponse<TimetableResponse> getSchedule(@PathVariable("tripId") Long tripId) {
         Long memberId = accountStatusChecker.requireLoginMemberId();
         return ApiResponse.ok(scheduleService.getSchedule(tripId, memberId));
     }
 
     // SCH-06-01 일정 저장 (편집 동작마다 바로). 저장한 뒤의 여행 전체 시간표를 돌려준다
     @PostMapping
-    public ApiResponse<ScheduleResponse> save(@PathVariable("tripId") Long tripId,
+    public ApiResponse<TimetableResponse> save(@PathVariable("tripId") Long tripId,
                                               @Valid @RequestBody ScheduleSaveRequest request) {
         Long memberId = accountStatusChecker.requireLoginMemberId();
         return ApiResponse.ok(scheduleSaveService.save(tripId, memberId, request));

@@ -11,8 +11,7 @@ import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.place.service.PlaceDetailService;
-import com.planmate.schedule.dto.ScheduleChange;
-import com.planmate.schedule.dto.ScheduleResponse;
+import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.dto.ScheduleSaveRequest;
 import com.planmate.schedule.entity.TripCandidate;
 import com.planmate.schedule.entity.Visit;
@@ -131,7 +130,7 @@ public class ScheduleSaveService {
      * 체류시간을 비운 추가(ADD)가 구글 장소면 카테고리를 알기 위해 C의 장소 정보를 먼저 받는다.
      * 외부 호출 중에 DB 연결·여행 잠금을 잡고 있지 않도록, 그 조회는 트랜잭션을 시작하기 전에 한다.
      */
-    public ScheduleResponse save(Long tripId, Long memberId, ScheduleSaveRequest request) {
+    public TimetableResponse save(Long tripId, Long memberId, ScheduleSaveRequest request) {
         // 외부 호출 전에 권한부터 (조회 참여자가 구글 호출을 일으키지 못하게). 저장 직전에 한 번 더 확인한다
         tripAccessChecker.requireEditor(tripId, memberId, ErrorCode.SCHEDULE_EDIT_PERMISSION_CHANGED);
         Map<Long, PlaceResponse.Category> googleCategories = findGoogleCategories(tripId, request.changes());
@@ -140,7 +139,7 @@ public class ScheduleSaveService {
 
     // ===== 저장 =====
 
-    private ScheduleResponse saveInTransaction(Long tripId, Long memberId, ScheduleSaveRequest request,
+    private TimetableResponse saveInTransaction(Long tripId, Long memberId, ScheduleSaveRequest request,
                                                Map<Long, PlaceResponse.Category> googleCategories) {
         // 요청 시점의 현재 역할로 다시 확인 (편집하는 동안 조회로 바뀜·참여 종료·휴지통)
         tripAccessChecker.requireEditor(tripId, memberId, ErrorCode.SCHEDULE_EDIT_PERMISSION_CHANGED);
@@ -155,7 +154,7 @@ public class ScheduleSaveService {
                 visitRepository.findByTripIdOrderByDayNoAscStartTimeAscVisitIdAsc(tripId),
                 tripCandidateRepository.findByTripIdOrderByCandidateIdDesc(tripId),
                 googleCategories);
-        List<ScheduleChange> changes = request.changes();
+        List<ScheduleSaveRequest.Change> changes = request.changes();
         for (int i = 0; i < changes.size(); i++) {
             work.apply(i, changes.get(i));
         }
@@ -203,7 +202,7 @@ public class ScheduleSaveService {
             this.googleCategories = googleCategories;
         }
 
-        void apply(int index, ScheduleChange change) {
+        void apply(int index, ScheduleSaveRequest.Change change) {
             switch (change.type()) {
                 case ADD -> add(index, change);
                 case UPDATE -> update(index, change);
@@ -214,7 +213,7 @@ public class ScheduleSaveService {
         }
 
         // SCH-02-01 고른 일차의 마지막 일정 뒤에 추가. 시간을 비우면 기본값
-        private void add(int index, ScheduleChange change) {
+        private void add(int index, ScheduleSaveRequest.Change change) {
             TripCandidate candidate = change.candidateId() == null ? null : candidates.get(change.candidateId());
             if (candidate == null || !isValidDay(change.dayNo())) {
                 invalid.put(index, ErrorCode.INVALID_INPUT.getMessage()); // 이 여행 후보가 아니거나(그사이 삭제 등) 없는 일차
@@ -232,7 +231,7 @@ public class ScheduleSaveService {
         }
 
         // SCH-03-01·SCH-04-01·SCH-04-02 비운 칸은 지금 값 그대로
-        private void update(int index, ScheduleChange change) {
+        private void update(int index, ScheduleSaveRequest.Change change) {
             Visit visit = requireVisit(change.visitId());
             int dayNo = change.dayNo() != null ? change.dayNo() : visit.getDayNo();
             String startTime = change.startTime() != null ? change.startTime() : visit.getStartTime();
@@ -263,7 +262,7 @@ public class ScheduleSaveService {
         }
 
         // SCH-02-01 방문 하나만 삭제 (메모는 DB가 함께 지움). 고정 항목은 삭제 불가
-        private void delete(int index, ScheduleChange change) {
+        private void delete(int index, ScheduleSaveRequest.Change change) {
             Visit visit = requireVisit(change.visitId());
             if (visit.isPinned()) {
                 pinned.put(index, MSG_PINNED_DELETE);
@@ -276,7 +275,7 @@ public class ScheduleSaveService {
         }
 
         // SCH-05-01 메모 작성·수정. 내용을 다 지우고 [완료]하면 삭제
-        private void saveMemo(int index, ScheduleChange change) {
+        private void saveMemo(int index, ScheduleSaveRequest.Change change) {
             Visit visit = requireVisit(change.visitId());
             String content = change.content();
             if (content == null) {
@@ -295,7 +294,7 @@ public class ScheduleSaveService {
         }
 
         // SCH-05-01 메모 삭제 (메모가 없으면 할 일 없음)
-        private void deleteMemo(ScheduleChange change) {
+        private void deleteMemo(ScheduleSaveRequest.Change change) {
             Visit visit = requireVisit(change.visitId());
             memoContents.put(visit.getVisitId(), null);
         }
@@ -422,11 +421,11 @@ public class ScheduleSaveService {
      * 체류시간을 비운 추가(ADD) 중 구글 장소 후보의 카테고리 (구글 장소는 카테고리를 저장하지 않음, 11/30 결정).
      * 받아 오지 못하면 카테고리 없음 -> 30분.
      */
-    private Map<Long, PlaceResponse.Category> findGoogleCategories(Long tripId, List<ScheduleChange> changes) {
+    private Map<Long, PlaceResponse.Category> findGoogleCategories(Long tripId, List<ScheduleSaveRequest.Change> changes) {
         Set<Long> candidateIds = changes.stream()
-                .filter(change -> change.type() == ScheduleChange.Type.ADD && change.stayMinutes() == null
+                .filter(change -> change.type() == ScheduleSaveRequest.Change.Type.ADD && change.stayMinutes() == null
                         && change.candidateId() != null)
-                .map(ScheduleChange::candidateId)
+                .map(ScheduleSaveRequest.Change::candidateId)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         if (candidateIds.isEmpty()) {
             return Map.of();

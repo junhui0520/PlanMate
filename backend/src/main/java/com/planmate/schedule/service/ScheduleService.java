@@ -2,7 +2,7 @@ package com.planmate.schedule.service;
 
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.place.dto.PlaceResponse;
-import com.planmate.schedule.dto.ScheduleResponse;
+import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.entity.TripCandidate;
 import com.planmate.schedule.entity.Visit;
 import com.planmate.schedule.entity.VisitMemo;
@@ -42,7 +42,7 @@ public class ScheduleService {
 
     /** SCH-01-01 시간표 (여행 참여자 모두, 조회 참여자 포함) */
     @Transactional(readOnly = true)
-    public ScheduleResponse getSchedule(Long tripId, Long memberId) {
+    public TimetableResponse getSchedule(Long tripId, Long memberId) {
         tripAccessChecker.requireParticipant(tripId, memberId);
         return read(tripId);
     }
@@ -51,7 +51,7 @@ public class ScheduleService {
      * 시간표 만들기 (권한 확인 없음). 일정 저장(ScheduleSaveService)이 저장한 뒤 최신 시간표를 돌려줄 때 같은 트랜잭션에서 부른다.
      * 방문 항목은 일차 -> 방문시간 -> 방문 항목 ID 순서(같은 방문시간이면 먼저 추가된 것이 앞).
      */
-    public ScheduleResponse read(Long tripId) {
+    public TimetableResponse read(Long tripId) {
         List<TripDay> tripDays = tripDayRepository.findByTripIdOrderByDayNoAsc(tripId);
         List<Visit> visits = visitRepository.findByTripIdOrderByDayNoAscStartTimeAscVisitIdAsc(tripId);
         Map<Long, TripCandidate> candidates = tripCandidateRepository.findByTripIdOrderByCandidateIdDesc(tripId).stream()
@@ -62,37 +62,37 @@ public class ScheduleService {
 
         Map<Integer, List<Visit>> byDay = visits.stream()
                 .collect(Collectors.groupingBy(Visit::getDayNo, Collectors.toList())); // 목록 순서 유지
-        List<ScheduleResponse.Day> days = new ArrayList<>(tripDays.size());
+        List<TimetableResponse.Day> days = new ArrayList<>(tripDays.size());
         for (TripDay day : tripDays) {
-            List<ScheduleResponse.VisitItem> items = byDay.getOrDefault(day.getDayNo(), List.of()).stream()
+            List<TimetableResponse.VisitItem> items = byDay.getOrDefault(day.getDayNo(), List.of()).stream()
                     .map(visit -> toItem(visit, candidates.get(visit.getCandidateId()), memos.get(visit.getVisitId())))
                     .toList();
-            days.add(new ScheduleResponse.Day(day.getDayNo(), day.getDayDate(), items));
+            days.add(new TimetableResponse.Day(day.getDayNo(), day.getDayDate(), items));
         }
-        return new ScheduleResponse(tripId, List.copyOf(days));
+        return new TimetableResponse(tripId, List.copyOf(days));
     }
 
-    private static ScheduleResponse.VisitItem toItem(Visit visit, TripCandidate candidate, VisitMemo memo) {
-        return new ScheduleResponse.VisitItem(visit.getVisitId(), visit.getCandidateId(), visit.getStartTime(),
+    private static TimetableResponse.VisitItem toItem(Visit visit, TripCandidate candidate, VisitMemo memo) {
+        return new TimetableResponse.VisitItem(visit.getVisitId(), visit.getCandidateId(), visit.getStartTime(),
                 visit.getStayMinutes(), visit.getPinType(), visit.getVersion(), toPlace(candidate), toMemo(memo));
     }
 
     // 방문 항목은 후보가 있어야 만들 수 있고 후보를 지우면 방문도 지워지므로(CASCADE) 후보는 항상 있다
-    private static ScheduleResponse.Place toPlace(TripCandidate candidate) {
+    private static TimetableResponse.Place toPlace(TripCandidate candidate) {
         if (candidate == null) {
             return null;
         }
-        return new ScheduleResponse.Place(
+        return new TimetableResponse.Place(
                 PlaceResponse.Provider.valueOf(candidate.getProvider()), candidate.getPlaceId(),
                 candidate.getPlaceName(), candidate.getAddress(), candidate.getLat(), candidate.getLng(),
                 candidate.getCategory() == null ? null : PlaceResponse.Category.valueOf(candidate.getCategory()),
                 candidate.getRequired());
     }
 
-    private static ScheduleResponse.Memo toMemo(VisitMemo memo) {
+    private static TimetableResponse.Memo toMemo(VisitMemo memo) {
         if (memo == null) {
             return null;
         }
-        return new ScheduleResponse.Memo(memo.getContent(), memo.getUpdatedBy(), memo.getUpdatedAt(), memo.getVersion());
+        return new TimetableResponse.Memo(memo.getContent(), memo.getUpdatedBy(), memo.getUpdatedAt(), memo.getVersion());
     }
 }
