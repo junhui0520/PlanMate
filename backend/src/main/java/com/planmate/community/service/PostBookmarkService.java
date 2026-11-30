@@ -25,7 +25,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * 북마크 저장·해제·내 북마크 목록 (PUB-06). 좋아요·장소 보관함·복제와 다른 동작.
  * 저장·해제: 로그인한 정상 회원(이용 제한 회원 불가). 내 북마크 보기는 이용 제한 회원도 가능.
- * TODO(A에 요청): 탈퇴 절차에서 본인 북마크 삭제를 부를 함수는 A와 이름을 맞춘 뒤 만든다.
+ * 탈퇴 정리(ACC-06-03)는 deleteAllByMember. A의 탈퇴 절차가 부른다(함수 이름은 A와 맞추기 전 제안).
  */
 @Service
 @RequiredArgsConstructor
@@ -110,5 +110,14 @@ public class PostBookmarkService {
         long total = postBookmarkRepository.countByMemberId(memberId);
         int totalPages = (int) ((total + PAGE_SIZE - 1) / PAGE_SIZE);
         return new PageResponse<>(content, page == null ? 0 : page, PAGE_SIZE, total, totalPages, hasNext);
+    }
+
+    /**
+     * ACC-06-03·PUB-06-01 탈퇴: 그 회원의 북마크를 모두 지운다(원래 게시물·좋아요 수는 그대로).
+     * 권한 검사 없음: A의 탈퇴 처리 안에서(같은 트랜잭션) 부른다. 돌려주는 값: 지운 북마크 수
+     */
+    @Transactional
+    public int deleteAllByMember(Long memberId) {
+        return postBookmarkRepository.deleteAllByMemberId(memberId);
     }
 }

@@ -51,6 +51,10 @@ public interface PublicPostRepository extends JpaRepository<PublicPost, Long> {
             @Param("postId") Long postId, Limit limit);
 
     // PUB-02-04 내 게시물 전체 수 (휴지통 여부는 서비스가 B에게 물어 뺀다)
+    // ACC-06-03 탈퇴: 그 회원이 쓴 공개 중인 게시물 (관리자 숨김 여부와 관계없이 IS_PUBLIC = 'Y')
+    @Query("select p from PublicPost p where p.authorId = :authorId and p.isPublic = true order by p.postId")
+    List<PublicPost> findPublicByAuthorId(@Param("authorId") Long authorId);
+
     @Query("select p.tripId from PublicPost p where p.authorId = :authorId")
     List<Long> findTripIdsByAuthorId(@Param("authorId") Long authorId);
 

@@ -1,5 +1,6 @@
 package com.planmate.community.service;
 
+import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -157,5 +158,44 @@ class PostLikeServiceTest {
         assertError(ErrorCode.COMMUNITY_FEATURE_RESTRICTED, () -> service.unlike(POST));
         verify(likes, never()).delete(any());
         assertEquals("이용 제한 중에는 커뮤니티 기능을 쓸 수 없어요.", ErrorCode.COMMUNITY_FEATURE_RESTRICTED.getMessage());
+    }
+
+    // ==================== ACC-06-03 탈퇴: 좋아요 모두 지우기 ====================
+
+    @Test
+    void 탈퇴하면_그_회원_좋아요를_모두_지우고_게시물마다_좋아요_수_빼기_1() {
+        PublicPost other = BeanUtils.instantiateClass(PublicPost.class);
+        ReflectionTestUtils.setField(other, "postId", 20L);
+        ReflectionTestUtils.setField(other, "likeCount", 0); // 이미 0이면 0 그대로
+        when(posts.findByIdForUpdate(20L)).thenReturn(Optional.of(other));
+        PostLike a = PostLike.create(POST, ME);
+        PostLike b = PostLike.create(20L, ME);
+        when(likes.findByMemberIdOrderByPostIdAsc(ME)).thenReturn(List.of(a, b));
+
+        assertEquals(2, service.deleteAllByMember(ME));
+
+        assertEquals(11, post.getLikeCount());
+        assertEquals(0, other.getLikeCount());
+        verify(likes).delete(a);
+        verify(likes).delete(b);
+        verify(account, never()).requireLoginMemberId(); // 권한 검사는 A가 함
+    }
+
+    @Test
+    void 영구_삭제된_게시물의_좋아요도_지운다() {
+        PostLike gone = PostLike.create(99L, ME);
+        when(posts.findByIdForUpdate(99L)).thenReturn(Optional.empty());
+        when(likes.findByMemberIdOrderByPostIdAsc(ME)).thenReturn(List.of(gone));
+
+        assertEquals(1, service.deleteAllByMember(ME));
+        verify(likes).delete(gone);
+    }
+
+    @Test
+    void 좋아요가_없으면_0() {
+        when(likes.findByMemberIdOrderByPostIdAsc(ME)).thenReturn(List.of());
+
+        assertEquals(0, service.deleteAllByMember(ME));
+        verify(likes, never()).delete(any(PostLike.class));
     }
 }

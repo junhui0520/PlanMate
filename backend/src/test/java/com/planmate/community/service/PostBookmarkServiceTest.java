@@ -215,4 +215,15 @@ class PostBookmarkServiceTest {
         assertTrue(service.getMyBookmarks(null, null).content().isEmpty());
         verify(account, never()).requireCommunityWritable(any(), any());
     }
+
+    // ==================== ACC-06-03 탈퇴: 북마크 모두 지우기 ====================
+
+    @Test
+    void 탈퇴하면_그_회원_북마크를_모두_지운다() {
+        when(bookmarks.deleteAllByMemberId(ME)).thenReturn(3);
+
+        assertEquals(3, service.deleteAllByMember(ME));
+        verify(bookmarks).deleteAllByMemberId(ME);
+        verify(account, never()).requireLoginMemberId(); // 권한 검사는 A가 함
+    }
 }

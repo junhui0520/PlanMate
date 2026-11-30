@@ -559,4 +559,48 @@ class PublicPostServiceTest {
         assertError(ErrorCode.ADMIN_ONLY, () -> service.unhideByAdmin(7L));
         assertFalse(p.getAdminHidden());
     }
+
+    // ==================== ACC-06-03 탈퇴: 공개 게시물 비공개 / COL-05-02 소유권 이전 ====================
+
+    @Test
+    void 탈퇴하면_그_회원의_공개_게시물을_모두_비공개로() {
+        PublicPost open = existing(1L, true, false);
+        PublicPost hidden = existing(2L, true, true); // 관리자 숨김이어도 공개 여부는 N으로
+        when(posts.findPublicByAuthorId(ME)).thenReturn(List.of(open, hidden));
+
+        assertEquals(List.of(1L, 2L), service.makePrivateByWithdrawal(ME));
+
+        assertFalse(open.getIsPublic());
+        assertFalse(hidden.getIsPublic());
+        assertTrue(hidden.getAdminHidden()); // 관리자 숨김은 그대로
+        assertEquals(12, open.getLikeCount()); // 좋아요는 그대로
+        verify(account, never()).requireLoginMemberId(); // 권한 검사는 A가 함
+    }
+
+    @Test
+    void 공개_게시물이_없으면_빈_목록() {
+        when(posts.findPublicByAuthorId(ME)).thenReturn(List.of());
+
+        assertEquals(List.of(), service.makePrivateByWithdrawal(ME));
+    }
+
+    @Test
+    void 소유권을_넘기면_게시물_작성자도_새_소유자로() {
+        PublicPost post = existing(1L, true, false);
+        when(posts.findByTripId(TRIP)).thenReturn(Optional.of(post));
+
+        assertTrue(service.changeAuthor(TRIP, 7L));
+
+        assertEquals(7L, post.getAuthorId());
+        assertTrue(post.getIsPublic()); // 공개 상태·제목은 그대로
+        assertEquals("예전 제목", post.getPostTitle());
+        assertNull(post.getUpdatedAt()); // 수정 시각은 바뀌지 않음
+    }
+
+    @Test
+    void 게시물이_없는_여행이면_아무것도_안_한다() {
+        when(posts.findByTripId(TRIP)).thenReturn(Optional.empty());
+
+        assertFalse(service.changeAuthor(TRIP, 7L));
+    }
 }
