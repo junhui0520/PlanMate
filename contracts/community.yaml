@@ -16,9 +16,8 @@ info:
       관리자 주소는 A가 만든다(아래 "A가 부르는 관리자 함수").
     - 게시물 사진(POST_IMAGE_URL)은 형식·크기·저장 위치가 정해지지 않아 아직 받지 않는다(항상 null → 기본 배경).
 
-    ## 로그인 없이 쓰는 API (A 파트 SecurityConfig에 요청)
-    아래 주소는 비회원도 부른다(PUB-03-01·04-01·08-02 "로그인 없이 가능").
-    A가 SecurityConfig에서 허용하기 전까지는 로그인이 필요하다(401 → 화면이 로그인 화면으로 보냄).
+    ## 로그인 없이 쓰는 API (A 파트 SecurityConfig에서 허용, #100)
+    아래 주소는 비회원도 부른다(PUB-03-01·04-01·08-02 "로그인 없이 가능"). 각 주소에 `security: []`로 표시했다.
     - `GET /api/community/posts`
     - `GET /api/community/posts/{postId}`
     - `GET /api/community/posts/{postId}/comments` (PUB-08-02 댓글 목록)
@@ -111,6 +110,7 @@ paths:
     get:
       tags: [community]
       operationId: getPublicPosts
+      security: []   # 비회원 가능 (PUB-03-01)
       summary: "PUB-03-01·02·03 공개 여행 목록·검색·정렬"
       description: |
         공개 여행 카드 목록을 10개씩 돌려준다(무한 스크롤).
@@ -224,6 +224,7 @@ paths:
     get:
       tags: [community]
       operationId: getPublicPostDetail
+      security: []   # 비회원 가능 (PUB-04-01)
       summary: "PUB-04-01·03 공개 여행 상세"
       description: |
         공개 여행의 소개와 N일차별 일정을 돌려준다.
@@ -791,12 +792,13 @@ paths:
     get:
       tags: [community]
       operationId: getComments
+      security: []   # 비회원 가능 (PUB-08-02)
       summary: "PUB-08-02 공개 댓글 목록"
       description: |
         작성 시각 오래된 순 20개. 다음 20개는 마지막 댓글의 commentId를 `after`로 보낸다(이 게시물 댓글이 아니거나 없으면 400 INVALID_INPUT).
         볼 수 없는 게시물이면 404 PUBLIC_POST_NOT_VISIBLE(댓글도 보이지 않음). 관리자가 지운 댓글은 누구에게도 보이지 않는다.
         로그인 회원이면 본인 댓글에 mine = true([···] [수정] [삭제]).
-        권한: 모든 사용자(비회원 포함) — 로그인 없이 열 주소(A에 요청).
+        권한: 모든 사용자(비회원 포함).
       parameters:
         - name: after
           in: query

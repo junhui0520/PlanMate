@@ -2,7 +2,7 @@
 // 담은 시각 최신순 20개 → 아래 끝에서 다음 20개. 카드 오른쪽 위 채워진 책갈피로 바로 해제(PUB-06-01).
 // 정한 내용(11/26): 카드는 피그마 D-09대로 사진 없이 글자만, 한 줄에 2개.
 // 볼 수 없게 된 게시물은 "볼 수 없는 게시물"만 보이고(제목·도시 숨김) 눌러도 상세로 가지 않는다. 해제는 된다.
-// TODO(A에 요청): 비회원이 이 주소로 오면 로그인 화면으로 보내는 것은 A의 마이페이지 경로 보호(pjh/login)가 한다.
+// 비회원이 이 주소로 오면 내 북마크 API가 401 LOGIN_REQUIRED를 보내고, client.ts가 로그인 화면으로 보낸다(로그인 뒤 이 주소로 돌아옴).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '../../../shared/components/Button'
