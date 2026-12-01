@@ -76,8 +76,8 @@ class TripServiceListTest {
     private TripService tripService;
 
     // 서울 도시 (테스트의 '오늘'도 서울 기준)
-    private final City seoul = City.register("place-seoul", "서울", "Seoul", "KR", "Asia/Seoul",
-            new BigDecimal("37.5665000"), new BigDecimal("126.9780000"));
+    private final City seoul = City.of(1835848L, "서울", "Seoul", "KR", "대한민국", "Asia/Seoul",
+            new BigDecimal("37.5665000"), new BigDecimal("126.9780000"), 10349312L);
     private final LocalDate today = DateTimeUtil.todayIn("Asia/Seoul");
     private final LocalDateTime baseTime = LocalDateTime.of(2026, 11, 1, 10, 0);
 

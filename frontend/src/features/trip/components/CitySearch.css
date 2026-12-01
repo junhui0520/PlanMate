@@ -35,3 +35,10 @@
 .trip-city-search__status {
   color: var(--color-text-sub);
 }
+/* 도시 목록 출처 "도시 정보: GeoNames" (목록 맨 아래, 누를 수 없음) */
+.trip-city-search__source {
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+  text-align: right;
+}

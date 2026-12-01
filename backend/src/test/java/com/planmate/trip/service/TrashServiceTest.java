@@ -73,8 +73,8 @@ class TrashServiceTest {
     @InjectMocks
     private TrashService trashService;
 
-    private final City seoul = City.register("place-seoul", "서울", "Seoul", "KR", "Asia/Seoul",
-            new BigDecimal("37.5665000"), new BigDecimal("126.9780000"));
+    private final City seoul = City.of(1835848L, "서울", "Seoul", "KR", "대한민국", "Asia/Seoul",
+            new BigDecimal("37.5665000"), new BigDecimal("126.9780000"), 10349312L);
 
     // ===== TRP-05-01 휴지통 이동 =====
 

@@ -58,8 +58,8 @@ class TripServiceBasicInfoTest {
     @InjectMocks
     private TripService tripService;
 
-    private final City tokyo = City.register("place-tokyo", "도쿄", "Tokyo", "JP", "Asia/Tokyo",
-            new BigDecimal("35.6764000"), new BigDecimal("139.6500000"));
+    private final City tokyo = City.of(1850147L, "도쿄", "Tokyo", "JP", "일본", "Asia/Tokyo",
+            new BigDecimal("35.6764000"), new BigDecimal("139.6500000"), 8336599L);
 
     @Test
     void 기본_정보에_도시_ID_도시명_지도_제공자_이동수단을_담는다() {

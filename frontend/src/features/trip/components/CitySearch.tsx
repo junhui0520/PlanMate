@@ -16,6 +16,9 @@ import { formatUtcOffset, searchCities, selectCity } from '../api/tripApi';
 import type { CityResponse, CitySearchResponse, MapProvider } from '../api/tripApi';
 import './CitySearch.css';
 
+// 도시 목록 출처 (도시 검색 목록 맨 아래, 12/01 A·C와 정함)
+const CITY_SOURCE_TEXT = '도시 정보: GeoNames';
+
 /** 고른 도시. 서버 도시 정보 + 칸에 보여 줄 국가 이름 */
 export interface SelectedCity extends CityResponse {
   countryName: string;
@@ -97,7 +100,7 @@ export function CitySearch({ city, onCityChange }: CitySearchProps) {
     setKeyword(cityLabel(result.cityName, result.countryName));
     setSelecting(true);
     try {
-      const info = await selectCity(result.googlePlaceId);
+      const info = await selectCity(result.cityId);
       onCityChange({ ...info, countryName: result.countryName });
     } catch {
       // 시간대를 못 받으면 그 도시로는 만들 수 없다 (생성 버튼 비활성)
@@ -166,7 +169,7 @@ export function CitySearch({ city, onCityChange }: CitySearchProps) {
           )}
           {results.map((result, index) => (
             <li
-              key={result.googlePlaceId}
+              key={result.cityId}
               id={`${listId}-${index}`}
               role="option"
               aria-selected={index === activeIndex}
@@ -178,6 +181,12 @@ export function CitySearch({ city, onCityChange }: CitySearchProps) {
               {cityLabel(result.cityName, result.countryName)}
             </li>
           ))}
+          {/* 도시 목록 출처 (GeoNames CC BY 4.0, 12/01 결정, v35 반영 요청) */}
+          {search.status === 'done' && results.length > 0 && (
+            <li className="trip-city-search__source" aria-hidden="true">
+              {CITY_SOURCE_TEXT}
+            </li>
+          )}
         </ul>
       )}
     </div>

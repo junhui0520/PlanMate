@@ -72,8 +72,8 @@ class TripServiceEditTest {
     @InjectMocks
     private TripService tripService;
 
-    private final City tokyo = City.register("place-tokyo", "도쿄", "Tokyo", "JP", "Asia/Tokyo",
-            new BigDecimal("35.6764000"), new BigDecimal("139.6500000"));
+    private final City tokyo = City.of(1850147L, "도쿄", "Tokyo", "JP", "일본", "Asia/Tokyo",
+            new BigDecimal("35.6764000"), new BigDecimal("139.6500000"), 8336599L);
 
     @Test
     void 제목과_인원을_바꾸고_바뀐_여행_정보를_돌려준다() {
