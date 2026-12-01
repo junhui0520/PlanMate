@@ -3,7 +3,7 @@
 // 카드: 제목 + "공개" / "비공개" / "관리자 비공개", "게시 10.20 · 수정 10.28 · 좋아요 12 · 댓글 3"
 // 버튼: 공개 → [비공개 전환](PUB-02-02), 비공개 → [공개 전환](공유하기 흐름 PUB-01-01), 관리자 비공개 → 버튼 없음
 // 공개 중인 카드를 누르면 내 게시물 상세(PUB-04-01·03). 이용 제한 회원은 목록만 보고 버튼은 비활성.
-// TODO(A에 요청): 비회원이 이 주소로 오면 로그인 화면으로 보내는 것은 A의 마이페이지 경로 보호가 한다.
+// 비회원이 이 주소로 오면 내 게시글 API가 401 LOGIN_REQUIRED를 보내고, client.ts가 로그인 화면으로 보낸다(로그인 뒤 이 주소로 돌아옴).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../../../shared/api/client'

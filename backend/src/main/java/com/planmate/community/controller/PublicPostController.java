@@ -29,7 +29,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * 공유·게시·비공개·목록·상세 요청 받기 (PUB-01~04). 약속: contracts/community.yaml
  * 로그인·권한·규칙 검사는 서비스가 한다.
- * TODO(A에 요청): 목록·상세 GET은 비회원도 봐야 한다(SecurityConfig 허용 전까지는 로그인 필요).
+ * 목록·상세 GET은 비회원도 부른다(A SecurityConfig에서 허용). 그 밖의 주소는 로그인 필요.
  */
 @RestController
 @RequiredArgsConstructor

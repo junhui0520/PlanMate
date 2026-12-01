@@ -20,7 +20,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 공개 댓글 요청 받기 (PUB-08). 약속: contracts/community.yaml
- * TODO(A에 요청): 댓글 목록 GET은 비회원도 봐야 한다(SecurityConfig 허용 전까지는 로그인 필요).
+ * 댓글 목록 GET은 비회원도 부른다(A SecurityConfig에서 허용). 쓰기·고치기·지우기는 로그인 필요.
  */
 @RestController
 @RequiredArgsConstructor

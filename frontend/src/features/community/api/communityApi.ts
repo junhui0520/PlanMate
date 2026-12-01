@@ -1,8 +1,7 @@
 // 커뮤니티 서버 호출 (PUB-01 공유·게시, PUB-02 내 게시물, PUB-03 공개 목록·검색·정렬, PUB-04 공개 상세, PUB-05 좋아요, PUB-06 북마크, PUB-07 복제, PUB-08 댓글, PUB-09 신고). 약속: contracts/community.yaml
 // 화면 파일은 이 파일의 함수만 부른다. 실패하면 ApiError(shared/api/client)가 나가고 message에 서버 안내 문구가 들어 있다.
-// 공유·게시·내 게시물·좋아요·북마크·복제·댓글 쓰기·신고는 로그인 필요.
-// TODO(A에 요청): 목록·상세·댓글 목록은 비회원도 봐야 한다. SecurityConfig에서 열어 주기 전까지는 로그인이 필요하다
-//                 (401이면 client.ts가 로그인 화면으로 보냄).
+// 목록·상세·댓글 목록은 비회원도 부른다(A SecurityConfig에서 허용).
+// 공유·게시·내 게시물·좋아요·북마크·복제·댓글 쓰기·신고는 로그인 필요(401이면 client.ts가 로그인 화면으로 보냄).
 import { api, ApiError, type PageResponse } from '../../../shared/api/client'
 import type { PlaceCategory } from '../../place/api/placeApi.ts'
 import type { RouteSegmentInfo } from '../../route/api/routeApi'
