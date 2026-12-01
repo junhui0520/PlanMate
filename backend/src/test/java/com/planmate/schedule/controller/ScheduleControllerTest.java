@@ -70,7 +70,7 @@ class ScheduleControllerTest {
     @WithMockUser
     void 시간표를_일차별로_돌려준다() throws Exception {
         given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
-        given(scheduleService.getSchedule(12L, MEMBER_ID)).willReturn(schedule);
+        given(scheduleService.getSchedule(12L, MEMBER_ID, null)).willReturn(schedule);
 
         mockMvc.perform(get("/api/trips/12/schedule"))
                 .andExpect(status().isOk())
@@ -81,6 +81,17 @@ class ScheduleControllerTest {
                 .andExpect(jsonPath("$.data.days[0].visits[0].place.placeName").value("성산일출봉"))
                 .andExpect(jsonPath("$.data.days[0].visits[0].memo.content").value("일출 보기"))
                 .andExpect(jsonPath("$.data.days[1].visits").isEmpty());
+    }
+
+    @Test
+    @WithMockUser
+    void 보고_있는_일차를_넘기면_서비스에_전달한다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(scheduleService.getSchedule(12L, MEMBER_ID, 2)).willReturn(schedule);
+
+        mockMvc.perform(get("/api/trips/12/schedule").param("dayNo", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.tripId").value(12));
     }
 
     @Test

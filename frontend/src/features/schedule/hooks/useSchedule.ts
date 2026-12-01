@@ -1,7 +1,8 @@
 /*
  * 시간표 가져오기·저장 (SCH-01-01, SCH-06-01). 약속: contracts/schedule.yaml
  *
- * useSchedule(tripId): 여행 전체 시간표 + 다른 참여자 변경·다시 연결 때 조용히 다시 받기(COL-06-01)
+ * useSchedule(tripId, viewDayNo): 여행 전체 시간표 + 다른 참여자 변경·다시 연결 때 조용히 다시 받기(COL-06-01)
+ *   viewDayNo는 해외 여행만 넘긴다. 날짜 탭을 바꾸면 그 일차 구글 이동시간을 받으려고 조용히 다시 받는다
  * useScheduleSave(tripId, 콜백): 편집 동작 1건 저장. 일정 탭과 후보 탭의 [일정에 추가]가 같이 쓴다
  *
  * 저장 규칙 (SCH-06-01)
@@ -29,13 +30,13 @@ export type TimetableState =
   | { status: 'done'; timetable: TimetableResponse };
 
 /** SCH-01-01 여행 전체 시간표. reload()는 빈 카드 없이 조용히 다시 받는다 */
-export function useSchedule(tripId: number) {
+export function useSchedule(tripId: number, viewDayNo?: number) {
   const [state, setState] = useState<TimetableState>({ status: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let ignore = false;
-    getTimetable(tripId)
+    getTimetable(tripId, viewDayNo)
       .then((timetable) => {
         if (!ignore) setState({ status: 'done', timetable });
       })
@@ -47,7 +48,7 @@ export function useSchedule(tripId: number) {
     return () => {
       ignore = true;
     };
-  }, [tripId, reloadKey]);
+  }, [tripId, viewDayNo, reloadKey]);
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
   const retry = useCallback(() => {

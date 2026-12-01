@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -28,11 +29,12 @@ public class ScheduleController {
     private final ScheduleSaveService scheduleSaveService;
     private final AccountStatusChecker accountStatusChecker;
 
-    // SCH-01-01 여행 전체 시간표 (일차별 방문 항목·장소·메모)
+    // SCH-01-01 여행 전체 시간표 (일차별 방문 항목·장소·메모). dayNo = 보고 있는 일차(해외 여행 구글 이동시간용, 선택)
     @GetMapping
-    public ApiResponse<TimetableResponse> getSchedule(@PathVariable("tripId") Long tripId) {
+    public ApiResponse<TimetableResponse> getSchedule(@PathVariable("tripId") Long tripId,
+                                                      @RequestParam(value = "dayNo", required = false) Integer dayNo) {
         Long memberId = accountStatusChecker.requireLoginMemberId();
-        return ApiResponse.ok(scheduleService.getSchedule(tripId, memberId));
+        return ApiResponse.ok(scheduleService.getSchedule(tripId, memberId, dayNo));
     }
 
     // SCH-06-01 일정 저장 (편집 동작마다 바로). 저장한 뒤의 여행 전체 시간표를 돌려준다
