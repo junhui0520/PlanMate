@@ -22,13 +22,15 @@ import com.planmate.schedule.service.ScheduleService;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 원래 여행의 현재 시간표(B ScheduleService.read)에서 공개 허용 값만 골라 담는다 (PUB-01-02·PUB-04-01).
+ * 원래 여행의 현재 시간표(B ScheduleService.readStored)에서 공개 허용 값만 골라 담는다 (PUB-01-02·PUB-04-01).
  * 공개 일정은 따로 복사해 두지 않고 볼 때마다 원래 여행에서 읽는다(PUB-01-03).
  * - 담는 값: N일차·순서·장소명·카테고리·좌표·방문시간·종료시간·체류시간·숙소 여부·장소 키("provider:placeId"),
  *   다음 장소까지 구간(이동수단·이동시간·거리·대중교통 안내·출처·예상 여부)
  * - 빼는 값: 실제 날짜·메모·필수 방문·고정 상태·버전·후보 ID·구간 요금 (칸 자체가 없거나 비움)
  * 구글 장소는 이름·카테고리를 저장하지 않으므로(V05) C의 PlaceDetailService로 다시 받는다. 받지 못한 장소는 이름이 null.
  * 구간은 B 시간표의 segments를 C의 forPublic()으로 요금을 빼서 담는다(R11, RTE-02-02). 다시 조회 기능은 없다.
+ * 공개 화면은 저장된 구간만 읽는다(readStored): 공개 화면을 열어도 경로 조회를 시작하지 않는다.
+ * 24시간 지났거나 없는 구간은 '이동시간 미확인'으로 보이고, 참여자가 일정 화면을 열 때 다시 조회된다.
  */
 @Service
 @RequiredArgsConstructor
@@ -39,9 +41,12 @@ public class PublicScheduleReader {
     private final ScheduleService scheduleService; // B: 저장된 시간표 (권한 검사 없음)
     private final PlaceDetailService placeDetailService; // C: 구글 장소 다시 조회
 
-    /** 원래 여행의 시간표 그대로 (B). 공개·복제가 공통으로 읽는다. 권한 검사는 부르는 쪽에서 한다 */
+    /**
+     * 원래 여행의 시간표 + 저장된 구간 (B readStored, 경로 조회를 시작하지 않음).
+     * 공개 미리보기·게시 확인·공개 상세·복제가 공통으로 읽는다. 권한 검사는 부르는 쪽에서 한다
+     */
     public TimetableResponse readTimetable(Long tripId) {
-        return scheduleService.read(tripId);
+        return scheduleService.readStored(tripId);
     }
 
     /** PUB-01-02 공개할 일정이 있는지: 방문 항목이 하나라도 있으면 true */
