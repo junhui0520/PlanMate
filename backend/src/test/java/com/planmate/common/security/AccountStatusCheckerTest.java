@@ -107,6 +107,29 @@ class AccountStatusCheckerTest {
     }
 
     @Test
+    void isCommunityWritable_제한이_없으면_true_있으면_false_지금_시각으로_조회() {
+        given(memberRestrictionRepository.existsActive(eq(1L), any(LocalDateTime.class))).willReturn(false);
+        given(memberRestrictionRepository.existsActive(eq(2L), any(LocalDateTime.class))).willReturn(true);
+
+        LocalDateTime before = LocalDateTime.now();
+        assertThat(checker.isCommunityWritable(1L)).isTrue();
+        assertThat(checker.isCommunityWritable(2L)).isFalse(); // 조회용이라 예외 없이 false
+
+        ArgumentCaptor<LocalDateTime> now = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(memberRestrictionRepository).existsActive(eq(2L), now.capture());
+        assertThat(now.getValue()).isBetween(before, LocalDateTime.now());
+    }
+
+    @Test
+    void requireCommunityWritable은_isCommunityWritable과_같은_판정으로_예전_코드_그대로_거부() {
+        given(memberRestrictionRepository.existsActive(eq(1L), any(LocalDateTime.class))).willReturn(true);
+
+        assertThat(checker.isCommunityWritable(1L)).isFalse();
+        assertDenied(() -> checker.requireCommunityWritable(1L), ErrorCode.COMMUNITY_RESTRICTED);
+        assertDenied(() -> checker.requireCommunityWritable(1L, ErrorCode.COMMENT_RESTRICTED), ErrorCode.COMMENT_RESTRICTED);
+    }
+
+    @Test
     void 제한_종료_경계_1초전은_제한_정각은_해제_종료없음은_제한() {
         LocalDateTime now = LocalDateTime.of(2026, 11, 26, 15, 0, 0);
         LocalDateTime startsAt = now.minusDays(1);

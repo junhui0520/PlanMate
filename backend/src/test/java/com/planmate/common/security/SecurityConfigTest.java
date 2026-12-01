@@ -12,6 +12,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.Authentication;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** ACC-07 주소 규칙·공통 거부 응답·CSRF·CORS·세션 시간 정책 */
+/** ACC-07 주소 규칙·공통 거부 응답·CSRF·CORS·세션 시간 정책, 커뮤니티 비회원 열람 GET (PUB-03·04·08) */
 @WebMvcTest(controllers = SecurityConfigTest.TestController.class)
 @Import({SecurityConfig.class, SecurityErrorHandler.class, WebConfig.class, GlobalExceptionHandler.class,
         SecurityConfigTest.TestController.class})
@@ -111,6 +112,38 @@ class SecurityConfigTest {
                 .andExpect(header().string("Access-Control-Expose-Headers", containsString("Retry-After")));
     }
 
+    // ===== 커뮤니티 비회원 열람 (PUB-03-01·04-01·08-02, 12/1 D 요청)
+
+    @Test
+    void 익명도_커뮤니티_목록_상세_댓글_목록_GET은_200() throws Exception {
+        mockMvc.perform(get("/api/community/posts")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/community/posts/1")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/community/posts/1/comments")).andExpect(status().isOk());
+    }
+
+    @Test
+    void 익명이_복제_확인_내_게시글을_부르면_401_LOGIN_REQUIRED() throws Exception {
+        mockMvc.perform(get("/api/community/posts/1/clone-check"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.data.code").value("LOGIN_REQUIRED"));
+        mockMvc.perform(get("/api/community/my-posts"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.data.code").value("LOGIN_REQUIRED"));
+    }
+
+    @Test
+    void 익명이_댓글을_쓰면_CSRF가_있어도_401_LOGIN_REQUIRED() throws Exception {
+        mockMvc.perform(post("/api/community/posts/1/comments").with(csrf()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.data.code").value("LOGIN_REQUIRED"));
+    }
+
+    @Test
+    void 회원도_커뮤니티_목록_GET은_200() throws Exception {
+        mockMvc.perform(get("/api/community/posts").with(authentication(user())))
+                .andExpect(status().isOk());
+    }
+
     // MockMvc 환경에서는 XSRF-TOKEN 쿠키가 응답에 담기지 않아 bootRun curl로 확인함 (2026-11-26)
 
     @Test
@@ -177,6 +210,37 @@ class SecurityConfigTest {
         @GetMapping("/other")
         ApiResponse<String> other() {
             return ApiResponse.ok("pong");
+        }
+
+        // 커뮤니티 경로 흉내 (D 컨트롤러와 같은 주소)
+        @GetMapping("/api/community/posts")
+        ApiResponse<String> communityPosts() {
+            return ApiResponse.ok("posts");
+        }
+
+        @GetMapping("/api/community/posts/{postId}")
+        ApiResponse<String> communityPost(@PathVariable Long postId) {
+            return ApiResponse.ok("post");
+        }
+
+        @GetMapping("/api/community/posts/{postId}/comments")
+        ApiResponse<String> communityComments(@PathVariable Long postId) {
+            return ApiResponse.ok("comments");
+        }
+
+        @PostMapping("/api/community/posts/{postId}/comments")
+        ApiResponse<String> communityWriteComment(@PathVariable Long postId) {
+            return ApiResponse.ok("written");
+        }
+
+        @GetMapping("/api/community/posts/{postId}/clone-check")
+        ApiResponse<String> communityCloneCheck(@PathVariable Long postId) {
+            return ApiResponse.ok("clone");
+        }
+
+        @GetMapping("/api/community/my-posts")
+        ApiResponse<String> communityMyPosts() {
+            return ApiResponse.ok("mine");
         }
     }
 }

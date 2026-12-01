@@ -1,6 +1,7 @@
 package com.planmate.participant.repository;
 
 import com.planmate.member.entity.Member;
+import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -32,4 +33,13 @@ public interface TripMemberRepository extends JpaRepository<TripMember, Long> {
             + " where tm.role = :role and m.status = :status")
     List<Long> findTripIdsByRoleAndMemberStatus(@Param("role") TripMember.Role role,
                                                 @Param("status") Member.Status status);
+
+    /**
+     * 여행 참여자 + 닉네임, 이 계정 상태인 회원만, 참여 순(TRIP_MEMBER_ID) (COL-03-01).
+     * @ManyToOne 없이 ID 값으로 join (AGENTS §6). 역할 순서 정렬은 ParticipantService가 한다
+     */
+    @Query("select new com.planmate.participant.dto.ParticipantResponse(tm.memberId, m.nickname, tm.role)"
+            + " from TripMember tm join Member m on m.memberId = tm.memberId"
+            + " where tm.tripId = :tripId and m.status = :status order by tm.tripMemberId")
+    List<ParticipantResponse> findParticipants(@Param("tripId") Long tripId, @Param("status") Member.Status status);
 }
