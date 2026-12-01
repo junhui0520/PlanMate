@@ -1,11 +1,14 @@
 /*
  * 경로 서버 호출과 구간 응답 모양 (RTE-02). 약속: 서버 RouteSegmentResponse (backend route/dto)
  * B 시간표·D 공개 화면은 서버에서 받은 구간을 이 모양으로 읽고, 지도에는 toMapSegment로 바꿔 MapView에 넘긴다.
+ * 나의 출발 안내(RTE-04)·카카오맵 길찾기(RTE-05-01) 서버 호출도 여기 있다. 약속: contracts/route.yaml
  *
- * [다시 조회]·교통비 서버 호출 함수는 만들 때 여기에 더한다.
+ * 교통비 서버 호출 함수는 만들 때 여기에 더한다.
  */
+import { api } from '../../../shared/api/client';
 import { formatDistance } from '../../place/api/placeApi';
 import type { MapSegment, SegmentStatus, SegmentTravelMode } from '../../place/components/MapView';
+import { USE_MOCK } from '../../trip/api/tripApi';
 
 /** 서버 구간 상태: 확인 / 미확인(0분 아님) / 경로 확인 중 */
 export type RouteSegmentStatus = 'CONFIRMED' | 'UNKNOWN' | 'CHECKING';
@@ -113,3 +116,121 @@ export function routeSourceText(segments: RouteSegmentInfo[]): string | null {
   return names.length > 0 ? `경로 정보: ${names.join(', ')}` : null;
 }
 
+// ===== 나의 출발 안내 (RTE-04-01·04-02). 본인 것만 오고 다른 참여자 화면에는 없다 =====
+
+/** 국내 공항 15곳 코드 */
+export type AirportCode =
+  | 'KWJ' | 'KUV' | 'GMP' | 'PUS' | 'TAE' | 'MWX' | 'HIN' | 'YNY'
+  | 'RSU' | 'USN' | 'WJU' | 'ICN' | 'CJU' | 'CJJ' | 'KPO';
+
+/** 집 주소 (A 내 정보, ACC-05-02와 같은 형식) */
+export interface HomeAddress {
+  zipCode: string;
+  address: string; // 기본 주소 (우편번호 서비스)
+  addressDetail: string | null; // 나머지 주소
+}
+
+/** 서버 PersonalTransferResponse */
+export interface PersonalTransferInfo {
+  airportCode: AirportCode | null; // 저장된 출발 공항. 없으면 null
+  airportName: string | null; // "인천공항"
+  homeAddress: HomeAddress | null; // 없으면 카드에 "출발 장소 미정" (A 기능 전까지 항상 null)
+  airports: { code: AirportCode; name: string }[]; // 15곳, 가나다순
+}
+
+/** 길찾기 한쪽 끝 (이름·좌표) */
+export interface RoutePoint {
+  name: string;
+  lat: number;
+  lng: number;
+}
+
+/** 서버 RoutePoints: 출발 장소 -> 출발 공항 */
+export interface RoutePoints {
+  origin: RoutePoint;
+  destination: RoutePoint;
+}
+
+/** 기능정의서 문구 (RTE-04-01·04-02·05-01) */
+export const PERSONAL_TRANSFER_TEXT = {
+  title: '나의 출발 안내',
+  onlyMe: '나에게만 보여요',
+  originUnset: '출발 장소 미정',
+  openExternal: '외부 지도에서 길찾기',
+  openKakao: '카카오맵에서 길찾기',
+  confirm: '선택한 지도 서비스에 출발·도착 위치가 전달돼요.',
+  notSet: '출발 장소와 공항을 먼저 설정해 주세요.',
+  openFailed: '지도 서비스를 열지 못했어요. 잠시 후 다시 시도해 주세요.',
+  saveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
+  saved: '저장 완료',
+} as const;
+
+// 가짜 데이터 모드(USE_MOCK)에서 쓰는 값. 화면을 새로 열면 처음으로 돌아간다
+let mockAirport: AirportCode | null = null;
+
+const MOCK_AIRPORTS: PersonalTransferInfo['airports'] = [
+  { code: 'KWJ', name: '광주공항' },
+  { code: 'KUV', name: '군산공항' },
+  { code: 'GMP', name: '김포공항' },
+  { code: 'PUS', name: '김해공항' },
+  { code: 'TAE', name: '대구공항' },
+  { code: 'MWX', name: '무안공항' },
+  { code: 'HIN', name: '사천공항' },
+  { code: 'YNY', name: '양양공항' },
+  { code: 'RSU', name: '여수공항' },
+  { code: 'USN', name: '울산공항' },
+  { code: 'WJU', name: '원주공항' },
+  { code: 'ICN', name: '인천공항' },
+  { code: 'CJU', name: '제주공항' },
+  { code: 'CJJ', name: '청주공항' },
+  { code: 'KPO', name: '포항경주공항' },
+];
+
+function mockPersonalTransfer(airportCode: AirportCode | null): PersonalTransferInfo {
+  return {
+    airportCode,
+    airportName: MOCK_AIRPORTS.find((airport) => airport.code === airportCode)?.name ?? null,
+    homeAddress: null,
+    airports: MOCK_AIRPORTS,
+  };
+}
+
+/** RTE-04-02 나의 출발 안내 (본인 것만) */
+export function getPersonalTransfer(tripId: number): Promise<PersonalTransferInfo> {
+  if (USE_MOCK) return Promise.resolve(mockPersonalTransfer(mockAirport));
+  return api.get<PersonalTransferInfo>(`/api/trips/${tripId}/personal-transfer`);
+}
+
+/** RTE-04-01 [저장]: 출발 공항만 저장 (출발 장소는 보내지 않음) */
+export function savePersonalTransfer(tripId: number, airportCode: AirportCode): Promise<PersonalTransferInfo> {
+  if (USE_MOCK) {
+    mockAirport = airportCode;
+    return Promise.resolve(mockPersonalTransfer(mockAirport));
+  }
+  return api.put<PersonalTransferInfo>(`/api/trips/${tripId}/personal-transfer`, { airportCode });
+}
+
+/**
+ * RTE-05-01 카카오맵 길찾기 좌표. 주소가 URL에 남지 않게 POST 본문으로 보낸다.
+ * 실패는 모두 ApiError(502 ROUTE_LINK_FAILED 등) -> 화면 문구 PERSONAL_TRANSFER_TEXT.openFailed
+ */
+export function getRoutePoints(tripId: number, originAddress: string, airportCode: AirportCode): Promise<RoutePoints> {
+  if (USE_MOCK) {
+    return Promise.resolve({
+      origin: { name: '출발 장소', lat: 37.5586, lng: 126.8032 },
+      destination: { name: '김포국제공항 국내선', lat: 37.5587, lng: 126.8019 },
+    });
+  }
+  return api.post<RoutePoints>(`/api/trips/${tripId}/personal-transfer/route-points`, { originAddress, airportCode });
+}
+
+/**
+ * 카카오맵 길찾기 링크 (카카오맵 공식 '길찾기 바로가기' 형식, 정해 둔 형식만 사용).
+ * https://map.kakao.com/link/from/이름,위도,경도/to/이름,위도,경도
+ * 이름에 쉼표가 있으면 형식이 깨져서 쉼표는 공백으로 바꾼다. 링크는 저장하지 않는다.
+ */
+export function kakaoDirectionsUrl(points: RoutePoints): string {
+  const part = (point: RoutePoint) =>
+    [encodeURIComponent(point.name.replaceAll(',', ' ')), point.lat, point.lng].join(',');
+  return `https://map.kakao.com/link/from/${part(points.origin)}/to/${part(points.destination)}`;
+}
