@@ -25,6 +25,11 @@ public record TimetableResponse(Long tripId, List<Day> days) {
      * segments[i] = visits[i] -> visits[i+1] 구간 (fromVisitId·toVisitId로도 알 수 있음)
      */
     public record Day(Integer dayNo, LocalDate date, List<VisitItem> visits, List<RouteSegmentResponse> segments) {
+
+        /** 구간 없이 만들 때 (구간은 빈 목록). 구간을 더하기 전 모양을 쓰는 곳(D 시험 등)이 그대로 동작하게 둔다 */
+        public Day(Integer dayNo, LocalDate date, List<VisitItem> visits) {
+            this(dayNo, date, visits, List.of());
+        }
     }
 
     /** 방문 항목 하나 */
