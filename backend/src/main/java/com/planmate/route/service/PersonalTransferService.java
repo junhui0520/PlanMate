@@ -4,6 +4,7 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
+import com.planmate.member.service.HomeAddressService;
 import com.planmate.place.client.KakaoMapClient;
 import com.planmate.place.client.KakaoMapClient.AddressDocument;
 import com.planmate.place.client.KakaoMapClient.AddressResult;
@@ -40,6 +41,8 @@ import java.util.Optional;
  * - 요청한 본인 것만 다룬다. 회원 ID는 로그인 정보에서만 받고(요청 값으로 받지 않음), 다른 회원 것을 읽는 길이 없다.
  * - 현재 여행 참여자면 역할과 상관없이 쓸 수 있다(조회 참여자 포함). 참여 종료·휴지통이면 RESOURCE_NOT_ACCESSIBLE.
  * - 출발 공항만 저장한다. 출발 장소(주소)는 저장하지 않고 로그에도 남기지 않는다.
+ * - 출발 장소 처음 값은 A의 내 정보 집 주소(ACC-05-02)를 읽기만 한다(HomeAddressService.find, 로그인 회원 본인 ID만 넘김).
+ *   집 주소를 바꾸면 다음 조회부터 모든 여행에 바로 반영된다. 없으면 null = "출발 장소 미정"
  *
  * 길찾기 좌표 (RTE-05-01)
  * - 출발 장소 주소 -> 카카오 '주소로 좌표 변환' 첫 결과, 출발 공항 -> 카카오 '키워드로 장소 검색'에서 이름이 정확히 같은 장소.
@@ -65,6 +68,7 @@ public class PersonalTransferService {
     private final TripAccessChecker tripAccessChecker;
     private final KakaoMapClient kakaoMapClient;
     private final ApiCallLogRepository apiCallLogRepository;
+    private final HomeAddressService homeAddressService;
 
     // ===== RTE-04-01·04-02 나의 출발 안내 =====
 
@@ -198,9 +202,12 @@ public class PersonalTransferService {
         return Airport.fromCode(code).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
     }
 
-    // TODO(A에 요청): HomeAddressService.find(memberId)로 내 정보 집 주소를 채운다(ACC-05-02). 그 전까지 null = "출발 장소 미정"
+    // 내 정보 집 주소(A, ACC-05-02). 우편번호·기본 주소가 없거나 탈퇴 처리 중이면 A가 empty -> null = "출발 장소 미정"
+    // 참여 확인 뒤에만 부른다(참여자가 아니면 집 주소를 읽지 않음)
     private HomeAddress homeAddressOf(Long memberId) {
-        return null;
+        return homeAddressService.find(memberId)
+                .map(home -> new HomeAddress(home.zipCode(), home.address(), home.addressDetail()))
+                .orElse(null);
     }
 
     private static Point toPoint(String name, AddressDocument doc) {
