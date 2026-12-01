@@ -87,6 +87,7 @@ paths:
                         category: "ATTRACTION"
                         required: true
                         addedBy: 7
+                        addedByNickname: "지은"
                         scheduled: false
                     message: null
         '401':
@@ -494,7 +495,7 @@ components:
       description: |
         PLC-05-02 후보 카드 한 장.
         카드: 장소명 앞 별(필수는 채운 별), 장소명, 카테고리, 주소, 추가한 사람(카드 오른쪽 아래), [...]([일정에 추가] · [후보에서 삭제])
-      required: [candidateId, provider, placeId, placeName, address, lat, lng, category, required, addedBy, scheduled]
+      required: [candidateId, provider, placeId, placeName, address, lat, lng, category, required, addedBy, addedByNickname, scheduled]
       properties:
         candidateId:
           $ref: './common.yaml#/components/schemas/Id'
@@ -523,7 +524,10 @@ components:
           oneOf:
             - $ref: './common.yaml#/components/schemas/Id'
             - type: 'null'
-          description: "추가한 사람 회원 ID. 화면 \"지은 추가\"의 닉네임은 A MemberService가 생기면 더한다(지금은 표시 안 함)"
+          description: "추가한 사람 회원 ID. 탈퇴 등으로 비면 null"
+        addedByNickname:
+          type: [string, 'null']
+          description: "추가한 사람 닉네임 (A MemberService). 카드 오른쪽 아래 \"지은 추가\". null이면(탈퇴 처리 중·익명화) \"탈퇴한 회원 추가\""
         scheduled:
           type: boolean
           description: "이 후보로 만든 방문 항목이 시간표에 1개 이상 있는지 (PLC-05-02 배치 상태). false면 장소명 옆 \"일정 없음\""
@@ -690,7 +694,7 @@ components:
           oneOf:
             - type: 'null'
             - type: object
-              required: [content, updatedBy, updatedAt, version]
+              required: [content, updatedBy, updatedByNickname, updatedAt, version]
               properties:
                 content:
                   type: string
@@ -698,7 +702,10 @@ components:
                   oneOf:
                     - $ref: './common.yaml#/components/schemas/Id'
                     - type: 'null'
-                  description: "마지막 수정자. null이면 탈퇴 → \"탈퇴한 회원\". 닉네임은 A MemberService가 생기면 더한다"
+                  description: "마지막 수정자 회원 ID. 탈퇴로 익명화되면 null"
+                updatedByNickname:
+                  type: [string, 'null']
+                  description: "마지막 수정자 닉네임 (A MemberService). \"최종 수정 지은 · 오후 02:05\". null이면 \"탈퇴한 회원\""
                 updatedAt:
                   type: string
                   format: date-time

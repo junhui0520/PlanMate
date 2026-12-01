@@ -194,7 +194,11 @@ public class TripService {
     private TripDetailResponse toDetail(Trip trip, TripMember.Role myRole) {
         City city = cityService.getCity(trip.getCityId());
         List<TripDay> days = tripDayRepository.findByTripIdOrderByDayNoAsc(trip.getTripId());
-        return TripDetailResponse.of(trip, city, myRole, days);
+        // 소유자를 뺀 참여자 수 (A ParticipantService, 탈퇴 처리 중 회원은 빠짐). 삭제 확인 창 문구에 쓴다
+        int others = (int) participantService.findParticipants(trip.getTripId()).stream()
+                .filter(participant -> participant.role() != TripMember.Role.OWNER)
+                .count();
+        return TripDetailResponse.of(trip, city, myRole, days, others);
     }
 
     /**

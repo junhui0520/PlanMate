@@ -142,6 +142,7 @@ export interface TripDetailResponse {
   travelMode: TravelMode;
   myRole: TripRole; // 여는 시점의 내 역할. VIEWER는 읽기 전용
   days: TripDay[]; // 1일차부터 순서대로
+  otherParticipantCount: number; // 소유자를 뺀 참여자 수 (삭제 확인 창 "참여자 n명이...")
 }
 
 /** TRP-03-01 여행 정보 수정 입력 (제목·인원) */

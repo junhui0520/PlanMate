@@ -234,6 +234,7 @@ export async function mockGetTripDetail(tripId: number): Promise<TripDetailRespo
     travelMode: 'TRANSIT_WALK',
     myRole: trip.myRole,
     days,
+    otherParticipantCount: Math.max(trip.peopleCount - 1, 0), // 가짜: 인원 - 1
   };
 }
 
@@ -379,17 +380,17 @@ export async function mockGetMain(): Promise<MainResponse> {
 let mockCandidateSeq = 400;
 const mockCandidates = new Map<number, CandidateResponse[]>([
   [3, [
-    { candidateId: 303, provider: 'KAKAO', placeId: 'kakao-303', placeName: '동문재래시장', address: '제주 제주시 관덕로14길 20', lat: 33.5118, lng: 126.5283, category: 'FOOD', required: false, addedBy: 1, scheduled: true },
-    { candidateId: 302, provider: 'KAKAO', placeId: 'kakao-302', placeName: '우도', address: '제주 제주시 우도면', lat: 33.5064, lng: 126.9543, category: 'ATTRACTION', required: false, addedBy: 2, scheduled: true },
-    { candidateId: 301, provider: 'KAKAO', placeId: 'kakao-301', placeName: '성산일출봉', address: '제주 서귀포시 성산읍 성산리 1', lat: 33.4581, lng: 126.9426, category: 'ATTRACTION', required: true, addedBy: 1, scheduled: false },
+    { candidateId: 303, provider: 'KAKAO', placeId: 'kakao-303', placeName: '동문재래시장', address: '제주 제주시 관덕로14길 20', lat: 33.5118, lng: 126.5283, category: 'FOOD', required: false, addedBy: 1, addedByNickname: '하영', scheduled: true },
+    { candidateId: 302, provider: 'KAKAO', placeId: 'kakao-302', placeName: '우도', address: '제주 제주시 우도면', lat: 33.5064, lng: 126.9543, category: 'ATTRACTION', required: false, addedBy: 2, addedByNickname: '지은', scheduled: true },
+    { candidateId: 301, provider: 'KAKAO', placeId: 'kakao-301', placeName: '성산일출봉', address: '제주 서귀포시 성산읍 성산리 1', lat: 33.4581, lng: 126.9426, category: 'ATTRACTION', required: true, addedBy: 1, addedByNickname: '하영', scheduled: false },
   ]],
   [2, [
-    { candidateId: 203, provider: 'GOOGLE', placeId: 'ChIJ-fail-203', placeName: null, address: null, lat: 35.6595, lng: 139.7005, category: null, required: false, addedBy: 1, scheduled: false },
-    { candidateId: 202, provider: 'GOOGLE', placeId: 'ChIJ-202', placeName: null, address: null, lat: 35.6586, lng: 139.7454, category: null, required: true, addedBy: 2, scheduled: true },
-    { candidateId: 201, provider: 'GOOGLE', placeId: 'ChIJ-201', placeName: null, address: null, lat: 35.7148, lng: 139.7967, category: null, required: false, addedBy: 1, scheduled: false },
+    { candidateId: 203, provider: 'GOOGLE', placeId: 'ChIJ-fail-203', placeName: null, address: null, lat: 35.6595, lng: 139.7005, category: null, required: false, addedBy: 1, addedByNickname: '하영', scheduled: false },
+    { candidateId: 202, provider: 'GOOGLE', placeId: 'ChIJ-202', placeName: null, address: null, lat: 35.6586, lng: 139.7454, category: null, required: true, addedBy: 2, addedByNickname: '지은', scheduled: true },
+    { candidateId: 201, provider: 'GOOGLE', placeId: 'ChIJ-201', placeName: null, address: null, lat: 35.7148, lng: 139.7967, category: null, required: false, addedBy: 1, addedByNickname: '하영', scheduled: false },
   ]],
   [1, [
-    { candidateId: 101, provider: 'KAKAO', placeId: 'kakao-101', placeName: '해운대해수욕장', address: '부산 해운대구 우동', lat: 35.1587, lng: 129.1604, category: 'ATTRACTION', required: true, addedBy: 1, scheduled: true },
+    { candidateId: 101, provider: 'KAKAO', placeId: 'kakao-101', placeName: '해운대해수욕장', address: '부산 해운대구 우동', lat: 35.1587, lng: 129.1604, category: 'ATTRACTION', required: true, addedBy: 1, addedByNickname: '하영', scheduled: true },
   ]],
 ]);
 // 구글에서 "다시 받은" 이름 (가짜)
@@ -442,6 +443,7 @@ export async function mockAddCandidate(tripId: number, request: CandidateAddRequ
     category: google ? null : request.category,
     required: false,
     addedBy: 1,
+    addedByNickname: '하영',
     scheduled: false,
   };
   list.unshift(created);
@@ -476,7 +478,7 @@ let mockVisitSeq = 600;
 const mockVisits = new Map<number, MockVisit[]>([
   [3, [
     { visitId: 501, candidateId: 302, dayNo: 1, startTime: '10:00', stayMinutes: 180, pinType: 'TIME', version: 2,
-      memo: { content: '배 시간 확인하기\n왕복 표 미리 사기', updatedBy: 2, updatedAt: '2026-11-30T14:05:00', version: 1 } },
+      memo: { content: '배 시간 확인하기\n왕복 표 미리 사기', updatedBy: 2, updatedByNickname: '지은', updatedAt: '2026-11-30T14:05:00', version: 1 } },
     { visitId: 502, candidateId: 303, dayNo: 1, startTime: '13:30', stayMinutes: 90, pinType: 'NONE', version: 1, memo: null },
   ]],
   [2, [
@@ -484,7 +486,7 @@ const mockVisits = new Map<number, MockVisit[]>([
   ]],
   [1, [
     { visitId: 301, candidateId: 101, dayNo: 1, startTime: '09:00', stayMinutes: 120, pinType: 'NONE', version: 1,
-      memo: { content: '파라솔 자리 일찍 잡기', updatedBy: null, updatedAt: '2026-10-28T09:12:00', version: 3 } },
+      memo: { content: '파라솔 자리 일찍 잡기', updatedBy: null, updatedByNickname: null, updatedAt: '2026-10-28T09:12:00', version: 3 } },
   ]],
 ]);
 
@@ -653,7 +655,7 @@ export async function mockSaveSchedule(tripId: number, request: ScheduleSaveRequ
       }
       visit.memo = content.trim() === ''
         ? null
-        : { content, updatedBy: 1, updatedAt: new Date().toISOString().slice(0, 19), version: (visit.memo?.version ?? 0) + 1 };
+        : { content, updatedBy: 1, updatedByNickname: '하영', updatedAt: new Date().toISOString().slice(0, 19), version: (visit.memo?.version ?? 0) + 1 };
       return;
     }
     // UPDATE

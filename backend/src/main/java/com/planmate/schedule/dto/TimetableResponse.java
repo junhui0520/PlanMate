@@ -59,9 +59,15 @@ public record TimetableResponse(Long tripId, List<Day> days) {
     }
 
     /**
-     * 메모 (SCH-05-01). updatedBy가 null이면 수정자가 탈퇴함 -> "탈퇴한 회원".
-     * TODO(A에 요청): 닉네임 조회(MemberService)가 생기면 updatedByNickname을 더한다
+     * 메모 (SCH-05-01). "최종 수정 {updatedByNickname} · {기록 시각}".
+     * updatedByNickname이 null이면(수정자 탈퇴·익명화) -> "탈퇴한 회원". 닉네임은 A MemberService.findNicknames
      */
-    public record Memo(String content, Long updatedBy, LocalDateTime updatedAt, Integer version) {
+    public record Memo(String content, Long updatedBy, String updatedByNickname, LocalDateTime updatedAt,
+                       Integer version) {
+
+        /** 닉네임 없이 만들기 (공개 화면·복제·시험 등, 예전 모양 그대로) */
+        public Memo(String content, Long updatedBy, LocalDateTime updatedAt, Integer version) {
+            this(content, updatedBy, null, updatedAt, version);
+        }
     }
 }
