@@ -3,8 +3,10 @@ import type { ReactNode } from 'react';
 import { ToastContext } from '../hooks/useToast';
 import type { ToastApi, ToastOptions } from '../hooks/useToast';
 
-// 기준값 '안내 메시지': 성공은 3초 뒤 자동으로 사라짐
+// 기준값 '안내 메시지'(12/1 변경): 성공은 3초 뒤 자동으로 사라짐
 const SUCCESS_DURATION_MS = 3000;
+// 실패는 [다시 시도] 같은 동작 버튼(action)이 없으면 4초 뒤 자동으로 사라짐. 동작 버튼이 있으면 닫을 때까지 남음
+const ERROR_DURATION_MS = 4000;
 
 interface ToastState extends ToastOptions {
   id: number; // 교체될 때마다 새로 그리기 위한 값
@@ -17,7 +19,10 @@ export interface ToastProviderProps {
 /**
  * 상태 창 Provider. 화면 아래 가운데 고정, 한 번에 1개(새로 show하면 교체) (기준값 '안내 메시지', Figma 상태 창).
  * - success: 3초 뒤 자동으로 사라짐, role="status"
- * - error: 닫거나 close()할 때까지 남음, role="alert"
+ * - error: action(예: [다시 시도])이 없으면 4초 뒤 자동으로 사라짐. action이 있으면 X·[닫기]·close()까지 남음. role="alert"
+ *   (closeLabel은 버튼 모양만 바꾸고 판정에는 쓰지 않는다)
+ * 실시간 연결 끊김·불안정 안내는 B의 SyncStatus가 따로 보여 주므로 이 규칙과 무관하다.
+ * 새로 show하면 앞 타이머를 지우고 교체한다.
  * 사용은 hooks/useToast.ts의 useToast().
  */
 export function ToastProvider({ children }: ToastProviderProps) {
@@ -43,11 +48,13 @@ export function ToastProvider({ children }: ToastProviderProps) {
       idRef.current += 1;
       const type = options.type ?? 'success';
       setToast({ ...options, type, id: idRef.current });
-      if (type === 'success') {
+      // 성공은 3초, 동작 버튼 없는 실패는 4초 뒤 자동으로 닫힘. 동작 버튼 있는 실패는 타이머 없음
+      const duration = type === 'success' ? SUCCESS_DURATION_MS : options.action ? null : ERROR_DURATION_MS;
+      if (duration !== null) {
         timerRef.current = setTimeout(() => {
           timerRef.current = null;
           setToast(null);
-        }, SUCCESS_DURATION_MS);
+        }, duration);
       }
     },
     [clearTimer],
