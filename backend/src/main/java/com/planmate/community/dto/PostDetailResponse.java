@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import com.planmate.community.entity.PublicPost;
+import com.planmate.route.dto.RouteSegmentResponse;
 
 /**
  * PUB-04-01 공개 여행 상세 (contracts/community.yaml PostDetailResponse).
@@ -38,22 +39,18 @@ public record PostDetailResponse(
     /**
      * 공개 장소 카드 한 개. 시각은 "HH:mm" 여행 도시 현지 시각.
      * name은 구글 장소를 다시 받지 못하면 null. placeKey는 지도 핀 묶기용 "provider:placeId"(PUB-04-02).
+     * segmentToNext는 같은 날 다음 장소까지 구간(C 공통 구간 형식, RTE-02-02). 요금 칸은 forPublic()으로 비운다(R11).
+     * 그날 마지막 장소면 null.
      */
     public record PublicPlace(int order, String name, String category, String startTime, String endTime,
-            Integer stayMinutes, boolean lodging, BigDecimal lat, BigDecimal lng, PublicSegment segmentToNext,
+            Integer stayMinutes, boolean lodging, BigDecimal lat, BigDecimal lng, RouteSegmentResponse segmentToNext,
             String placeKey) {
-    }
-
-    /** 다음 장소까지 이동 (요금 없음). 임시 모양 — TODO(C와 맞추기, RTE-02-02) */
-    public record PublicSegment(String mode, Integer durationMinutes, boolean estimated, Integer distanceMeters,
-            String transitSummary, String walkSummary) {
     }
 
     /**
      * cityName·mapProvider·days는 원래 여행에서 서비스가 읽어 넘긴다(B findBasicInfo, 못 읽으면 null).
      *   days는 PUB-07-01 복제 창 종료일 계산에도 쓴다.
      * schedule은 원래 여행의 현재 일정에서 공개 허용 값만 고른 것(PublicScheduleReader).
-     * TODO(C에 요청): schedule 안 구간(segmentToNext)은 C 구간 정보(요금 제외). 지금은 null.
      * TODO(A에 요청): authorNickname은 MemberService 닉네임 조회. 지금은 null.
      */
     public static PostDetailResponse of(PublicPost post, String cityName, String mapProvider, Integer days, Viewer viewer,

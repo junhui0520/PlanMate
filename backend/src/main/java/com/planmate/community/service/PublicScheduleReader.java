@@ -15,6 +15,7 @@ import com.planmate.community.dto.PostDetailResponse.PublicDay;
 import com.planmate.community.dto.PostDetailResponse.PublicPlace;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.place.service.PlaceDetailService;
+import com.planmate.route.dto.RouteSegmentResponse;
 import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.service.ScheduleService;
 
@@ -23,10 +24,11 @@ import lombok.RequiredArgsConstructor;
 /**
  * 원래 여행의 현재 시간표(B ScheduleService.read)에서 공개 허용 값만 골라 담는다 (PUB-01-02·PUB-04-01).
  * 공개 일정은 따로 복사해 두지 않고 볼 때마다 원래 여행에서 읽는다(PUB-01-03).
- * - 담는 값: N일차·순서·장소명·카테고리·좌표·방문시간·종료시간·체류시간·숙소 여부·장소 키("provider:placeId")
- * - 빼는 값: 실제 날짜·메모·필수 방문·고정 상태·버전·방문 항목 ID·후보 ID (칸 자체가 없다)
+ * - 담는 값: N일차·순서·장소명·카테고리·좌표·방문시간·종료시간·체류시간·숙소 여부·장소 키("provider:placeId"),
+ *   다음 장소까지 구간(이동수단·이동시간·거리·대중교통 안내·출처·예상 여부)
+ * - 빼는 값: 실제 날짜·메모·필수 방문·고정 상태·버전·후보 ID·구간 요금 (칸 자체가 없거나 비움)
  * 구글 장소는 이름·카테고리를 저장하지 않으므로(V05) C의 PlaceDetailService로 다시 받는다. 받지 못한 장소는 이름이 null.
- * TODO(C에 요청): 구간(segmentToNext)은 C 구간 정보(요금 제외)를 받을 방법이 정해지면 채운다. 지금은 null.
+ * 구간은 B 시간표의 segments를 C의 forPublic()으로 요금을 빼서 담는다(R11, RTE-02-02). 다시 조회 기능은 없다.
  */
 @Service
 @RequiredArgsConstructor
@@ -57,10 +59,11 @@ public class PublicScheduleReader {
         Map<String, PlaceResponse> googlePlaces = fetchGooglePlaces(timetable);
         List<PublicDay> days = new ArrayList<>(timetable.days().size());
         for (TimetableResponse.Day day : timetable.days()) {
+            Map<Long, RouteSegmentResponse> segmentFrom = segmentsByFromVisit(day);
             List<PublicPlace> places = new ArrayList<>(day.visits().size());
             int order = 1;
             for (TimetableResponse.VisitItem visit : day.visits()) {
-                places.add(toPlace(order++, visit, googlePlaces));
+                places.add(toPlace(order++, visit, googlePlaces, segmentFrom.get(visit.visitId())));
             }
             days.add(new PublicDay(day.dayNo(), List.copyOf(places)));
         }
@@ -68,7 +71,8 @@ public class PublicScheduleReader {
     }
 
     // 방문 하나 → 공개 장소 카드 (메모·필수 방문·고정은 담지 않음)
-    private static PublicPlace toPlace(int order, TimetableResponse.VisitItem visit, Map<String, PlaceResponse> googlePlaces) {
+    private static PublicPlace toPlace(int order, TimetableResponse.VisitItem visit, Map<String, PlaceResponse> googlePlaces,
+            RouteSegmentResponse segmentToNext) {
         TimetableResponse.Place place = visit.place();
         String name = null;
         PlaceResponse.Category category = null;
@@ -86,7 +90,24 @@ public class PublicScheduleReader {
         return new PublicPlace(order, name, category == null ? null : category.name(), visit.startTime(),
                 endTime(visit.startTime(), visit.stayMinutes()), visit.stayMinutes(),
                 category == PlaceResponse.Category.LODGING,
-                place == null ? null : place.lat(), place == null ? null : place.lng(), null, placeKey);
+                place == null ? null : place.lat(), place == null ? null : place.lng(), segmentToNext, placeKey);
+    }
+
+    /**
+     * 그날 구간을 출발 방문 ID로 찾게 정리한다. 요금은 이 자리에서 뺀다(forPublic, R11).
+     * B는 segments[i] = visits[i] -> visits[i+1]로 주지만, 순서에 기대지 않고 fromVisitId로 맞춘다.
+     */
+    private static Map<Long, RouteSegmentResponse> segmentsByFromVisit(TimetableResponse.Day day) {
+        Map<Long, RouteSegmentResponse> result = new HashMap<>();
+        if (day.segments() == null) {
+            return result;
+        }
+        for (RouteSegmentResponse segment : day.segments()) {
+            if (segment != null && segment.fromVisitId() != null) {
+                result.put(segment.fromVisitId(), segment.forPublic());
+            }
+        }
+        return result;
     }
 
     /** PUB-04-02 지도 핀 장소 키 "provider:placeId" (예: "GOOGLE:장소ID"). 같은 장소를 핀 하나로 묶을 때 쓴다 */

@@ -232,7 +232,9 @@ paths:
         - `viewer`: 로그인한 회원이면 내 게시물·좋아요·북마크·커뮤니티 쓰기 가능 여부(PUB-04-03 버튼 표시용). 비회원이면 모두 false.
         - 일정은 B의 시간표(ScheduleService.read)에서 고른다. 구글 장소 이름·카테고리는 저장하지 않으므로 C의 PlaceDetailService로 다시 받고,
           받지 못한 장소는 name이 null(화면은 "장소 정보를 불러오지 못했어요."). 좌표는 저장값 그대로.
-        - 구간 정보(segmentToNext)의 모양은 C 파트 구간 표시(RTE-02-02)와 맞춰야 한다. TODO(C와 맞추기) 지금은 항상 null.
+        - 구간(segmentToNext)은 B 시간표의 구간을 C 공통 구간 형식 그대로 담고, 요금 칸(fareAmount·fareCurrency·fareBasis)은 C의 forPublic()으로 비운다(R11).
+          화면은 C의 SegmentInfo로 그리고(다시 조회 없음), 그날 목록 맨 아래에 routeSourceText로 출처("경로 정보: 카카오맵")를 한 번 보여 준다.
+          공개 화면을 열어도 B 시간표 읽기가 24시간 안 결과가 없는 구간의 조회를 시작한다(참여자 일정 화면과 같음).
         권한: 모든 사용자(비회원 포함).
       parameters:
         - name: postId
@@ -288,12 +290,23 @@ paths:
                               lng: 139.7967
                               placeKey: "GOOGLE:place-id-1"
                               segmentToNext:
-                                mode: "TRANSIT"
-                                durationMinutes: 15
-                                estimated: true
-                                distanceMeters: 3200
-                                transitSummary: "지하철 긴자선 → 도보, 환승 0회"
-                                walkSummary: "도보 구간 6분 · 450m"
+                                fromVisitId: 101
+                                toVisitId: 102
+                                provider: "GOOGLE"
+                                fromPlaceId: "place-id-1"
+                                toPlaceId: "place-id-2"
+                                travelMode: "TRANSIT_WALK"
+                                status: "CONFIRMED"
+                                durationMin: 15
+                                distanceM: 3200
+                                path: []
+                                transitSummary: "지하철 긴자선 · 환승 0회"
+                                fareAmount: null
+                                fareCurrency: null
+                                fareBasis: null
+                                source: "GOOGLE"
+                                fetchedAt: "2026-12-01T09:00:00"
+                                departTimeApplied: false
                             - order: 2
                               name: "카페 A"
                               category: "CAFE"
@@ -1321,41 +1334,13 @@ components:
         lng:
           type: [number, 'null']
         segmentToNext:
-          description: "다음 장소까지 구간. 그날 마지막 장소면 null. TODO(C): 구간 정보가 연결되기 전까지 항상 null"
+          description: "같은 날 다음 장소까지 구간 (C 공통 구간 형식, RTE-02-02). 요금 칸 3개는 항상 null(R11). 그날 마지막 장소면 null"
           oneOf:
-            - $ref: '#/components/schemas/PublicSegment'
+            - $ref: './schedule.yaml#/components/schemas/RouteSegment'
             - type: 'null'
         placeKey:
           type: [string, 'null']
           description: "지도 핀 묶기용 \"provider:placeId\" (예: \"GOOGLE:장소ID\", \"KAKAO:12345\"). 같은 장소 여러 번 방문이면 핀 하나 (PUB-04-02)"
-
-    PublicSegment:
-      type: object
-      description: |
-        다음 장소까지 이동 (요금은 보내지 않음). 한 줄 "대중교통 15분(예상) · 3.2km", 이동시간이 없으면 "이동시간 미확인".
-        누르면 노선 요약·환승·도보 구간을 펼친다. 임시 모양 — TODO(C와 맞추기, RTE-02-02)
-      required: [mode, durationMinutes, estimated, distanceMeters, transitSummary, walkSummary]
-      properties:
-        mode:
-          type: string
-          enum: [WALK, TRANSIT, CAR]
-          description: "이동수단 (값 목록은 C와 맞추기)"
-        durationMinutes:
-          type: [integer, 'null']
-          minimum: 0
-          description: "이동시간(분). null이면 미확인"
-        estimated:
-          type: boolean
-          description: "예상 시간이면 true → \"(예상)\""
-        distanceMeters:
-          type: [integer, 'null']
-          minimum: 0
-        transitSummary:
-          type: [string, 'null']
-          description: "노선·환승 요약 (대중교통일 때)"
-        walkSummary:
-          type: [string, 'null']
-          description: "도보 구간 요약 (대중교통일 때)"
 
     PostShareStatusResponse:
       type: object
