@@ -47,3 +47,11 @@
   color: var(--color-text);
   font-size: var(--font-size-sm);
 }
+
+/* 구글 도보 경고: 한 줄 아래 작은 글씨 */
+.segment-info__notice {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}

@@ -34,6 +34,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -104,6 +105,9 @@ public class RouteService implements DisposableBean {
     private final Map<SegmentKey, Running> inFlight = new ConcurrentHashMap<>();
     // 조회에 실패한 구간 -> 실패 시각. 자동 재요청을 막는다(저장하지 않는 실패라 캐시에 없음)
     private final Map<SegmentKey, LocalDateTime> failedAt = new ConcurrentHashMap<>();
+    // 해외(구글) 구간 중 지금 구글을 부르고 있는 것. 같은 구간을 동시에 보여 달라고 하면 한 번만 부르고 그 결과를 같이 쓴다.
+    // 결과는 응답에만 쓰고 끝나면 바로 지운다(구글 경로 결과는 저장하지 않음)
+    private final Map<SegmentKey, CompletableFuture<RouteResult>> googleInFlight = new ConcurrentHashMap<>();
 
     // ===== 다른 파트가 부르는 것 =====
 
@@ -111,6 +115,7 @@ public class RouteService implements DisposableBean {
      * B: 일정 저장 성공 후 새로 생긴 구간 조회 요청 (SCH-06-01 -> RTE-02-01).
      * 일정 저장 트랜잭션 안에서 불러도 된다. 실제 확인·조회는 커밋이 끝난 뒤에 하고(저장 실패하면 조회 안 함),
      * 이 메서드는 외부 응답을 기다리지 않고 바로 돌아온다.
+     * 해외(구글) 구간은 미리 조회하지 않는다(저장할 수 없음). 보여 줄 때 getSegmentsForView가 부른다.
      *
      * @param tripMode 여행 기본 이동수단 (TRIP.TRAVEL_MODE)
      * @param segments 새로 생긴 구간만 (같은 날 앞 방문 -> 다음 방문)
@@ -126,6 +131,7 @@ public class RouteService implements DisposableBean {
     /**
      * B 시간표(SCH-01-01)·이동시간 부족 경고(SCH-04-01), 지도(PLC-03-03), D 공개 화면이 쓰는 구간 목록.
      * 외부를 부르지 않고 저장된 결과와 '조회 중' 여부만 본다. 넘긴 순서 그대로 돌려준다.
+     * 해외(구글) 구간은 저장하지 않으므로 여기서는 '미확인'이다. 화면에 이동시간을 보여 줄 때는 getSegmentsForView를 쓴다.
      * 참여 권한 확인은 부르는 쪽이 이미 한 것으로 본다(D 공개 화면은 로그인 없이도 부름). 공개 화면은 forPublic()으로 요금을 뺀다.
      */
     @Transactional(readOnly = true)
@@ -139,6 +145,8 @@ public class RouteService implements DisposableBean {
             SegmentKey key = keyOf(tripMode, segment);
             if (key == null) {
                 result.add(unknown(segment, null));
+            } else if (key.provider() == Provider.GOOGLE) {
+                result.add(unknown(segment, key));
             } else if (inFlight.containsKey(key)) {
                 result.add(checking(segment, key));
             } else {
@@ -150,8 +158,41 @@ public class RouteService implements DisposableBean {
     }
 
     /**
+     * B 시간표 화면(SCH-01-01)에 보여 줄 구간 목록 (RTE-02-01 3단계, 12/01 B와 정한 (가)).
+     * - 국내(카카오): getSegments와 같다(저장된 결과·조회 중 여부, 외부 호출 없음).
+     * - 해외(구글): 구글 이용 조건상 경로 결과를 저장할 수 없어서, 부를 때마다 구글을 바로 불러 결과를 돌려준다.
+     *   저장하지 않고 ROUTE_SEGMENT 알림도 보내지 않는다. 외부 동시 호출 5개, 같은 구간이 동시에 들어오면 호출 한 번.
+     *   조회 실패·경로 없음은 FAILURE_HOLD 동안 다시 부르지 않는다([다시 조회]는 바로 부름).
+     * 구글 호출(요금)이 생기므로 사용자가 보고 있는 날짜의 구간만 넘긴다.
+     * 공개 화면·복제·일정 저장 응답처럼 이동시간을 보여 주지 않는 곳은 getSegments를 쓴다.
+     * 외부 응답을 기다리는 동안 DB 연결을 잡지 않도록 트랜잭션 없이 돈다(트랜잭션 밖에서 부른다).
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<RouteSegmentResponse> getSegmentsForView(Trip.TravelMode tripMode, List<SegmentRequest> segments) {
+        if (segments == null || segments.isEmpty()) {
+            return List.of();
+        }
+        List<RouteSegmentResponse> result = new ArrayList<>(getSegments(tripMode, segments));
+        // 해외 구간의 구글 호출을 먼저 모두 시작하고(동시 5개) 끝나기를 기다린다
+        List<SegmentKey> keys = new ArrayList<>(segments.size());
+        List<CompletableFuture<RouteResult>> calls = new ArrayList<>(segments.size());
+        for (SegmentRequest segment : segments) {
+            SegmentKey key = keyOf(tripMode, segment);
+            keys.add(key);
+            calls.add(key != null && key.provider() == Provider.GOOGLE ? fetchGoogle(key, segment, false) : null);
+        }
+        for (int i = 0; i < segments.size(); i++) {
+            if (calls.get(i) != null) {
+                result.set(i, googleResponse(segments.get(i), keys.get(i), calls.get(i).join()));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /**
      * [다시 조회] 버튼 (RTE-02-01). 소유자·편집 참여자만. 저장된 결과가 있어도, 실패를 기억하고 있어도 외부를 다시 부른다.
-     * 바로 '경로 확인 중'을 돌려주고, 조회가 끝나면 ROUTE_SEGMENT로 알린다.
+     * - 국내: 바로 '경로 확인 중'을 돌려주고, 조회가 끝나면 ROUTE_SEGMENT로 알린다.
+     * - 해외(구글): 구글 응답을 기다렸다가 결과(확인·미확인)를 바로 돌려준다. 저장·알림 없음.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public RouteSegmentResponse refresh(Long tripId, Long memberId, Trip.TravelMode tripMode, SegmentRequest segment) {
@@ -159,6 +200,9 @@ public class RouteService implements DisposableBean {
         SegmentKey key = keyOf(tripMode, segment);
         if (key == null) {
             return unknown(segment, null);
+        }
+        if (key.provider() == Provider.GOOGLE) {
+            return googleResponse(segment, key, fetchGoogle(key, segment, true).join());
         }
         start(tripId, tripMode, segment, true);
         return inFlight.containsKey(key) ? checking(segment, key) : getSegments(tripMode, List.of(segment)).getFirst();
@@ -182,8 +226,12 @@ public class RouteService implements DisposableBean {
             // 장소 ID·좌표가 없거나 제공자가 맞지 않으면 조회할 수 없다 -> 미확인 그대로
             return;
         }
+        if (key.provider() == Provider.GOOGLE) {
+            // 해외는 결과를 저장하지 않으므로 미리 불러 두지 않는다. 보여 줄 때 부른다(getSegmentsForView)
+            return;
+        }
         if (!routeApiClient.isConfigured(key.provider(), key.travelMode())) {
-            // 키가 없는 제공자(지금은 구글)는 부르지 않는다. 조회 중으로 두지 않아 바로 '미확인'이고 알림도 없다
+            // 키가 없는 제공자는 부르지 않는다. 조회 중으로 두지 않아 바로 '미확인'이고 알림도 없다
             return;
         }
         LocalDateTime now = DateTimeUtil.now();
@@ -241,6 +289,17 @@ public class RouteService implements DisposableBean {
         if (!routeApiClient.isConfigured(key.provider(), key.travelMode())) {
             return false;
         }
+        RouteResult found = callAndRecord(key, segment);
+        if (found == null) {
+            // 조회 실패·한도 초과: 저장하지 않는다([다시 조회] 때 다시 부름)
+            return false;
+        }
+        store(key, found, DateTimeUtil.now());
+        return true;
+    }
+
+    // 외부 호출 1번(동시 5개 제한) + 호출 기록(API_CALL_LOG). 조회 실패·한도 초과면 null, 경로 없음은 durationMin = null인 결과
+    private RouteResult callAndRecord(SegmentKey key, SegmentRequest segment) {
         LocalDateTime calledAt = DateTimeUtil.now();
         long startNanos = System.nanoTime();
         ProviderCall<RouteResult> call;
@@ -248,27 +307,65 @@ public class RouteService implements DisposableBean {
             callPermits.acquire();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return false;
+            return null;
         }
         try {
             call = routeApiClient.findRoute(key.provider(), key.travelMode(),
                     segment.from().lat(), segment.from().lng(), segment.to().lat(), segment.to().lng(),
-                    segment.departAt());
+                    segment.departAt(), segment.timezone());
         } finally {
             callPermits.release();
         }
         long responseMs = (System.nanoTime() - startNanos) / 1_000_000L;
 
-        if (!call.succeeded()) {
-            // 조회 실패·한도 초과: 저장하지 않는다([다시 조회] 때 다시 부름)
+        if (call == null || !call.succeeded()) {
             recordCall(callLogProvider(key), ApiCallLog.Result.FAIL, responseMs, calledAt);
-            return false;
+            return null;
         }
         RouteResult found = call.body();
         recordCall(sourceOrDefault(found, key), found.durationMin() == null ? ApiCallLog.Result.EMPTY : ApiCallLog.Result.OK,
                 responseMs, calledAt);
-        store(key, found, DateTimeUtil.now());
-        return true;
+        return found;
+    }
+
+    /**
+     * 해외 구간 하나를 구글에서 바로 받는다(저장하지 않음). 끝나면 결과, 실패하면 null로 완료된다.
+     * - 구글 키가 없으면 부르지 않는다(미확인).
+     * - 최근에 실패했거나 경로가 없던 구간은 FAILURE_HOLD 동안 다시 부르지 않는다(force = [다시 조회]면 무시).
+     *   기억하는 것은 '실패한 시각'뿐이고 경로 값은 기억하지 않는다.
+     * - 같은 구간을 지금 부르는 중이면 그 결과를 같이 쓴다(외부 호출 한 번).
+     */
+    private CompletableFuture<RouteResult> fetchGoogle(SegmentKey key, SegmentRequest segment, boolean force) {
+        if (!routeApiClient.isConfigured(key.provider(), key.travelMode())) {
+            return CompletableFuture.completedFuture(null);
+        }
+        if (force) {
+            failedAt.remove(key);
+        } else if (recentlyFailed(key, DateTimeUtil.now())) {
+            return CompletableFuture.completedFuture(null);
+        }
+        CompletableFuture<RouteResult> mine = new CompletableFuture<>();
+        CompletableFuture<RouteResult> running = googleInFlight.putIfAbsent(key, mine);
+        if (running != null) {
+            return running;
+        }
+        executor.execute(() -> {
+            RouteResult found = null;
+            try {
+                found = callAndRecord(key, segment);
+            } catch (RuntimeException e) {
+                log.warn("구간 경로 조회 실패: provider={}, mode={}", key.provider(), key.travelMode(), e);
+            } finally {
+                if (found == null || positiveOrNull(found.durationMin()) == null) {
+                    failedAt.put(key, DateTimeUtil.now());
+                } else {
+                    failedAt.remove(key);
+                }
+                googleInFlight.remove(key, mine);
+                mine.complete(found);
+            }
+        });
+        return mine;
     }
 
     // 같은 캐시 기준 행이 있으면 덮어쓰고, 없으면 새로 넣는다 (만료된 행도 덮어씀)
@@ -360,6 +457,19 @@ public class RouteService implements DisposableBean {
                 found.getFetchedAt(), found.getDepartTimeApplied());
     }
 
+    // 구글에서 바로 받은 결과 -> 응답 (저장하지 않은 값). 결과가 없거나 이동시간이 없으면 미확인(0분으로 보이지 않게)
+    private static RouteSegmentResponse googleResponse(SegmentRequest segment, SegmentKey key, RouteResult found) {
+        Integer minutes = found == null ? null : positiveOrNull(found.durationMin());
+        if (minutes == null) {
+            return unknown(segment, key);
+        }
+        return new RouteSegmentResponse(segment.fromVisitId(), segment.toVisitId(), key.provider(),
+                key.fromPlaceId(), key.toPlaceId(), key.travelMode(), Status.CONFIRMED,
+                minutes, found.distanceM(), toLatLngs(found.path()), found.transitSummary(),
+                found.fareAmount(), found.fareCurrency(), found.fareBasis(), found.source(),
+                DateTimeUtil.now(), found.departTimeApplied());
+    }
+
     private static RouteSegmentResponse checking(SegmentRequest segment, SegmentKey key) {
         return empty(segment, key, Status.CHECKING);
     }
@@ -391,8 +501,15 @@ public class RouteService implements DisposableBean {
         if (json == null || json.isBlank()) {
             return List.of();
         }
-        double[][] points = jsonMapper.readValue(json, double[][].class);
-        List<LatLng> path = new ArrayList<>(points.length);
+        return toLatLngs(Arrays.asList(jsonMapper.readValue(json, double[][].class)));
+    }
+
+    // [위도, 경도] 목록 -> 응답 좌표. 칸이 모자란 점은 건너뛴다
+    private static List<LatLng> toLatLngs(List<double[]> points) {
+        if (points == null || points.isEmpty()) {
+            return List.of();
+        }
+        List<LatLng> path = new ArrayList<>(points.size());
         for (double[] point : points) {
             if (point != null && point.length >= 2) {
                 path.add(new LatLng(BigDecimal.valueOf(point[0]), BigDecimal.valueOf(point[1])));
@@ -483,9 +600,17 @@ public class RouteService implements DisposableBean {
      * 구간 하나 = 같은 날 앞 방문 -> 다음 방문 (B가 만들어 넘김).
      *
      * @param departAt 출발 일시(현지): 그날 날짜 + 앞 방문의 종료 시각(방문시간 + 체류시간). 해외 대중교통 캐시 기준과 구글 출발 시각에 쓴다
+     * @param timezone 여행 도시의 IANA 시간대 (CITY.TIMEZONE, 예: Asia/Tokyo). 해외 대중교통 출발 시각을 구글에 넣을 때 쓴다.
+     *                 모르면 null: 출발 시각 없이 조회해 '(예상)'으로 보인다. 국내는 쓰지 않는다
      */
     public record SegmentRequest(Long fromVisitId, Long toVisitId, SegmentPlace from, SegmentPlace to,
-                                 LocalDateTime departAt) {
+                                 LocalDateTime departAt, String timezone) {
+
+        /** 시간대 없이 (국내, 또는 시간대를 아직 넘기지 않는 곳) */
+        public SegmentRequest(Long fromVisitId, Long toVisitId, SegmentPlace from, SegmentPlace to,
+                              LocalDateTime departAt) {
+            this(fromVisitId, toVisitId, from, to, departAt, null);
+        }
     }
 
     /** 구간 끝 장소: 장소 식별값(제공자 + 장소 ID)과 좌표. B의 공동 후보 값 그대로 */

@@ -84,13 +84,13 @@ class RouteServiceRequestTest {
         assertThat(routeService.getSegments(Trip.TravelMode.TRANSIT_WALK, List.of(segment())))
                 .singleElement().extracting(RouteSegmentResponse::status).isEqualTo(Status.UNKNOWN);
         verify(syncService, after(300).never()).publishTripChange(any(), any(), any(), any());
-        verify(routeApiClient, never()).findRoute(any(), any(), any(), any(), any(), any(), any());
+        verify(routeApiClient, never()).findRoute(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void 조회에_실패한_구간은_다시_받아도_자동으로_다시_부르지_않고_다시_조회만_부른다() {
         given(routeApiClient.isConfigured(any(), any())).willReturn(true);
-        given(routeApiClient.findRoute(any(), any(), any(), any(), any(), any(), any()))
+        given(routeApiClient.findRoute(any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(ProviderCall.<RouteResult>failed());
 
         // 처음 조회 -> 실패 -> 알림 1번
@@ -102,19 +102,19 @@ class RouteServiceRequestTest {
         routeService.requestSegments(TRIP_ID, Trip.TravelMode.TRANSIT_WALK, List.of(segment()));
         assertThat(routeService.getSegments(Trip.TravelMode.TRANSIT_WALK, List.of(segment())))
                 .singleElement().extracting(RouteSegmentResponse::status).isEqualTo(Status.UNKNOWN);
-        verify(routeApiClient, after(300).times(1)).findRoute(any(), any(), any(), any(), any(), any(), any());
+        verify(routeApiClient, after(300).times(1)).findRoute(any(), any(), any(), any(), any(), any(), any(), any());
         verify(syncService, times(1)).publishTripChange(any(), any(), any(), any());
 
         // [다시 조회]는 실패 기억과 상관없이 바로 다시 부른다
         routeService.refresh(TRIP_ID, MEMBER_ID, Trip.TravelMode.TRANSIT_WALK, segment());
-        verify(routeApiClient, timeout(WAIT_MS).times(2)).findRoute(any(), any(), any(), any(), any(), any(), any());
+        verify(routeApiClient, timeout(WAIT_MS).times(2)).findRoute(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void 조회_중에_여러_번_요청해도_외부_호출과_알림은_한_번이다() throws InterruptedException {
         CountDownLatch release = new CountDownLatch(1);
         given(routeApiClient.isConfigured(any(), any())).willReturn(true);
-        given(routeApiClient.findRoute(any(), any(), any(), any(), any(), any(), any())).willAnswer(invocation -> {
+        given(routeApiClient.findRoute(any(), any(), any(), any(), any(), any(), any(), any())).willAnswer(invocation -> {
             release.await(WAIT_MS, TimeUnit.MILLISECONDS); // 끝나기 전에 시간표를 여러 번 다시 받는 상황
             return ProviderCall.<RouteResult>failed();
         });
@@ -128,7 +128,7 @@ class RouteServiceRequestTest {
 
         verify(syncService, timeout(WAIT_MS).times(1)).publishTripChange(any(), any(), any(), any());
         verify(syncService, after(300).times(1)).publishTripChange(any(), any(), any(), any());
-        verify(routeApiClient, times(1)).findRoute(any(), any(), any(), any(), any(), any(), any());
+        verify(routeApiClient, times(1)).findRoute(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     // 서울시청 -> 남산서울타워 (약 2km, 국내 대중교통)

@@ -8,6 +8,10 @@
  * - 거리: 1km 이상 "3.2km", 1km 미만 "850m"
  * - 출처는 이 부품이 아니라 시간표 목록 맨 아래에 한 번만 표시(routeSourceText)
  *
+ * 구글 도보 경고 (12/01 B와 정함, v35 반영 요청)
+ * - 구글 Routes의 도보 경로는 베타라 인도·보행로가 빠질 수 있고, 도보 경로를 보여 줄 때 경고를 꼭 함께 보여 줘야 한다(구글 문서).
+ * - 해외(구글) 도보 구간이 확인됐을 때 한 줄 아래 작은 글씨로 GOOGLE_WALK_WARNING을 보여 준다.
+ *
  * 아직 없는 것: 누를 때 지도의 해당 경로선 강조(MapView에 구간 강조 속성이 필요), 도보 구간 상세(서버가 노선 요약만 줌)
  */
 import { useId, useState } from 'react';
@@ -15,6 +19,15 @@ import { Button } from '../../../shared/components/Button';
 import { SEGMENT_TEXT_UNKNOWN, isConfirmed, segmentLineText } from '../api/routeApi';
 import type { RouteSegmentInfo } from '../api/routeApi';
 import './SegmentInfo.css';
+
+/** 구글 도보 경로 경고 (12/01 B와 정한 문구, 기능정의서 v35 반영 요청) */
+export const GOOGLE_WALK_WARNING = '도보 경로는 인도·보행로 정보가 빠져 있을 수 있어요.';
+
+// 구글 도보 경고를 보여 줄 구간인지: 해외(구글) 도보 구간이고 경로가 확인됐을 때
+// (부품 파일이라 함수는 내보내지 않는다: oxlint react/only-export-components)
+function needsGoogleWalkWarning(segment: RouteSegmentInfo): boolean {
+  return segment.provider === 'GOOGLE' && segment.travelMode === 'WALK' && isConfirmed(segment);
+}
 
 export interface SegmentInfoProps {
   segment: RouteSegmentInfo;
@@ -71,6 +84,7 @@ export function SegmentInfo({ segment, onRefetch, refetching = false }: SegmentI
           {detail}
         </p>
       )}
+      {needsGoogleWalkWarning(segment) && <p className="segment-info__notice">{GOOGLE_WALK_WARNING}</p>}
     </div>
   );
 }

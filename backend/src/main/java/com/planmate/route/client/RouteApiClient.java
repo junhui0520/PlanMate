@@ -19,12 +19,18 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.http.HttpClient;
+import java.time.DateTimeException;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -32,11 +38,22 @@ import java.util.Objects;
  * - 국내 대중교통: 카카오맵 "대중교통 경로 조회" GET https://dapi.kakao.com/v2/routing/publictraffic
  * - 국내 도보(직선 700m 이하): 카카오맵 "도보 경로 조회" GET https://dapi.kakao.com/v2/routing/walk
  * - 국내 자동차: 카카오모빌리티 "자동차 길찾기" GET https://apis-navi.kakaomobility.com/v1/directions
- * - 해외: 구글 Routes API computeRoutes (3단계, 아직 연결 안 함)
+ * - 해외: 구글 Routes API computeRoutes POST https://routes.googleapis.com/directions/v2:computeRoutes
  *
  * 세 카카오 API 모두 카카오디벨로퍼스 앱의 REST API 키로 인증한다(Authorization: KakaoAK {키}).
  * 그래서 장소 검색과 같은 키(planmate.place.kakao-rest-api-key)를 쓴다.
  * 카카오 좌표는 x = 경도, y = 위도. 경로 좌표는 [x, y]로 오고, 이 클래스가 [위도, 경도]로 바꿔 돌려준다.
+ *
+ * 구글은 장소 검색과 같은 서버 키(planmate.place.google-api-key)를 쓴다. 구글 클라우드에서 Routes API를 켜 둬야 한다.
+ * 구글 computeRoutes 문서 기준 (2026-12-01 확인)
+ * - 헤더 X-Goog-Api-Key, X-Goog-FieldMask(필수. 운영에서 * 금지라 쓰는 칸만 적는다)
+ * - 이동 방식 TRANSIT / DRIVE / WALK. routingPreference는 DRIVE에만 쓸 수 있고, TRAFFIC_AWARE를 쓰면 Pro 요금이라 넣지 않는다
+ * - 출발 시각 departureTime: RFC3339 UTC("Z"). 대중교통만 지난 시각을 받고, 지금부터 7일 전 ~ 100일 뒤까지
+ * - duration은 "165s"처럼 초 글자(소수 가능), 경로가 없으면 routes가 비어 온다
+ * - 대중교통 요금 travelAdvisory.transitFare는 모든 단계 요금을 알 때만 온다
+ * - 통행료(extraComputations TOLLS)는 Enterprise 요금이라 요청하지 않는다(해외 자동차 통행료는 '요금 미확인')
+ * - 도보(WALK) 경로는 베타라 인도·보행로가 빠질 수 있고, 화면에 경고를 꼭 보여 줘야 한다(SegmentInfo.tsx)
+ * - 이용 조건상 경로 결과를 저장할 수 없다. RouteService가 저장하지 않고 보여 줄 때마다 부른다
  *
  * 결과(ProviderCall): 성공 / 조회 실패 / 호출 한도 초과(429)를 나눈다.
  * 경로가 없는 구간(결과 없음, 출발·도착이 같음 등)은 성공 + durationMin = null(미확인)이다.
@@ -55,6 +72,23 @@ public class RouteApiClient {
             + "?origin={ox},{oy}&destination={dx},{dy}&priority=RECOMMEND&alternatives=false"
             + "&road_details=false&summary=false";
 
+    static final String GOOGLE_ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes";
+    /*
+     * 쓰는 칸만 (요청 기능이 기본이라 Compute Routes Essentials 요금. 응답 칸은 요금 단계를 바꾸지 않음, SKU 표)
+     * - 경로 1개의 시간·거리·경로선, 대중교통 요금
+     * - 대중교통 노선 요약용: 단계별 노선 이름·짧은 이름·차량(종류·이름)
+     */
+    static final String GOOGLE_FIELD_MASK = "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,"
+            + "routes.travelAdvisory.transitFare,"
+            + "routes.legs.steps.transitDetails.transitLine.name,"
+            + "routes.legs.steps.transitDetails.transitLine.nameShort,"
+            + "routes.legs.steps.transitDetails.transitLine.vehicle";
+    // 노선·차량 이름을 한국어로 받는다(없으면 구글이 가까운 언어로 줌)
+    static final String GOOGLE_LANGUAGE = "ko";
+    /** 구글 대중교통 출발 시각을 받는 범위 (문서: 지금부터 7일 전 ~ 100일 뒤) */
+    static final Duration GOOGLE_DEPART_PAST_LIMIT = Duration.ofDays(7);
+    static final Duration GOOGLE_DEPART_FUTURE_LIMIT = Duration.ofDays(100);
+
     /** 경로 좌표를 이보다 많이 받으면 고르게 줄여 저장한다(처음·끝 점은 남김) */
     static final int MAX_PATH_POINTS = 1000;
     /** TRANSIT_SUMMARY 칸 길이 (VARCHAR2(500 CHAR)) */
@@ -65,17 +99,28 @@ public class RouteApiClient {
 
     private final RestClient restClient;
     private final String kakaoApiKey;
+    private final String googleApiKey;
 
-    /** 스프링이 쓰는 생성자. 키가 없어도 서버는 켜지고, 그때는 국내 구간을 부르지 않는다('미확인') */
+    /**
+     * 스프링이 쓰는 생성자. 키가 없어도 서버는 켜진다.
+     * 카카오 키가 없으면 국내 구간을, 구글 키가 없으면 해외 구간을 부르지 않는다('미확인')
+     */
     @Autowired
-    public RouteApiClient(@Value("${planmate.place.kakao-rest-api-key:}") String kakaoApiKey) {
-        this(defaultRestClientBuilder(), kakaoApiKey);
+    public RouteApiClient(@Value("${planmate.place.kakao-rest-api-key:}") String kakaoApiKey,
+                          @Value("${planmate.place.google-api-key:}") String googleApiKey) {
+        this(defaultRestClientBuilder(), kakaoApiKey, googleApiKey);
     }
 
-    /** 테스트용 (MockRestServiceServer.bindTo(builder)로 묶은 builder를 받는다) */
+    /** 테스트용 - 국내만 (MockRestServiceServer.bindTo(builder)로 묶은 builder를 받는다) */
     RouteApiClient(RestClient.Builder restClientBuilder, String kakaoApiKey) {
+        this(restClientBuilder, kakaoApiKey, "");
+    }
+
+    /** 테스트용 */
+    RouteApiClient(RestClient.Builder restClientBuilder, String kakaoApiKey, String googleApiKey) {
         this.restClient = restClientBuilder.build();
         this.kakaoApiKey = kakaoApiKey == null ? "" : kakaoApiKey.strip();
+        this.googleApiKey = googleApiKey == null ? "" : googleApiKey.strip();
     }
 
     // 장소 검색 클라이언트와 같은 방식: 연결 5초·읽기 10초
@@ -88,27 +133,38 @@ public class RouteApiClient {
         return RestClient.builder().requestFactory(requestFactory);
     }
 
-    /** 이 이동수단·제공자 조합을 부를 키가 있는지. 해외(구글)는 3단계 전이라 false */
+    /** 이 이동수단·제공자 조합을 부를 키가 있는지 (국내 = 카카오 키, 해외 = 구글 키) */
     public boolean isConfigured(Provider provider, TravelMode travelMode) {
-        return provider == Provider.KAKAO && travelMode != null && !kakaoApiKey.isEmpty();
+        if (provider == null || travelMode == null) {
+            return false;
+        }
+        return switch (provider) {
+            case KAKAO -> !kakaoApiKey.isEmpty();
+            case GOOGLE -> !googleApiKey.isEmpty();
+        };
     }
 
     /**
      * 구간 하나의 경로 조회.
      *
-     * @param departAt 출발 일시(현지, 앞 일정 종료 시각). 해외(구글)만 쓴다. 카카오 세 API는 출발 시각을 받지 않는다
+     * @param departAt 출발 일시(현지, 앞 일정 종료 시각). 해외(구글) 대중교통만 쓴다. 카카오 세 API는 출발 시각을 받지 않는다
+     * @param timezone 여행 도시의 IANA 시간대(예: Asia/Tokyo). 해외 대중교통 출발 시각을 바꾸는 데 쓴다. 모르면 null(출발 시각 없이 조회)
      * @return 성공이면 body가 있다. 경로가 없는 구간도 성공 + RouteResult.durationMin = null
      */
     public ProviderCall<RouteResult> findRoute(Provider provider, TravelMode travelMode,
                                                BigDecimal fromLat, BigDecimal fromLng,
                                                BigDecimal toLat, BigDecimal toLng,
-                                               LocalDateTime departAt) {
+                                               LocalDateTime departAt, String timezone) {
         if (!isConfigured(provider, travelMode)) {
             log.warn("구간 경로 조회 실패: provider={}, mode={}, reason=NOT_CONFIGURED", provider, travelMode);
             return ProviderCall.failed();
         }
         if (fromLat == null || fromLng == null || toLat == null || toLng == null) {
             return ProviderCall.failed(); // 부르는 쪽에서 걸러 오지만 한 번 더 막는다
+        }
+        if (provider == Provider.GOOGLE) {
+            return google(travelMode, fromLat, fromLng, toLat, toLng,
+                    googleDepartureTime(travelMode, departAt, timezone, Instant.now()));
         }
         return switch (travelMode) {
             case TRANSIT_WALK -> kakaoTransit(fromLat, fromLng, toLat, toLng);
@@ -199,7 +255,7 @@ public class RouteApiClient {
         if (!rides.isEmpty() && transfers != null) {
             text += " · 환승 " + transfers + "회";
         }
-        return text.length() > MAX_SUMMARY_LENGTH ? text.substring(0, MAX_SUMMARY_LENGTH) : text;
+        return cut(text);
     }
 
     // ===== 카카오맵 도보 =====
@@ -295,6 +351,238 @@ public class RouteApiClient {
                 Source.KAKAO_MOBILITY, false));
     }
 
+    // ===== 구글 Routes (해외) =====
+
+    private ProviderCall<RouteResult> google(TravelMode travelMode, BigDecimal fromLat, BigDecimal fromLng,
+                                             BigDecimal toLat, BigDecimal toLng, Instant departureTime) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("origin", googleWaypoint(fromLat, fromLng));
+        body.put("destination", googleWaypoint(toLat, toLng));
+        body.put("travelMode", googleTravelMode(travelMode));
+        body.put("languageCode", GOOGLE_LANGUAGE);
+        if (departureTime != null) {
+            body.put("departureTime", departureTime.toString()); // 예: 2026-12-20T02:30:00Z
+        }
+        GoogleRoutesResponse response;
+        try {
+            response = restClient.post()
+                    .uri(GOOGLE_ROUTES_URL)
+                    .header("X-Goog-Api-Key", googleApiKey)
+                    .header("X-Goog-FieldMask", GOOGLE_FIELD_MASK)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(GoogleRoutesResponse.class);
+        } catch (RestClientException e) {
+            return failure("구글 경로", e);
+        }
+        if (response == null) {
+            // 경로가 없으면 빈 본문({})이 오지만 본문 자체가 없으면 실패로 본다
+            log.warn("구간 경로 조회 실패: api=구글 경로, reason=EMPTY_BODY");
+            return ProviderCall.failed();
+        }
+        return toGoogleResult(response, travelMode, departureTime != null);
+    }
+
+    // { "location": { "latLng": { "latitude": .., "longitude": .. } } }
+    private static Map<String, Object> googleWaypoint(BigDecimal lat, BigDecimal lng) {
+        Map<String, Object> latLng = new LinkedHashMap<>();
+        latLng.put("latitude", lat.doubleValue());
+        latLng.put("longitude", lng.doubleValue());
+        return Map.of("location", Map.of("latLng", latLng));
+    }
+
+    static String googleTravelMode(TravelMode travelMode) {
+        return switch (travelMode) {
+            case TRANSIT_WALK -> "TRANSIT";
+            case CAR -> "DRIVE";
+            case WALK -> "WALK";
+        };
+    }
+
+    /**
+     * 구글에 넣을 출발 시각. 대중교통이고, 시간대를 알고, 지금부터 7일 전 ~ 100일 뒤 안일 때만 넣는다.
+     * 그 밖에는 넣지 않는다(구글이 지금 시각으로 조회, 화면은 '(예상)'). 자동차·도보는 교통 상황을 쓰지 않아 넣지 않는다.
+     */
+    static Instant googleDepartureTime(TravelMode travelMode, LocalDateTime departAt, String timezone, Instant now) {
+        if (travelMode != TravelMode.TRANSIT_WALK || departAt == null || timezone == null || timezone.isBlank()) {
+            return null;
+        }
+        Instant departure;
+        try {
+            departure = departAt.atZone(ZoneId.of(timezone.strip())).toInstant();
+        } catch (DateTimeException e) {
+            log.warn("구간 경로 출발 시각 생략: reason=INVALID_TIMEZONE");
+            return null;
+        }
+        if (departure.isBefore(now.minus(GOOGLE_DEPART_PAST_LIMIT))
+                || departure.isAfter(now.plus(GOOGLE_DEPART_FUTURE_LIMIT))) {
+            return null;
+        }
+        return departure;
+    }
+
+    /**
+     * 구글 응답 -> 공통 결과. 경로는 하나만 요청하므로 첫 경로(가장 추천하는 경로)를 쓴다.
+     * - 경로 없음(routes 비어 있음)·시간 없음: 성공 + 미확인
+     * - 대중교통 요금은 1인 금액(현지 통화). 자동차 통행료는 요청하지 않아 비운다
+     *
+     * @param departTimeApplied 출발 시각을 넣어 조회했는지 (대중교통만 true가 될 수 있음)
+     */
+    static ProviderCall<RouteResult> toGoogleResult(GoogleRoutesResponse response, TravelMode travelMode,
+                                                    boolean departTimeApplied) {
+        GoogleRoute route = response.routesOrEmpty().isEmpty() ? null : response.routesOrEmpty().get(0);
+        Integer minutes = route == null ? null : minutesOfDuration(route.duration());
+        if (minutes == null) {
+            return ProviderCall.ok(RouteResult.notFound(Source.GOOGLE));
+        }
+        List<double[]> path = route.polyline() == null ? List.of() : decodePolyline(route.polyline().encodedPolyline());
+        boolean transit = travelMode == TravelMode.TRANSIT_WALK;
+        GoogleMoney money = transit && route.travelAdvisory() != null ? route.travelAdvisory().transitFare() : null;
+        BigDecimal fare = amountOf(money);
+        return ProviderCall.ok(new RouteResult(minutes, metersOf(route.distanceMeters()), thin(path),
+                transit ? googleTransitSummary(route) : null,
+                fare, fare == null ? null : money.currencyCode(), fare == null ? null : FareBasis.PER_PERSON,
+                Source.GOOGLE, transit && departTimeApplied));
+    }
+
+    /**
+     * 구글 대중교통 노선 요약 (카카오와 같은 모양). 예: "지하철 긴자선 → 버스 76 · 환승 1회", 도보만이면 "도보".
+     * - 차량 이름은 구글이 준 이름(한국어 요청). 없으면 버스·지하철, 그 밖은 "대중교통"
+     * - 노선 이름: 버스는 짧은 이름(번호) 먼저, 그 밖은 긴 이름 먼저
+     * - 환승 수 = 탄 횟수 - 1 (구글은 환승 수를 따로 주지 않음)
+     */
+    static String googleTransitSummary(GoogleRoute route) {
+        List<String> rides = new ArrayList<>();
+        for (GoogleLeg leg : route.legsOrEmpty()) {
+            for (GoogleStep step : leg.stepsOrEmpty()) {
+                if (step.transitDetails() == null || step.transitDetails().transitLine() == null) {
+                    continue; // 걷는 단계
+                }
+                GoogleTransitLine line = step.transitDetails().transitLine();
+                String label = vehicleLabel(line.vehicle());
+                String name = lineName(line);
+                rides.add(name == null || name.equals(label) ? label : label + " " + name);
+            }
+        }
+        if (rides.isEmpty()) {
+            return "도보";
+        }
+        return cut(String.join(" → ", rides) + " · 환승 " + (rides.size() - 1) + "회");
+    }
+
+    private static String vehicleLabel(GoogleVehicle vehicle) {
+        if (vehicle == null) {
+            return "대중교통";
+        }
+        if (vehicle.name() != null && !isBlank(vehicle.name().text())) {
+            return vehicle.name().text().strip();
+        }
+        if (isBus(vehicle)) {
+            return "버스";
+        }
+        return "SUBWAY".equals(vehicle.type()) || "METRO_RAIL".equals(vehicle.type()) ? "지하철" : "대중교통";
+    }
+
+    private static String lineName(GoogleTransitLine line) {
+        String first = isBus(line.vehicle()) ? line.nameShort() : line.name();
+        String second = isBus(line.vehicle()) ? line.name() : line.nameShort();
+        if (!isBlank(first)) {
+            return first.strip();
+        }
+        return isBlank(second) ? null : second.strip();
+    }
+
+    private static boolean isBus(GoogleVehicle vehicle) {
+        return vehicle != null && vehicle.type() != null
+                && List.of("BUS", "INTERCITY_BUS", "TROLLEYBUS").contains(vehicle.type());
+    }
+
+    // 구글 Money(units + nanos) -> 금액. 통화가 없거나 음수면 null(요금 미확인)
+    static BigDecimal amountOf(GoogleMoney money) {
+        if (money == null || isBlank(money.currencyCode()) || (isBlank(money.units()) && money.nanos() == null)) {
+            return null;
+        }
+        try {
+            BigDecimal units = isBlank(money.units()) ? BigDecimal.ZERO : new BigDecimal(money.units().strip());
+            BigDecimal nanos = money.nanos() == null ? BigDecimal.ZERO : BigDecimal.valueOf(money.nanos(), 9);
+            BigDecimal amount = units.add(nanos).stripTrailingZeros();
+            if (amount.signum() < 0) {
+                return null;
+            }
+            return amount.scale() < 0 ? amount.setScale(0, RoundingMode.UNNECESSARY) : amount;
+        } catch (NumberFormatException | ArithmeticException e) {
+            return null;
+        }
+    }
+
+    // "165s", "3.5s" -> 분(올림). 값이 없거나 읽을 수 없으면 null
+    static Integer minutesOfDuration(String duration) {
+        if (duration == null || !duration.endsWith("s")) {
+            return null;
+        }
+        try {
+            BigDecimal seconds = new BigDecimal(duration.substring(0, duration.length() - 1).strip());
+            if (seconds.signum() < 0) {
+                return null;
+            }
+            return seconds.divide(BigDecimal.valueOf(60), 0, RoundingMode.CEILING).intValueExact();
+        } catch (NumberFormatException | ArithmeticException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 구글 인코딩된 경로선(소수 5자리) -> [위도, 경도] 목록. 앞 점과 같은 점은 한 번만.
+     * 글자가 중간에 깨져 있으면 읽은 데까지만 돌려준다.
+     */
+    static List<double[]> decodePolyline(String encoded) {
+        List<double[]> path = new ArrayList<>();
+        if (encoded == null || encoded.isEmpty()) {
+            return path;
+        }
+        int index = 0;
+        int lat = 0;
+        int lng = 0;
+        int[] value = new int[1];
+        while (index < encoded.length()) {
+            index = readPolylineValue(encoded, index, value);
+            if (index < 0) {
+                return path;
+            }
+            lat += value[0];
+            index = readPolylineValue(encoded, index, value);
+            if (index < 0) {
+                return path;
+            }
+            lng += value[0];
+            addPoint(path, lat / 1e5, lng / 1e5);
+        }
+        return path;
+    }
+
+    // 값 하나를 읽어 value[0]에 넣고 다음 위치를 돌려준다. 깨진 글자면 -1
+    private static int readPolylineValue(String encoded, int start, int[] value) {
+        int index = start;
+        int result = 0;
+        int shift = 0;
+        int chunk;
+        do {
+            if (index >= encoded.length() || shift > 30) {
+                return -1;
+            }
+            chunk = encoded.charAt(index++) - 63;
+            if (chunk < 0 || chunk > 63) {
+                return -1;
+            }
+            result |= (chunk & 0x1f) << shift;
+            shift += 5;
+        } while (chunk >= 0x20);
+        value[0] = (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+        return index;
+    }
+
     // ===== 공통 =====
 
     // 실패 종류만 기록하고 원래 예외는 붙이지 않는다(메시지에 좌표·키·응답 본문이 들어갈 수 있음)
@@ -313,6 +601,15 @@ public class RouteApiClient {
             return "CONNECTION";
         }
         return "UNKNOWN";
+    }
+
+    // 노선 요약은 TRANSIT_SUMMARY 칸 길이까지만
+    private static String cut(String text) {
+        return text.length() > MAX_SUMMARY_LENGTH ? text.substring(0, MAX_SUMMARY_LENGTH) : text;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     // 초 -> 분(올림). 30초 걸리는 구간을 0분으로 만들지 않는다. 값이 없으면 null
@@ -493,5 +790,67 @@ public class RouteApiClient {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record CarRoad(List<Double> vertexes) {
+    }
+
+    // ===== 구글 응답 모양 (GOOGLE_FIELD_MASK로 요청한 칸만, computeRoutes 문서 기준) =====
+
+    /** 경로가 없으면 routes가 빠지거나 비어 온다 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GoogleRoutesResponse(List<GoogleRoute> routes) {
+        List<GoogleRoute> routesOrEmpty() {
+            return routes == null ? List.of() : routes;
+        }
+    }
+
+    /** duration "165s", distanceMeters 정수, polyline.encodedPolyline, legs[].steps[], travelAdvisory.transitFare */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GoogleRoute(String duration, Integer distanceMeters, GooglePolyline polyline, List<GoogleLeg> legs,
+                              GoogleTravelAdvisory travelAdvisory) {
+        List<GoogleLeg> legsOrEmpty() {
+            return legs == null ? List.of() : legs;
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GooglePolyline(String encodedPolyline) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GoogleLeg(List<GoogleStep> steps) {
+        List<GoogleStep> stepsOrEmpty() {
+            return steps == null ? List.of() : steps;
+        }
+    }
+
+    /** 대중교통 단계만 transitDetails가 있다 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GoogleStep(GoogleTransitDetails transitDetails) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GoogleTransitDetails(GoogleTransitLine transitLine) {
+    }
+
+    /** name 긴 이름(예: 긴자선), nameShort 짧은 이름(보통 번호, 예: 76), vehicle 차량 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GoogleTransitLine(String name, String nameShort, GoogleVehicle vehicle) {
+    }
+
+    /** type 예: BUS / SUBWAY / TRAM / HEAVY_RAIL ..., name.text 예: "지하철" */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GoogleVehicle(GoogleText name, String type) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GoogleText(String text) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GoogleTravelAdvisory(GoogleMoney transitFare) {
+    }
+
+    /** google.type.Money: currencyCode, units(정수, JSON에서는 글자로 옴), nanos(10억분의 1) */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GoogleMoney(String currencyCode, String units, Integer nanos) {
     }
 }
