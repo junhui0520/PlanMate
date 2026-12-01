@@ -4,6 +4,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -51,6 +52,7 @@ public class PublicPostQueryService {
     private final PostBookmarkRepository postBookmarkRepository;
     private final TripService tripService; // B: 원래 여행 도시·지도 제공자·날짜 (카드·상세의 "도쿄 · 4일")
     private final PublicScheduleReader publicScheduleReader; // 원래 여행의 현재 일정 중 공개 허용 값 (B 시간표)
+    private final CommunityNicknames communityNicknames; // A: 작성자 닉네임 (없으면 "탈퇴한 회원")
 
     private enum Sort { LATEST, LIKES }
 
@@ -74,20 +76,25 @@ public class PublicPostQueryService {
                         .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
 
         // 10개 + 1개(다음이 있는지 확인용)가 찰 때까지 읽으면서 휴지통 여행·도시/일수 조건 밖은 뺀다
-        List<PostListResponse> picked = new ArrayList<>();
+        List<Picked> picked = new ArrayList<>();
         while (picked.size() <= PAGE_SIZE) {
             List<PublicPost> batch = fetch(sort, titlePattern, cursor);
             for (PublicPost post : batch) {
                 if (picked.size() > PAGE_SIZE) break;
                 if (isTrashed(post.getTripId())) continue;
                 Optional<TripBasicInfo> trip = tripService.findBasicInfo(post.getTripId());
-                if (matches(trip, req.cityId(), req.days())) picked.add(toCard(post, trip));
+                if (matches(trip, req.cityId(), req.days())) picked.add(new Picked(post, trip));
             }
             if (batch.size() < PAGE_SIZE + 1) break; // 더 읽을 게시물 없음
             cursor = batch.get(batch.size() - 1);
         }
         boolean hasNext = picked.size() > PAGE_SIZE;
-        List<PostListResponse> content = picked.stream().limit(PAGE_SIZE).toList();
+        List<Picked> shown = picked.stream().limit(PAGE_SIZE).toList();
+        // 작성자 닉네임은 10개를 한 번에 읽는다 (A findNicknames)
+        Map<Long, String> names = communityNicknames.namesOf(shown.stream().map(p -> p.post().getAuthorId()).toList());
+        List<PostListResponse> content = shown.stream()
+                .map(p -> toCard(p.post(), p.trip(), CommunityNicknames.nameIn(names, p.post().getAuthorId())))
+                .toList();
 
         // "검색 결과 n개": 지금 조건(제목·도시·일수)에 맞는 전체 수 (휴지통 여행 제외)
         // 정한 내용(11/29): 도시·일수 조건이 있을 때만 게시물마다 원래 여행을 읽는다(게시물 수가 적은 동안은 이대로)
@@ -114,7 +121,7 @@ public class PublicPostQueryService {
         Optional<TripBasicInfo> trip = tripService.findBasicInfo(post.getTripId());
         return PostDetailResponse.of(post, trip.map(TripBasicInfo::cityName).orElse(null),
                 trip.map(TripBasicInfo::mapProvider).orElse(null), trip.map(PublicPostQueryService::daysOf).orElse(null),
-                viewer(post), publicScheduleReader.read(post.getTripId()));
+                viewer(post), publicScheduleReader.read(post.getTripId()), communityNicknames.nameOf(post.getAuthorId()));
     }
 
     /**
@@ -130,12 +137,16 @@ public class PublicPostQueryService {
      * 못 읽으면 도시·일수는 null(화면은 그 값만 빼고 표시).
      */
     public PostListResponse toCard(PublicPost post) {
-        return toCard(post, tripService.findBasicInfo(post.getTripId()));
+        return toCard(post, tripService.findBasicInfo(post.getTripId()), communityNicknames.nameOf(post.getAuthorId()));
     }
 
-    private static PostListResponse toCard(PublicPost post, Optional<TripBasicInfo> trip) {
+    private static PostListResponse toCard(PublicPost post, Optional<TripBasicInfo> trip, String authorNickname) {
         return PostListResponse.from(post, trip.map(TripBasicInfo::cityName).orElse(null),
-                trip.map(PublicPostQueryService::daysOf).orElse(null));
+                trip.map(PublicPostQueryService::daysOf).orElse(null), authorNickname);
+    }
+
+    // 목록에 넣기로 고른 게시물과 그 원래 여행 정보 (닉네임은 다 고른 뒤 한 번에 읽는다)
+    private record Picked(PublicPost post, Optional<TripBasicInfo> trip) {
     }
 
     // PUB-03-02 도시·일수 조건 (없는 조건은 통과). 조건이 있는데 원래 여행을 못 읽으면 맞지 않는 것으로 본다
@@ -166,15 +177,9 @@ public class PublicPostQueryService {
         return new PostDetailResponse.Viewer(true, mine, liked, bookmarked, isCommunityWritable(me));
     }
 
-    // 이용 제한 회원이면 false (버튼 모두 비활성, 커뮤니티는 보기만)
-    // TODO(A에 요청): 참·거짓으로 돌려주는 함수가 생기면 바꾼다. 지금은 A 체커가 던지는 거절을 false로 바꾼다.
+    // 이용 제한 회원이면 false (버튼 모두 비활성, 커뮤니티는 보기만). A의 참·거짓 조회(ACC-07-01)
     boolean isCommunityWritable(Long memberId) {
-        try {
-            accountStatusChecker.requireCommunityWritable(memberId);
-            return true;
-        } catch (BusinessException restricted) {
-            return false;
-        }
+        return accountStatusChecker.isCommunityWritable(memberId);
     }
 
     // 원래 여행이 휴지통(또는 없는 여행)이면 true → 목록·상세·내 게시글에서 뺀다

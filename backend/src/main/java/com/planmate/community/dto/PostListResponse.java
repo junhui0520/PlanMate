@@ -21,10 +21,10 @@ public record PostListResponse(
 
     /**
      * cityName·days는 원래 여행에서 서비스가 읽어 넘긴다(B findBasicInfo, 못 읽으면 null → 화면은 그 값만 빼고 표시).
-     * TODO(A에 요청): authorNickname은 MemberService 닉네임 조회가 생기면 채운다. 그때까지는 null.
+     * authorNickname은 A의 닉네임 조회(MemberService)로 서비스가 넘긴다. 정상 회원이 아니면 "탈퇴한 회원".
      */
-    public static PostListResponse from(PublicPost post, String cityName, Integer days) {
+    public static PostListResponse from(PublicPost post, String cityName, Integer days, String authorNickname) {
         return new PostListResponse(post.getPostId(), post.getPostTitle(), post.getPostImageUrl(),
-                cityName, days, null, post.getLikeCount(), post.getPublishedAt(), post.getUpdatedAt());
+                cityName, days, authorNickname, post.getLikeCount(), post.getPublishedAt(), post.getUpdatedAt());
     }
 }

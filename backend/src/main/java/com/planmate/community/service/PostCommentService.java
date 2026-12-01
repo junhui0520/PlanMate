@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.Map;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,7 @@ import com.planmate.community.entity.PostComment;
 import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PostCommentRepository;
 import com.planmate.community.repository.PublicPostRepository;
+import com.planmate.notification.service.NotificationService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -44,11 +47,14 @@ public class PostCommentService {
     private final AccountStatusChecker accountStatusChecker;
     private final PublicPostQueryService publicPostQueryService;
     private final AdminAccessChecker adminAccessChecker; // A: 관리자 다시 확인
+    private final CommunityNicknames communityNicknames; // A: 작성자 닉네임·탈퇴 처리 중 회원
+    private final NotificationService notificationService; // A: 새 댓글 알림 저장 (SUP-03-02)
 
     /**
      * PUB-08-02 댓글 목록: 작성 시각 오래된 순 20개, 마지막 댓글(after) 다음부터 이어 받기.
      * 볼 수 없는 게시물이면 댓글도 보이지 않는다("볼 수 없는 게시물이에요.").
      * page는 화면이 몇 번째로 불렀는지(0부터) 그대로 돌려준다. totalElements는 이 게시물의 댓글 수.
+     * ACC-06-03 탈퇴 처리 중 회원의 댓글은 목록·댓글 수에서 뺀다. 작성자 닉네임은 A에서 20개를 한 번에 읽는다.
      */
     @Transactional(readOnly = true)
     public PageResponse<CommentResponse> getComments(Long postId, Long after, Integer page) {
@@ -58,28 +64,31 @@ public class PostCommentService {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
         Limit limit = Limit.of(PAGE_SIZE + 1); // 1개 더 읽어 다음이 있는지 확인
+        Set<Long> hidden = communityNicknames.withdrawnIdsForQuery();
         List<PostComment> rows;
         if (after == null) {
-            rows = postCommentRepository.findFirstPage(postId, limit);
+            rows = postCommentRepository.findFirstPage(postId, hidden, limit);
         } else {
             // 이어 받기 기준은 이 게시물의 댓글만 (지워졌거나 다른 게시물 댓글이면 INVALID_INPUT)
             PostComment last = postCommentRepository.findById(after)
                     .filter(c -> c.getPostId().equals(postId))
                     .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
-            rows = postCommentRepository.findNextPage(postId, last.getCreatedAt(), last.getCommentId(), limit);
+            rows = postCommentRepository.findNextPage(postId, hidden, last.getCreatedAt(), last.getCommentId(), limit);
         }
         boolean hasNext = rows.size() > PAGE_SIZE;
-        List<CommentResponse> content = rows.stream().limit(PAGE_SIZE)
-                .map(c -> CommentResponse.of(c, viewerId))
+        List<PostComment> shown = rows.stream().limit(PAGE_SIZE).toList();
+        Map<Long, String> names = communityNicknames.namesOf(shown.stream().map(PostComment::getAuthorId).toList());
+        List<CommentResponse> content = shown.stream()
+                .map(c -> CommentResponse.of(c, viewerId, CommunityNicknames.nameIn(names, c.getAuthorId())))
                 .toList();
-        long total = postCommentRepository.countByPostId(postId);
+        long total = postCommentRepository.countShown(postId, hidden);
         int totalPages = (int) ((total + PAGE_SIZE - 1) / PAGE_SIZE);
         return new PageResponse<>(content, page == null ? 0 : page, PAGE_SIZE, total, totalPages, hasNext);
     }
 
     /**
      * PUB-08-01 댓글 작성. 공개 게시물에만, 같은 회원은 10초에 1개("잠시 후 다시 등록해 주세요.", 남은 시간은 Retry-After).
-     * 성공하면 게시물 작성자에게 새 댓글 알림(PUB-08-05, 본인 댓글이면 없음).
+     * 성공하면 게시물 작성자에게 새 댓글 알림(PUB-08-05). 받는 사람 고르기·본인 댓글 빼기는 A가 한다.
      */
     @Transactional
     public CommentResponse write(Long postId, CommentRequest req) {
@@ -95,10 +104,8 @@ public class PostCommentService {
         }
 
         PostComment saved = postCommentRepository.save(PostComment.write(postId, memberId, content));
-        if (shouldNotify(post, memberId)) {
-            notifyNewComment(post, saved);
-        }
-        return CommentResponse.of(saved, memberId);
+        notifyNewComment(post, saved);
+        return CommentResponse.of(saved, memberId, communityNicknames.nameOf(memberId));
     }
 
     /**
@@ -115,7 +122,7 @@ public class PostCommentService {
         }
         visiblePost(comment.getPostId());
         comment.edit(checkContent(req.content()));
-        return CommentResponse.of(comment, memberId);
+        return CommentResponse.of(comment, memberId, communityNicknames.nameOf(memberId));
     }
 
     /**
@@ -151,7 +158,7 @@ public class PostCommentService {
      * ACC-06-03 탈퇴 2주 뒤: 그 회원이 쓴 댓글을 모두 지운다(되돌릴 수 없음). 어느 게시물이든, 게시물 상태와 관계없이.
      * A가 회원 행을 지우기 직전에 같은 트랜잭션 안에서 부른다(회원 행을 먼저 지우면 작성자가 비어 누구 댓글인지 알 수 없음).
      * 댓글 수는 따로 저장하지 않고 볼 때마다 세므로 함께 줄어든다. 신고·조치 행의 댓글 ID는 DB가 비운다(ON DELETE SET NULL).
-     * 2주 보관 중 숨기기는 이 함수가 아니다(TODO(A): 탈퇴 처리 중 회원 ID 목록 함수가 생기면 목록·댓글 수에서 뺀다).
+     * 2주 보관 중 숨기기는 이 함수가 아니다(목록·댓글 수에서 빼는 것은 getComments·countShown).
      * 권한 검사 없음. 돌려주는 값: 지운 댓글 수
      */
     @Transactional
@@ -162,19 +169,14 @@ public class PostCommentService {
         return postCommentRepository.deleteAllByAuthorId(memberId);
     }
 
-    // PUB-08-05 본인 게시물에 본인이 단 댓글이면 알림 없음 (작성자 정보가 없어도 없음)
-    static boolean shouldNotify(PublicPost post, Long writerId) {
-        return post.getAuthorId() != null && !post.getAuthorId().equals(writerId);
-    }
-
     /**
-     * PUB-08-05 새 댓글 알림: 게시물 작성자에게, 대상 POST_COMMENT·댓글 ID만 넘긴다
-     * (미리보기 "'{공개용 제목}'에 새 댓글: {앞 30자}..."는 A가 보여 줄 때 원문에서 읽는다).
-     * 알림 저장이 실패해도 댓글 등록은 실패시키지 않는다(AGENTS §6).
-     * TODO(A에 요청): NotificationService가 생기면 여기서 부른다. 종류 POST_COMMENT, 받는 사람 post.getAuthorId().
+     * PUB-08-05 새 댓글 알림: A의 NotificationService에 게시물 작성자·댓글 쓴 회원·댓글 ID만 넘긴다(D는 부르기만 함).
+     * 본인 게시물에 본인 댓글·작성자 없음·탈퇴 처리 중 작성자는 A가 걸러 보내지 않는다.
+     * 미리보기 "'{공개용 제목}'에 새 댓글: {앞 30자}..."는 A가 보여 줄 때 원문에서 읽는다.
+     * A가 댓글 저장이 커밋된 뒤에 저장하고, 실패해도 댓글 등록은 실패시키지 않는다(AGENTS §6).
      */
     private void notifyNewComment(PublicPost post, PostComment comment) {
-        // 아직 A의 NotificationService가 없어 저장하지 않는다
+        notificationService.notifyPostComment(post.getAuthorId(), comment.getAuthorId(), comment.getCommentId());
     }
 
     private PostComment findComment(Long commentId) {
