@@ -5,9 +5,9 @@ info:
   version: "0.1.0"
   description: |
     기준: 세부기능정의서 v34 RTE-01~05. 응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
-    - 지금 있는 것: 나의 출발 안내(RTE-04-01·04-02)와 카카오맵 길찾기 좌표(RTE-05-01).
+    - 지금 있는 것: 기본 이동수단(RTE-01-01), 나의 출발 안내(RTE-04-01·04-02), 카카오맵 길찾기 좌표(RTE-05-01).
     - 구간 경로(RTE-02)는 HTTP API가 아니라 B가 부르는 RouteService(서버 안)라 여기 없다. [다시 조회]는 B의 schedule.yaml.
-    - 교통비(RTE-03)·이동수단(RTE-01) API는 만들 때 이 파일에 더한다.
+    - 교통비(RTE-03) API는 만들 때 이 파일에 더한다.
 
     ## 나의 출발 안내 규칙 (RTE-04)
     - 요청한 본인 것만 다룬다. 회원 ID 칸이 없어서 다른 회원 것을 요청할 수 없다(로그인 정보로만 정함).
@@ -51,6 +51,58 @@ tags:
     description: "이동수단·경로·교통비·개인 출발 (RTE)"
 
 paths:
+  /api/trips/{tripId}/travel-mode:
+    parameters:
+      - name: tripId
+        in: path
+        required: true
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    put:
+      tags: [route]
+      operationId: changeTravelMode
+      summary: "RTE-01-01 여행 기본 이동수단 바꾸기"
+      description: |
+        여행당 하나: TRANSIT_WALK(대중교통+도보, 기본값) / CAR(자동차). 구간별 혼합은 후속.
+        - 화면: 일정 화면 위쪽 [대중교통+도보] [자동차]. 바꿀 때 확인 창
+          "이동수단을 바꾸면 모든 구간의 경로를 다시 조회해요. 이전 AI 추천은 다시 받아야 해요."
+        - 바로 저장하고 다른 참여자 화면에 TRIP_INFO로 전파한다(저장한 사람 제외 -> 저장한 화면은 응답을 받은 뒤 여행·시간표를 다시 받음).
+        - 서버가 여행 전체 구간을 다시 넘겨서, 시간표를 다시 받으면 바뀐 구간은 status = CHECKING('경로 확인 중...')으로 온다.
+        - 성공 문구 "이동수단 변경 완료", 실패 "이동수단을 바꾸지 못했어요. 다시 시도해 주세요."
+        - 저장은 B의 TripService.changeTravelMode(TRIP.TRAVEL_MODE는 B 테이블). 아래 403·404 코드도 그쪽 코드 그대로.
+        - 도시별 미지원 방식 막기는 V02 결과 뒤에 더한다(지금은 두 방식 모두 가능).
+        권한: 소유자·편집 참여자. 조회 참여자는 403 EDIT_PERMISSION_DENIED("편집 권한이 없어요.").
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransportModeRequest'
+            example:
+              travelMode: "CAR"
+      responses:
+        '200':
+          description: "바꾼 이동수단"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/TransportModeRequest'
+        '400':
+          description: "TRANSIT_WALK·CAR가 아님 (INVALID_INPUT)"
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: "조회 참여자 (EDIT_PERMISSION_DENIED: 편집 권한이 없어요.)"
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
   /api/trips/{tripId}/personal-transfer:
     parameters:
       - name: tripId
@@ -186,6 +238,18 @@ paths:
 
 components:
   schemas:
+    TravelMode:
+      type: string
+      enum: [TRANSIT_WALK, CAR]
+      description: "여행 기본 이동수단 (TRIP.TRAVEL_MODE). WALK는 구간 조회 안에서만 쓰는 값이라 고를 수 없다"
+
+    TransportModeRequest:
+      type: object
+      required: [travelMode]
+      properties:
+        travelMode:
+          $ref: '#/components/schemas/TravelMode'
+
     AirportCode:
       type: string
       enum: [KWJ, KUV, GMP, PUS, TAE, MWX, HIN, YNY, RSU, USN, WJU, ICN, CJU, CJJ, KPO]
