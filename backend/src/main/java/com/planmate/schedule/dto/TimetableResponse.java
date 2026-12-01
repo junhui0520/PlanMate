@@ -1,6 +1,7 @@
 package com.planmate.schedule.dto;
 
 import com.planmate.place.dto.PlaceResponse;
+import com.planmate.route.dto.RouteSegmentResponse;
 import com.planmate.schedule.entity.Visit;
 
 import java.math.BigDecimal;
@@ -14,12 +15,16 @@ import java.util.List;
  * - 시간은 여행지 현지 값 그대로(시간대 변환 없음). 날짜 = 일차의 DAY_DATE
  * - 구글 장소는 placeName·address·category가 null이다(공동 후보와 같음, 화면이 후보 /places로 채움)
  * - 경고(겹침·이동시간 부족·활동시간 초과·자정 넘김)는 저장하지 않고 화면이 매번 계산한다(SCH-04-01)
- * - 구간 이동시간은 C의 RouteService가 합쳐지면 더한다
+ * - 구간(segments): 같은 날 앞 방문 -> 바로 다음 방문의 이동 정보(C RouteService 공통 구간 형식, RTE-02-01).
+ *   방문이 n개면 n-1개, 방문 순서대로. 미확인이면 이동시간이 비어 있고(0분 아님), 조회 중이면 status = CHECKING
  */
 public record TimetableResponse(Long tripId, List<Day> days) {
 
-    /** 일차 하나 (방문 없으면 visits는 빈 목록 -> "이 날은 아직 일정이 없어요.") */
-    public record Day(Integer dayNo, LocalDate date, List<VisitItem> visits) {
+    /**
+     * 일차 하나 (방문 없으면 visits는 빈 목록 -> "이 날은 아직 일정이 없어요.").
+     * segments[i] = visits[i] -> visits[i+1] 구간 (fromVisitId·toVisitId로도 알 수 있음)
+     */
+    public record Day(Integer dayNo, LocalDate date, List<VisitItem> visits, List<RouteSegmentResponse> segments) {
     }
 
     /** 방문 항목 하나 */

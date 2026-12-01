@@ -22,12 +22,14 @@ import { formatPeriod, todayIn } from '../../../shared/utils/date';
 import { SyncStatus } from '../../collab/components/SyncStatus';
 import { useTripSync } from '../../collab/hooks/useTripSync';
 import { MapView } from '../../place/components/MapView';
-import type { MapPin } from '../../place/components/MapView';
+import type { MapPin, MapSegment } from '../../place/components/MapView';
 import { formatUtcOffset, getTripDetail, getTripShareStatus, USE_MOCK } from '../../trip/api/tripApi';
 import type { TripDetailResponse } from '../../trip/api/tripApi';
 import { TripEditModal } from '../../trip/components/TripEditModal';
 import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
-import { endTimeOf, getCandidatePlaces, visitPlaceName } from '../api/scheduleApi';
+import { toMapSegment } from '../../route/api/routeApi';
+import type { RouteSegmentInfo } from '../../route/api/routeApi';
+import { endTimeOf, getCandidatePlaces, refreshSegment, visitPlaceName } from '../api/scheduleApi';
 import type { PlaceNameLoad, VisitItem } from '../api/scheduleApi';
 import { DayTabs } from '../components/DayTabs';
 import { Timetable } from '../components/Timetable';
@@ -314,11 +316,13 @@ interface ScheduleTabProps {
  * - 여행 전체 시간표를 한 번 받고, 날짜 탭을 바꿀 때는 다시 부르지 않는다
  * - 구글 장소(해외)는 이름을 저장하지 않아 고른 날의 장소만 이름을 받는다(공동 후보와 같은 방식)
  * - 지도 핀 id = 방문 항목 ID (C 경로선이 핀에 이어지는 기준), 핀 번호 = 시간표 순서 번호
+ * - 구간 이동 정보·경로선은 시간표 응답의 segments (C RouteService). 조회가 끝나면 ROUTE_SEGMENT로 다시 받는다
  */
 function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: ScheduleTabProps) {
   const tripId = trip.tripId;
   const canEdit = trip.myRole === 'OWNER' || trip.myRole === 'EDITOR';
   const navigate = useNavigate();
+  const toast = useToast();
   const { state, reload, retry, replace } = useSchedule(tripId);
   const { save } = useScheduleSave(tripId, { onSaved: replace, onReload: reload, onPermissionChanged });
   const [highlightedId, setHighlightedId] = useState<number | null>(null);
@@ -377,6 +381,29 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
   // SCH-02-01 [삭제]: 그 방문 하나만 (메모 확인 창은 Timetable이 띄움)
   const deleteVisit = (visit: VisitItem) => save([{ type: 'DELETE', visitId: visit.visitId }]);
 
+  // RTE-02-01 구간 [다시 조회] (소유자·편집 참여자). 바로 "경로 확인 중..."으로 바꾸고, 끝나면 ROUTE_SEGMENT로 다시 받는다
+  const [refetchingVisitId, setRefetchingVisitId] = useState<number | null>(null);
+  const refetchSegment = async (segment: RouteSegmentInfo) => {
+    if (!timetable) return;
+    setRefetchingVisitId(segment.fromVisitId);
+    try {
+      const next = await refreshSegment(tripId, segment.fromVisitId);
+      replace({
+        ...timetable,
+        days: timetable.days.map((d) => ({
+          ...d,
+          segments: d.segments.map((s) => (s.fromVisitId === next.fromVisitId ? next : s)),
+        })),
+      });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return;
+      if (error instanceof ApiError && error.message) toast.show({ message: error.message, type: 'error' }); // 권한 없음 등 서버 문구
+      reload(); // 그사이 구간이 바뀌었을 수 있어서 최신 시간표로
+    } finally {
+      setRefetchingVisitId(null);
+    }
+  };
+
   // 지도 핀: 여행 전체 방문 (지도가 고른 일차만 보여 줌). 같은 장소 여러 번 방문은 핀 하나에 "2·5"
   const pins: MapPin[] = (timetable?.days ?? []).flatMap((d) =>
     d.visits.map((visit, index) => ({
@@ -393,6 +420,9 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
       placeKey: `${visit.place.provider}:${visit.place.placeId}`,
     })),
   );
+
+  // 지도 경로선: 확인 구간은 일차 색 실선, 미확인·확인 중은 회색 점선 (C toMapSegment)
+  const segments: MapSegment[] = (timetable?.days ?? []).flatMap((d) => d.segments.map((s) => toMapSegment(s, d.dayNo)));
 
   return (
     <div className="trip-schedule">
@@ -425,13 +455,14 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
             onDelete={deleteVisit}
             // 후보 탭 검색창에 바로 커서 (11/30 C와 정함)
             onAddFromCandidates={() => navigate(`/trips/${tripId}/candidates`, { state: { focusSearch: true } })}
+            onRefetchSegment={canEdit ? (segment) => void refetchSegment(segment) : undefined}
+            refetchingVisitId={refetchingVisitId}
           />
         )}
       </div>
       {/*
         C의 공통 지도 (PLC-03-01, 국내 카카오·해외 구글). 고른 일차의 핀만 보인다.
         시간표 항목을 누르면 그 핀 강조, 핀을 누르면 그 항목 강조·스크롤 (SCH-01-01)
-        TODO(B, C RouteService 합친 뒤): segments = getSegments 결과를 toMapSegment(구간, 일차)로
       */}
       <div className="trip-schedule__map">
         <MapView
@@ -439,6 +470,7 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
           mode="EDIT"
           center={{ lat: trip.city.centerLat, lng: trip.city.centerLng }}
           pins={pins}
+          segments={segments}
           selectedDay={selectedDayNo}
           highlightedId={highlightedId}
           onPinClick={(id) => setHighlightedId(typeof id === 'number' ? id : Number(id))}

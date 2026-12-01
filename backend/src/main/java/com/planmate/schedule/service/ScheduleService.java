@@ -1,7 +1,14 @@
 package com.planmate.schedule.service;
 
+import com.planmate.common.exception.BusinessException;
+import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
+import com.planmate.common.util.DateTimeUtil;
 import com.planmate.place.dto.PlaceResponse;
+import com.planmate.route.dto.RouteSegmentResponse;
+import com.planmate.route.service.RouteService;
+import com.planmate.route.service.RouteService.SegmentPlace;
+import com.planmate.route.service.RouteService.SegmentRequest;
 import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.entity.TripCandidate;
 import com.planmate.schedule.entity.Visit;
@@ -9,12 +16,15 @@ import com.planmate.schedule.entity.VisitMemo;
 import com.planmate.schedule.repository.TripCandidateRepository;
 import com.planmate.schedule.repository.VisitMemoRepository;
 import com.planmate.schedule.repository.VisitRepository;
+import com.planmate.trip.entity.Trip;
 import com.planmate.trip.entity.TripDay;
 import com.planmate.trip.repository.TripDayRepository;
+import com.planmate.trip.repository.TripRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,13 +32,16 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * SCH-01-01 날짜별 시간표 조회. 약속: contracts/schedule.yaml
+ * SCH-01-01 날짜별 시간표 조회 + 구간 이동시간(C RouteService 연결, RTE-02-01). 약속: contracts/schedule.yaml
  * 여행 전체 일차를 한 번에 준다(최대 7일 x 하루 25개). 날짜 탭을 바꿀 때 서버를 다시 부르지 않는다.
  *
- * TODO(B, C RouteService 합친 뒤): 구간 이동시간 넣기. 11/30 C와 정한 순서
- *   - 이 조회는 트랜잭션 밖에서: 참여자 확인 -> 방문 목록 -> requestSegments(만료·없는 구간만 조회 시작) -> getSegments('경로 확인 중' 포함)
- *   - 24시간 지난 구간은 참여자가 일정 화면을 열 때 자동으로 다시 조회한다((가) 결정, v35 반영 요청함)
- * TODO(D에 제공): 공개 화면·복제용 시간표 읽기(메모 제외)는 D와 모양을 맞춘 뒤 더한다
+ * 구간 = 같은 날 앞 방문 -> 바로 다음 방문 (시간표 순서). 11/30 C와 정한 순서
+ * 1) 방문 목록으로 구간 목록을 만든다(장소 = 공동 후보의 제공자·장소 ID·좌표, 출발 일시 = 그날 날짜 + 방문시간 + 체류시간)
+ * 2) requestSegments: 24시간 안의 결과가 없는 구간만 C가 따로 조회를 시작한다(트랜잭션 밖이면 바로, 안이면 커밋 뒤)
+ * 3) getSegments: 저장된 결과와 '경로 확인 중' 여부. 조회가 끝나면 C가 ROUTE_SEGMENT로 알린다
+ * - 24시간 지난 구간은 참여자가 일정 화면을 열 때 자동으로 다시 조회된다((가) 결정, v35 반영 요청함)
+ * - 그래서 이 조회는 트랜잭션을 걸지 않는다(걸면 조회 시작이 응답 뒤로 밀려 '경로 확인 중' 대신 '미확인'으로 보임)
+ * TODO(D에 제공): 공개 화면·복제용 시간표 읽기(메모 제외, 구간은 forPublic)는 D와 모양을 맞춘 뒤 더한다
  */
 @Service
 @RequiredArgsConstructor
@@ -38,20 +51,63 @@ public class ScheduleService {
     private final VisitMemoRepository visitMemoRepository;
     private final TripCandidateRepository tripCandidateRepository;
     private final TripDayRepository tripDayRepository;
+    private final TripRepository tripRepository;
     private final TripAccessChecker tripAccessChecker;
+    private final RouteService routeService;
 
-    /** SCH-01-01 시간표 (여행 참여자 모두, 조회 참여자 포함) */
-    @Transactional(readOnly = true)
+    /** SCH-01-01 시간표 + 구간 이동시간 (여행 참여자 모두, 조회 참여자 포함) */
     public TimetableResponse getSchedule(Long tripId, Long memberId) {
         tripAccessChecker.requireParticipant(tripId, memberId);
         return read(tripId);
     }
 
     /**
-     * 시간표 만들기 (권한 확인 없음). 일정 저장(ScheduleSaveService)이 저장한 뒤 최신 시간표를 돌려줄 때 같은 트랜잭션에서 부른다.
-     * 방문 항목은 일차 -> 방문시간 -> 방문 항목 ID 순서(같은 방문시간이면 먼저 추가된 것이 앞).
+     * 시간표 + 구간 이동시간 (권한 확인 없음). 일정 저장(ScheduleSaveService)이 저장을 마친 뒤에도 부른다.
+     * 바뀐 순서·시간으로 구간을 다시 만들기 때문에, 새로 생긴 구간만 실제 조회가 시작된다(나머지는 C 캐시).
      */
     public TimetableResponse read(Long tripId) {
+        Snapshot snapshot = load(tripId);
+        List<SegmentRequest> requests = snapshot.segmentRequests();
+        List<RouteSegmentResponse> segments = List.of();
+        if (!requests.isEmpty()) {
+            routeService.requestSegments(tripId, snapshot.travelMode(), requests);
+            segments = routeService.getSegments(snapshot.travelMode(), requests);
+        }
+        return snapshot.toResponse(segments);
+    }
+
+    /**
+     * RTE-01-01 이동수단을 바꾼 뒤: 여행 전체 구간을 다시 넘긴다(이동수단이 캐시 기준이라 새로 조회됨, 11/30 C와 정함).
+     * TripService.changeTravelMode가 같은 트랜잭션 안에서 부르고, 실제 조회는 C가 커밋 뒤에 시작한다.
+     */
+    public void requestAllSegments(Long tripId) {
+        Snapshot snapshot = load(tripId);
+        List<SegmentRequest> requests = snapshot.segmentRequests();
+        if (!requests.isEmpty()) {
+            routeService.requestSegments(tripId, snapshot.travelMode(), requests);
+        }
+    }
+
+    /**
+     * RTE-02-01 [다시 조회] (소유자·편집 참여자). 그 방문 -> 같은 날 바로 다음 방문 구간을 C가 다시 조회한다.
+     * 바로 '경로 확인 중'을 돌려주고, 조회가 끝나면 C가 ROUTE_SEGMENT로 알린다.
+     * 그사이 방문이 지워졌거나 순서가 바뀌어 그 구간이 없으면 RESOURCE_NOT_ACCESSIBLE (화면은 시간표를 다시 받음)
+     */
+    public RouteSegmentResponse refreshSegment(Long tripId, Long memberId, Long fromVisitId) {
+        tripAccessChecker.requireEditor(tripId, memberId);
+        Snapshot snapshot = load(tripId);
+        SegmentRequest request = snapshot.segmentRequests().stream()
+                .filter(segment -> segment.fromVisitId().equals(fromVisitId))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+        return routeService.refresh(tripId, memberId, snapshot.travelMode(), request);
+    }
+
+    // ===== 읽기 =====
+
+    private Snapshot load(Long tripId) {
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
         List<TripDay> tripDays = tripDayRepository.findByTripIdOrderByDayNoAsc(tripId);
         List<Visit> visits = visitRepository.findByTripIdOrderByDayNoAscStartTimeAscVisitIdAsc(tripId);
         Map<Long, TripCandidate> candidates = tripCandidateRepository.findByTripIdOrderByCandidateIdDesc(tripId).stream()
@@ -59,17 +115,65 @@ public class ScheduleService {
         Map<Long, VisitMemo> memos = visits.isEmpty() ? Map.of()
                 : visitMemoRepository.findByVisitIdIn(visits.stream().map(Visit::getVisitId).toList()).stream()
                         .collect(Collectors.toMap(VisitMemo::getVisitId, Function.identity()));
+        // 방문 항목은 일차 -> 방문시간 -> 방문 항목 ID 순서 (목록 순서 유지)
+        Map<Integer, List<Visit>> byDay = visits.stream().collect(Collectors.groupingBy(Visit::getDayNo));
+        return new Snapshot(tripId, trip.getTravelMode(), tripDays, byDay, candidates, memos);
+    }
 
-        Map<Integer, List<Visit>> byDay = visits.stream()
-                .collect(Collectors.groupingBy(Visit::getDayNo, Collectors.toList())); // 목록 순서 유지
-        List<TimetableResponse.Day> days = new ArrayList<>(tripDays.size());
-        for (TripDay day : tripDays) {
-            List<TimetableResponse.VisitItem> items = byDay.getOrDefault(day.getDayNo(), List.of()).stream()
-                    .map(visit -> toItem(visit, candidates.get(visit.getCandidateId()), memos.get(visit.getVisitId())))
-                    .toList();
-            days.add(new TimetableResponse.Day(day.getDayNo(), day.getDayDate(), items));
+    /** 한 번 읽은 시간표 재료 */
+    private record Snapshot(Long tripId, Trip.TravelMode travelMode, List<TripDay> tripDays,
+                            Map<Integer, List<Visit>> byDay, Map<Long, TripCandidate> candidates,
+                            Map<Long, VisitMemo> memos) {
+
+        List<Visit> visitsOf(TripDay day) {
+            return byDay.getOrDefault(day.getDayNo(), List.of());
         }
-        return new TimetableResponse(tripId, List.copyOf(days));
+
+        /** 여행 전체 구간 (일차 순서 -> 그날 방문 순서). 같은 날 앞 방문 -> 바로 다음 방문 */
+        List<SegmentRequest> segmentRequests() {
+            List<SegmentRequest> requests = new ArrayList<>();
+            for (TripDay day : tripDays) {
+                List<Visit> visits = visitsOf(day);
+                for (int i = 0; i + 1 < visits.size(); i++) {
+                    requests.add(segmentOf(day.getDayDate(), visits.get(i), visits.get(i + 1)));
+                }
+            }
+            return requests;
+        }
+
+        private SegmentRequest segmentOf(LocalDate date, Visit from, Visit to) {
+            // 출발 일시 = 그날 날짜 + 앞 방문의 종료시각 (자정을 넘으면 다음 날)
+            LocalDateTime departAt = date.atTime(DateTimeUtil.parseHhMm(from.getStartTime()))
+                    .plusMinutes(from.getStayMinutes());
+            return new SegmentRequest(from.getVisitId(), to.getVisitId(),
+                    placeOf(candidates.get(from.getCandidateId())), placeOf(candidates.get(to.getCandidateId())), departAt);
+        }
+
+        private static SegmentPlace placeOf(TripCandidate candidate) {
+            if (candidate == null) {
+                return null; // C가 '미확인'으로 돌려줌
+            }
+            return new SegmentPlace(PlaceResponse.Provider.valueOf(candidate.getProvider()), candidate.getPlaceId(),
+                    candidate.getLat(), candidate.getLng());
+        }
+
+        /** segments는 segmentRequests() 순서 그대로 (일차별로 방문 수 - 1개씩 나눠 담는다) */
+        TimetableResponse toResponse(List<RouteSegmentResponse> segments) {
+            List<TimetableResponse.Day> days = new ArrayList<>(tripDays.size());
+            int next = 0;
+            for (TripDay day : tripDays) {
+                List<Visit> visits = visitsOf(day);
+                int count = Math.max(visits.size() - 1, 0);
+                List<RouteSegmentResponse> daySegments = segments.isEmpty() ? List.of()
+                        : List.copyOf(segments.subList(next, next + count));
+                next += count;
+                List<TimetableResponse.VisitItem> items = visits.stream()
+                        .map(visit -> toItem(visit, candidates.get(visit.getCandidateId()), memos.get(visit.getVisitId())))
+                        .toList();
+                days.add(new TimetableResponse.Day(day.getDayNo(), day.getDayDate(), items, daySegments));
+            }
+            return new TimetableResponse(tripId, List.copyOf(days));
+        }
     }
 
     private static TimetableResponse.VisitItem toItem(Visit visit, TripCandidate candidate, VisitMemo memo) {

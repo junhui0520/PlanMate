@@ -56,8 +56,9 @@ import java.util.stream.Collectors;
  * 5) 다른 참여자에게 전파(커밋 뒤, 저장한 사람 제외) -> 최신 시간표를 돌려준다
  *
  * 겹침·이동시간 부족·활동시간 초과·자정 넘김은 경고만이라 서버는 막지 않는다(화면이 계산, SCH-04-01).
- * TODO(B, C RouteService 합친 뒤): 저장 성공 후 바뀐 날의 구간을 requestSegments로 넘긴다(트랜잭션 안에서 불러도 C가 커밋 뒤 조회).
- *   이동수단을 바꾸면 여행 전체 구간을 넘긴다(TripService.changeTravelMode, 11/30 C와 정함)
+ * 6) 커밋이 끝난 뒤 최신 시간표를 읽으면서 구간을 C의 RouteService에 넘긴다(ScheduleService.read).
+ *    바뀐 순서·시간으로 구간을 다시 만들기 때문에 새로 생긴 구간만 실제로 조회되고, 그 구간은 '경로 확인 중'으로 보인다
+ *    (AI 적용·복제처럼 부르는 쪽 트랜잭션 안이면 C가 그 커밋 뒤에 조회를 시작한다)
  * TODO(A에 요청): 바뀐 항목 점 — 일정 변경 알림 저장(NotificationService, COL-06-01)
  */
 @Service
@@ -134,19 +135,21 @@ public class ScheduleSaveService {
         // 외부 호출 전에 권한부터 (조회 참여자가 구글 호출을 일으키지 못하게). 저장 직전에 한 번 더 확인한다
         tripAccessChecker.requireEditor(tripId, memberId, ErrorCode.SCHEDULE_EDIT_PERMISSION_CHANGED);
         Map<Long, PlaceResponse.Category> googleCategories = findGoogleCategories(tripId, request.changes());
-        return transactionTemplate.execute(status -> saveInTransaction(tripId, memberId, request, googleCategories));
+        transactionTemplate.executeWithoutResult(status -> saveInTransaction(tripId, memberId, request, googleCategories));
+        // 커밋 뒤에 읽어야 새 구간 조회가 바로 시작돼 '경로 확인 중'으로 보인다(같은 요청 다시 옴도 지금 시간표)
+        return scheduleService.read(tripId);
     }
 
     // ===== 저장 =====
 
-    private TimetableResponse saveInTransaction(Long tripId, Long memberId, ScheduleSaveRequest request,
-                                               Map<Long, PlaceResponse.Category> googleCategories) {
+    private void saveInTransaction(Long tripId, Long memberId, ScheduleSaveRequest request,
+                                   Map<Long, PlaceResponse.Category> googleCategories) {
         // 요청 시점의 현재 역할로 다시 확인 (편집하는 동안 조회로 바뀜·참여 종료·휴지통)
         tripAccessChecker.requireEditor(tripId, memberId, ErrorCode.SCHEDULE_EDIT_PERMISSION_CHANGED);
         tripRepository.findByIdForUpdate(tripId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
         if (duplicateRequestChecker.findProcessed(request.requestKey(), memberId).isPresent()) {
-            return scheduleService.read(tripId); // 이미 저장한 요청: 다시 저장하지 않고 지금 시간표
+            return; // 이미 저장한 요청: 다시 저장하지 않는다(응답은 지금 시간표)
         }
 
         Work work = new Work(tripId, memberId,
@@ -164,7 +167,6 @@ public class ScheduleSaveService {
         work.persist();
         duplicateRequestChecker.record(request.requestKey(), memberId, tripId);
         work.publish();
-        return scheduleService.read(tripId);
     }
 
     /**
