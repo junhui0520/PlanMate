@@ -3,15 +3,12 @@ package com.planmate.trip.controller;
 import com.planmate.common.response.ApiResponse;
 import com.planmate.trip.dto.CityResponse;
 import com.planmate.trip.dto.CitySearchResponse;
-import com.planmate.trip.dto.CitySelectRequest;
 import com.planmate.trip.service.CityService;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -38,9 +35,9 @@ public class CityController {
         return ApiResponse.ok(cityService.search(keyword));
     }
 
-    // TRP-01-02 도시 선택 (처음 고른 도시면 CITY에 등록)
-    @PostMapping
-    public ApiResponse<CityResponse> select(@Valid @RequestBody CitySelectRequest request) {
-        return ApiResponse.ok(cityService.select(request.googlePlaceId()));
+    // TRP-01-02 도시 선택: 고른 도시의 시간대·지도 정보 (도시는 미리 들어 있어서 조회만, 12/01 GeoNames로 변경)
+    @GetMapping("/{cityId}")
+    public ApiResponse<CityResponse> select(@PathVariable("cityId") Long cityId) {
+        return ApiResponse.ok(cityService.select(cityId));
     }
 }

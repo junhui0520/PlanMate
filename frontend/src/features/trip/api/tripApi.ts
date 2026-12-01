@@ -43,9 +43,12 @@ export interface TripCreationCheckResponse {
   maxTripCount: number; // 최대 개수 (3)
 }
 
-/** TRP-01-02 도시 검색 결과 한 줄. 화면 표시 "도쿄 · 일본" */
+/**
+ * TRP-01-02 도시 검색 결과 한 줄. 화면 표시 "도쿄 · 일본".
+ * 도시 목록은 GeoNames(12/01 결정). 검색어가 다른 한국어 이름에 맞았으면 cityName이 "냐짱(나트랑)"
+ */
 export interface CitySearchResponse {
-  googlePlaceId: string;
+  cityId: number; // 고르면 selectCity(cityId)로 시간대·지도 정보를 받는다
   cityName: string;
   countryName: string;
 }
@@ -200,10 +203,10 @@ export function searchCities(keyword: string, signal?: AbortSignal): Promise<Cit
   return api.get<CitySearchResponse[]>('/api/cities/search', { keyword }, signal);
 }
 
-/** TRP-01-02 도시 선택 (처음 고른 도시면 서버가 등록) */
-export function selectCity(googlePlaceId: string): Promise<CityResponse> {
-  if (USE_MOCK) return mockSelectCity(googlePlaceId);
-  return api.post<CityResponse>('/api/cities', { googlePlaceId });
+/** TRP-01-02 도시 선택: 고른 도시의 시간대·지도 정보 (도시는 미리 들어 있어서 조회만) */
+export function selectCity(cityId: number): Promise<CityResponse> {
+  if (USE_MOCK) return mockSelectCity(cityId);
+  return api.get<CityResponse>(`/api/cities/${cityId}`);
 }
 
 /** TRP-01-03 여행 생성 */

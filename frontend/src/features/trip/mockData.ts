@@ -65,13 +65,13 @@ function wait(ms = 400): Promise<void> {
 
 // 검색에 쓸 도시 목록 (검색 결과 + 선택했을 때 돌려줄 도시 정보)
 const MOCK_CITIES: (CitySearchResponse & Omit<CityResponse, 'cityId'>)[] = [
-  { googlePlaceId: 'mock-seoul', cityName: '서울', countryName: '대한민국', nameKo: '서울', nameEn: 'Seoul', countryCode: 'KR', timezone: 'Asia/Seoul', utcOffset: '+09:00', mapProvider: 'KAKAO', centerLat: 37.5665, centerLng: 126.978 },
-  { googlePlaceId: 'mock-jeju', cityName: '제주', countryName: '대한민국', nameKo: '제주', nameEn: 'Jeju', countryCode: 'KR', timezone: 'Asia/Seoul', utcOffset: '+09:00', mapProvider: 'KAKAO', centerLat: 33.4996, centerLng: 126.5312 },
-  { googlePlaceId: 'mock-busan', cityName: '부산', countryName: '대한민국', nameKo: '부산', nameEn: 'Busan', countryCode: 'KR', timezone: 'Asia/Seoul', utcOffset: '+09:00', mapProvider: 'KAKAO', centerLat: 35.1796, centerLng: 129.0756 },
-  { googlePlaceId: 'mock-tokyo', cityName: '도쿄', countryName: '일본', nameKo: '도쿄', nameEn: 'Tokyo', countryCode: 'JP', timezone: 'Asia/Tokyo', utcOffset: '+09:00', mapProvider: 'GOOGLE', centerLat: 35.6764, centerLng: 139.65 },
-  { googlePlaceId: 'mock-osaka', cityName: '오사카', countryName: '일본', nameKo: '오사카', nameEn: 'Osaka', countryCode: 'JP', timezone: 'Asia/Tokyo', utcOffset: '+09:00', mapProvider: 'GOOGLE', centerLat: 34.6937, centerLng: 135.5023 },
-  { googlePlaceId: 'mock-paris', cityName: '파리', countryName: '프랑스', nameKo: '파리', nameEn: 'Paris', countryCode: 'FR', timezone: 'Europe/Paris', utcOffset: '+01:00', mapProvider: 'GOOGLE', centerLat: 48.8566, centerLng: 2.3522 },
-  { googlePlaceId: 'mock-honolulu', cityName: '호놀룰루', countryName: '미국', nameKo: '호놀룰루', nameEn: 'Honolulu', countryCode: 'US', timezone: 'Pacific/Honolulu', utcOffset: '-10:00', mapProvider: 'GOOGLE', centerLat: 21.3099, centerLng: -157.8581 },
+  { cityId: 1, cityName: '서울', countryName: '대한민국', nameKo: '서울', nameEn: 'Seoul', countryCode: 'KR', timezone: 'Asia/Seoul', utcOffset: '+09:00', mapProvider: 'KAKAO', centerLat: 37.5665, centerLng: 126.978 },
+  { cityId: 2, cityName: '제주', countryName: '대한민국', nameKo: '제주', nameEn: 'Jeju', countryCode: 'KR', timezone: 'Asia/Seoul', utcOffset: '+09:00', mapProvider: 'KAKAO', centerLat: 33.4996, centerLng: 126.5312 },
+  { cityId: 3, cityName: '부산', countryName: '대한민국', nameKo: '부산', nameEn: 'Busan', countryCode: 'KR', timezone: 'Asia/Seoul', utcOffset: '+09:00', mapProvider: 'KAKAO', centerLat: 35.1796, centerLng: 129.0756 },
+  { cityId: 4, cityName: '도쿄', countryName: '일본', nameKo: '도쿄', nameEn: 'Tokyo', countryCode: 'JP', timezone: 'Asia/Tokyo', utcOffset: '+09:00', mapProvider: 'GOOGLE', centerLat: 35.6764, centerLng: 139.65 },
+  { cityId: 5, cityName: '오사카', countryName: '일본', nameKo: '오사카', nameEn: 'Osaka', countryCode: 'JP', timezone: 'Asia/Tokyo', utcOffset: '+09:00', mapProvider: 'GOOGLE', centerLat: 34.6937, centerLng: 135.5023 },
+  { cityId: 6, cityName: '파리', countryName: '프랑스', nameKo: '파리', nameEn: 'Paris', countryCode: 'FR', timezone: 'Europe/Paris', utcOffset: '+01:00', mapProvider: 'GOOGLE', centerLat: 48.8566, centerLng: 2.3522 },
+  { cityId: 7, cityName: '호놀룰루', countryName: '미국', nameKo: '호놀룰루', nameEn: 'Honolulu', countryCode: 'US', timezone: 'Pacific/Honolulu', utcOffset: '-10:00', mapProvider: 'GOOGLE', centerLat: 21.3099, centerLng: -157.8581 },
 ];
 
 // 내 여행 수 (위 설명 참고). 실제 서버에서는 활성 여행이 최대 3개라 12는 화면 확인용
@@ -181,14 +181,14 @@ export async function mockSearchCities(keyword: string): Promise<CitySearchRespo
     (c) => c.cityName.includes(q) || c.nameEn.toLowerCase().includes(q) || c.countryName.includes(q),
   )
     .slice(0, 3)
-    .map(({ googlePlaceId, cityName, countryName }) => ({ googlePlaceId, cityName, countryName }));
+    .map(({ cityId, cityName, countryName }) => ({ cityId, cityName, countryName }));
 }
 
-export async function mockSelectCity(googlePlaceId: string): Promise<CityResponse> {
+export async function mockSelectCity(cityId: number): Promise<CityResponse> {
   await wait(300);
-  const index = MOCK_CITIES.findIndex((c) => c.googlePlaceId === googlePlaceId);
-  const { nameKo, nameEn, countryCode, timezone, utcOffset, mapProvider, centerLat, centerLng } = MOCK_CITIES[index];
-  return { cityId: index + 1, nameKo, nameEn, countryCode, timezone, utcOffset, mapProvider, centerLat, centerLng };
+  const city = MOCK_CITIES.find((c) => c.cityId === cityId)!;
+  const { nameKo, nameEn, countryCode, timezone, utcOffset, mapProvider, centerLat, centerLng } = city;
+  return { cityId, nameKo, nameEn, countryCode, timezone, utcOffset, mapProvider, centerLat, centerLng };
 }
 
 export async function mockCreateTrip(request: TripCreateRequest): Promise<TripCreateResponse> {

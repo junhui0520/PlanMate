@@ -18,8 +18,10 @@ import org.hibernate.type.SqlTypes;
 import java.math.BigDecimal;
 
 /**
- * CITY (도시) — 여행 도시. 처음 선택될 때 자동 등록 (TRP-01-02).
- * B 파트가 주인이고, C 파트는 CityService로 사용한다.
+ * CITY (도시) — 여행 도시 (TRP-01-02). GeoNames 도시 목록(cities15000, 인구 1.5만 이상)을 미리 넣어 둔다(12/01 결정).
+ * 서버가 켜질 때 CITY가 비어 있으면 CityDataLoader가 저장소의 geonames/cities.tsv로 채운다. 검색용 이름은 CITY_NAME.
+ * 데이터 출처: GeoNames (CC BY 4.0) -> 도시 검색 목록 맨 아래 "도시 정보: GeoNames"
+ * B 파트가 주인이고, C 파트는 CityService로, D 파트는 국가 코드(경비 통화)로 사용한다.
  */
 @Entity
 @Table(name = "CITY")
@@ -38,10 +40,11 @@ public class City {
     @Column(name = "CITY_ID")
     private Long cityId;
 
-    // 같은 도시는 한 번만 등록 (UQ_CITY_01)
-    @Column(name = "GOOGLE_PLACE_ID", nullable = false, length = 300)
-    private String googlePlaceId;
+    // GeoNames 도시 번호 (UQ_CITY_01)
+    @Column(name = "GEONAME_ID", nullable = false)
+    private Long geonameId;
 
+    // 보여 줄 이름: 한국어 짧은 이름 -> 대표 이름 -> 가장 짧은 이름, 한국어가 없으면 영어 이름 (예: 서울특별시·서울 -> 서울)
     @Column(name = "NAME_KO", nullable = false, length = 100)
     private String nameKo;
 
@@ -54,6 +57,10 @@ public class City {
     private String countryCode;
 
     // IANA 시간대 이름 (예: Asia/Tokyo)
+    // 국가 이름 한국어 (없으면 영어). 검색 결과 "도쿄 · 일본"
+    @Column(name = "COUNTRY_NAME_KO", nullable = false, length = 100)
+    private String countryNameKo;
+
     @Column(name = "TIMEZONE", nullable = false, length = 50)
     private String timezone;
 
@@ -67,25 +74,36 @@ public class City {
     @Column(name = "CENTER_LNG", nullable = false, precision = 10, scale = 7)
     private BigDecimal centerLng;
 
-    private City(String googlePlaceId, String nameKo, String nameEn, String countryCode,
-                 String timezone, MapProvider mapProvider, BigDecimal centerLat, BigDecimal centerLng) {
-        this.googlePlaceId = googlePlaceId;
+    // 인구 (검색 결과 순서: 같은 이름이면 큰 도시가 먼저)
+    @Column(name = "POPULATION", nullable = false)
+    private Long population;
+
+    private City(Long geonameId, String nameKo, String nameEn, String countryCode, String countryNameKo,
+                 String timezone, MapProvider mapProvider, BigDecimal centerLat, BigDecimal centerLng, Long population) {
+        this.geonameId = geonameId;
         this.nameKo = nameKo;
         this.nameEn = nameEn;
         this.countryCode = countryCode;
+        this.countryNameKo = countryNameKo;
         this.timezone = timezone;
         this.mapProvider = mapProvider;
         this.centerLat = centerLat;
         this.centerLng = centerLng;
+        this.population = population;
     }
 
     /**
-     * TRP-01-02 처음 선택된 도시 등록.
-     * 지도 제공자는 국가로 정한다: KR = KAKAO, 그 밖 = GOOGLE
+     * 도시 한 개 (GeoNames 값). 지도 제공자는 국가로 정한다: KR = KAKAO, 그 밖 = GOOGLE.
+     * 실제 데이터는 CityDataLoader가 한꺼번에 넣고, 이 메서드는 시험 등에서 쓴다.
      */
-    public static City register(String googlePlaceId, String nameKo, String nameEn, String countryCode,
-                                String timezone, BigDecimal centerLat, BigDecimal centerLng) {
-        MapProvider provider = "KR".equals(countryCode) ? MapProvider.KAKAO : MapProvider.GOOGLE;
-        return new City(googlePlaceId, nameKo, nameEn, countryCode, timezone, provider, centerLat, centerLng);
+    public static City of(Long geonameId, String nameKo, String nameEn, String countryCode, String countryNameKo,
+                          String timezone, BigDecimal centerLat, BigDecimal centerLng, Long population) {
+        return new City(geonameId, nameKo, nameEn, countryCode, countryNameKo, timezone,
+                mapProviderOf(countryCode), centerLat, centerLng, population);
+    }
+
+    /** 지도 제공자: 대한민국 = 카카오, 그 밖의 나라 = 구글 (TRP-01-02) */
+    public static MapProvider mapProviderOf(String countryCode) {
+        return "KR".equals(countryCode) ? MapProvider.KAKAO : MapProvider.GOOGLE;
     }
 }
