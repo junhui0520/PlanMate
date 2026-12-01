@@ -82,7 +82,7 @@ PlanMate/
 │   │   │   │   ├── MemberController.java             # 내 정보 조회·수정 요청 받기 (ACC-05)
 │   │   │   │   └── WithdrawalController.java         # 탈퇴 요청 받기 (ACC-06)
 │   │   │   ├── service/
-│   │   │   │   ├── MemberService.java                # 닉네임·프로필 사진 (ACC-05-01)
+│   │   │   │   ├── MemberService.java                # 닉네임 조회(다른 파트)·프로필 사진 (ACC-05-01)
 │   │   │   │   ├── HomeAddressService.java           # 집 주소 등록·수정·삭제, MEMBER의 집 주소 칸 (ACC-05-02)
 │   │   │   │   └── WithdrawalService.java            # 탈퇴 영향 조회·탈퇴 확정 (ACC-06-01·03)
 │   │   │   ├── job/
@@ -94,6 +94,7 @@ PlanMate/
 │   │   │   │   ├── MyInfoResponse.java               # 내 정보 결과
 │   │   │   │   ├── ProfileUpdateRequest.java         # 닉네임·프로필 사진 수정값
 │   │   │   │   ├── HomeAddressRequest.java           # 집 주소 입력값
+│   │   │   │   ├── HomeAddressResponse.java          # 집 주소 결과 (ACC-05-02, C 나의 출발 처음 값)
 │   │   │   │   └── WithdrawalImpactResponse.java     # 탈퇴하면 영향받는 여행 목록
 │   │   │   └── entity/
 │   │   │       ├── Member.java                       # MEMBER 테이블과 연결된 클래스

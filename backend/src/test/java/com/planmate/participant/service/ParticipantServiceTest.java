@@ -4,6 +4,7 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
+import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
 import com.planmate.participant.repository.TripMemberRepository;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-/** ParticipantService B 연동 기본 함수 (TRP-01-03·02-01·02-02·05-03·05-04, DB 없이) */
+/** ParticipantService 다른 파트 연동 함수 (TRP-01-03·02-01·02-02·05-03·05-04, COL-03-01, DB 없이) */
 @ExtendWith(MockitoExtension.class)
 class ParticipantServiceTest {
 
@@ -172,7 +173,33 @@ class ParticipantServiceTest {
         assertThat(tripIds).containsExactlyInAnyOrder(10L, 20L);
     }
 
-    // ===== g) 트랜잭션 조건
+    // ===== g) findParticipants (COL-03-01)
+
+    @Test
+    void findParticipants_ACTIVE로_조회하고_소유자_편집_조회_순_같은_역할은_참여_순() {
+        // 저장소는 참여 순(TRIP_MEMBER_ID)으로 준다
+        given(tripMemberRepository.findParticipants(10L, Member.Status.ACTIVE)).willReturn(List.of(
+                new ParticipantResponse(4L, "조회1", TripMember.Role.VIEWER),
+                new ParticipantResponse(2L, "편집1", TripMember.Role.EDITOR),
+                new ParticipantResponse(1L, "소유자", TripMember.Role.OWNER),
+                new ParticipantResponse(5L, "조회2", TripMember.Role.VIEWER),
+                new ParticipantResponse(3L, "편집2", TripMember.Role.EDITOR)));
+
+        List<ParticipantResponse> result = participantService.findParticipants(10L);
+
+        assertThat(result).extracting(ParticipantResponse::memberId).containsExactly(1L, 2L, 3L, 4L, 5L);
+        assertThat(result).extracting(ParticipantResponse::nickname)
+                .containsExactly("소유자", "편집1", "편집2", "조회1", "조회2");
+        verify(tripMemberRepository).findParticipants(10L, Member.Status.ACTIVE);
+    }
+
+    @Test
+    void findParticipants_tripId가_null이면_빈_목록이고_저장소를_부르지_않는다() {
+        assertThat(participantService.findParticipants(null)).isEmpty();
+        verifyNoInteractions(tripMemberRepository);
+    }
+
+    // ===== h) 트랜잭션 조건
 
     @Test
     void 저장_함수는_MANDATORY_조회_함수는_readOnly() throws NoSuchMethodException {
@@ -182,6 +209,7 @@ class ParticipantServiceTest {
         assertReadOnly("findMyTripRoles", Long.class);
         assertReadOnly("findRole", Long.class, Long.class);
         assertReadOnly("findTripIdsOwnedByWithdrawnMembers");
+        assertReadOnly("findParticipants", Long.class);
     }
 
     private static void assertMandatory(String name, Class<?>... types) throws NoSuchMethodException {

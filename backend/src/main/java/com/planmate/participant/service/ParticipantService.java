@@ -4,6 +4,7 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
+import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
 import com.planmate.participant.repository.TripMemberRepository;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -19,7 +22,8 @@ import java.util.stream.Collectors;
 /**
  * TRIP_MEMBER (여행 참여자) 담당.
  * 다른 파트는 TRIP_MEMBER를 직접 조회하지 않고 이 서비스를 부른다 (AGENTS §6·§8).
- * 이번에는 B 연동 기본 함수 6개. 초대·참여 등록·역할 변경·나가기·내보내기·소유권 이전은 COL에서 추가한다.
+ * 지금은 다른 파트 연동 함수 7개: B 여행 생성·목록·상세·복원·휴지통 자동 삭제용 ①~⑥,
+ * 참여자 목록 ⑦(COL-03-01, D 경비 카드 주인·B 여행 정보). 초대·참여 등록·역할 변경·나가기·내보내기·소유권 이전은 COL에서 추가한다.
  * 여행 상태(활성·휴지통)는 보지 않는다 — 상태는 B의 TRIP, 권한 판정은 TripAccessChecker.
  */
 @Service
@@ -110,5 +114,23 @@ public class ParticipantService {
     public Set<Long> findTripIdsOwnedByWithdrawnMembers() {
         return Set.copyOf(tripMemberRepository.findTripIdsByRoleAndMemberStatus(
                 TripMember.Role.OWNER, Member.Status.WITHDRAWN));
+    }
+
+    /**
+     * ⑦ 여행 참여자 목록 (COL-03-01, D 경비 카드 주인 닉네임·B 여행 정보).
+     * - 정상(ACTIVE) 회원만. 탈퇴 처리 중(WITHDRAWN) 참여자는 숨긴다(COL-03-01).
+     * - 순서: 소유자 -> 편집 참여자 -> 조회 참여자, 같은 역할 안에서는 참여 순(TRIP_MEMBER_ID).
+     *   조회 결과(참여 순)를 Role 선언 순서로 안정 정렬한다.
+     * - 접근 권한은 검사하지 않는다(부르는 쪽이 이미 TripAccessChecker.requireParticipant를 통과).
+     *   COL-03-01 참여자 목록 API를 만들 때 그 API에서 검사한다.
+     */
+    @Transactional(readOnly = true)
+    public List<ParticipantResponse> findParticipants(Long tripId) {
+        if (tripId == null) {
+            return List.of();
+        }
+        return tripMemberRepository.findParticipants(tripId, Member.Status.ACTIVE).stream()
+                .sorted(Comparator.comparing(ParticipantResponse::role)) // enum 선언 순서, 안정 정렬
+                .toList();
     }
 }
