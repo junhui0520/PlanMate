@@ -14,8 +14,10 @@ import { EmptyState } from '../../../shared/components/EmptyState';
 import { Modal } from '../../../shared/components/Modal';
 import { useToast } from '../../../shared/hooks/useToast';
 import { replaceControlChars } from '../../../shared/utils/validation';
+import { getTimetable } from '../../schedule/api/scheduleApi';
 import { changeTripPeriod, deleteTrip, updateTripInfo } from '../api/tripApi';
 import type { TripDetailResponse } from '../api/tripApi';
+import { PeriodChangeModal } from './PeriodChangeModal';
 import { TripForm } from './TripForm';
 import type { TripFormErrors, TripFormSubmit, TripFormValue } from './TripForm';
 import './TripEditModal.css';
@@ -187,6 +189,11 @@ function TripInfoForm({ trip, onTripChange }: TripInfoFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [serverErrors, setServerErrors] = useState<TripFormErrors>({});
   const readOnly = trip.myRole === 'VIEWER';
+  // TRP-03-03 기간 변경 확인 창: 바꿀 기간과 지금 일정의 방문 항목 수. null이면 닫힘
+  const [periodConfirm, setPeriodConfirm] = useState<{ startDate: string; endDate: string; visitCount: number } | null>(
+    null,
+  );
+  const [changingPeriod, setChangingPeriod] = useState(false);
 
   // 바뀐 칸 (제목은 저장될 모양으로 비교: 줄바꿈 -> 공백, 앞뒤 공백 제거)
   const infoChanged =
@@ -234,34 +241,72 @@ function TripInfoForm({ trip, onTripChange }: TripInfoFormProps) {
         }
       }
       if (periodChanged) {
-        // TODO(B, SCH-01·02): 일정에 방문 항목이 n개 있으면 확인 창(PeriodChangeModal) [취소] [변경]을 먼저 띄운다.
-        //  "기간을 바꿀까요? 일정에 있는 장소 n개가 모두 일정에서 빠져요. ..." 0개면 지금처럼 바로 저장 (TRP-03-03)
+        // TRP-03-03 일정에 방문 항목이 n개 있으면 확인 창 [취소] [변경]을 먼저 띄운다. 0개면 바로 저장
+        let visitCount: number;
         try {
-          onTripChange(await changeTripPeriod(trip.tripId, { startDate: form.startDate, endDate: form.endDate }));
-          toast.show({ message: MSG_PERIOD_CHANGED }); // 3초 뒤 자동으로 사라짐
+          const timetable = await getTimetable(trip.tripId); // 지금 일정의 방문 항목 수 (여는 시점 값)
+          visitCount = timetable.days.reduce((sum, day) => sum + day.visits.length, 0);
         } catch (error) {
           showError(error, MSG_PERIOD_FAILED);
+          return;
         }
+        if (visitCount > 0) {
+          setPeriodConfirm({ startDate: form.startDate, endDate: form.endDate, visitCount });
+          return; // [변경]을 누르기 전까지 기간은 바뀌지 않음
+        }
+        await savePeriod(form.startDate, form.endDate);
       }
     } finally {
       setSubmitting(false);
     }
   };
 
+  // TRP-03-03 기간 저장 + 일정 비우기 (서버가 한 번에). 성공하면 "기간 변경 완료"(3초 뒤 자동으로 사라짐)
+  const savePeriod = async (startDate: string, endDate: string) => {
+    try {
+      onTripChange(await changeTripPeriod(trip.tripId, { startDate, endDate }));
+      toast.show({ message: MSG_PERIOD_CHANGED });
+    } catch (error) {
+      showError(error, MSG_PERIOD_FAILED); // 실패하면 일정은 그대로
+    }
+  };
+
+  // 확인 창 [변경]: 저장이 끝나면 창을 닫는다(실패해도 닫고 안내)
+  const confirmPeriodChange = async () => {
+    if (!periodConfirm) return;
+    setChangingPeriod(true);
+    try {
+      await savePeriod(periodConfirm.startDate, periodConfirm.endDate);
+    } finally {
+      setChangingPeriod(false);
+      setPeriodConfirm(null);
+    }
+  };
+
   return (
-    <TripForm
-      value={value}
-      onChange={handleChange}
-      timezone={trip.city.timezone}
-      serverErrors={serverErrors}
-      submitLabel="저장"
-      submittingLabel="저장 중..."
-      submitting={submitting}
-      onSubmit={submit}
-      keepStart={trip.startDate}
-      changed={infoChanged || periodChanged}
-      readOnly={readOnly}
-      onCancel={() => handleChange(initialValue(trip))}
-    />
+    <>
+      <TripForm
+        value={value}
+        onChange={handleChange}
+        timezone={trip.city.timezone}
+        serverErrors={serverErrors}
+        submitLabel="저장"
+        submittingLabel="저장 중..."
+        submitting={submitting}
+        onSubmit={submit}
+        keepStart={trip.startDate}
+        changed={infoChanged || periodChanged}
+        readOnly={readOnly}
+        onCancel={() => handleChange(initialValue(trip))}
+      />
+      {/* TRP-03-03 [취소]: 창만 닫고 기간은 그대로(입력칸의 새 기간은 남아 있어 다시 [저장]할 수 있음) */}
+      <PeriodChangeModal
+        open={periodConfirm !== null}
+        visitCount={periodConfirm?.visitCount ?? 0}
+        changing={changingPeriod}
+        onConfirm={() => void confirmPeriodChange()}
+        onCancel={() => setPeriodConfirm(null)}
+      />
+    </>
   );
 }
