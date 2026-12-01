@@ -100,7 +100,7 @@ public class RouteSegment {
     @Column(name = "FARE_AMOUNT", precision = 15, scale = 2)
     private BigDecimal fareAmount;
 
-    @Column(name = "FARE_CURRENCY", length = 3)
+    @Column(name = "FARE_CURRENCY", length = 3, columnDefinition = "CHAR(3)")
     private String fareCurrency;
 
     @Enumerated(EnumType.STRING)

@@ -80,9 +80,9 @@ public class RouteService implements DisposableBean {
     public static final Duration CACHE_TTL = Duration.ofHours(24);
     /**
      * 조회 실패를 기억하는 기간. 이 동안은 시간표를 열어도 자동으로 다시 부르지 않는다([다시 조회]는 바로 다시 부름).
-     * 정의서에 없는 값이라 캐시 기간과 같게 둔다(확정 필요).
+     * 12/01 B와 정한 값.
      */
-    public static final Duration FAILURE_HOLD = CACHE_TTL;
+    public static final Duration FAILURE_HOLD = Duration.ofMinutes(10);
     /** RTE-02-01 외부 동시 호출 최대 수 */
     public static final int MAX_CONCURRENT_CALLS = 5;
     /** RTE-02-01 직선 이 거리 이하면 도보 경로로 조회 */

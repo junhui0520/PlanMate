@@ -90,9 +90,9 @@ public class PersonalTransfer {
     @Column(name = "MEMBER_ID", nullable = false, updatable = false)
     private Long memberId;
 
-    // CHAR(3) 공항 코드 (예: ICN)
+    // CHAR(3) 공항 코드 (예: ICN). DB가 CHAR라 ddl-auto=validate가 통과하게 칸 모양을 알려 준다
     @Enumerated(EnumType.STRING)
-    @Column(name = "AIRPORT_CODE", length = 3)
+    @Column(name = "AIRPORT_CODE", length = 3, columnDefinition = "CHAR(3)")
     private Airport airport;
 
     private PersonalTransfer(Long tripId, Long memberId, Airport airport) {
