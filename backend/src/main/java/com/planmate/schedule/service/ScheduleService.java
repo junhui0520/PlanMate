@@ -41,7 +41,7 @@ import java.util.stream.Collectors;
  * 3) getSegments: 저장된 결과와 '경로 확인 중' 여부. 조회가 끝나면 C가 ROUTE_SEGMENT로 알린다
  * - 24시간 지난 구간은 참여자가 일정 화면을 열 때 자동으로 다시 조회된다((가) 결정, v35 반영 요청함)
  * - 그래서 이 조회는 트랜잭션을 걸지 않는다(걸면 조회 시작이 응답 뒤로 밀려 '경로 확인 중' 대신 '미확인'으로 보임)
- * TODO(D에 제공): 공개 화면·복제용 시간표 읽기(메모 제외, 구간은 forPublic)는 D와 모양을 맞춘 뒤 더한다
+ * - 공개 화면(D)은 readStored: 구간 조회를 시작하지 않고 저장된 값만 읽는다(비회원이 열어도 외부 호출 없음, 12/01 D 요청)
  */
 @Service
 @RequiredArgsConstructor
@@ -73,6 +73,18 @@ public class ScheduleService {
             routeService.requestSegments(tripId, snapshot.travelMode(), requests);
             segments = routeService.getSegments(snapshot.travelMode(), requests);
         }
+        return snapshot.toResponse(segments);
+    }
+
+    /**
+     * 시간표 + 저장된 구간만 (권한 확인 없음, 구간 조회를 시작하지 않음). D 공개 미리보기·공개 상세용.
+     * 24시간 지났거나 없는 구간은 그대로 '미확인'. 참여자가 일정 화면을 열면 그때 다시 조회된다.
+     */
+    public TimetableResponse readStored(Long tripId) {
+        Snapshot snapshot = load(tripId);
+        List<SegmentRequest> requests = snapshot.segmentRequests();
+        List<RouteSegmentResponse> segments = requests.isEmpty() ? List.of()
+                : routeService.getSegments(snapshot.travelMode(), requests);
         return snapshot.toResponse(segments);
     }
 

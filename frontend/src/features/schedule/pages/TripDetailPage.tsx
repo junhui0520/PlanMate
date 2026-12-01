@@ -24,10 +24,12 @@ import { useTripSync } from '../../collab/hooks/useTripSync';
 import { MapView } from '../../place/components/MapView';
 import type { MapPin, MapSegment } from '../../place/components/MapView';
 import { formatUtcOffset, getTripDetail, getTripShareStatus, USE_MOCK } from '../../trip/api/tripApi';
-import type { TripDetailResponse } from '../../trip/api/tripApi';
+import type { TravelMode, TripDetailResponse } from '../../trip/api/tripApi';
 import { TripEditModal } from '../../trip/components/TripEditModal';
 import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
 import { toMapSegment } from '../../route/api/routeApi';
+import { PersonalTransferForm } from '../../route/components/PersonalTransferForm';
+import { TravelModeSelector } from '../../route/components/TravelModeSelector';
 import type { RouteSegmentInfo } from '../../route/api/routeApi';
 import { dayWarnings, endTimeOf, getCandidatePlaces, refreshSegment, visitPlaceName } from '../api/scheduleApi';
 import type { PlaceNameLoad, ScheduleChange, VisitItem } from '../api/scheduleApi';
@@ -281,6 +283,7 @@ export function TripDetailPage() {
               }
               onSelectDay={(dayNo) => setPicked({ tripId: trip.tripId, dayNo })}
               onPermissionChanged={refreshTrip}
+              onTripChanged={refreshTrip}
             />
           )}
 
@@ -310,6 +313,7 @@ interface ScheduleTabProps {
   selectedDayNo: number;
   onSelectDay: (dayNo: number) => void;
   onPermissionChanged: () => void;
+  onTripChanged: () => void; // 여행 정보(이동수단 등) 다시 받기
 }
 
 /*
@@ -319,7 +323,7 @@ interface ScheduleTabProps {
  * - 지도 핀 id = 방문 항목 ID (C 경로선이 핀에 이어지는 기준), 핀 번호 = 시간표 순서 번호
  * - 구간 이동 정보·경로선은 시간표 응답의 segments (C RouteService). 조회가 끝나면 ROUTE_SEGMENT로 다시 받는다
  */
-function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: ScheduleTabProps) {
+function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged, onTripChanged }: ScheduleTabProps) {
   const tripId = trip.tripId;
   const canEdit = trip.myRole === 'OWNER' || trip.myRole === 'EDITOR';
   const navigate = useNavigate();
@@ -327,6 +331,12 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
   const { state, reload, retry, replace } = useSchedule(tripId);
   const { save, saving } = useScheduleSave(tripId, { onSaved: replace, onReload: reload, onPermissionChanged });
   const [editing, setEditing] = useState<VisitItem | null>(null); // [수정] 창 대상 (SCH-04-01)
+
+  // RTE-01-01 내가 방금 바꾼 이동수단: 여행 정보를 다시 받을 때까지 이 값으로 보여 준다
+  // (다시 받아서 여행 정보의 값이 바뀌면 그 값을 따른다. 다른 참여자가 또 바꿔도 여행 정보가 기준)
+  const [modeChange, setModeChange] = useState<{ from: TravelMode; to: TravelMode } | null>(null);
+  if (modeChange && trip.travelMode !== modeChange.from) setModeChange(null);
+  const shownTravelMode = modeChange ? modeChange.to : trip.travelMode;
   const [highlightedId, setHighlightedId] = useState<number | null>(null);
 
   const timetable = state.status === 'done' ? state.timetable : null;
@@ -467,7 +477,20 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
         <p className="trip-schedule__local-time">
           현지 시간 기준 · {trip.city.nameKo}({formatUtcOffset(trip.city.utcOffset)})
         </p>
-        {/* TODO(B): 날씨(SUP-01-01, E)·이동수단(RTE-01-01, C)·나의 출발 안내(RTE-04-02, C) */}
+        {/* RTE-01-01 기본 이동수단 (C 부품, 일정 화면 위쪽). 바꾸면 여행 정보·시간표를 다시 받는다(내게는 전파가 안 옴) */}
+        <TravelModeSelector
+          tripId={tripId}
+          travelMode={shownTravelMode}
+          canEdit={canEdit}
+          onChanged={(travelMode) => {
+            setModeChange({ from: trip.travelMode, to: travelMode }); // 여행 정보를 다시 받기 전에도 바로 표시
+            onTripChanged();
+            reload();
+          }}
+        />
+        {/* TODO(E에 요청): 날씨(SUP-01-01) */}
+        {/* RTE-04-02 나의 출발 안내 (C 부품, 1일차 위, 본인 것만 서버가 줌) */}
+        {selectedDayNo === 1 && <PersonalTransferForm tripId={tripId} />}
 
         {/* 불러오는 중: 빈 카드 3개, 스피너 없음 (TRP-02-01 규칙과 동일) */}
         {state.status === 'loading' && <Loading count={3} />}

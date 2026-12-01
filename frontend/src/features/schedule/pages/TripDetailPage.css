@@ -114,3 +114,7 @@
   min-height: inherit; /* .trip-schedule 높이(600px)와 같게. 지도는 크기가 있어야 뜬다 */
   background: var(--color-bg-sub);
 }
+/* RTE-01-01 이동수단 버튼(C 부품): 글자 폭만큼만 (세로로 쌓는 칸이라 늘어나지 않게) */
+.trip-schedule__timetable > .travel-mode {
+  align-self: flex-start;
+}
