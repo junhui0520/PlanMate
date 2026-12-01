@@ -74,19 +74,6 @@ public class ScheduleSaveService {
     static final int MIN_STAY = 10;
     static final int MAX_STAY = 720;
     static final int MINUTE_STEP = 5;
-    // 권장 체류시간이 없는 카테고리(숙소·교통)·카테고리를 모를 때
-    static final int DEFAULT_STAY = 30;
-
-    /**
-     * SCH-02-01 카테고리별 권장 체류시간 (관광명소 180분 / 식당 90분 / 카페 60분 / 쇼핑 90분 / 기타 60분, PLC-02-01).
-     * TODO(C에 요청): RECOMMENDED_STAY를 읽는 C의 권장 체류시간 서비스가 생기면 그것을 부른다
-     */
-    static final Map<PlaceResponse.Category, Integer> RECOMMENDED_STAY = Map.of(
-            PlaceResponse.Category.ATTRACTION, 180,
-            PlaceResponse.Category.FOOD, 90,
-            PlaceResponse.Category.CAFE, 60,
-            PlaceResponse.Category.SHOPPING, 90,
-            PlaceResponse.Category.ETC, 60);
 
     // 문제 항목 안내 문구 (기능정의서 SCH-04-01·SCH-02-01 그대로)
     static final String MSG_TIME_STEP = "방문시간은 5분 단위로 입력해 주세요.";
@@ -344,12 +331,16 @@ public class ScheduleSaveService {
                     : DateTimeUtil.formatHhMm(LocalTime.of(rounded / 60, rounded % 60));
         }
 
-        // SCH-02-01 기본 체류시간: 카테고리별 권장 체류시간, 없으면 30분 (구글 장소는 저장 전에 받은 카테고리)
+        /**
+         * SCH-02-01 기본 체류시간 = C의 권장 체류시간(PLC-02-01, RECOMMENDED_STAY, 12/01 공용 DB 기준 데이터 넣음).
+         * 관광명소 180 / 식당 90 / 카페 60 / 쇼핑 90 / 기타 60분, 숙소·교통 30분, 카테고리를 모르면 기타(C 규칙).
+         * 구글 장소는 카테고리를 저장하지 않아 저장 전에 C 장소 정보로 받은 카테고리를 넘긴다.
+         */
         private int recommendedStay(TripCandidate candidate) {
             PlaceResponse.Category category = candidate.isGoogle()
                     ? googleCategories.get(candidate.getCandidateId())
                     : candidate.getCategory() == null ? null : PlaceResponse.Category.valueOf(candidate.getCategory());
-            return category == null ? DEFAULT_STAY : RECOMMENDED_STAY.getOrDefault(category, DEFAULT_STAY);
+            return placeDetailService.getDefaultStayMinutes(category);
         }
 
         // SCH-02-01·SCH-04-01 하루 최대 25개. 넘는 날로 들어온 변경(추가·날짜 이동)에 문구를 남긴다
@@ -421,7 +412,7 @@ public class ScheduleSaveService {
 
     /**
      * 체류시간을 비운 추가(ADD) 중 구글 장소 후보의 카테고리 (구글 장소는 카테고리를 저장하지 않음, 11/30 결정).
-     * 받아 오지 못하면 카테고리 없음 -> 30분.
+     * 받아 오지 못하면 카테고리 없음 -> C 규칙대로 기타.
      */
     private Map<Long, PlaceResponse.Category> findGoogleCategories(Long tripId, List<ScheduleSaveRequest.Change> changes) {
         Set<Long> candidateIds = changes.stream()
