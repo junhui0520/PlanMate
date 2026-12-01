@@ -25,7 +25,8 @@ import java.util.List;
  * - GET https://dapi.kakao.com/v2/local/search/keyword.json, 헤더 Authorization: KakaoAK {REST API 키}
  * - query(필수), x = 경도, y = 위도, radius(0~20000m), page(1~45), size(1~15)
  * - 응답 meta.is_end(마지막 페이지인지), documents[].id·place_name·category_group_code·category_name·
- *   address_name·road_address_name·x·y
+ *   address_name·road_address_name·x·y·phone(전화번호)·place_url(카카오맵 장소 상세 페이지 URL)
+ *   (영업시간은 응답에 없다. 장소 상세 PLC-02-01은 "정보 없음 · 카카오맵에서 확인")
  *
  * 카카오맵 REST API "주소로 좌표 변환" 문서 기준 (RTE-05-01 출발 장소 좌표, 12/01 확인)
  * - GET https://dapi.kakao.com/v2/local/search/address.json, 같은 헤더
@@ -83,7 +84,7 @@ public class KakaoMapClient {
     }
 
     /**
-     * 중심 좌표 주변에서 키워드로 장소를 찾는다 (PLC-01-01 검색·자동완성).
+     * 중심 좌표 주변에서 키워드로 장소를 찾는다 (PLC-01-01 검색·자동완성, PLC-02-01 장소 상세).
      * 실패(키 없음·오류 응답·시간 초과·빈 응답)하면 실패 결과를 돌려주고 실패 종류만 로그에 남긴다.
      * 범위를 벗어난 값은 부르는 쪽의 실수라 IllegalArgumentException.
      */
@@ -199,7 +200,10 @@ public class KakaoMapClient {
     public record Meta(@JsonProperty("is_end") Boolean isEnd) {
     }
 
-    /** 장소 1건. x = 경도, y = 위도 (문자열) */
+    /**
+     * 장소 1건. x = 경도, y = 위도 (문자열).
+     * phone·placeUrl은 장소 상세(PLC-02-01)에서 쓴다. 없으면 null 또는 빈 글자로 온다.
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Document(
             String id,
@@ -209,7 +213,15 @@ public class KakaoMapClient {
             @JsonProperty("address_name") String addressName,
             @JsonProperty("road_address_name") String roadAddressName,
             String x,
-            String y) {
+            String y,
+            String phone,
+            @JsonProperty("place_url") String placeUrl) {
+
+        /** 전화번호·상세 링크 없이 (검색 결과 시험 등 앞에서 쓰던 모양) */
+        public Document(String id, String placeName, String categoryGroupCode, String categoryName,
+                        String addressName, String roadAddressName, String x, String y) {
+            this(id, placeName, categoryGroupCode, categoryName, addressName, roadAddressName, x, y, null, null);
+        }
     }
 
     /** 주소로 좌표 변환 결과 */

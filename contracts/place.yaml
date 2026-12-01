@@ -2,13 +2,13 @@ openapi: 3.1.0
 
 info:
   title: "PlanMate 장소 API 약속 (C 파트)"
-  version: "0.1.0"
+  version: "0.2.0"
   description: |
     장소 검색·상세·지도 API 약속. 기준: 세부기능정의서 v34 PLC-01~03.
     응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
     - PLC-01-02 공통 장소 형식(PlaceResponse). 다른 파트(A 보관함, B 공동 후보·일정, D 공개 화면)와 주고받는 장소 모양이다.
     - PLC-01-01 장소 키워드 검색·자동완성 API (B의 후보 탭·일정 추가 화면에서 쓴다).
-    - 장소 상세(PLC-02-01) API는 만들 때 이 파일에 더한다.
+    - PLC-02-01 장소 상세 API (검색 결과·후보·일정·지도 핀에서 장소를 누를 때).
 
     ## 공통 장소 형식 규칙 (PLC-01-02)
     - 같은 장소 판단 = provider + placeId (B의 후보 중복 판단과 같은 기준)
@@ -153,7 +153,7 @@ paths:
       description: |
         검색창에 입력하는 동안 후보를 최대 5개 돌려준다(장소명·주소 일부). 국내는 카카오 키워드 검색, 해외는 구글 자동완성.
         - 구글 요금 절감: 화면이 검색 세션마다 sessionToken을 새로 만들어(crypto.randomUUID()) 같은 세션의 자동완성에 계속 보낸다.
-          세션은 그 뒤 장소 상세(PLC-02-01) 1번으로 끝난다. 상세 API에도 같은 토큰을 보낸다(상세 API를 만들 때 이 파일에 적는다).
+          세션은 그 뒤 장소 상세(PLC-02-01) 1번으로 끝난다. 상세 API(/api/places/detail)에도 같은 토큰을 보낸다.
           검색창을 비우거나 상세를 연 뒤에는 새 토큰을 만든다. 같은 토큰을 여러 세션에 쓰면 요청마다 따로 청구된다(구글 문서)
         - 구글 후보에는 좌표가 없다. 후보를 누르면 화면은 그 장소명(mainText)으로 검색(/api/places/search)을 부른다(기능정의서 처리 흐름)
         - 후보가 없으면 빈 배열(오류 아님). 실패는 검색과 같은 오류 코드
@@ -203,6 +203,162 @@ paths:
                         placeId: "ChIJCewJkL2LGGAR3Qmk0vCTGkg"
                         mainText: "도쿄 타워"
                         secondaryText: "일본 도쿄도 미나토구 시바코엔"
+                    message: null
+        '400':
+          $ref: '#/components/responses/PlaceSearchBadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/PlaceSearchRateLimited'
+        '502':
+          $ref: '#/components/responses/PlaceSearchFailed'
+
+  /api/places/detail:
+    get:
+      tags: [place]
+      operationId: getPlaceDetail
+      summary: "PLC-02-01 장소 상세·권장 체류시간"
+      description: |
+        누른 장소의 주소·전화번호·영업시간 등 제공자가 실제로 준 정보와 권장 체류시간. 저장하지 않고 열 때마다 제공자에서 조회한다(장소 상세 캐시 없음).
+        - 국내(KAKAO): 카카오는 장소 ID로 조회하는 API가 없어, 서버가 name·lat·lng로 키워드 검색을 다시 해서 같은 placeId의 응답을 쓴다
+          (전화번호·카테고리·주소 + 카카오맵 상세 링크 providerUrl). 영업시간은 검색 응답에 없어 항상 null
+          → 화면 "정보 없음 · 카카오맵에서 확인". 다시 찾지 못하면 place = null(사라졌다고 단정하지 않음), 화면은 누른 장소 값을 그대로 보여 준다
+        - 해외(GOOGLE): Place Details (New)로 이름·주소·좌표·영업시간·전화·웹사이트(사진 제외). 검색 화면에서 열면 자동완성 세션 토큰을 같이 보낸다
+        - 사라진 장소(구글 NOT_FOUND)는 오류가 아니라 200 + status GONE → 화면 "더 이상 확인되지 않는 장소예요."
+        - 없는 값은 null → 화면 "정보 없음"(값을 만들어 넣지 않음). 권장 체류시간은 숙소·교통이거나 카테고리를 모르면 null(표시 안 함)
+        - 실패는 검색과 같은 코드: 502 PLACE_SEARCH_FAILED, 429 PLACE_SEARCH_RATE_LIMITED.
+          화면은 서버 문구 대신 "장소 정보를 불러오지 못했어요." [다시 시도] (누른 장소의 이름·주소는 계속 표시)
+        - 상세의 지도 이동·즐겨찾기·후보 추가는 모두 누른 장소와 같은 provider + placeId를 쓴다
+        권한: 이 여행의 참여자(검색과 같음, 404 코드도 같음). 여행 도시의 지도 제공자와 다른 provider면 400 INVALID_INPUT.
+        (기능정의서 권한 칸은 '모든 사용자'. 비회원이 장소 상세를 여는 화면이 정해지면 더한다)
+      parameters:
+        - name: tripId
+          in: query
+          required: true
+          description: "여행 ID"
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: provider
+          in: query
+          required: true
+          description: "KAKAO / GOOGLE (ADDRESS는 상세 없음 → 400)"
+          schema:
+            type: string
+            enum: [KAKAO, GOOGLE]
+        - name: placeId
+          in: query
+          required: true
+          description: "제공자 장소 ID (300자까지, 공백 불가)"
+          schema:
+            type: string
+            maxLength: 300
+        - name: name
+          in: query
+          required: false
+          description: "장소명. 카카오는 이 이름(앞 50자)으로 다시 찾는다. 없으면 다시 찾지 않고 카카오맵 링크만 준다. 구글은 쓰지 않음"
+          schema:
+            type: string
+        - name: lat
+          in: query
+          required: false
+          description: "위도. 카카오가 다시 찾을 때 중심(반경 1km). lng와 함께"
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lng
+          in: query
+          required: false
+          description: "경도"
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: category
+          in: query
+          required: false
+          description: "누른 장소의 카테고리 코드. 카카오에서 다시 찾지 못했을 때 권장 체류시간에 쓴다. 모르는 값은 무시"
+          schema:
+            $ref: '#/components/schemas/PlaceCategory'
+        - name: sessionToken
+          in: query
+          required: false
+          description: "구글 자동완성 세션 토큰(검색 화면에서 열 때만). 형식은 자동완성과 같다"
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9_-]{1,64}$"
+      responses:
+        '200':
+          description: "장소 상세"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PlaceDetailResponse'
+              examples:
+                KAKAO:
+                  value:
+                    success: true
+                    data:
+                      status: "OK"
+                      place:
+                        provider: "KAKAO"
+                        placeId: "26338954"
+                        placeName: "스타벅스 서울시청점"
+                        address: "서울 중구 세종대로 110"
+                        lat: 37.56653
+                        lng: 126.97794
+                        category: "CAFE"
+                        fetchedAt: "2026-12-01T20:30:00"
+                      phone: "1522-3232"
+                      openingHours: null
+                      closedDays: null
+                      websiteUrl: null
+                      providerUrl: "https://place.map.kakao.com/26338954"
+                      recommendedStayMinutes: 60
+                      source: "KAKAO"
+                    message: null
+                GOOGLE:
+                  value:
+                    success: true
+                    data:
+                      status: "OK"
+                      place:
+                        provider: "GOOGLE"
+                        placeId: "ChIJCewJkL2LGGAR3Qmk0vCTGkg"
+                        placeName: "도쿄 타워"
+                        address: "일본 도쿄도 미나토구 시바코엔 4-2-8"
+                        lat: 35.6585805
+                        lng: 139.7454329
+                        category: "ATTRACTION"
+                        fetchedAt: "2026-12-01T20:30:00"
+                      phone: "+81 3-3433-5111"
+                      openingHours: "월~일 오전 09:00~오후 11:00"
+                      closedDays: []
+                      websiteUrl: "https://www.tokyotower.co.jp/"
+                      providerUrl: null
+                      recommendedStayMinutes: 180
+                      source: "GOOGLE"
+                    message: null
+                GONE:
+                  value:
+                    success: true
+                    data:
+                      status: "GONE"
+                      place: null
+                      phone: null
+                      openingHours: null
+                      closedDays: null
+                      websiteUrl: null
+                      providerUrl: null
+                      recommendedStayMinutes: null
+                      source: "GOOGLE"
                     message: null
         '400':
           $ref: '#/components/responses/PlaceSearchBadRequest'
@@ -321,9 +477,53 @@ components:
           type: [string, "null"]
           description: "주소 일부. 없을 수 있음"
 
+    PlaceDetailResponse:
+      type: object
+      description: "장소 상세 (PLC-02-01). 저장하지 않는다. null인 칸은 화면에서 '정보 없음'"
+      required: [status, place, phone, openingHours, closedDays, websiteUrl, providerUrl, recommendedStayMinutes, source]
+      properties:
+        status:
+          type: string
+          enum: [OK, GONE]
+          description: "OK = 보여 줄 수 있음 / GONE = 제공자에서 사라진 장소(구글만) → \"더 이상 확인되지 않는 장소예요.\""
+        place:
+          oneOf:
+            - $ref: '#/components/schemas/PlaceResponse'
+            - type: "null"
+          description: "제공자에서 다시 받은 공통 장소 형식. GONE이거나 카카오에서 다시 찾지 못하면 null(화면은 누른 장소 값을 보여 줌)"
+        phone:
+          type: [string, "null"]
+          description: "전화번호. 구글은 국가 번호가 붙은 국제 형식(예: +81 3-3433-5111)"
+        openingHours:
+          type: [string, "null"]
+          description: |
+            영업시간 한 줄(12시간제, 월~일 순서, 같은 시간이 이어지는 요일은 묶음, 여는 시간이 없는 요일은 "휴무").
+            예: "월~금 오전 10:00~오후 10:00 / 토 오전 10:00~오후 08:00 / 일 휴무".
+            하루 여러 번은 ", "로, 24시간 영업은 "월~일 24시간 영업". 카카오는 항상 null
+        closedDays:
+          type: [array, "null"]
+          items:
+            type: string
+          description: |
+            휴무일(매주 쉬는 요일, 월요일부터). 예: ["일"], ["월", "화"]. 영업시간에서 여는 시간이 없는 요일을 고른 값.
+            쉬는 요일이 없으면(24시간 영업 포함) [] → 화면 "없음". 영업시간을 모르면 null → "정보 없음". 카카오는 항상 null
+        websiteUrl:
+          type: [string, "null"]
+          description: "웹사이트(구글만, http·https 주소만). [웹사이트] 새 탭"
+        providerUrl:
+          type: [string, "null"]
+          description: "카카오맵 장소 상세 링크(카카오만). [카카오맵에서 확인] 새 탭"
+        recommendedStayMinutes:
+          type: [integer, "null"]
+          description: "권장 체류시간(분). 화면 \"권장 체류 90분\". 숙소·교통이거나 카테고리를 모르면 null(표시 안 함)"
+        source:
+          type: string
+          enum: [KAKAO, GOOGLE]
+          description: "정보 출처. 화면 \"정보 출처: 카카오맵\" / \"정보 출처: Google\"(조회 날짜는 표시하지 않음)"
+
   responses:
     PlaceSearchBadRequest:
-      description: "검색어·여행 ID·좌표·cursor·sessionToken이 잘못됨 (INVALID_INPUT), 또는 검색을 지원하지 않는 도시 (PLACE_SEARCH_UNSUPPORTED_CITY)"
+      description: "검색어·여행 ID·좌표·cursor·sessionToken·장소 ID·제공자가 잘못됨 (INVALID_INPUT), 또는 검색을 지원하지 않는 도시 (PLACE_SEARCH_UNSUPPORTED_CITY)"
       content:
         application/json:
           schema:
