@@ -90,7 +90,7 @@ export interface PublicSegment {
 
 export interface PublicPlace {
   order: number // 그날 방문 순서 (지도 핀 번호)
-  name: string
+  name: string | null // 구글 장소 이름을 다시 받지 못하면 null
   category: PlaceCategory | null // C 공통 장소 형식 카테고리 코드 (한글 이름은 PLACE_CATEGORY_LABEL)
   startTime: string | null // "HH:mm" 여행 도시 현지 시각
   endTime: string | null
@@ -98,7 +98,8 @@ export interface PublicPlace {
   lodging: boolean
   lat: number | null // null이면 지도 핀만 뺌
   lng: number | null
-  segmentToNext: PublicSegment | null // 그날 마지막 장소면 null
+  segmentToNext: PublicSegment | null // 그날 마지막 장소면 null. TODO(C): 구간 정보가 연결되기 전까지 항상 null
+  placeKey: string | null // 지도 핀 묶기용 "provider:placeId" (예: "GOOGLE:장소ID")
 }
 
 export interface PublicDay {
@@ -119,7 +120,7 @@ export interface PostDetail {
   publishedAt: string
   updatedAt: string | null
   viewer: PostViewer
-  schedule: PublicDay[] // TODO(B·C): 시간표·구간을 받을 방법이 생기기 전까지 빈 목록
+  schedule: PublicDay[] // 원래 여행의 현재 일정 중 공개 값만 (B 시간표). 구간은 TODO(C)
 }
 
 // 볼 수 없는 게시물 (비공개·관리자 숨김·원래 여행 휴지통·없는 게시물) 서버 에러 코드
@@ -155,7 +156,7 @@ export interface PostPreview {
   mapProvider: 'KAKAO' | 'GOOGLE' | null
   days: number
   authorNickname: string | null // TODO(A)
-  schedule: PublicDay[] // TODO(B·C)
+  schedule: PublicDay[] // 원래 여행의 현재 일정 중 공개 값만 (방문이 없으면 POST_SCHEDULE_EMPTY로 거절)
 }
 
 /** PUB-01-02 공개 미리보기: GET /api/trips/{tripId}/post-preview */
@@ -317,7 +318,8 @@ export function checkClonable(postId: number): Promise<CloneCheck> {
 
 /**
  * PUB-07-02 복제 실행: POST /api/community/posts/{postId}/clone → 새 여행 ID
- * TODO(B에 요청): 일정 복사 함수(공동 후보 추가·일정 저장)가 생기기 전까지는 항상 CLONE_FAILED(503) "여행을 복제하지 못했어요. 다시 시도해 주세요."
+ * 새 여행 + 공동 후보 + 일정을 한 번에 만든다. 중간에 실패하면 아무것도 남지 않고 CLONE_FAILED(503)
+ * "여행을 복제하지 못했어요. 다시 시도해 주세요."(같은 요청 식별값으로 다시 보낼 수 있음)
  */
 export function cloneToMyTrip(postId: number, req: CloneRequest): Promise<{ tripId: number }> {
   return api.post<{ tripId: number }>(`/api/community/posts/${postId}/clone`, req)

@@ -118,7 +118,7 @@ export default function CloneModal({
       navigate(`/trips/${tripId}`, { state: { cloned: true } })
     } catch (e) {
       const code = e instanceof ApiError ? e.code : null
-      // CLONE_FAILED(복제 실패, 지금은 B 도시 ID 없음)는 규칙 위반이 아니라 같은 요청 식별값으로 [다시 시도]
+      // CLONE_FAILED(복제 실패, 서버가 전부 되돌림)는 규칙 위반이 아니라 같은 요청 식별값으로 [다시 시도]
       const retryable = code === null || code === 'CLONE_FAILED'
       if (!retryable) requestKey.current = crypto.randomUUID() // 규칙 위반은 고친 뒤 새 동작으로
       if (code === 'TRIP_START_DATE_OUT_OF_RANGE' || code === 'TRIP_END_DATE_BEFORE_START' || code === 'TRIP_PERIOD_TOO_LONG') {

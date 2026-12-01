@@ -31,6 +31,7 @@ import com.planmate.community.dto.PostUpdateRequest;
 import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PostCommentRepository;
 import com.planmate.community.repository.PublicPostRepository;
+import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.service.TripService;
 
@@ -58,6 +59,7 @@ public class PublicPostService {
     private final PublicPostQueryService publicPostQueryService;
     private final PostCommentRepository postCommentRepository;
     private final AdminAccessChecker adminAccessChecker; // A: 관리자 다시 확인
+    private final PublicScheduleReader publicScheduleReader; // 원래 여행의 현재 일정 중 공개 허용 값 (B 시간표)
 
     /**
      * 여행의 게시 상태 (권한 검사 없음). PUB-02-03 내 여행 카드 표시용으로 B가 부른다.
@@ -84,8 +86,7 @@ public class PublicPostService {
 
     /**
      * PUB-01-02 공개 미리보기: 원래 여행에서 공개 허용 값만. 열기만 해서는 아무것도 저장하지 않는다.
-     * TODO(B에 요청): 저장된 시간표 조회(SCH-01-01)가 생기면 schedule을 채우고,
-     *                 방문 일정이 하나도 없으면 "일정을 추가한 뒤 공유할 수 있어요."로 막는다(지금은 검사하지 못함).
+     * 시간표에 방문 일정이 하나도 없으면 미리보기를 만들지 않고 "일정을 추가한 뒤 공유할 수 있어요."
      * 도시 이름·지도 제공자·일수는 B의 여행 기본 정보(findBasicInfo)에서 읽는다.
      * TODO(A에 요청): 작성자 닉네임(MemberService)은 아직 null.
      */
@@ -94,7 +95,10 @@ public class PublicPostService {
         checkCanPublish(tripId);
         TripBasicInfo trip = tripService.findBasicInfo(tripId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
-        return new PostPreviewResponse(trip.cityName(), trip.mapProvider(), PublicPostQueryService.daysOf(trip), null, List.of());
+        TimetableResponse timetable = publicScheduleReader.readTimetable(tripId);
+        requireVisits(timetable);
+        return new PostPreviewResponse(trip.cityName(), trip.mapProvider(), PublicPostQueryService.daysOf(trip), null,
+                publicScheduleReader.toPublic(timetable));
     }
 
     /**
@@ -102,7 +106,7 @@ public class PublicPostService {
      * - 여행당 게시물 1개. 공개 중이면 "이미 공개한 여행이에요.", 관리자 비공개면 다시 공유 불가.
      * - 비공개로 바꾼 게시물이 있으면 새로 만들지 않고 그 게시물을 다시 공개(좋아요·댓글 유지).
      * - 같은 요청 식별값은 한 번만 처리(두 번 눌러도 게시물 1개).
-     * TODO(B에 요청): 방문 일정이 없으면 게시를 막는 검사(getPreview와 같음).
+     * - 시간표에 방문 일정이 없으면 게시하지 않는다(미리보기와 같은 검사, 그사이 일정을 모두 지운 경우).
      */
     @Transactional
     public PostCreateResponse publish(Long tripId, PostCreateRequest req) {
@@ -115,6 +119,7 @@ public class PublicPostService {
         }
         String title = checkTitle(req.title());
         String intro = checkIntro(req.intro());
+        requireVisits(publicScheduleReader.readTimetable(tripId));
 
         Optional<PublicPost> existing = publicPostRepository.findByTripId(tripId);
         PublicPost post;
@@ -298,6 +303,13 @@ public class PublicPostService {
         }
         tripAccessChecker.requireOwner(tripId, memberId, ErrorCode.POST_OWNER_ONLY);
         return memberId;
+    }
+
+    // PUB-01-02·03 방문 일정이 하나도 없으면 공유할 수 없음
+    private static void requireVisits(TimetableResponse timetable) {
+        if (!PublicScheduleReader.hasVisits(timetable)) {
+            throw new BusinessException(ErrorCode.POST_SCHEDULE_EMPTY);
+        }
     }
 
     private static PostShareStatusResponse statusOf(PublicPost post) {

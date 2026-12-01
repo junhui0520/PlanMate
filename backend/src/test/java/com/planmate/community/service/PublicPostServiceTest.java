@@ -48,6 +48,10 @@ import com.planmate.community.dto.PostUpdateRequest;
 import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PostCommentRepository;
 import com.planmate.community.repository.PublicPostRepository;
+import com.planmate.community.dto.PostDetailResponse;
+import com.planmate.place.dto.PlaceResponse;
+import com.planmate.schedule.dto.TimetableResponse;
+import com.planmate.schedule.entity.Visit;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.service.TripService;
 
@@ -69,6 +73,7 @@ class PublicPostServiceTest {
     private DuplicateRequestChecker duplicate;
     private PublicPostQueryService query;
     private PostCommentRepository comments;
+    private PublicScheduleReader scheduleReader;
     private PublicPostService service;
 
     @BeforeEach
@@ -92,7 +97,23 @@ class PublicPostServiceTest {
         when(query.isCommunityWritable(ME)).thenReturn(true);
         admin = mock(AdminAccessChecker.class);
         when(admin.requireAdmin()).thenReturn(99L);
-        service = new PublicPostService(posts, account, tripAccess, tripStatus, tripService, duplicate, query, comments, admin);
+        scheduleReader = mock(PublicScheduleReader.class); // 기본: 원래 여행 1일차에 방문 1개
+        when(scheduleReader.readTimetable(TRIP)).thenReturn(timetable(true));
+        service = new PublicPostService(posts, account, tripAccess, tripStatus, tripService, duplicate, query, comments, admin,
+                scheduleReader);
+    }
+
+    // 원래 여행 시간표 (B): 2일. withVisit이면 1일차에 카카오 장소 방문 1개(메모 있음)
+    private static TimetableResponse timetable(boolean withVisit) {
+        List<TimetableResponse.VisitItem> visits = withVisit
+                ? List.of(new TimetableResponse.VisitItem(1L, 2L, "09:00", 60, Visit.PinType.NONE, 0,
+                        new TimetableResponse.Place(PlaceResponse.Provider.KAKAO, "123", "경복궁", "서울", null, null,
+                                PlaceResponse.Category.ATTRACTION, true),
+                        new TimetableResponse.Memo("메모", ME, LocalDateTime.of(2026, 11, 1, 9, 0), 0)))
+                : List.of();
+        return new TimetableResponse(TRIP, List.of(
+                new TimetableResponse.Day(1, LocalDate.of(2026, 11, 20), visits),
+                new TimetableResponse.Day(2, LocalDate.of(2026, 11, 21), List.of())));
     }
 
     // 이미 있는 게시물 (likeCount 12, 처음 게시 10.20)
@@ -197,6 +218,29 @@ class PublicPostServiceTest {
         assertEquals("GOOGLE", r.mapProvider());
         assertEquals(4, r.days());
         verify(posts, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void 미리보기_일정은_원래_여행_시간표에서_공개_값만_고른_것() {
+        when(tripService.findBasicInfo(TRIP)).thenReturn(Optional.of(new TripBasicInfo(2, LocalDate.of(2026, 11, 20),
+                LocalDate.of(2026, 11, 21), "KR", 1L, "서울", "KAKAO", "CAR")));
+        List<PostDetailResponse.PublicDay> days = List.of(new PostDetailResponse.PublicDay(1, List.of()));
+        when(scheduleReader.toPublic(any(TimetableResponse.class))).thenReturn(days);
+
+        assertEquals(days, service.getPreview(TRIP).schedule());
+    }
+
+    @Test
+    void 방문_일정이_없으면_미리보기도_게시도_막는다() {
+        when(tripService.findBasicInfo(TRIP)).thenReturn(Optional.of(new TripBasicInfo(2, LocalDate.of(2026, 11, 20),
+                LocalDate.of(2026, 11, 21), "KR", 1L, "서울", "KAKAO", "CAR")));
+        when(scheduleReader.readTimetable(TRIP)).thenReturn(timetable(false));
+
+        assertError(ErrorCode.POST_SCHEDULE_EMPTY, () -> service.getPreview(TRIP));
+        assertError(ErrorCode.POST_SCHEDULE_EMPTY, () -> service.publish(TRIP, create("제목", null)));
+        assertEquals("일정을 추가한 뒤 공유할 수 있어요.", ErrorCode.POST_SCHEDULE_EMPTY.getMessage());
+        verify(posts, never()).saveAndFlush(any());
+        verify(duplicate, never()).record(any(), any(), any());
     }
 
     // ---- PUB-01-03 게시 ----

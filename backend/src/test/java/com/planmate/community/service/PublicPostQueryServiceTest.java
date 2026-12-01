@@ -61,6 +61,7 @@ class PublicPostQueryServiceTest {
     private TripService tripService;
     private ObjectProvider<TripStatusReader> readerProvider;
     private final Set<Long> trashedTrips = new HashSet<>(); // 휴지통에 있는 원래 여행
+    private PublicScheduleReader scheduleReader;
     private PublicPostQueryService service;
 
     @BeforeEach
@@ -77,7 +78,9 @@ class PublicPostQueryServiceTest {
         likes = mock(PostLikeRepository.class);
         bookmarks = mock(PostBookmarkRepository.class);
         tripService = mock(TripService.class); // 기본: 원래 여행 정보 없음 → 일수 null
-        service = new PublicPostQueryService(repository, account, readerProvider, likes, bookmarks, tripService);
+        scheduleReader = mock(PublicScheduleReader.class); // 기본: 빈 일정
+        service = new PublicPostQueryService(repository, account, readerProvider, likes, bookmarks, tripService,
+                scheduleReader);
     }
 
     // 게시물 한 개 (여행 ID = postId + 1000, 게시 시각은 postId가 클수록 늦게)
@@ -293,8 +296,17 @@ class PublicPostQueryServiceTest {
 
         assertEquals(PostDetailResponse.Viewer.GUEST, r.viewer());
         assertEquals("소개 3", r.intro());
-        assertTrue(r.schedule().isEmpty()); // TODO(B·C) 일정
+        assertTrue(r.schedule().isEmpty()); // 가짜 B 시간표가 비어 있음
         verify(account, never()).requireCommunityWritable(anyLong());
+    }
+
+    @Test
+    void 상세_일정은_원래_여행의_공개_일정() {
+        when(repository.findById(3L)).thenReturn(Optional.of(open(3)));
+        List<PostDetailResponse.PublicDay> days = List.of(new PostDetailResponse.PublicDay(1, List.of()));
+        when(scheduleReader.read(1003L)).thenReturn(days); // 게시물 3의 원래 여행
+
+        assertEquals(days, service.getPublicPostDetail(3L).schedule());
     }
 
     @Test
