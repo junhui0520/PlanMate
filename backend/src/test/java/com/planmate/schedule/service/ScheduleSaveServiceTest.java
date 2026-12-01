@@ -43,6 +43,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -53,6 +54,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
@@ -114,6 +116,13 @@ class ScheduleSaveServiceTest {
         given(duplicateRequestChecker.findProcessed(KEY, MEMBER_ID)).willReturn(Optional.empty());
         given(scheduleService.read(TRIP_ID)).willReturn(latest);
         givenVisits();
+        // C 권장 체류시간 (공용 DB 기준 데이터와 같은 값, 카테고리를 모르면 기타 60분)
+        Map<Category, Integer> stays = Map.of(Category.ATTRACTION, 180, Category.FOOD, 90, Category.CAFE, 60,
+                Category.SHOPPING, 90, Category.ETC, 60);
+        given(placeDetailService.getDefaultStayMinutes(nullable(Category.class))).willAnswer(invocation -> {
+            Category category = invocation.getArgument(0);
+            return category == null ? 60 : stays.getOrDefault(category, 30);
+        });
         // 새 방문 항목 저장 시 ID를 붙여 준다 (DB 시퀀스 대신)
         AtomicLong ids = new AtomicLong(900);
         given(visitRepository.saveAll(anyList())).willAnswer(invocation -> {
@@ -189,13 +198,13 @@ class ScheduleSaveServiceTest {
     }
 
     @Test
-    void 구글_장소_정보를_받지_못하면_30분() {
+    void 구글_장소_정보를_받지_못하면_기타_60분() {
         given(tripCandidateRepository.findByTripIdAndCandidateIdIn(eq(TRIP_ID), any())).willReturn(List.of(sushi));
         given(placeDetailService.getGooglePlaces(List.of("ChIJsushi"))).willReturn(List.of(googlePlace(null)));
 
         save(add(304L, 1));
 
-        assertThat(savedVisits().getFirst().getStayMinutes()).isEqualTo(30);
+        assertThat(savedVisits().getFirst().getStayMinutes()).isEqualTo(60);
     }
 
     @Test

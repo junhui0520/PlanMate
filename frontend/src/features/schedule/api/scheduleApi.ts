@@ -266,8 +266,8 @@ const MSG_OVERLAP = (start: number, end: number, name: string) =>
   `${formatClock(start)}~${formatClock(end)} '${name}'와 겹쳐요`;
 const MSG_MIDNIGHT = (end: number) => `끝나는 시각이 자정을 넘어요(다음날 ${toHhMm(end)}).`;
 const MSG_TRAVEL_UNKNOWN = '이동시간 미확인 - 충돌 여부를 확인할 수 없어요';
-// TODO(A에 확인): 이동시간 부족·활동시간 초과는 기능정의서에 문구가 없어서 임시 문구. v35에서 정해지면 바꾼다
-const MSG_TRAVEL_SHORT = (name: string, minutes: number) => `'${name}'에서 오는 이동시간 ${minutes}분이 모자라요`;
+// 이동시간 부족·활동시간 초과 (12/01 A 확정, v35 반영)
+const MSG_TRAVEL_SHORT = (name: string, minutes: number) => `'${name}'에서 오는 이동시간이 ${minutes}분 모자라요`;
 const MSG_OUTSIDE_ACTIVITY = `활동시간(${formatClock(toMinutes(ACTIVITY_START))}~${formatClock(toMinutes(ACTIVITY_END))}) 밖이에요`;
 
 /**
