@@ -7,9 +7,11 @@
  * - 카드를 누르면 지도에서 그 핀을 강조, 지도에서 핀을 누르면 이 카드가 테두리 강조
  * - 고정 압정을 누르면 "고정을 해제할까요?" (소유자·편집 참여자, SCH-04-02)
  * - 경고(겹침·이동시간·활동시간·자정)가 있으면 카드를 구별되게 표시, 마우스를 올리면 내용 (SCH-04-01, 개수 없음)
- * TODO(B, 다음 PR): 드래그 순서 변경(SCH-03-01), 메모 펼치기(SCH-05-01)
+ * - 왼쪽 손잡이(점 6개)를 끌어 같은 날 안에서 순서 변경 (SCH-03-01, 시간 고정 항목은 손잡이 비활성)
+ * - 메모 아이콘을 누르면 카드 바로 아래로 메모 영역이 펼쳐짐 (SCH-05-01, 메모가 없으면 조회 참여자는 누를 수 없음)
  */
 import { useEffect, useRef, useState } from 'react';
+import type { DragEvent, ReactNode } from 'react';
 import { formatTime } from '../../../shared/utils/date';
 import { PLACE_CATEGORY_LABEL } from '../../place/api/placeApi';
 import { endTimeOf } from '../api/scheduleApi';
@@ -19,6 +21,7 @@ import type { PlaceCategory } from '../../place/api/placeApi';
 // 안내 문구 (기능정의서 SCH-02-01·SCH-04-02 그대로)
 const MSG_PINNED_DELETE = '고정을 해제한 뒤 삭제할 수 있어요.';
 const PIN_LABEL = { DATE: '날짜 고정', TIME: '시간 고정' } as const;
+const MSG_TIME_PINNED_DRAG = '시간이 고정된 일정은 옮길 수 없어요.'; // SCH-03-01
 
 export interface VisitItemProps {
   visit: Visit;
@@ -34,6 +37,17 @@ export interface VisitItemProps {
   onEdit: () => void;
   onUnpin: () => void;
   onDelete: () => void;
+  // SCH-03-01 드래그 (소유자·편집 참여자만)
+  dragging: boolean; // 끄는 중인 항목: 반투명
+  dropLine: 'before' | 'after' | null; // 놓일 자리 선
+  onDragStart: (e: DragEvent) => void;
+  onDragEnd: () => void;
+  onDragOver: (e: DragEvent<HTMLLIElement>) => void;
+  onDrop: (e: DragEvent<HTMLLIElement>) => void;
+  // SCH-05-01 메모
+  memoOpen: boolean;
+  onToggleMemo: () => void;
+  memoPanel: ReactNode; // 펼쳤을 때 카드 아래에 보일 메모 영역
 }
 
 export function VisitItem({
@@ -50,6 +64,15 @@ export function VisitItem({
   onEdit,
   onUnpin,
   onDelete,
+  dragging,
+  dropLine,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
+  memoOpen,
+  onToggleMemo,
+  memoPanel,
 }: VisitItemProps) {
   const itemRef = useRef<HTMLLIElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -64,11 +87,36 @@ export function VisitItem({
   return (
     <li
       ref={itemRef}
-      className={['visit-item', highlighted ? 'is-highlighted' : '', warnings.length > 0 ? 'has-warning' : '']
+      className={[
+        'visit-item',
+        highlighted ? 'is-highlighted' : '',
+        warnings.length > 0 ? 'has-warning' : '',
+        dragging ? 'is-dragging' : '',
+        dropLine ? `drop-${dropLine}` : '',
+      ]
         .filter(Boolean)
         .join(' ')}
       title={warnings.length > 0 ? warnings.map((w) => w.message).join('\n') : undefined}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
     >
+      {canEdit && (
+        // 손잡이를 끌면 카드 전체가 따라온다. 시간 고정 항목은 끌 수 없음
+        <span
+          className={visit.pinType === 'TIME' ? 'visit-item__handle is-disabled' : 'visit-item__handle'}
+          draggable={visit.pinType !== 'TIME'}
+          title={visit.pinType === 'TIME' ? MSG_TIME_PINNED_DRAG : '끌어서 순서 바꾸기'}
+          aria-label={visit.pinType === 'TIME' ? MSG_TIME_PINNED_DRAG : '끌어서 순서 바꾸기'}
+          role="img"
+          onDragStart={(e) => {
+            if (itemRef.current) e.dataTransfer.setDragImage(itemRef.current, 16, 16);
+            onDragStart(e);
+          }}
+          onDragEnd={onDragEnd}
+        >
+          <HandleIcon />
+        </span>
+      )}
       <div className="visit-item__order">
         <span className="visit-item__number">{order}</span>
         {pinned &&
@@ -110,10 +158,17 @@ export function VisitItem({
       </div>
 
       <div className="visit-item__side">
-        {/* 메모 아이콘: 채움 = 메모 있음. 펼치기(SCH-05-01)는 다음 PR */}
-        <span className="visit-item__memo-icon" role="img" aria-label={visit.memo ? '메모 있음' : '메모 없음'}>
+        {/* 메모 아이콘: 빈 아이콘 = 메모 없음, 채운 아이콘 = 메모 있음. 누르면 카드 아래로 펼침 */}
+        <button
+          type="button"
+          className="visit-item__memo-icon"
+          aria-label={visit.memo ? '메모 보기' : '메모 쓰기'}
+          aria-expanded={memoOpen}
+          disabled={!canEdit && !visit.memo}
+          onClick={onToggleMemo}
+        >
           <MemoIcon filled={visit.memo !== null} />
-        </span>
+        </button>
 
         {canEdit && (
           <div className="visit-item__menu">
@@ -161,7 +216,22 @@ export function VisitItem({
           </div>
         )}
       </div>
+      {memoOpen && <div className="visit-item__memo">{memoPanel}</div>}
     </li>
+  );
+}
+
+// 드래그 손잡이 (점 6개)
+function HandleIcon() {
+  return (
+    <svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true">
+      {[3, 8, 13].map((y) => (
+        <g key={y}>
+          <circle cx="3.5" cy={y} r="1.3" fill="currentColor" />
+          <circle cx="8.5" cy={y} r="1.3" fill="currentColor" />
+        </g>
+      ))}
+    </svg>
   );
 }
 

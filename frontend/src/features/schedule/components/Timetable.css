@@ -39,6 +39,7 @@
 /* ===== 방문 일정 카드 (VisitItem) ===== */
 .visit-item {
   display: flex;
+  flex-wrap: wrap; /* 메모 영역은 카드 아래 한 줄 전체 */
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-3);
@@ -56,6 +57,33 @@
 .visit-item.has-warning {
   border-style: dashed;
   border-color: var(--color-text-sub);
+}
+
+/* SCH-03-01 드래그: 끄는 항목 반투명, 놓일 자리에 선 */
+.visit-item.is-dragging {
+  opacity: 0.4;
+}
+
+.visit-item.drop-before {
+  box-shadow: 0 -3px 0 0 var(--color-primary);
+}
+
+.visit-item.drop-after {
+  box-shadow: 0 3px 0 0 var(--color-primary);
+}
+
+/* 손잡이 (점 6개). 시간 고정 항목은 비활성 */
+.visit-item__handle {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  color: var(--color-text-sub);
+  cursor: grab;
+}
+
+.visit-item__handle.is-disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
 }
 
 /* 순서 번호 + 왼쪽 위 압정 */
@@ -148,7 +176,21 @@ button.visit-item__pin {
 
 .visit-item__memo-icon {
   display: inline-flex;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
   color: var(--color-text-sub);
+  cursor: pointer;
+}
+
+.visit-item__memo-icon:hover:not(:disabled) {
+  background: var(--color-bg-sub);
+}
+
+.visit-item__memo-icon:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
 }
 
 .visit-item__menu {
@@ -323,4 +365,67 @@ button.visit-item__pin {
   color: var(--color-text);
   font-size: var(--font-size-sm);
   list-style: none;
+}
+
+/* ===== SCH-05-01 메모 영역 (카드 바로 아래로 펼침) ===== */
+.visit-item__memo {
+  flex-basis: 100%;
+}
+
+.memo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.memo-panel__content {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  white-space: pre-wrap; /* 줄바꿈 그대로 */
+  overflow-wrap: anywhere;
+}
+
+/* 입력칸: 처음 4줄, 10줄까지 늘어나고 그 이상은 칸 안에서 스크롤 */
+.memo-panel__input {
+  width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  resize: none;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.memo-panel__bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.memo-panel__count,
+.memo-panel__meta,
+.memo-panel__notice {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+.memo-panel__buttons {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* 입력 중에 다른 참여자가 저장한 최신 메모 */
+.memo-panel__latest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sub);
 }
