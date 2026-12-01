@@ -54,9 +54,18 @@ public class AccountStatusChecker {
      * 종료 시각이 지나면 해제 작업을 기다리지 않고 바로 해제로 판정한다.
      */
     public void requireCommunityWritable(Long memberId, ErrorCode denied) {
-        if (memberRestrictionRepository.existsActive(memberId, DateTimeUtil.now())) {
+        if (!isCommunityWritable(memberId)) {
             throw deny(denied, memberId);
         }
+    }
+
+    /**
+     * 커뮤니티 쓰기 가능 여부를 참·거짓으로 (ACC-07-01). 화면 버튼 표시용 조회(예: D PUB-04-03 상세의 viewer).
+     * 이용 제한 중이 아니면 true. 종료 시각이 지나면 해제 작업을 기다리지 않고 바로 해제로 판정한다(requireCommunityWritable과 같은 판정).
+     * 조회용이라 거부 로그를 남기지 않는다. memberId는 로그인 회원 ID를 넘긴다.
+     */
+    public boolean isCommunityWritable(Long memberId) {
+        return !memberRestrictionRepository.existsActive(memberId, DateTimeUtil.now());
     }
 
     // 로그인한 정상 회원 (AdminAccessChecker가 회원을 두 번 조회하지 않게 같은 패키지에서 사용)
