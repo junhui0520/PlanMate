@@ -4,6 +4,7 @@ import com.planmate.common.duplicate.DuplicateRequestChecker;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
+import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember.Role;
 import com.planmate.participant.service.ParticipantService;
 import com.planmate.trip.dto.TripDetailResponse;
@@ -87,6 +88,23 @@ class TripServiceDetailTest {
         assertThat(detail.myRole()).isEqualTo(Role.VIEWER);
         assertThat(detail.days()).extracting(TripDetailResponse.Day::dayNo).containsExactly(1, 2, 3);
         assertThat(detail.days().get(2).dayDate()).isEqualTo(start.plusDays(2));
+    }
+
+    @Test
+    void 소유자를_뺀_참여자_수를_돌려준다() {
+        given(participantService.findRole(TRIP_ID, MEMBER_ID)).willReturn(Optional.of(Role.OWNER));
+        given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(trip()));
+        given(cityService.getCity(TOKYO_ID)).willReturn(tokyo);
+        given(tripDayRepository.findByTripIdOrderByDayNoAsc(TRIP_ID))
+                .willReturn(List.of(TripDay.of(TRIP_ID, 1, start)));
+        given(participantService.findParticipants(TRIP_ID)).willReturn(List.of(
+                new ParticipantResponse(MEMBER_ID, "나", Role.OWNER),
+                new ParticipantResponse(2L, "지은", Role.EDITOR),
+                new ParticipantResponse(3L, "민수", Role.VIEWER)));
+
+        TripDetailResponse detail = tripService.getDetail(TRIP_ID, MEMBER_ID);
+
+        assertThat(detail.otherParticipantCount()).isEqualTo(2); // 삭제 확인 창 "참여자 2명이..."
     }
 
     @Test

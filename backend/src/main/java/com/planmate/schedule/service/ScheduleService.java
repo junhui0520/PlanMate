@@ -4,6 +4,7 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
+import com.planmate.member.service.MemberService;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.route.dto.RouteSegmentResponse;
 import com.planmate.route.service.RouteService;
@@ -59,6 +60,7 @@ public class ScheduleService {
     private final CityRepository cityRepository;
     private final TripAccessChecker tripAccessChecker;
     private final RouteService routeService;
+    private final MemberService memberService; // 메모 수정자 닉네임 (A, ACC-05-01)
 
     /**
      * SCH-01-01 시간표 + 구간 이동시간 (여행 참여자 모두, 조회 참여자 포함).
@@ -172,17 +174,22 @@ public class ScheduleService {
                         .collect(Collectors.toMap(VisitMemo::getVisitId, Function.identity()));
         // 방문 항목은 일차 -> 방문시간 -> 방문 항목 ID 순서 (목록 순서 유지)
         Map<Integer, List<Visit>> byDay = visits.stream().collect(Collectors.groupingBy(Visit::getDayNo));
+        // 메모 수정자 닉네임 (없는 키 = 탈퇴 처리 중 등 -> 화면 "탈퇴한 회원")
+        Map<Long, String> nicknames = memos.isEmpty() ? Map.of()
+                : memberService.findNicknames(memos.values().stream().map(VisitMemo::getUpdatedBy).toList());
         // 도시 시간대(해외 대중교통 출발 시각용)·국내/해외 구분. 도시가 없으면 시간대 없음·국내처럼 둔다
         City city = trip.getCityId() == null ? null : cityRepository.findById(trip.getCityId()).orElse(null);
         String timezone = city == null ? null : city.getTimezone();
         boolean overseas = city != null && city.getMapProvider() == City.MapProvider.GOOGLE;
-        return new Snapshot(tripId, trip.getTravelMode(), timezone, overseas, tripDays, byDay, candidates, memos);
+        return new Snapshot(tripId, trip.getTravelMode(), timezone, overseas, tripDays, byDay, candidates, memos,
+                nicknames);
     }
 
     /** 한 번 읽은 시간표 재료 */
     private record Snapshot(Long tripId, Trip.TravelMode travelMode, String timezone, boolean overseas,
                             List<TripDay> tripDays, Map<Integer, List<Visit>> byDay,
-                            Map<Long, TripCandidate> candidates, Map<Long, VisitMemo> memos) {
+                            Map<Long, TripCandidate> candidates, Map<Long, VisitMemo> memos,
+                            Map<Long, String> nicknames) {
 
         List<Visit> visitsOf(TripDay day) {
             return byDay.getOrDefault(day.getDayNo(), List.of());
@@ -228,7 +235,8 @@ public class ScheduleService {
                         : List.copyOf(segments.subList(next, next + count));
                 next += count;
                 List<TimetableResponse.VisitItem> items = visits.stream()
-                        .map(visit -> toItem(visit, candidates.get(visit.getCandidateId()), memos.get(visit.getVisitId())))
+                        .map(visit -> toItem(visit, candidates.get(visit.getCandidateId()),
+                                memos.get(visit.getVisitId()), nicknames))
                         .toList();
                 days.add(new TimetableResponse.Day(day.getDayNo(), day.getDayDate(), items, daySegments));
             }
@@ -236,9 +244,11 @@ public class ScheduleService {
         }
     }
 
-    private static TimetableResponse.VisitItem toItem(Visit visit, TripCandidate candidate, VisitMemo memo) {
+    private static TimetableResponse.VisitItem toItem(Visit visit, TripCandidate candidate, VisitMemo memo,
+                                                      Map<Long, String> nicknames) {
         return new TimetableResponse.VisitItem(visit.getVisitId(), visit.getCandidateId(), visit.getStartTime(),
-                visit.getStayMinutes(), visit.getPinType(), visit.getVersion(), toPlace(candidate), toMemo(memo));
+                visit.getStayMinutes(), visit.getPinType(), visit.getVersion(), toPlace(candidate),
+                toMemo(memo, nicknames));
     }
 
     // 방문 항목은 후보가 있어야 만들 수 있고 후보를 지우면 방문도 지워지므로(CASCADE) 후보는 항상 있다
@@ -253,10 +263,12 @@ public class ScheduleService {
                 candidate.getRequired());
     }
 
-    private static TimetableResponse.Memo toMemo(VisitMemo memo) {
+    private static TimetableResponse.Memo toMemo(VisitMemo memo, Map<Long, String> nicknames) {
         if (memo == null) {
             return null;
         }
-        return new TimetableResponse.Memo(memo.getContent(), memo.getUpdatedBy(), memo.getUpdatedAt(), memo.getVersion());
+        String nickname = memo.getUpdatedBy() == null ? null : nicknames.get(memo.getUpdatedBy());
+        return new TimetableResponse.Memo(memo.getContent(), memo.getUpdatedBy(), nickname, memo.getUpdatedAt(),
+                memo.getVersion());
     }
 }

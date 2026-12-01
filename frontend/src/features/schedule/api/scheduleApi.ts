@@ -37,7 +37,8 @@ export interface CandidateResponse {
   lng: number | null;
   category: PlaceCategory | null;
   required: boolean; // 필수 방문 (장소명 앞 채운 별)
-  addedBy: number | null; // 추가한 사람 회원 ID. 닉네임("지은 추가")은 A 기능이 생기면
+  addedBy: number | null; // 추가한 사람 회원 ID. 탈퇴 등으로 비면 null
+  addedByNickname: string | null; // 추가한 사람 닉네임("지은 추가"). null이면 "탈퇴한 회원 추가"
   scheduled: boolean; // 이 후보로 만든 일정이 시간표에 있는지. false면 장소명 옆 "일정 없음"
 }
 
@@ -106,10 +107,11 @@ export interface VisitPlace {
   required: boolean; // 필수 방문 (지도 핀 별)
 }
 
-/** 메모 (SCH-05-01). updatedBy가 null이면 수정자가 탈퇴함("탈퇴한 회원"). 닉네임은 A 기능이 생기면 */
+/** 메모 (SCH-05-01). "최종 수정 {updatedByNickname} · 14:05". 닉네임이 null이면(수정자 탈퇴) "탈퇴한 회원" */
 export interface VisitMemo {
   content: string;
   updatedBy: number | null;
+  updatedByNickname: string | null; // 마지막 수정자 닉네임. null이면 "탈퇴한 회원"
   updatedAt: string; // "2026-11-30T14:05:00" (서버 시각)
   version: number;
 }

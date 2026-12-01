@@ -5,6 +5,7 @@ import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
+import com.planmate.member.service.MemberService;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.place.dto.PlaceResponse.Category;
 import com.planmate.place.dto.PlaceResponse.Provider;
@@ -31,6 +32,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -66,6 +68,8 @@ class CandidateServiceTest {
     private PlaceDetailService placeDetailService;
     @Mock
     private SyncService syncService;
+    @Mock
+    private MemberService memberService;
 
     @InjectMocks
     private CandidateService candidateService;
@@ -79,6 +83,7 @@ class CandidateServiceTest {
     void 카카오_장소는_이름_주소_좌표_카테고리를_저장하고_필수_아님_일정_없음으로_만든다() {
         givenTrip("KAKAO");
         givenSaveReturnsId(301L);
+        given(memberService.findNickname(MEMBER_ID)).willReturn(Optional.of("지은"));
 
         CandidateResponse res = candidateService.add(TRIP_ID, MEMBER_ID, kakao("kakao-1", " 성산일출봉 "));
 
@@ -92,6 +97,7 @@ class CandidateServiceTest {
         assertThat(saved.getFetchedAt()).isNotNull();
         assertThat(res.candidateId()).isEqualTo(301L);
         assertThat(res.scheduled()).isFalse();
+        assertThat(res.addedByNickname()).isEqualTo("지은"); // "지은 추가"
         // 다른 참여자 화면에 반영
         then(syncService).should().publishTripChange(TRIP_ID, ChangeType.CANDIDATE, List.of(301L), MEMBER_ID);
     }
@@ -216,6 +222,20 @@ class CandidateServiceTest {
         assertThat(list).extracting(CandidateResponse::scheduled).containsExactly(false, true);
         then(tripAccessChecker).should().requireParticipant(TRIP_ID, MEMBER_ID); // 조회 참여자도 볼 수 있음
         then(placeDetailService).shouldHaveNoInteractions(); // 목록에서는 구글을 부르지 않음
+    }
+
+    @Test
+    void 목록에_추가한_사람_닉네임을_넣고_탈퇴한_회원은_비운다() {
+        TripCandidate mine = stored(302L, "KAKAO");
+        TripCandidate gone = stored(301L, "KAKAO");
+        ReflectionTestUtils.setField(gone, "addedBy", 9L); // 탈퇴 처리 중인 회원
+        given(tripCandidateRepository.findByTripIdOrderByCandidateIdDesc(TRIP_ID)).willReturn(List.of(mine, gone));
+        given(visitRepository.findScheduledCandidateIds(TRIP_ID)).willReturn(Set.of());
+        given(memberService.findNicknames(List.of(MEMBER_ID, 9L))).willReturn(Map.of(MEMBER_ID, "지은"));
+
+        List<CandidateResponse> list = candidateService.getCandidates(TRIP_ID, MEMBER_ID);
+
+        assertThat(list).extracting(CandidateResponse::addedByNickname).containsExactly("지은", null);
     }
 
     // ===== PLC-05-02 보이는 카드의 장소 정보 =====

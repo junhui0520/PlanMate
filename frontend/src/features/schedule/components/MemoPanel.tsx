@@ -10,7 +10,7 @@
  * - 내용은 글자로만 표시(HTML·스크립트 실행 안 함, 링크 자동 실행 안 함). React가 글자로 넣어 준다
  * - 입력칸을 연 동안 다른 참여자가 이 메모를 저장하면, 입력 중인 글은 그대로 두고 입력칸 위에 최신 메모를 보여 준다
  *   (같은 메모를 동시에 고치면 나중에 저장한 값으로 덮어씀, COL-06-02)
- * TODO(A에 요청): 닉네임 조회가 생기면 "최종 수정 지은 · 오후 02:05"의 이름. 지금은 탈퇴만 "탈퇴한 회원"
+ * - "최종 수정 지은 · 14:05": 이름은 서버가 준 닉네임(A MemberService). 없으면(수정자 탈퇴) "탈퇴한 회원"
  */
 import { useState } from 'react';
 import { Button } from '../../../shared/components/Button';
@@ -102,8 +102,7 @@ export function MemoPanel({ memo, canEdit, saving, onSave, onDelete, onClose, on
             <div className="memo-panel__latest">
               <p className="memo-panel__content">{memo.content}</p>
               <span className="memo-panel__meta">
-                최종 수정 {memo.updatedBy === null ? `${MSG_WITHDRAWN} · ` : ''}
-                {formatRecordedAt(memo.updatedAt)}
+                최종 수정 {memo.updatedByNickname ?? MSG_WITHDRAWN} · {formatRecordedAt(memo.updatedAt)}
               </span>
             </div>
           )}
@@ -138,8 +137,7 @@ export function MemoPanel({ memo, canEdit, saving, onSave, onDelete, onClose, on
             <p className="memo-panel__content">{memo.content}</p>
             <div className="memo-panel__bar">
               <span className="memo-panel__meta">
-                최종 수정 {memo.updatedBy === null ? `${MSG_WITHDRAWN} · ` : ''}
-                {formatRecordedAt(memo.updatedAt)}
+                최종 수정 {memo.updatedByNickname ?? MSG_WITHDRAWN} · {formatRecordedAt(memo.updatedAt)}
               </span>
               {canEdit && (
                 <div className="memo-panel__buttons">

@@ -1185,7 +1185,7 @@ components:
       description: |
         TRP-02-02 여행 화면 기본 정보.
         여행 화면 위쪽 제목, 일정 화면의 "현지 시간 기준 · 도쿄(UTC+9)"·날짜 탭("1일차 10.20(월)")·지도 제공자, 여행 설정 창 [일반]의 제목·기간·인원에 쓴다.
-      required: [tripId, title, city, startDate, endDate, peopleCount, travelMode, myRole, days]
+      required: [tripId, title, city, startDate, endDate, peopleCount, travelMode, myRole, days, otherParticipantCount]
       properties:
         tripId:
           $ref: './common.yaml#/components/schemas/Id'
@@ -1226,6 +1226,10 @@ components:
                 description: "일차 번호 (DAY_NO)"
               dayDate:
                 $ref: './common.yaml#/components/schemas/LocalDate'
+        otherParticipantCount:
+          type: integer
+          minimum: 0
+          description: "소유자를 뺀 참여자 수 (A ParticipantService, 탈퇴 처리 중 회원 제외). 여행 삭제 확인 창 \"삭제하면 참여자 n명이...\" (TRP-05-01)"
 
     TripUpdateRequest:
       type: object

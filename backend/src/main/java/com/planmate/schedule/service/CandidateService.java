@@ -6,6 +6,7 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
+import com.planmate.member.service.MemberService;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.place.service.PlaceDetailService;
 import com.planmate.schedule.dto.CandidateAddRequest;
@@ -56,6 +57,7 @@ public class CandidateService {
     private final TripAccessChecker tripAccessChecker;
     private final PlaceDetailService placeDetailService;
     private final SyncService syncService;
+    private final MemberService memberService; // 추가한 사람 닉네임 "지은 추가" (A, ACC-05-01)
 
     /**
      * PLC-05-02 후보 목록 (여행 참여자 모두). 후보 ID 내림차순(새로 추가한 후보가 맨 위).
@@ -66,8 +68,11 @@ public class CandidateService {
     public List<CandidateResponse> getCandidates(Long tripId, Long memberId) {
         tripAccessChecker.requireParticipant(tripId, memberId);
         Set<Long> scheduled = visitRepository.findScheduledCandidateIds(tripId);
-        return tripCandidateRepository.findByTripIdOrderByCandidateIdDesc(tripId).stream()
-                .map(candidate -> CandidateResponse.of(candidate, scheduled.contains(candidate.getCandidateId())))
+        List<TripCandidate> candidates = tripCandidateRepository.findByTripIdOrderByCandidateIdDesc(tripId);
+        Map<Long, String> nicknames = nicknamesOf(candidates);
+        return candidates.stream()
+                .map(candidate -> CandidateResponse.of(candidate, scheduled.contains(candidate.getCandidateId()))
+                        .withNickname(nicknames))
                 .toList();
     }
 
@@ -107,14 +112,22 @@ public class CandidateService {
             placeByCandidate.put(candidate.getCandidateId(), place);
         }
 
+        Map<Long, String> nicknames = nicknamesOf(found);
         List<CandidateResponse> result = new ArrayList<>(found.size());
         for (TripCandidate candidate : found) {
             boolean isScheduled = scheduled.contains(candidate.getCandidateId());
-            result.add(candidate.isGoogle()
+            CandidateResponse card = candidate.isGoogle()
                     ? CandidateResponse.withGooglePlace(candidate, isScheduled, placeByCandidate.get(candidate.getCandidateId()))
-                    : CandidateResponse.of(candidate, isScheduled));
+                    : CandidateResponse.of(candidate, isScheduled);
+            result.add(card.withNickname(nicknames));
         }
         return result;
+    }
+
+    /** 추가한 사람 닉네임 한 번에 (없는 키 = 탈퇴 처리 중 등 -> 화면 "탈퇴한 회원 추가") */
+    private Map<Long, String> nicknamesOf(List<TripCandidate> candidates) {
+        return candidates.isEmpty() ? Map.of()
+                : memberService.findNicknames(candidates.stream().map(TripCandidate::getAddedBy).toList());
     }
 
     /**
@@ -154,7 +167,10 @@ public class CandidateService {
 
         syncService.publishTripChange(tripId, ChangeType.CANDIDATE, List.of(candidate.getCandidateId()), memberId);
         // 방금 만든 후보라 일정은 없다. 구글 장소면 화면이 가진 이름을 그대로 쓴다(저장하지 않으므로 응답에도 없음)
-        return CandidateResponse.of(candidate, false);
+        Map<Long, String> nickname = memberService.findNickname(memberId)
+                .map(name -> Map.of(memberId, name))
+                .orElse(Map.of());
+        return CandidateResponse.of(candidate, false).withNickname(nickname);
     }
 
     /**

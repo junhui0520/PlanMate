@@ -6,7 +6,8 @@
  * - 오른쪽 [...] 메뉴: [일정에 추가](SCH-02-01) · [후보에서 삭제] (소유자·편집 참여자만)
  * - 구글 장소는 이름이 저장돼 있지 않아서, 카드가 화면에 보이면 onVisible로 알리고 받아 온 이름을 보여 준다.
  *   받아 오지 못하면 "장소 정보를 불러오지 못했어요." + [다시 시도] (11/30 결정)
- * TODO(A에 요청): 카드 오른쪽 아래 "지은 추가"(추가한 사람 닉네임, MemberService) / 바뀐 항목 점(알림)
+ * - 카드 오른쪽 아래 "지은 추가": 추가한 사람 닉네임(서버가 A MemberService로 채움). 없으면(탈퇴) "탈퇴한 회원 추가"
+ * TODO(A에 요청): 바뀐 항목 점(알림, NotificationService)
  */
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../../shared/components/Button';
@@ -16,6 +17,7 @@ import type { CandidateResponse } from '../api/scheduleApi';
 // 안내 문구 (11/30 결정)
 const MSG_PLACE_FAILED = '장소 정보를 불러오지 못했어요.';
 const LABEL_UNSCHEDULED = '일정 없음';
+const LABEL_WITHDRAWN = '탈퇴한 회원';
 
 /** 구글 장소 정보 받기 상태: 받는 중 / 받음 / 실패. 카카오 장소는 늘 저장값이라 없음 */
 export type PlaceLoad = { status: 'loading' } | { status: 'loaded'; place: CandidateResponse } | { status: 'failed' };
@@ -125,6 +127,7 @@ export function CandidateItem({
             {shown.address}
           </p>
         )}
+        <p className="candidate-item__added">{candidate.addedByNickname ?? LABEL_WITHDRAWN} 추가</p>
       </div>
 
       {canEdit && (

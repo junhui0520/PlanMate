@@ -3,6 +3,7 @@ package com.planmate.schedule.service;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
+import com.planmate.member.service.MemberService;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.route.dto.RouteSegmentResponse;
 import com.planmate.route.entity.RouteSegment;
@@ -11,6 +12,7 @@ import com.planmate.route.service.RouteService.SegmentRequest;
 import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.entity.TripCandidate;
 import com.planmate.schedule.entity.Visit;
+import com.planmate.schedule.entity.VisitMemo;
 import com.planmate.schedule.repository.TripCandidateRepository;
 import com.planmate.schedule.repository.VisitMemoRepository;
 import com.planmate.schedule.repository.VisitRepository;
@@ -36,6 +38,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -74,6 +77,8 @@ class ScheduleServiceTest {
     private TripAccessChecker tripAccessChecker;
     @Mock
     private RouteService routeService;
+    @Mock
+    private MemberService memberService;
 
     @InjectMocks
     private ScheduleService scheduleService;
@@ -277,6 +282,22 @@ class ScheduleServiceTest {
         then(routeService).should().getSegments(eq(Trip.TravelMode.TRANSIT_WALK), anyList());
     }
 
+    @Test
+    void 메모에_마지막_수정자_닉네임을_넣고_탈퇴한_수정자는_비운다() {
+        given(visitRepository.findByTripIdOrderByDayNoAscStartTimeAscVisitIdAsc(TRIP_ID)).willReturn(List.of(
+                visit(501L, 301L, 1, "10:00", 60),
+                visit(502L, 302L, 1, "12:00", 60)));
+        // 가짜 메모를 먼저 만든다 (given(...) 안에서 만들면 Mockito 설정이 겹쳐서 오류)
+        List<VisitMemo> memos = List.of(memo(501L, MEMBER_ID), memo(502L, 9L));
+        given(visitMemoRepository.findByVisitIdIn(anyList())).willReturn(memos);
+        given(memberService.findNicknames(anyList())).willReturn(Map.of(MEMBER_ID, "지은"));
+
+        TimetableResponse res = scheduleService.read(TRIP_ID);
+
+        assertThat(res.days().get(0).visits()).extracting(v -> v.memo().updatedByNickname())
+                .containsExactly("지은", null); // null -> 화면 "탈퇴한 회원"
+    }
+
     // ===== 도우미 =====
 
     @SuppressWarnings("unchecked")
@@ -292,6 +313,15 @@ class ScheduleServiceTest {
         given(city.getMapProvider()).willReturn(provider);
         given(city.getTimezone()).willReturn(timezone);
         given(cityRepository.findById(1L)).willReturn(Optional.of(city));
+    }
+
+    private static VisitMemo memo(Long visitId, Long updatedBy) {
+        VisitMemo memo = mock(VisitMemo.class);
+        given(memo.getVisitId()).willReturn(visitId);
+        given(memo.getContent()).willReturn("메모 " + visitId);
+        given(memo.getUpdatedBy()).willReturn(updatedBy);
+        given(memo.getVersion()).willReturn(0);
+        return memo;
     }
 
     private static Visit visit(Long visitId, Long candidateId, int dayNo, String startTime, int stayMinutes) {

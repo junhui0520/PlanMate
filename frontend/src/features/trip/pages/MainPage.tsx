@@ -223,9 +223,8 @@ function GuestMain() {
         ))}
       </ul>
 
-      {/* TODO(A에 요청): 비회원이 부를 수 있게 GET /api/community/posts를 SecurityConfig에서 공개로 열면 enabled로 바꾼다.
-          지금은 부르면 401 -> 로그인 화면으로 이동해 버려서 부르지 않는다 */}
-      <PopularTrips enabled={false} />
+      {/* 비회원도 커뮤니티 인기 여행을 본다 (A가 GET /api/community/posts를 로그인 없이 열어 둠, 12/01) */}
+      <PopularTrips enabled />
     </section>
   );
 }

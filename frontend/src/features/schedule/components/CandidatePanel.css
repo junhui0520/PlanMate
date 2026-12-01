@@ -137,6 +137,14 @@
   font-size: var(--font-size-sm);
 }
 
+/* 카드 오른쪽 아래 "지은 추가" */
+.candidate-item__added {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+  text-align: right;
+}
+
 .candidate-item__sub {
   margin: var(--space-1) 0 0;
   overflow: hidden;

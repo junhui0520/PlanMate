@@ -153,8 +153,8 @@ export function TripEditModal({ open, trip, onClose, onTripChange }: TripEditMod
 
       <ConfirmDialog
         open={deleteOpen}
-        // TODO(A에 요청): 소유자를 뺀 참여자 수 (참여자 목록이 생기면). 지금은 참여자 등록이 없어 0명
-        message={msgDeleteConfirm(0)}
+        // 소유자를 뺀 참여자 수 (서버가 A ParticipantService로 셈, 탈퇴 처리 중 회원 제외)
+        message={msgDeleteConfirm(trip.otherParticipantCount)}
         confirmLabel="삭제"
         confirmLoading={deleting}
         confirmLoadingText="삭제 중..."
