@@ -1,7 +1,7 @@
 /*
  * 경로 서버 호출과 구간 응답 모양 (RTE-02). 약속: 서버 RouteSegmentResponse (backend route/dto)
  * B 시간표·D 공개 화면은 서버에서 받은 구간을 이 모양으로 읽고, 지도에는 toMapSegment로 바꿔 MapView에 넘긴다.
- * 나의 출발 안내(RTE-04)·카카오맵 길찾기(RTE-05-01) 서버 호출도 여기 있다. 약속: contracts/route.yaml
+ * 나의 출발 안내(RTE-04)·카카오맵 길찾기(RTE-05-01)·기본 이동수단(RTE-01-01) 서버 호출도 여기 있다. 약속: contracts/route.yaml
  *
  * 교통비 서버 호출 함수는 만들 때 여기에 더한다.
  */
@@ -9,6 +9,7 @@ import { api } from '../../../shared/api/client';
 import { formatDistance } from '../../place/api/placeApi';
 import type { MapSegment, SegmentStatus, SegmentTravelMode } from '../../place/components/MapView';
 import { USE_MOCK } from '../../trip/api/tripApi';
+import type { TravelMode } from '../../trip/api/tripApi';
 
 /** 서버 구간 상태: 확인 / 미확인(0분 아님) / 경로 확인 중 */
 export type RouteSegmentStatus = 'CONFIRMED' | 'UNKNOWN' | 'CHECKING';
@@ -234,3 +235,29 @@ export function kakaoDirectionsUrl(points: RoutePoints): string {
     [encodeURIComponent(point.name.replaceAll(',', ' ')), point.lat, point.lng].join(',');
   return `https://map.kakao.com/link/from/${part(points.origin)}/to/${part(points.destination)}`;
 }
+
+// ===== 여행 기본 이동수단 (RTE-01-01). 여행 상세(B)의 travelMode를 바꾼다 =====
+
+/** 기능정의서 문구 (RTE-01-01) */
+export const TRAVEL_MODE_TEXT = {
+  options: [
+    { mode: 'TRANSIT_WALK', label: '대중교통+도보' },
+    { mode: 'CAR', label: '자동차' },
+  ] as const satisfies readonly { mode: TravelMode; label: string }[],
+  confirm: '이동수단을 바꾸면 모든 구간의 경로를 다시 조회해요. 이전 AI 추천은 다시 받아야 해요.',
+  changing: '바꾸는 중...',
+  changed: '이동수단 변경 완료',
+  changeFailed: '이동수단을 바꾸지 못했어요. 다시 시도해 주세요.',
+} as const;
+
+/**
+ * RTE-01-01 기본 이동수단 바꾸기 (소유자·편집 참여자). 바로 저장되고 다른 참여자에게 TRIP_INFO로 전파된다.
+ * 서버가 모든 구간을 다시 넘겨서, 시간표를 다시 받으면 바뀐 구간은 '경로 확인 중'으로 온다.
+ * 권한 없음: ApiError(403 EDIT_PERMISSION_DENIED, "편집 권한이 없어요.")
+ */
+export async function changeTravelMode(tripId: number, travelMode: TravelMode): Promise<TravelMode> {
+  if (USE_MOCK) return travelMode;
+  const result = await api.put<{ travelMode: TravelMode }>(`/api/trips/${tripId}/travel-mode`, { travelMode });
+  return result.travelMode;
+}
+

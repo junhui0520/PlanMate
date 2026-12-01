@@ -1,0 +1,40 @@
+/* RTE-01-01 기본 이동수단 버튼 두 개 (일정 화면 위쪽). 값은 shared/styles/variables.css */
+.travel-mode {
+  display: inline-flex;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.travel-mode__option {
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.travel-mode__option + .travel-mode__option {
+  border-left: 1px solid var(--color-border-strong);
+}
+
+/* 선택된 쪽: 채움 */
+.travel-mode__option--selected {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.travel-mode__option:disabled {
+  cursor: default;
+}
+
+.travel-mode__option:disabled:not(.travel-mode__option--selected) {
+  color: var(--color-text-disabled);
+}
+
+.travel-mode__option:focus-visible {
+  outline: 2px solid var(--color-border-strong);
+  outline-offset: -3px;
+}
