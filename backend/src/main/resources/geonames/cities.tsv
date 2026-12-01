@@ -2033,7 +2033,7 @@
 3096472	카토비체	Katowice	PL	폴란드	Europe/Warsaw	50.2597	19.02173	286960	카토비체|Katowice
 752850	아다파자리	Adapazarı	TR	터키	Europe/Istanbul	40.78056	30.40333	286787	아다파자리|Adapazarı|Adapazari
 681290	클루지나포카	Cluj-Napoca	RO	루마니아	Europe/Bucharest	46.76667	23.6	286598	클루지나포카|Cluj-Napoca
-1842030	Gunpo	Gunpo	KR	대한민국	Asia/Seoul	37.3675	126.94694	286485	Gunpo
+1842030	군포시	Gunpo	KR	대한민국	Asia/Seoul	37.3675	126.94694	286485	군포시|군포|Gunpo
 877401	송게아	Songea	TZ	탄자니아	Africa/Dar_es_Salaam	-10.68333	35.65	286285	송게아|Songea
 217562	Butembo	Butembo	CD	콩고-킨샤사	Africa/Lubumbashi	0.14164	29.29117	286242	Butembo
 3928128	타크나	Tacna	PE	페루	America/Lima	-18.01465	-70.25362	286240	타크나|Tacna
@@ -3310,7 +3310,7 @@
 2323390	Saki	Saki	NG	나이지리아	Africa/Lagos	8.66762	3.39393	178677	Saki
 2498611	Chlef	Chlef	DZ	알제리	Africa/Algiers	36.16525	1.33452	178616	Chlef
 3558729	Fontanar	Fontanar	CU	쿠바	America/Havana	23.02389	-82.408	178601	Fontanar
-6621166	Seogwipo	Seogwipo	KR	대한민국	Asia/Seoul	33.25333	126.56181	178552	Seogwipo
+6621166	서귀포시	Seogwipo	KR	대한민국	Asia/Seoul	33.25333	126.56181	178552	서귀포시|서귀포|Seogwipo
 1716995	Concepcion	Concepcion	PH	필리핀	Asia/Manila	15.32546	120.65723	178549	Concepcion
 5512909	스프링밸리	Spring Valley	US	미국	America/Los_Angeles	36.10803	-115.245	178395	스프링밸리|Spring Valley
 910111	리빙스턴	Livingstone	ZM	잠비아	Africa/Lusaka	-17.84194	25.85425	178361	리빙스턴|Livingstone
@@ -5240,7 +5240,7 @@
 3600704	Tocoa	Tocoa	HN	온두라스	America/Tegucigalpa	15.68333	-86	111972	Tocoa
 5784549	웨스트조던	West Jordan	US	미국	America/Denver	40.60967	-111.9391	111946	웨스트조던|West Jordan
 1277936	바가콧	Bagalkot	IN	인도	Asia/Kolkata	16.18673	75.69614	111933	바가콧|Bagalkot
-1832743	驪州市	Yeoju	KR	대한민국	Asia/Seoul	37.29583	127.63389	111897	여주시|驪州市|Yeoju
+1832743	여주시	Yeoju	KR	대한민국	Asia/Seoul	37.29583	127.63389	111897	여주시|여주|驪州市|Yeoju
 3431271	Lomas de Zamora	Lomas de Zamora	AR	아르헨티나	America/Argentina/Buenos_Aires	-34.7574	-58.40279	111897	Lomas de Zamora
 170592	Dūmā	Dūmā	SY	시리아	Asia/Damascus	33.57175	36.4027	111864	Dūmā|Duma
 2657970	빈터투어	Winterthur	CH	스위스	Europe/Zurich	47.50564	8.72413	111840	빈터투어|Winterthur
@@ -5484,7 +5484,7 @@
 1568737	Ba Đồn	Ba Đồn	VN	베트남	Asia/Bangkok	17.75353	106.42355	106413	Ba Đồn|Ba GJon
 1258474	Ranebennur	Ranebennur	IN	인도	Asia/Kolkata	14.62239	75.62951	106406	Ranebennur
 2035970	Longjiang	Longjiang	CN	중국	Asia/Shanghai	47.33601	123.196	106384	Longjiang
-1897118	Hwado	Hwado	KR	대한민국	Asia/Seoul	37.6525	127.3075	106358	Hwado
+1897118	화도	Hwado	KR	대한민국	Asia/Seoul	37.6525	127.3075	106358	화도|화도읍|Hwado
 1816221	Buhe	Buhe	CN	중국	Asia/Shanghai	30.28757	112.22979	106347	Buhe
 2473744	함마메트	Hammamet	TN	튀니지	Africa/Tunis	36.4	10.61667	106326	함마메트|Hammamet
 2324857	Pindiga	Pindiga	NG	나이지리아	Africa/Lagos	9.98433	10.95229	106322	Pindiga
@@ -5763,7 +5763,7 @@
 2232283	Ébolowa	Ébolowa	CM	카메룬	Africa/Douala	2.9	11.15	101363	Ébolowa|Ebolowa
 5935277	다트머스	Dartmouth	CA	캐나다	America/Halifax	44.67134	-63.57719	101343	다트머스|Dartmouth
 2513076	Orihuela	Orihuela	ES	스페인	Europe/Madrid	38.08483	-0.94401	101321	Orihuela
-1837706	Sangju	Sangju	KR	대한민국	Asia/Seoul	36.41528	128.16056	101267	Sangju
+1837706	상주시	Sangju	KR	대한민국	Asia/Seoul	36.41528	128.16056	101267	상주시|상주|Sangju
 12750652	Perling	Perling	MY	말레이시아	Asia/Kuala_Lumpur	1.48061	103.68381	101263	Perling
 5106834	올버니	Albany	US	미국	America/New_York	42.65258	-73.75623	101228	올버니|Albany
 3449310	상크리스토방	São Cristóvão	BR	브라질	America/Maceio	-11.01472	-37.20639	101213	상크리스토방|São Cristóvão|Sao Cristovao
@@ -6354,7 +6354,7 @@
 1011031	Delmas	Delmas	ZA	남아프리카	Africa/Johannesburg	-26.1466	28.68322	92046	Delmas
 8740209	Nasinu	Nasinu	FJ	피지	Pacific/Fiji	-18.07051	178.51313	92043	Nasinu
 3685084	Duitama	Duitama	CO	콜롬비아	America/Bogota	5.8245	-73.03408	92040	Duitama
-1840982	Muan	Muan	KR	대한민국	Asia/Seoul	34.99014	126.47899	92009	Muan
+1840982	무안	Muan	KR	대한민국	Asia/Seoul	34.99014	126.47899	92009	무안|무안군|무안읍|Muan
 1813828	Danjiangkou	Danjiangkou	CN	중국	Asia/Shanghai	32.54278	111.50861	92008	Danjiangkou
 1265973	Kot Kapūra	Kot Kapūra	IN	인도	Asia/Kolkata	30.58061	74.82609	91979	Kot Kapūra|Kot Kapura
 3981984	Tepatitlán de Morelos	Tepatitlán de Morelos	MX	멕시코	America/Mexico_City	20.81692	-102.76347	91959	Tepatitlán de Morelos|Tepatitlan de Morelos
@@ -6544,14 +6544,14 @@
 1807687	Huaicheng	Huaicheng	CN	중국	Asia/Shanghai	23.91952	112.17629	89294	Huaicheng
 1256739	Shahdol	Shahdol	IN	인도	Asia/Kolkata	23.29356	81.3619	89289	Shahdol
 11184435	Shrirampur	Shrirampur	IN	인도	Asia/Kolkata	19.62201	74.65699	89282	Shrirampur
-1841775	Kwangyang	Kwangyang	KR	대한민국	Asia/Seoul	34.97528	127.58917	89281	Kwangyang
+1841775	광양읍	Kwangyang	KR	대한민국	Asia/Seoul	34.97528	127.58917	89281	광양읍|광양|Kwangyang
 143921	Alīgūdarz	Alīgūdarz	IR	이란	Asia/Tehran	33.404	49.69179	89268	Alīgūdarz|Aligudarz
 2039589	Ŭndŏk	Ŭndŏk	KP	조선민주주의인민공화국	Asia/Pyongyang	42.51878	130.33479	89244	Ŭndŏk|Undok
 2470384	Houmt Souk	Houmt Souk	TN	튀니지	Africa/Tunis	33.87576	10.85745	89228	Houmt Souk
 3720824	Miragoâne	Miragoâne	HT	아이티	America/Port-au-Prince	18.44599	-73.08957	89202	Miragoâne|Miragoane
 2920512	기센	Gießen	DE	독일	Europe/Berlin	50.58727	8.67554	89179	기센|Gießen|Giessen
 1693136	Polangui	Polangui	PH	필리핀	Asia/Manila	13.2923	123.4855	89176	Polangui
-1844174	Hongseong	Hongseong	KR	대한민국	Asia/Seoul	36.60164	126.66138	89174	Hongseong
+1844174	홍성	Hongseong	KR	대한민국	Asia/Seoul	36.60164	126.66138	89174	홍성|홍성군|홍성읍|Hongseong
 1264359	Mahobā	Mahobā	IN	인도	Asia/Kolkata	25.2905	79.87533	89170	Mahobā|Mahoba
 6534228	Guidonia Montecelio	Guidonia Montecelio	IT	이탈리아	Europe/Rome	41.99362	12.72238	89165	Guidonia Montecelio
 1800544	Micheng	Micheng	CN	중국	Asia/Shanghai	25.34294	100.48725	89144	Micheng
@@ -7002,7 +7002,7 @@
 12750521	Kisilevsk	Kisilevsk	RU	러시아	Asia/Novokuznetsk	53.99623	86.64847	83431	Kisilevsk
 2212771	Şabrātah	Şabrātah	LY	리비아	Africa/Tripoli	32.79335	12.48845	83398	Şabrātah|Sabratah
 1832830	양평	Yangpyeong	KR	대한민국	Asia/Seoul	37.48972	127.49056	83367	양평|Yangpyeong|Yangp'yŏng|Yangp'yong
-1912205	Ungsang	Ungsang	KR	대한민국	Asia/Seoul	35.40611	129.16861	83360	Ungsang
+1912205	웅상	Ungsang	KR	대한민국	Asia/Seoul	35.40611	129.16861	83360	웅상|웅상읍|Ungsang
 3459796	João Monlevade	João Monlevade	BR	브라질	America/Sao_Paulo	-19.81	-43.17361	83360	João Monlevade|Joao Monlevade
 354365	Kafr az Zayyāt	Kafr az Zayyāt	EG	이집트	Africa/Cairo	30.8248	30.81805	83348	Kafr az Zayyāt|Kafr az Zayyat
 6331909	존스크릭	Johns Creek	US	미국	America/New_York	34.02893	-84.19858	83335	존스크릭|Johns Creek
@@ -7086,7 +7086,7 @@
 1703051	Malapatan	Malapatan	PH	필리핀	Asia/Manila	5.96917	125.28944	82577	Malapatan
 3465090	Cruzeiro	Cruzeiro	BR	브라질	America/Sao_Paulo	-22.57316	-44.97108	82571	Cruzeiro
 12277235	Dali Old Town	Dali Old Town	CN	중국	Asia/Shanghai	25.68863	100.15894	82566	Dali Old Town
-1882056	Sinhyeon	Sinhyeon	KR	대한민국	Asia/Seoul	34.8825	128.62667	82560	Sinhyeon
+1882056	고현동	Sinhyeon	KR	대한민국	Asia/Seoul	34.8825	128.62667	82560	고현동|고현|신현|신현읍|Sinhyeon
 1789118	Xindian	Xindian	CN	중국	Asia/Shanghai	36.7975	118.29444	82555	Xindian
 3836992	San Martín	San Martín	AR	아르헨티나	America/Argentina/Mendoza	-33.08338	-68.47312	82549	San Martín|San Martin
 1269247	Jangipur	Jangipur	IN	인도	Asia/Kolkata	24.47001	88.07659	82548	Jangipur
@@ -7208,7 +7208,7 @@
 1850559	다테바야시 시	Tatebayashi	JP	일본	Asia/Tokyo	36.25	139.53333	81274	다테바야시 시|Tatebayashi
 207596	Mweka	Mweka	CD	콩고-킨샤사	Africa/Lubumbashi	-4.85187	21.5595	81267	Mweka
 3095321	코닌	Konin	PL	폴란드	Europe/Warsaw	52.22338	18.25121	81258	코닌|Konin
-1840379	Nangen	Nangen	KR	대한민국	Asia/Seoul	35.41	127.38583	81257	Nangen
+1840379	남원시	Nangen	KR	대한민국	Asia/Seoul	35.41	127.38583	81257	남원시|남원|Nangen
 1815617	Changning	Changning	CN	중국	Asia/Shanghai	28.57773	104.92087	81248	Changning
 13157141	Vijalpor	Vijalpor	IN	인도	Asia/Kolkata	20.92212	72.90945	81245	Vijalpor
 3169984	Pozzuoli	Pozzuoli	IT	이탈리아	Europe/Rome	40.84394	14.0952	81231	Pozzuoli
@@ -7234,7 +7234,7 @@
 466990	Yessentuki	Yessentuki	RU	러시아	Europe/Moscow	44.04826	42.85638	81015	Yessentuki
 2967849	비트리쉬르센	Vitry-sur-Seine	FR	프랑스	Europe/Paris	48.78716	2.40332	81001	비트리쉬르센|Vitry-sur-Seine
 4161580	라고	Largo	US	미국	America/New_York	27.90979	-82.78842	81000	라고|Largo
-1925936	Naesŏ	Naesŏ	KR	대한민국	Asia/Seoul	35.24972	128.52	80987	Naesŏ|Naeso
+1925936	내서	Naesŏ	KR	대한민국	Asia/Seoul	35.24972	128.52	80987	내서|내서읍|Naesŏ|Naeso
 358095	Diyarb Najm	Diyarb Najm	EG	이집트	Africa/Cairo	30.75438	31.44016	80954	Diyarb Najm
 1272733	Dholka	Dholka	IN	인도	Asia/Kolkata	22.72732	72.44128	80945	Dholka
 1811440	Feicheng	Feicheng	CN	중국	Asia/Shanghai	35.26056	117.9675	80929	Feicheng
@@ -8078,7 +8078,7 @@
 1691150	Sagay	Sagay	PH	필리핀	Asia/Manila	10.94472	123.42417	72153	Sagay
 293842	Kiryat Gat	Kiryat Gat	IL	이스라엘	Asia/Jerusalem	31.60998	34.76422	72140	Kiryat Gat
 6141190	사니아	Sarnia	CA	캐나다	America/Toronto	42.97866	-82.40407	72125	사니아|Sarnia
-1842754	Kyosai	Kyosai	KR	대한민국	Asia/Seoul	34.85028	128.58861	72124	Kyosai
+1842754	거제면	Kyosai	KR	대한민국	Asia/Seoul	34.85028	128.58861	72124	거제면|거제|Kyosai
 3091232	미스워비체	Mysłowice	PL	폴란드	Europe/Warsaw	50.20745	19.16668	72124	미스워비체|Mysłowice|Myslowice
 1259994	Payyanur	Payyanur	IN	인도	Asia/Kolkata	12.0935	75.20249	72111	Payyanur
 2111325	오타와라 시	Ōtawara	JP	일본	Asia/Tokyo	36.86667	140.03333	72087	오타와라 시|Ōtawara|Otawara
@@ -8260,7 +8260,7 @@
 1723481	Buenavista	Buenavista	PH	필리핀	Asia/Manila	8.97694	125.40889	70691	Buenavista
 360612	Al Qanāyāt	Al Qanāyāt	EG	이집트	Africa/Cairo	30.61927	31.46165	70687	Al Qanāyāt|Al Qanayat
 2426240	Pala	Pala	TD	차드	Africa/Ndjamena	9.3646	14.90725	70677	Pala
-1845020	Tongyeong	Tongyeong	KR	대한민국	Asia/Seoul	34.84957	128.42779	70641	Tongyeong
+1845020	통영시	Tongyeong	KR	대한민국	Asia/Seoul	34.84957	128.42779	70641	통영시|통영|Tongyeong
 1070661	Antanifotsy	Antanifotsy	MG	마다가스카르	Indian/Antananarivo	-19.65	47.31667	70626	Antanifotsy
 1277949	Badvel	Badvel	IN	인도	Asia/Kolkata	14.7451	79.06288	70626	Badvel
 2594078	Dialakorodji	Dialakorodji	ML	말리	Africa/Bamako	12.70354	-7.96463	70619	Dialakorodji
@@ -9008,7 +9008,7 @@
 2812482	바이마르	Weimar	DE	독일	Europe/Berlin	50.9803	11.32903	64727	바이마르|Weimar
 3470052	Bertioga	Bertioga	BR	브라질	America/Sao_Paulo	-23.85444	-46.13861	64723	Bertioga
 1201792	Habirbāri	Habirbāri	BD	방글라데시	Asia/Dhaka	24.31667	90.4	64720	Habirbāri|Habirbari
-1925943	Hwawŏn	Hwawŏn	KR	대한민국	Asia/Seoul	35.80167	128.50083	64718	Hwawŏn|Hwawon
+1925943	화원	Hwawŏn	KR	대한민국	Asia/Seoul	35.80167	128.50083	64718	화원|화원읍|Hwawŏn|Hwawon
 1811378	Fenggang	Fenggang	CN	중국	Asia/Shanghai	27.54566	116.21456	64715	Fenggang
 1466021	Vīrarāghavapuram	Vīrarāghavapuram	IN	인도	Asia/Kolkata	13.07306	80.10778	64698	Vīrarāghavapuram|Viraraghavapuram
 325103	Ahlat	Ahlat	TR	터키	Europe/Istanbul	38.7489	42.48007	64695	Ahlat
@@ -9246,10 +9246,10 @@
 3124794	Collado-Villalba	Collado-Villalba	ES	스페인	Europe/Madrid	40.63506	-4.00486	63074	Collado-Villalba
 1816256	Botou	Botou	CN	중국	Asia/Shanghai	38.07366	116.56667	63045	Botou
 1697023	Orion	Orion	PH	필리핀	Asia/Manila	14.62056	120.58167	63044	Orion
-6573901	Uiwang	Uiwang	KR	대한민국	Asia/Seoul	37.36528	126.94778	63040	Uiwang
+6573901	의왕시	Uiwang	KR	대한민국	Asia/Seoul	37.36528	126.94778	63040	의왕시|의왕|Uiwang
 663118	바슬루이	Vaslui	RO	루마니아	Europe/Bucharest	46.63333	27.73333	63035	바슬루이|Vaslui
 4150066	Carol City	Carol City	US	미국	America/New_York	25.94065	-80.2456	63031	Carol City
-1896953	Pubal	Pubal	KR	대한민국	Asia/Seoul	37.29167	127.50778	63026	Pubal
+1896953	부발	Pubal	KR	대한민국	Asia/Seoul	37.29167	127.50778	63026	부발|부발읍|Pubal
 2293260	Agnibilékrou	Agnibilékrou	CI	코트디부아르	Africa/Abidjan	7.13113	-3.20415	63015	Agnibilékrou|Agnibilekrou
 1280703	Liuku	Liuku	CN	중국	Asia/Shanghai	25.8505	98.85567	63013	Liuku
 3882434	Los Andes	Los Andes	CL	칠레	America/Santiago	-32.83369	-70.59827	63009	Los Andes
@@ -9321,7 +9321,7 @@
 1798733	Pingnan	Pingnan	CN	중국	Asia/Shanghai	23.5418	110.38929	62483	Pingnan
 2657697	Acton	Acton	GB	영국	Europe/London	51.50901	-0.2762	62480	Acton
 1168166	Phalia	Phalia	PK	파키스탄	Asia/Karachi	32.43104	73.579	62453	Phalia
-1840179	Kosong	Kosong	KR	대한민국	Asia/Seoul	38.37881	128.4676	62446	Kosong
+1840179	간성	Kosong	KR	대한민국	Asia/Seoul	38.37881	128.4676	62446	간성|간성읍|고성|고성군|Kosong
 2397169	Ntoum	Ntoum	GA	가봉	Africa/Libreville	0.39051	9.76096	62445	Ntoum
 2111018	시로이 시	Shiroi	JP	일본	Asia/Tokyo	35.8	140.06667	62441	시로이 시|Shiroi
 4166232	노스마이애미	North Miami	US	미국	America/New_York	25.89009	-80.18671	62435	노스마이애미|North Miami
@@ -9568,7 +9568,7 @@
 1764375	Kampong Sidam	Kampong Sidam	MY	말레이시아	Asia/Kuala_Lumpur	5.53333	100.56667	60983	Kampong Sidam
 3121145	Granollers	Granollers	ES	스페인	Europe/Madrid	41.60797	2.28773	60981	Granollers
 3177219	Fano	Fano	IT	이탈리아	Europe/Rome	43.84052	13.01665	60978	Fano
-1846095	Chinch'ŏn	Chinch'ŏn	KR	대한민국	Asia/Seoul	36.85667	127.44333	60964	Chinch'ŏn|Chinch'on
+1846095	진천	Chinch'ŏn	KR	대한민국	Asia/Seoul	36.85667	127.44333	60964	진천|진천군|진천읍|Chinch'ŏn|Chinch'on
 1254420	Tiptūr	Tiptūr	IN	인도	Asia/Kolkata	13.2563	76.47768	60957	Tiptūr|Tiptur
 1257800	Sahaswān	Sahaswān	IN	인도	Asia/Kolkata	28.07227	78.75082	60953	Sahaswān|Sahaswan
 1252956	Wanparti	Wanparti	IN	인도	Asia/Kolkata	16.36738	78.06889	60949	Wanparti
@@ -9777,7 +9777,7 @@
 5800420	레이크우드	Lakewood	US	미국	America/Los_Angeles	47.17176	-122.51846	59829	레이크우드|Lakewood
 1728584	Balagtas	Balagtas	PH	필리핀	Asia/Manila	14.81667	120.86667	59826	Balagtas
 2945358	브란덴부르크안데어하펠	Brandenburg an der Havel	DE	독일	Europe/Berlin	52.41667	12.55	59826	브란덴부르크안데어하펠|Brandenburg an der Havel
-1838508	Buyeo	Buyeo	KR	대한민국	Asia/Seoul	36.27472	126.90906	59823	Buyeo
+1838508	부여	Buyeo	KR	대한민국	Asia/Seoul	36.27472	126.90906	59823	부여|부여군|부여읍|Buyeo
 1263427	Masaurhi Buzurg	Masaurhi Buzurg	IN	인도	Asia/Kolkata	25.35417	85.03195	59803	Masaurhi Buzurg
 1466012	Nerkunram	Nerkunram	IN	인도	Asia/Kolkata	13.06194	80.20944	59790	Nerkunram
 6822194	Kosai	Kosai	JP	일본	Asia/Tokyo	34.70053	137.52253	59770	Kosai
@@ -10282,7 +10282,7 @@
 1176233	Jamrud	Jamrud	PK	파키스탄	Asia/Karachi	34.00152	71.38007	56642	Jamrud
 3453546	Pirapora	Pirapora	BR	브라질	America/Sao_Paulo	-17.345	-44.94194	56640	Pirapora
 1813775	Daokou	Daokou	CN	중국	Asia/Shanghai	35.56895	114.51593	56637	Daokou
-1839873	Okcheon	Okcheon	KR	대한민국	Asia/Seoul	36.3012	127.568	56634	Okcheon
+1839873	옥천	Okcheon	KR	대한민국	Asia/Seoul	36.3012	127.568	56634	옥천|옥천군|옥천읍|Okcheon
 1254345	Tirūrangādi	Tirūrangādi	IN	인도	Asia/Kolkata	11.04316	75.92337	56632	Tirūrangādi|Tirurangadi
 1786867	Yashan	Yashan	CN	중국	Asia/Shanghai	22.1975	109.94194	56629	Yashan
 2783476	월뤼브생랑베르	Woluwe-Saint-Lambert	BE	벨기에	Europe/Brussels	50.84389	4.42912	56584	월뤼브생랑베르|Woluwe-Saint-Lambert
@@ -10388,7 +10388,7 @@
 2787889	루셀라레	Roeselare	BE	벨기에	Europe/Brussels	50.94653	3.12269	56016	루셀라레|Roeselare
 3441702	멜로	Melo	UY	우루과이	America/Montevideo	-32.3682	-54.16409	56013	멜로|Melo
 6232008	Papatoetoe	Papatoetoe	NZ	뉴질랜드	Pacific/Auckland	-36.9682	174.84019	56010	Papatoetoe
-1832617	Eisen	Eisen	KR	대한민국	Asia/Seoul	35.9675	128.93083	56006	Eisen
+1832617	영천시	Eisen	KR	대한민국	Asia/Seoul	35.9675	128.93083	56006	영천시|영천|Eisen
 295277	에일라트	Eilat	IL	이스라엘	Asia/Jerusalem	29.55805	34.94821	56004	에일라트|Eilat
 194160	Kapenguria	Kapenguria	KE	케냐	Africa/Nairobi	1.23889	35.11194	56000	Kapenguria
 340008	Dangila	Dangila	ET	에티오피아	Africa/Addis_Ababa	11.26667	36.83333	56000	Dangila
@@ -10489,7 +10489,7 @@
 2485582	Oued Rhiou	Oued Rhiou	DZ	알제리	Africa/Algiers	35.96124	0.91896	55430	Oued Rhiou
 1818051	Anjiang	Anjiang	CN	중국	Asia/Shanghai	27.31944	110.10306	55421	Anjiang
 3573738	San Fernando	San Fernando	TT	트리니다드 토바고	America/Port_of_Spain	10.27969	-61.46835	55419	San Fernando
-1843082	Gapyeong	Gapyeong	KR	대한민국	Asia/Seoul	37.83101	127.51059	55415	Gapyeong
+1843082	가평	Gapyeong	KR	대한민국	Asia/Seoul	37.83101	127.51059	55415	가평|가평군|가평읍|Gapyeong
 2033667	Xinqing	Xinqing	CN	중국	Asia/Shanghai	48.28701	129.52337	55415	Xinqing
 2468106	Ksar Hellal	Ksar Hellal	TN	튀니지	Africa/Tunis	35.64773	10.89046	55415	Ksar Hellal
 5381110	Paramount	Paramount	US	미국	America/Los_Angeles	33.88946	-118.15979	55412	Paramount
@@ -10585,7 +10585,7 @@
 12277994	Liguo	Liguo	CN	중국	Asia/Shanghai	34.55287	117.33296	54960	Liguo
 2036734	Huangnihe	Huangnihe	CN	중국	Asia/Shanghai	43.55833	128.02389	54959	Huangnihe
 943960	Viljoenskroon	Viljoenskroon	ZA	남아프리카	Africa/Johannesburg	-27.20841	26.94855	54955	Viljoenskroon
-1833332	Tallang-dong	Tallang-dong	KR	대한민국	Asia/Seoul	33.49028	126.47528	54954	Tallang-dong
+1833332	노형동	Tallang-dong	KR	대한민국	Asia/Seoul	33.49028	126.47528	54954	노형동|노형|Tallang-dong
 6138501	Saint-Jérôme	Saint-Jérôme	CA	캐나다	America/Toronto	45.78036	-74.00365	54948	Saint-Jérôme|Saint-Jerome
 4845419	West Haven	West Haven	US	미국	America/New_York	41.27065	-72.94705	54927	West Haven
 5388867	Rosemead	Rosemead	US	미국	America/Los_Angeles	34.08057	-118.07285	54908	Rosemead
@@ -10912,7 +10912,7 @@
 7281987	Novena	Novena	SG	싱가포르	Asia/Singapore	1.31697	103.8438	53160	Novena
 3080526	Zawiercie	Zawiercie	PL	폴란드	Europe/Warsaw	50.48766	19.41679	53159	Zawiercie
 172946	Ar Rastan	Ar Rastan	SY	시리아	Asia/Damascus	34.92667	36.73241	53152	Ar Rastan
-6395804	Sinan	Sinan	KR	대한민국	Asia/Seoul	34.8262	126.10863	53150	Sinan
+6395804	신안	Sinan	KR	대한민국	Asia/Seoul	34.8262	126.10863	53150	신안|신안군|Sinan
 2525628	Bagheria	Bagheria	IT	이탈리아	Europe/Rome	38.07892	13.51237	53149	Bagheria
 1253182	Vikārābād	Vikārābād	IN	인도	Asia/Kolkata	17.3381	77.90441	53143	Vikārābād|Vikarabad
 2111749	Naka	Naka	JP	일본	Asia/Tokyo	36.05	140.16667	53137	Naka
@@ -12719,7 +12719,7 @@
 3401283	Currais Novos	Currais Novos	BR	브라질	America/Fortaleza	-6.26083	-36.51778	44905	Currais Novos
 2404433	Port Loko	Port Loko	SL	시에라리온	Africa/Freetown	8.76609	-12.78696	44900	Port Loko
 3868633	Vallenar	Vallenar	CL	칠레	America/Santiago	-28.57617	-70.75938	44895	Vallenar
-1842939	Kimje	Kimje	KR	대한민국	Asia/Seoul	35.80167	126.88889	44894	Kimje
+1842939	김제시	Kimje	KR	대한민국	Asia/Seoul	35.80167	126.88889	44894	김제시|김제|Kimje
 6686970	Āz̄arshahr	Āz̄arshahr	IR	이란	Asia/Tehran	37.759	45.9783	44887	Āz̄arshahr|Azarshahr
 324106	Aliağa	Aliağa	TR	터키	Europe/Istanbul	38.79975	26.97203	44883	Aliağa|Aliaga
 1697046	Orani	Orani	PH	필리핀	Asia/Manila	14.8006	120.5371	44877	Orani
@@ -12826,7 +12826,7 @@
 3455141	Paraíba do Sul	Paraíba do Sul	BR	브라질	America/Sao_Paulo	-22.15847	-43.29321	44467	Paraíba do Sul|Paraiba do Sul
 733905	Véroia	Véroia	GR	그리스	Europe/Athens	40.52437	22.20242	44464	Véroia|Veroia
 8299576	Bridgewater	Bridgewater	US	미국	America/New_York	40.60079	-74.64815	44464	Bridgewater
-1842800	Koesan	Koesan	KR	대한민국	Asia/Seoul	36.81083	127.79472	44461	Koesan
+1842800	괴산	Koesan	KR	대한민국	Asia/Seoul	36.81083	127.79472	44461	괴산|괴산군|괴산읍|Koesan
 321191	Beyşehir	Beyşehir	TR	터키	Europe/Istanbul	37.67735	31.72458	44460	Beyşehir|Beysehir
 1263148	Memāri	Memāri	IN	인도	Asia/Kolkata	23.17647	88.09749	44448	Memāri|Memari
 9253107	Dêrelûk Devera Nihêliya	Dêrelûk Devera Nihêliya	IQ	이라크	Asia/Baghdad	37.05598	43.65188	44448	Dêrelûk Devera Nihêliya|Dereluk Devera Niheliya
@@ -13056,7 +13056,7 @@
 1607978	Pattani	Pattani	TH	태국	Asia/Bangkok	6.86814	101.25009	43690	Pattani
 3449519	Santo Antônio de Pádua	Santo Antônio de Pádua	BR	브라질	America/Sao_Paulo	-21.53944	-42.18028	43686	Santo Antônio de Pádua|Santo Antonio de Padua
 3467877	Campina Grande do Sul	Campina Grande do Sul	BR	브라질	America/Sao_Paulo	-25.30556	-49.05528	43685	Campina Grande do Sul
-1832566	Yeongdong	Yeongdong	KR	대한민국	Asia/Seoul	36.175	127.77639	43680	Yeongdong
+1832566	영동	Yeongdong	KR	대한민국	Asia/Seoul	36.175	127.77639	43680	영동|영동군|영동읍|Yeongdong
 2653232	Cheshunt	Cheshunt	GB	영국	Europe/London	51.7002	-0.03026	43680	Cheshunt
 12489815	Shihao	Shihao	CN	중국	Asia/Shanghai	28.54082	106.68069	43680	Shihao
 2656915	Ashton-under-Lyne	Ashton-under-Lyne	GB	영국	Europe/London	53.48876	-2.0989	43675	Ashton-under-Lyne
@@ -13180,7 +13180,7 @@
 282457	Qalqīlyah	Qalqīlyah	PS	팔레스타인	Asia/Hebron	32.18966	34.97063	43212	Qalqīlyah|Qalqilyah
 12450864	Kuiya	Kuiya	CN	중국	Asia/Shanghai	37.29601	79.63575	43212	Kuiya
 4889553	디캘브	DeKalb	US	미국	America/Chicago	41.92947	-88.75036	43211	디캘브|DeKalb
-1840862	Munsan	Munsan	KR	대한민국	Asia/Seoul	37.85944	126.785	43208	Munsan
+1840862	문산	Munsan	KR	대한민국	Asia/Seoul	37.85944	126.785	43208	문산|문산읍|Munsan
 13353575	Choornikkara	Choornikkara	IN	인도	Asia/Kolkata	10.08788	76.3411	43207	Choornikkara
 2522437	Adeje	Adeje	ES	스페인	Atlantic/Canary	28.12271	-16.726	43204	Adeje
 8740356	Bhanga	Bhanga	BD	방글라데시	Asia/Dhaka	23.39194	89.98389	43202	Bhanga
@@ -13462,7 +13462,7 @@
 1268823	Jora	Jora	IN	인도	Asia/Kolkata	26.34209	77.8092	42153	Jora
 3893865	콩콘	Concón	CL	칠레	America/Santiago	-32.92203	-71.51619	42152	콩콘|Concón|Concon
 3815392	Zacatelco	Zacatelco	MX	멕시코	America/Mexico_City	19.21583	-98.23972	42150	Zacatelco
-1838069	Samcheok	Samcheok	KR	대한민국	Asia/Seoul	37.44056	129.17083	42145	Samcheok|Santyoku
+1838069	삼척시	Samcheok	KR	대한민국	Asia/Seoul	37.44056	129.17083	42145	삼척시|삼척|Samcheok|Santyoku
 3599069	Cantel	Cantel	GT	과테말라	America/Guatemala	14.81154	-91.45536	42142	Cantel
 2471637	Dar Chabanne	Dar Chabanne	TN	튀니지	Africa/Tunis	36.46798	10.75167	42140	Dar Chabanne
 5099967	Kearny	Kearny	US	미국	America/New_York	40.76843	-74.14542	42137	Kearny
@@ -13972,7 +13972,7 @@
 1670264	Buzi	Buzi	TW	대만	Asia/Taipei	24.21013	120.5725	40467	Buzi
 581313	압셰론스크	Apsheronsk	RU	러시아	Europe/Moscow	44.4599	39.73005	40451	압셰론스크|Apsheronsk
 1268376	Kallakkurichchi	Kallakkurichchi	IN	인도	Asia/Kolkata	11.7404	78.959	40449	Kallakkurichchi
-1846852	Ara-dong	Ara-dong	KR	대한민국	Asia/Seoul	33.46889	126.5275	40448	Ara-dong
+1846852	아라동	Ara-dong	KR	대한민국	Asia/Seoul	33.46889	126.5275	40448	아라동|아라|Ara-dong
 4889229	Crystal Lake	Crystal Lake	US	미국	America/Chicago	42.24113	-88.3162	40448	Crystal Lake
 13353568	Kulathummal	Kulathummal	IN	인도	Asia/Kolkata	8.5073	77.08145	40448	Kulathummal
 1860214	Kanegusuku	Kanegusuku	JP	일본	Asia/Tokyo	26.19698	127.72591	40440	Kanegusuku
@@ -15067,7 +15067,7 @@
 1276346	Bhadgaon	Bhadgaon	IN	인도	Asia/Kolkata	20.66905	75.22937	37214	Bhadgaon
 3026141	샤텔로	Châtellerault	FR	프랑스	Europe/Paris	46.81705	0.54518	37210	샤텔로|Châtellerault|Chatellerault
 4882920	Addison	Addison	US	미국	America/Chicago	41.9317	-87.98896	37208	Addison
-1844954	Jungpyong	Jungpyong	KR	대한민국	Asia/Seoul	36.78472	127.58194	37207	Jungpyong
+1844954	증평	Jungpyong	KR	대한민국	Asia/Seoul	36.78472	127.58194	37207	증평|증평군|증평읍|Jungpyong
 3988050	Salvatierra	Salvatierra	MX	멕시코	America/Mexico_City	20.21615	-100.88208	37203	Salvatierra
 226600	Rukungiri	Rukungiri	UG	우간다	Africa/Kampala	-0.84111	29.94194	37200	Rukungiri
 3736812	Presidente Figueiredo	Presidente Figueiredo	BR	브라질	America/Manaus	-2.03444	-60.025	37193	Presidente Figueiredo
@@ -18407,7 +18407,7 @@
 1792557	Tongxi	Tongxi	CN	중국	Asia/Shanghai	30.00047	106.13043	29699	Tongxi
 104716	Laylá	Laylá	SA	사우디아라비아	Asia/Riyadh	22.29206	46.72376	29698	Laylá|Layla
 1942254	Yantai	Yantai	CN	중국	Asia/Shanghai	30.1467	107.3196	29695	Yantai
-1833514	Waegwan	Waegwan	KR	대한민국	Asia/Seoul	35.99251	128.39785	29691	Waegwan
+1833514	왜관	Waegwan	KR	대한민국	Asia/Seoul	35.99251	128.39785	29691	왜관|왜관읍|Waegwan
 3407687	Anajás	Anajás	BR	브라질	America/Belem	-0.98667	-49.94	29688	Anajás|Anajas
 1037792	Micolene	Micolene	MZ	모잠비크	Africa/Maputo	-16.73333	39.23333	29686	Micolene
 421930	Vyanda	Vyanda	BI	부룬디	Africa/Bujumbura	-4.1024	29.606	29685	Vyanda
@@ -18663,7 +18663,7 @@
 8604682	Johnston	Johnston	US	미국	America/New_York	41.82186	-71.50675	29247	Johnston
 2654252	Burntwood	Burntwood	GB	영국	Europe/London	52.68075	-1.92759	29244	Burntwood
 1269862	Husainābād	Husainābād	IN	인도	Asia/Kolkata	24.52849	84	29241	Husainābād|Husainabad
-1836208	Seonghwan	Seonghwan	KR	대한민국	Asia/Seoul	36.91556	127.13139	29239	Seonghwan
+1836208	성환	Seonghwan	KR	대한민국	Asia/Seoul	36.91556	127.13139	29239	성환|성환읍|Seonghwan
 2265447	Olhão	Olhão	PT	포르투갈	Europe/Lisbon	37.0286	-7.8411	29239	Olhão|Olhao
 2976984	생세바스티앙쉬르루아르	Saint-Sébastien-sur-Loire	FR	프랑스	Europe/Paris	47.20768	-1.50332	29238	생세바스티앙쉬르루아르|Saint-Sébastien-sur-Loire|Saint-Sebastien-sur-Loire
 3589101	Santiago Sacatepéquez	Santiago Sacatepéquez	GT	과테말라	America/Guatemala	14.6351	-90.67654	29238	Santiago Sacatepéquez|Santiago Sacatepequez
@@ -19818,7 +19818,7 @@
 1645559	Demak	Demak	ID	인도네시아	Asia/Jakarta	-6.8909	110.6396	27251	Demak
 667526	Sebeş	Sebeş	RO	루마니아	Europe/Bucharest	45.95646	23.571	27246	Sebeş|Sebes
 11502176	Adichānallūr	Adichānallūr	IN	인도	Asia/Kolkata	8.88049	76.71558	27240	Adichānallūr|Adichanallur
-1844308	Hayang	Hayang	KR	대한민국	Asia/Seoul	35.91333	128.82	27236	Hayang
+1844308	하양	Hayang	KR	대한민국	Asia/Seoul	35.91333	128.82	27236	하양|하양읍|Hayang
 2467898	Grombalia	Grombalia	TN	튀니지	Africa/Tunis	36.59894	10.50032	27236	Grombalia
 3201984	도보이	Doboj	BA	보스니아 헤르체고비나	Europe/Sarajevo	44.73179	18.08698	27235	도보이|Doboj
 2075265	Busselton	Busselton	AU	오스트레일리아	Australia/Perth	-33.65249	115.3455	27233	Busselton
@@ -20145,7 +20145,7 @@
 10837461	Bela	Bela	IN	인도	Asia/Kolkata	25.55707	84.43078	26707	Bela
 3173153	Monfalcone	Monfalcone	IT	이탈리아	Europe/Rome	45.80463	13.53292	26706	Monfalcone
 11501670	Krishnāpuram	Krishnāpuram	IN	인도	Asia/Kolkata	9.15212	76.52338	26705	Krishnāpuram|Krishnapuram
-1842518	Goseong	Goseong	KR	대한민국	Asia/Seoul	34.97631	128.32361	26704	Goseong
+1842518	고성	Goseong	KR	대한민국	Asia/Seoul	34.97631	128.32361	26704	고성|고성군|고성읍|Goseong
 3925227	Brasiléia	Brasiléia	BR	브라질	America/Rio_Branco	-11.01611	-68.74806	26702	Brasiléia|Brasileia
 146412	키레니아	Kyrenia	CY	키프로스	Asia/Famagusta	35.33634	33.31729	26701	키레니아|Kyrenia
 1175296	Kalat	Kalat	PK	파키스탄	Asia/Karachi	29.02663	66.59361	26701	Kalat
@@ -20285,7 +20285,7 @@
 5381002	패러다이스	Paradise	US	미국	America/Los_Angeles	39.75961	-121.62192	26476	패러다이스|Paradise
 5068725	Fremont	Fremont	US	미국	America/Chicago	41.43333	-96.49808	26474	Fremont
 5138539	Smithtown	Smithtown	US	미국	America/New_York	40.85593	-73.20067	26470	Smithtown
-1846355	Changsu	Changsu	KR	대한민국	Asia/Seoul	35.64842	127.51523	26463	Changsu
+1846355	장수	Changsu	KR	대한민국	Asia/Seoul	35.64842	127.51523	26463	장수|장수군|장수읍|Changsu
 4440559	Pearl	Pearl	US	미국	America/Chicago	32.27459	-90.13203	26462	Pearl
 3038789	아브빌	Abbeville	FR	프랑스	Europe/Paris	50.10521	1.83547	26461	아브빌|Abbeville
 1814430	Dafengdong	Dafengdong	CN	중국	Asia/Shanghai	26.71194	107.81139	26460	Dafengdong
@@ -21117,7 +21117,7 @@
 2806919	Wolfen	Wolfen	DE	독일	Europe/Berlin	51.66122	12.26873	25251	Wolfen
 1264643	Machhlīshahr	Machhlīshahr	IN	인도	Asia/Kolkata	25.68564	82.41106	25247	Machhlīshahr|Machhlishahr
 6316765	Cândido Sales	Cândido Sales	BR	브라질	America/Bahia	-15.505	-41.23917	25247	Cândido Sales|Candido Sales
-1842153	Kinzan	Kinzan	KR	대한민국	Asia/Seoul	36.10306	127.48889	25243	Kinzan
+1842153	금산	Kinzan	KR	대한민국	Asia/Seoul	36.10306	127.48889	25243	금산|금산군|금산읍|Kinzan
 4956335	Yarmouth	Yarmouth	US	미국	America/New_York	41.70567	-70.22863	25243	Yarmouth
 281715	Surif City	Surif City	PS	팔레스타인	Asia/Hebron	31.65078	35.06439	25242	Surif City
 12746532	Choi Wan Estate (I & II)	Choi Wan Estate (I & II)	HK	홍콩	Asia/Hong_Kong	22.33337	114.21331	25241	Choi Wan Estate (I & II)
@@ -21280,7 +21280,7 @@
 297917	Yahyalı	Yahyalı	TR	터키	Europe/Istanbul	38.10228	35.35704	25019	Yahyalı|Yahyali
 1013550	Christiana	Christiana	ZA	남아프리카	Africa/Johannesburg	-27.91402	25.16111	25019	Christiana
 3456324	Nepomuceno	Nepomuceno	BR	브라질	America/Sao_Paulo	-21.23342	-45.23488	25018	Nepomuceno
-1886598	Yŏnmu	Yŏnmu	KR	대한민국	Asia/Seoul	36.12944	127.1	25015	Yŏnmu|Yonmu
+1886598	연무	Yŏnmu	KR	대한민국	Asia/Seoul	36.12944	127.1	25015	연무|연무읍|Yŏnmu|Yonmu
 1608033	Pak Phanang	Pak Phanang	TH	태국	Asia/Bangkok	8.35109	100.20195	25014	Pak Phanang
 2973745	쉬시앙브리	Sucy-en-Brie	FR	프랑스	Europe/Paris	48.76872	2.53474	25014	쉬시앙브리|Sucy-en-Brie
 1253278	Velur	Velur	IN	인도	Asia/Kolkata	11.10825	78.00113	25012	Velur
@@ -22329,7 +22329,7 @@
 154097	Mgandu	Mgandu	TZ	탄자니아	Africa/Dar_es_Salaam	-5.95	34.13333	23718	Mgandu
 2443623	Guidan Roumdji	Guidan Roumdji	NE	니제르	Africa/Niamey	13.6576	6.69567	23718	Guidan Roumdji
 1253073	Vypīn	Vypīn	IN	인도	Asia/Kolkata	9.96667	76.25	23717	Vypīn|Vypin
-1847050	Gaigeturi	Gaigeturi	KR	대한민국	Asia/Seoul	33.46444	126.31833	23717	Gaigeturi
+1847050	애월	Gaigeturi	KR	대한민국	Asia/Seoul	33.46444	126.31833	23717	애월|애월읍|Gaigeturi
 4355355	Ft. Washington	Ft. Washington	US	미국	America/New_York	38.70734	-77.02303	23717	Ft. Washington|Fort Washington
 609404	Khromtau	Khromtau	KZ	카자흐스탄	Asia/Aqtobe	50.25161	58.43574	23715	Khromtau
 3406954	Aurora	Aurora	BR	브라질	America/Fortaleza	-6.9425	-38.9675	23714	Aurora
@@ -22429,7 +22429,7 @@
 1527260	Tash-Kumyr	Tash-Kumyr	KG	키르기스스탄	Asia/Bishkek	41.34612	72.21707	23594	Tash-Kumyr
 2789471	Oupeye	Oupeye	BE	벨기에	Europe/Brussels	50.71184	5.6468	23594	Oupeye
 8428283	Shoham	Shoham	IL	이스라엘	Asia/Jerusalem	31.9987	34.94624	23592	Shoham
-1840413	Namsa	Namsa	KR	대한민국	Asia/Seoul	35.93333	127.05	23587	Namsa
+1840413	춘포	Namsa	KR	대한민국	Asia/Seoul	35.93333	127.05	23587	춘포|춘포면|Namsa
 2250677	Kayar	Kayar	SN	세네갈	Africa/Dakar	14.91893	-17.11978	23585	Kayar
 1265734	쿨감 테실	Kulgam	IN	인도	Asia/Kolkata	33.64456	75.01923	23584	쿨감 테실|Kulgam
 1623223	Trucuk	Trucuk	ID	인도네시아	Asia/Jakarta	-7.71833	110.65889	23584	Trucuk
@@ -22816,7 +22816,7 @@
 3451399	Ribas do Rio Pardo	Ribas do Rio Pardo	BR	브라질	America/Campo_Grande	-20.44306	-53.75917	23150	Ribas do Rio Pardo
 4685892	Denison	Denison	US	미국	America/Chicago	33.75566	-96.53666	23150	Denison
 8858103	Jesús del Monte	Jesús del Monte	MX	멕시코	America/Mexico_City	19.375	-99.29444	23150	Jesús del Monte|Jesus del Monte
-1835096	Taesal-li	Taesal-li	KR	대한민국	Asia/Seoul	36.9714	126.4542	23149	Taesal-li
+1835096	대산	Taesal-li	KR	대한민국	Asia/Seoul	36.9714	126.4542	23149	대산|대산읍|대산리|Taesal-li
 3272941	Riedstadt	Riedstadt	DE	독일	Europe/Berlin	49.83411	8.49621	23146	Riedstadt
 1286591	Waw	Waw	MM	미얀마	Asia/Yangon	17.47702	96.67828	23143	Waw
 1256828	선다	Seondha	IN	인도	Asia/Kolkata	26.15422	78.7812	23140	선다|Seondha
@@ -23549,7 +23549,7 @@
 2738214	Lordelo do Ouro	Lordelo do Ouro	PT	포르투갈	Europe/Lisbon	41.15059	-8.64845	22270	Lordelo do Ouro
 294608	Kafr Mandā	Kafr Mandā	IL	이스라엘	Asia/Jerusalem	32.81095	35.26071	22268	Kafr Mandā|Kafr Manda
 3531321	Cerro Azul	Cerro Azul	MX	멕시코	America/Mexico_City	21.192	-97.74088	22268	Cerro Azul
-1838722	Buan	Buan	KR	대한민국	Asia/Seoul	35.72806	126.73194	22267	Buan
+1838722	부안	Buan	KR	대한민국	Asia/Seoul	35.72806	126.73194	22267	부안|부안군|부안읍|Buan
 217389	Demba	Demba	CD	콩고-킨샤사	Africa/Lubumbashi	-5.49573	22.26962	22263	Demba
 1176889	Hingorja	Hingorja	PK	파키스탄	Asia/Karachi	27.21088	68.41598	22263	Hingorja
 2941570	Büren	Büren	DE	독일	Europe/Berlin	51.55109	8.55956	22263	Büren|Bueren
@@ -24940,7 +24940,7 @@
 486071	Surovikino	Surovikino	RU	러시아	Europe/Volgograd	48.60974	42.8569	20677	Surovikino
 6176421	Wasaga Beach	Wasaga Beach	CA	캐나다	America/Toronto	44.5168	-80.01637	20675	Wasaga Beach
 3595783	Esquipulas	Esquipulas	GT	과테말라	America/Guatemala	14.56571	-89.35166	20674	Esquipulas
-1835967	Jenzan	Jenzan	KR	대한민국	Asia/Seoul	36.24083	128.2975	20673	Jenzan
+1835967	선산	Jenzan	KR	대한민국	Asia/Seoul	36.24083	128.2975	20673	선산|선산읍|Jenzan
 3404355	Cachoeirinha	Cachoeirinha	BR	브라질	America/Recife	-8.48639	-36.23306	20673	Cachoeirinha
 1791036	Wuqiao	Wuqiao	CN	중국	Asia/Shanghai	30.77967	108.45506	20672	Wuqiao
 2387546	Bozoum	Bozoum	CF	중앙 아프리카 공화국	Africa/Bangui	6.31933	16.37992	20665	Bozoum
@@ -30277,7 +30277,7 @@
 2098869	Bulolo	Bulolo	PG	파푸아뉴기니	Pacific/Port_Moresby	-7.2036	146.64014	16042	Bulolo
 8312260	Hakurōmachi	Hakurōmachi	JP	일본	Asia/Tokyo	40.52352	141.30613	16042	Hakurōmachi|Hakuromachi
 3472831	Agudo	Agudo	BR	브라질	America/Sao_Paulo	-29.64528	-53.24	16041	Agudo
-6198579	Ora-dong	Ora-dong	KR	대한민국	Asia/Seoul	33.48194	126.50639	16037	Ora-dong
+6198579	오라동	Ora-dong	KR	대한민국	Asia/Seoul	33.48194	126.50639	16037	오라동|오라|Ora-dong
 2221394	Tonga	Tonga	CM	카메룬	Africa/Douala	4.96667	10.7	16036	Tonga
 8991407	Đinh Văn	Đinh Văn	VN	베트남	Asia/Ho_Chi_Minh	11.78624	108.24282	16036	Đinh Văn|GJinh Van
 1587026	Ea Pốc	Ea Pốc	VN	베트남	Asia/Ho_Chi_Minh	12.77795	108.07114	16033	Ea Pốc|Ea Poc

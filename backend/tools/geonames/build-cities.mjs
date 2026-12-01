@@ -22,10 +22,13 @@
  *   예) 서울특별시·서울 -> 서울
  * 흔히 부르는 이름(isColloquial, 예: 나트랑)은 검색에만 쓰고 보여 줄 이름으로는 고르지 않는다
  * 넣지 않는 것: 옛 이름(isHistoric), 도시 안의 구역·사라진 곳(PPLX·PPLH·PPLQ·PPLW), 시간대 없는 곳
+ * 국내 보충 이름(같은 폴더 kr-names.tsv, 12/01 A 요청): 한국어 이름이 없거나 한자로 골라진 국내 도시는
+ *   그 파일의 이름을 보여 줄 이름으로 쓰고, 이름·별칭을 검색용 이름 맨 앞에 더한다
  */
-import { createReadStream, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 
 const [srcDir, outFile] = process.argv.slice(2);
 if (!srcDir || !outFile) {
@@ -50,6 +53,15 @@ async function eachLine(file, onLine) {
     if (line && !line.startsWith('#')) onLine(line.split('\t'));
   }
 }
+
+// 0) 국내 보충 이름: GeoNames ID -> { name, aliases }
+const krNames = new Map();
+for (const line of readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'kr-names.tsv'), 'utf8').split(/\r?\n/)) {
+  if (!line.trim() || line.startsWith('#')) continue;
+  const [id, name, aliases = ''] = line.split('\t');
+  krNames.set(id, { name: clean(name), aliases: aliases.split('|').map(clean).filter(Boolean) });
+}
+console.log(`국내 보충 이름 ${krNames.size}곳`);
 
 // 1) 국가: 국가 코드·영어 이름·국가 GeoNames ID
 const countries = new Map(); // 국가 코드 -> { nameEn, geonameId }
@@ -112,11 +124,12 @@ const rows = [...cities.values()]
   .sort((a, b) => b.population - a.population || Number(a.id) - Number(b.id))
   .map((city) => {
     const nameEn = city.en.find((n) => n.preferred)?.name ?? city.name;
-    const nameKo = pick(city.ko) ?? nameEn;
+    const kr = krNames.get(city.id);
+    const nameKo = kr?.name ?? pick(city.ko) ?? nameEn;
     const country = countries.get(city.countryCode);
     const countryName = pick(countryKo.get(city.countryCode) ?? []) ?? country.nameEn;
-    const aliases = [...new Set([...city.ko.map((n) => n.name), nameEn, city.name, city.ascii].filter(Boolean))]
-      .filter((n) => [...n].length <= 200);
+    const names = [...(kr ? [kr.name, ...kr.aliases] : []), ...city.ko.map((n) => n.name), nameEn, city.name, city.ascii];
+    const aliases = [...new Set(names.filter(Boolean))].filter((n) => [...n].length <= 200);
     return [city.id, cut(nameKo, 100), cut(nameEn, 100), city.countryCode, cut(countryName, 100), city.timezone,
       city.lat, city.lng, city.population, aliases.join('|')].join('\t');
   });
