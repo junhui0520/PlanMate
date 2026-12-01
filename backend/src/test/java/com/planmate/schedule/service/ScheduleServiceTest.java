@@ -140,6 +140,19 @@ class ScheduleServiceTest {
     }
 
     @Test
+    void 공개_화면용은_조회를_시작하지_않고_저장된_구간만_읽는다() {
+        given(visitRepository.findByTripIdOrderByDayNoAscStartTimeAscVisitIdAsc(TRIP_ID)).willReturn(List.of(
+                visit(501L, 301L, 1, "10:00", 60),
+                visit(502L, 302L, 1, "12:00", 60)));
+        given(routeService.getSegments(eq(Trip.TravelMode.TRANSIT_WALK), anyList())).willReturn(List.of(segment(501L, 502L)));
+
+        TimetableResponse res = scheduleService.readStored(TRIP_ID);
+
+        assertThat(res.days().get(0).segments()).extracting(RouteSegmentResponse::fromVisitId).containsExactly(501L);
+        then(routeService).should(never()).requestSegments(any(), any(), anyList());
+    }
+
+    @Test
     void 방문이_하나_이하면_C를_부르지_않는다() {
         given(visitRepository.findByTripIdOrderByDayNoAscStartTimeAscVisitIdAsc(TRIP_ID))
                 .willReturn(List.of(visit(501L, 301L, 1, "10:00", 60)));
