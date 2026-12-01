@@ -227,3 +227,96 @@ export function visitPlaceName(visit: VisitItem, placeNames: Map<number, PlaceNa
   const load = placeNames.get(visit.candidateId);
   return load?.status === 'loaded' ? load.placeName : null;
 }
+
+// ===== SCH-04-01 경고 (저장하지 않고 화면에서 매번 계산) =====
+// 경고는 저장을 막지 않는다. 같은 기준으로 시간표 카드·날짜 탭·수정 창에서 쓴다
+
+/** 활동시간 기본값 (AI 조건은 저장하지 않으므로 늘 09:00~22:00, AIT-01-01) */
+export const ACTIVITY_START = '09:00';
+export const ACTIVITY_END = '22:00';
+
+export type VisitWarningKind = 'OVERLAP' | 'TRAVEL_SHORT' | 'TRAVEL_UNKNOWN' | 'OUTSIDE_ACTIVITY' | 'MIDNIGHT';
+
+export interface VisitWarning {
+  kind: VisitWarningKind;
+  message: string; // 마우스를 올리면 보이는 내용
+}
+
+/** 경고 계산에 쓰는 방문 한 개 (수정 창의 '바꾼 뒤' 모습도 같은 모양으로 넣는다) */
+export interface WarningVisit {
+  visitId: number;
+  startTime: string;
+  stayMinutes: number;
+  placeName: string; // 겹침 문구에 쓰는 장소명
+}
+
+export const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+const toHhMm = (minutes: number) => {
+  const m = ((minutes % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+const formatClock = (minutes: number) => {
+  const hhmm = toHhMm(minutes);
+  const hour = Number(hhmm.slice(0, 2));
+  return `${hour < 12 ? '오전' : '오후'} ${String(hour % 12 === 0 ? 12 : hour % 12).padStart(2, '0')}:${hhmm.slice(3)}`;
+};
+
+// 경고 문구 (기능정의서 SCH-04-01 그대로)
+const MSG_OVERLAP = (start: number, end: number, name: string) =>
+  `${formatClock(start)}~${formatClock(end)} '${name}'와 겹쳐요`;
+const MSG_MIDNIGHT = (end: number) => `끝나는 시각이 자정을 넘어요(다음날 ${toHhMm(end)}).`;
+const MSG_TRAVEL_UNKNOWN = '이동시간 미확인 - 충돌 여부를 확인할 수 없어요';
+// TODO(A에 확인): 이동시간 부족·활동시간 초과는 기능정의서에 문구가 없어서 임시 문구. v35에서 정해지면 바꾼다
+const MSG_TRAVEL_SHORT = (name: string, minutes: number) => `'${name}'에서 오는 이동시간 ${minutes}분이 모자라요`;
+const MSG_OUTSIDE_ACTIVITY = `활동시간(${formatClock(toMinutes(ACTIVITY_START))}~${formatClock(toMinutes(ACTIVITY_END))}) 밖이에요`;
+
+/**
+ * 그날 방문들의 경고 (방문 항목 ID -> 경고 목록). visits는 시간표 순서(방문시간 -> 추가 순서).
+ * - 겹침: 두 항목의 [방문시간, 종료시각)이 1분 이상 겹침 (A 10:00~11:00, B 11:00 -> 겹침 아님 / 10:55 -> 겹침)
+ * - 이동시간 부족: 앞 종료 + 조회된 이동시간 > 다음 방문시간 (확인된 구간만)
+ * - 이동시간 미확인: 그 구간이 '미확인'이면 다음 항목에 표시 (충돌 없음으로 표시하지 않음). '경로 확인 중'은 표시 안 함
+ * - 활동시간 초과: 항목 일부라도 09:00~22:00 밖
+ * - 자정 넘김: 종료시각이 24:00를 넘음
+ */
+export function dayWarnings(visits: WarningVisit[], segments: RouteSegmentInfo[]): Map<number, VisitWarning[]> {
+  const result = new Map<number, VisitWarning[]>();
+  const add = (visitId: number, warning: VisitWarning) => {
+    const list = result.get(visitId) ?? [];
+    list.push(warning);
+    result.set(visitId, list);
+  };
+  const range = (v: WarningVisit) => [toMinutes(v.startTime), toMinutes(v.startTime) + v.stayMinutes] as const;
+
+  visits.forEach((visit, index) => {
+    const [start, end] = range(visit);
+    // 겹침 (서로 다른 모든 쌍)
+    visits.forEach((other, otherIndex) => {
+      if (otherIndex === index) return;
+      const [otherStart, otherEnd] = range(other);
+      if (Math.min(end, otherEnd) - Math.max(start, otherStart) >= 1) {
+        add(visit.visitId, { kind: 'OVERLAP', message: MSG_OVERLAP(otherStart, otherEnd, other.placeName) });
+      }
+    });
+    // 이동시간 (앞 항목 -> 이 항목 구간)
+    const prev = visits[index - 1];
+    if (prev) {
+      const segment = segments.find((s) => s.fromVisitId === prev.visitId && s.toVisitId === visit.visitId);
+      if (segment?.status === 'UNKNOWN') {
+        add(visit.visitId, { kind: 'TRAVEL_UNKNOWN', message: MSG_TRAVEL_UNKNOWN });
+      } else if (segment?.status === 'CONFIRMED' && segment.durationMin !== null) {
+        const shortage = range(prev)[1] + segment.durationMin - start;
+        if (shortage > 0) {
+          add(visit.visitId, { kind: 'TRAVEL_SHORT', message: MSG_TRAVEL_SHORT(prev.placeName, shortage) });
+        }
+      }
+    }
+    // 활동시간·자정
+    if (start < toMinutes(ACTIVITY_START) || end > toMinutes(ACTIVITY_END)) {
+      add(visit.visitId, { kind: 'OUTSIDE_ACTIVITY', message: MSG_OUTSIDE_ACTIVITY });
+    }
+    if (end > 24 * 60) {
+      add(visit.visitId, { kind: 'MIDNIGHT', message: MSG_MIDNIGHT(end) });
+    }
+  });
+  return result;
+}

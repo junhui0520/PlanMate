@@ -5,13 +5,15 @@
  * - 메모가 있으면 채운 메모 아이콘 + 카드 아래 첫 줄 미리보기(최대 1줄)
  * - 오른쪽 [...] 메뉴: [수정] [삭제] (소유자·편집 참여자만). 고정 항목은 [삭제]를 누를 수 없음
  * - 카드를 누르면 지도에서 그 핀을 강조, 지도에서 핀을 누르면 이 카드가 테두리 강조
- * TODO(B, 다음 PR): [수정] 창(SCH-04-01·04-02), 드래그 순서 변경(SCH-03-01), 메모 펼치기(SCH-05-01), 경고 표시(SCH-04-01)
+ * - 고정 압정을 누르면 "고정을 해제할까요?" (소유자·편집 참여자, SCH-04-02)
+ * - 경고(겹침·이동시간·활동시간·자정)가 있으면 카드를 구별되게 표시, 마우스를 올리면 내용 (SCH-04-01, 개수 없음)
+ * TODO(B, 다음 PR): 드래그 순서 변경(SCH-03-01), 메모 펼치기(SCH-05-01)
  */
 import { useEffect, useRef, useState } from 'react';
 import { formatTime } from '../../../shared/utils/date';
 import { PLACE_CATEGORY_LABEL } from '../../place/api/placeApi';
 import { endTimeOf } from '../api/scheduleApi';
-import type { VisitItem as Visit } from '../api/scheduleApi';
+import type { VisitItem as Visit, VisitWarning } from '../api/scheduleApi';
 import type { PlaceCategory } from '../../place/api/placeApi';
 
 // 안내 문구 (기능정의서 SCH-02-01·SCH-04-02 그대로)
@@ -27,7 +29,10 @@ export interface VisitItemProps {
   canEdit: boolean;
   highlighted: boolean;
   deleting: boolean;
+  warnings: VisitWarning[]; // SCH-04-01 경고 (없으면 빈 목록)
   onSelect: () => void;
+  onEdit: () => void;
+  onUnpin: () => void;
   onDelete: () => void;
 }
 
@@ -40,7 +45,10 @@ export function VisitItem({
   canEdit,
   highlighted,
   deleting,
+  warnings,
   onSelect,
+  onEdit,
+  onUnpin,
   onDelete,
 }: VisitItemProps) {
   const itemRef = useRef<HTMLLIElement>(null);
@@ -54,15 +62,37 @@ export function VisitItem({
   }, [highlighted]);
 
   return (
-    <li ref={itemRef} className={highlighted ? 'visit-item is-highlighted' : 'visit-item'}>
+    <li
+      ref={itemRef}
+      className={['visit-item', highlighted ? 'is-highlighted' : '', warnings.length > 0 ? 'has-warning' : '']
+        .filter(Boolean)
+        .join(' ')}
+      title={warnings.length > 0 ? warnings.map((w) => w.message).join('\n') : undefined}
+    >
       <div className="visit-item__order">
         <span className="visit-item__number">{order}</span>
-        {pinned && (
-          <span className="visit-item__pin" title={PIN_LABEL[visit.pinType as 'DATE' | 'TIME']} role="img"
-            aria-label={PIN_LABEL[visit.pinType as 'DATE' | 'TIME']}>
-            <PinIcon />
-          </span>
-        )}
+        {pinned &&
+          (canEdit ? (
+            // 누르면 "고정을 해제할까요?"
+            <button
+              type="button"
+              className="visit-item__pin"
+              title={PIN_LABEL[visit.pinType as 'DATE' | 'TIME']}
+              aria-label={`${PIN_LABEL[visit.pinType as 'DATE' | 'TIME']} 해제`}
+              onClick={onUnpin}
+            >
+              <PinIcon />
+            </button>
+          ) : (
+            <span
+              className="visit-item__pin"
+              title={PIN_LABEL[visit.pinType as 'DATE' | 'TIME']}
+              role="img"
+              aria-label={PIN_LABEL[visit.pinType as 'DATE' | 'TIME']}
+            >
+              <PinIcon />
+            </span>
+          ))}
       </div>
 
       <div className="visit-item__main" onClick={onSelect}>
@@ -98,9 +128,16 @@ export function VisitItem({
             </button>
             {menuOpen && (
               <ul className="visit-item__menu-list" role="menu">
-                {/* TODO(B, SCH-04-01): [수정] 창 */}
+                {/* SCH-04-01 [수정] 창 */}
                 <li role="none">
-                  <button type="button" role="menuitem" disabled>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onEdit();
+                    }}
+                  >
                     수정
                   </button>
                 </li>

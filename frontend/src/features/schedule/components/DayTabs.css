@@ -24,3 +24,12 @@
   background: var(--color-primary);
   color: var(--color-on-primary);
 }
+/* SCH-04-01 경고가 있는 날짜: 점선 테두리 (개수 없음) */
+.day-tabs__tab.has-warning {
+  border-style: dashed;
+  border-color: var(--color-text-sub);
+}
+
+.day-tabs__tab.is-active.has-warning {
+  border-color: var(--color-on-primary);
+}
