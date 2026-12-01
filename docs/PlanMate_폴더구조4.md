@@ -419,7 +419,8 @@ PlanMate/
 │   │   └── geonames/
 │   │       └── cities.tsv                            # [B] GeoNames 도시 목록(걸러 둔 파일, CC BY 4.0). CityDataLoader가 읽음
 │   ├── tools/geonames/
-│   │   └── build-cities.mjs                          # [B] GeoNames 원본 -> cities.tsv 만들기 (처음 한 번, node로 실행)
+│   │   ├── build-cities.mjs                          # [B] GeoNames 원본 -> cities.tsv 만들기 (처음 한 번, node로 실행)
+│   │   └── kr-names.tsv                              # [B] 국내 도시 한국어 이름 보충 (GeoNames에 없는 곳, build-cities가 합침)
 │   └── src/test/java/com/planmate/                   # 테스트 (기능 폴더 이름 동일)
 │       ├── trip/
 │       │   └── service/
