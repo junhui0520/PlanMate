@@ -24,6 +24,18 @@
   margin: 0;
 }
 
+/* 카드 사이 다음 장소까지 이동 정보 (C SegmentInfo) */
+.timetable__segment {
+  padding-left: calc(var(--space-3) + 12px); /* 순서 번호 가운데 아래쯤 */
+}
+
+/* 목록 맨 아래 정보 출처 "경로 정보: 카카오맵" */
+.timetable__source {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
 /* ===== 방문 일정 카드 (VisitItem) ===== */
 .visit-item {
   display: flex;

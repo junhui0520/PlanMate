@@ -35,6 +35,7 @@ import { ApiError } from '../../shared/api/client';
 import type { PageResponse } from '../../shared/api/client';
 import { addDays, todayIn } from '../../shared/utils/date';
 import type { ShareState } from '../community/api/communityApi';
+import type { RouteSegmentInfo } from '../route/api/routeApi';
 import type {
   CandidateAddRequest,
   CandidateResponse,
@@ -511,6 +512,42 @@ function mockSortVisits(list: MockVisit[]): void {
   list.sort((a, b) => a.dayNo - b.dayNo || a.startTime.localeCompare(b.startTime) || a.visitId - b.visitId);
 }
 
+// 구간 (가짜): 직선거리로 이동시간을 흉내 낸다. 우도 -> 다음 장소는 '미확인'([다시 조회] 확인용, 다시 조회하면 확인됨)
+const mockRefreshed = new Set<string>();
+function mockSegment(tripId: number, from: MockVisit, to: MockVisit, fromC: CandidateResponse, toC: CandidateResponse): RouteSegmentInfo {
+  const key = `${tripId}:${from.visitId}:${to.visitId}`;
+  const base = {
+    fromVisitId: from.visitId, toVisitId: to.visitId, provider: fromC.provider, fromPlaceId: fromC.placeId,
+    toPlaceId: toC.placeId, path: [] as { lat: number; lng: number }[], transitSummary: null, fareAmount: null,
+    fareCurrency: null, fareBasis: null, fetchedAt: null, departTimeApplied: false,
+  };
+  if (fromC.candidateId === 302 && !mockRefreshed.has(key)) {
+    return { ...base, travelMode: null, status: 'UNKNOWN', durationMin: null, distanceM: null, source: null };
+  }
+  const km = Math.hypot(((fromC.lat ?? 0) - (toC.lat ?? 0)) * 111, ((fromC.lng ?? 0) - (toC.lng ?? 0)) * 89);
+  const walk = km <= 0.7;
+  return {
+    ...base,
+    travelMode: walk ? 'WALK' : 'TRANSIT_WALK',
+    status: 'CONFIRMED',
+    durationMin: Math.max(5, Math.round(walk ? km * 15 : km * 3 + 10)),
+    distanceM: Math.round(km * 1000),
+    transitSummary: walk ? null : '버스 201 → 버스 711 · 환승 1회',
+    path: [{ lat: fromC.lat ?? 0, lng: fromC.lng ?? 0 }, { lat: toC.lat ?? 0, lng: toC.lng ?? 0 }],
+    source: fromC.provider === 'GOOGLE' ? 'GOOGLE' : 'KAKAO',
+  };
+}
+
+export async function mockRefreshSegment(tripId: number, fromVisitId: number): Promise<RouteSegmentInfo> {
+  await wait(400);
+  mockRequireEditor(tripId);
+  const day = mockTimetable(tripId).days.find((d) => d.segments.some((s) => s.fromVisitId === fromVisitId));
+  const segment = day?.segments.find((s) => s.fromVisitId === fromVisitId);
+  if (!segment) throw new ApiError(404, 'RESOURCE_NOT_ACCESSIBLE', [], '이미 삭제되었거나 볼 수 없는 내용이에요.');
+  mockRefreshed.add(`${tripId}:${segment.fromVisitId}:${segment.toVisitId}`);
+  return mockTimetable(tripId).days.flatMap((d) => d.segments).find((s) => s.fromVisitId === fromVisitId)!;
+}
+
 function mockTimetable(tripId: number): TimetableResponse {
   const trip = mockTrips().find((t) => t.tripId === tripId);
   const visits = mockVisitList(tripId);
@@ -519,9 +556,12 @@ function mockTimetable(tripId: number): TimetableResponse {
   const days = [];
   for (let date = trip!.startDate, dayNo = 1; date <= trip!.endDate; date = addDays(date, 1), dayNo++) {
     const no = dayNo;
+    const dayVisits = visits.filter((v) => v.dayNo === no);
+    const byId = (id: number) => candidates.find((candidate) => candidate.candidateId === id)!;
     days.push({
       dayNo: no,
       date,
+      segments: dayVisits.slice(1).map((to, i) => mockSegment(tripId, dayVisits[i], to, byId(dayVisits[i].candidateId), byId(to.candidateId))),
       visits: visits
         .filter((v) => v.dayNo === no)
         .map((v) => {

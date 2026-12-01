@@ -21,6 +21,7 @@ import com.planmate.trip.dto.TripDetailResponse;
 import com.planmate.trip.dto.TripListResponse;
 import com.planmate.trip.dto.TripUpdateRequest;
 import com.planmate.trip.dto.TripSearchRequest;
+import com.planmate.schedule.service.ScheduleService;
 import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
 import com.planmate.trip.entity.TripDay;
@@ -71,6 +72,8 @@ public class TripService {
     private final SyncService syncService; // 저장한 뒤 다른 참여자 화면에 알림 (COL-06-01, 실제 전송은 커밋 뒤)
     // D 공개 상태 (PUB-02-03). PublicPostService도 TripService를 써서 바로 주입하면 서로를 기다리게 되므로, 쓸 때 꺼낸다
     private final ObjectProvider<PublicPostService> publicPostServiceProvider;
+    // 이동수단 변경 뒤 구간 다시 조회 (ScheduleService가 쓰는 쪽과 서로 물리지 않게 필요할 때 꺼냄)
+    private final ObjectProvider<ScheduleService> scheduleServiceProvider;
 
     /**
      * TRP-01-01 '새 여행 만들기'를 누르면 생성 화면을 열기 전에 개수를 확인한다.
@@ -228,6 +231,8 @@ public class TripService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
         trip.changeTravelMode(travelMode, memberId);
         syncService.publishTripChange(tripId, ChangeType.TRIP_INFO, List.of(tripId), memberId);
+        // 이동수단이 구간 캐시 기준이라 여행 전체 구간을 다시 넘긴다(C가 커밋 뒤 조회, 11/30 C와 정함)
+        scheduleServiceProvider.getObject().requestAllSegments(tripId);
     }
 
     /*

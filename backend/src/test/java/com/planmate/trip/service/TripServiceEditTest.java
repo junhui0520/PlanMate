@@ -17,6 +17,8 @@ import com.planmate.collab.service.SyncService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.springframework.beans.factory.ObjectProvider;
+import com.planmate.schedule.service.ScheduleService;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -60,6 +62,13 @@ class TripServiceEditTest {
     @Mock
     private SyncService syncService;
 
+    // 이동수단 변경 뒤 구간 다시 조회 (RTE-01-01). 생성자의 ObjectProvider 칸에 이 가짜가 들어간다
+    @Mock
+    private ObjectProvider<ScheduleService> scheduleServiceProvider;
+
+    @Mock
+    private ScheduleService scheduleService;
+
     @InjectMocks
     private TripService tripService;
 
@@ -99,11 +108,15 @@ class TripServiceEditTest {
         Trip trip = Trip.create("도쿄 여행", TOKYO_ID, LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 22), 4, MEMBER_ID);
         given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(trip));
 
+        given(scheduleServiceProvider.getObject()).willReturn(scheduleService);
+
         tripService.changeTravelMode(TRIP_ID, MEMBER_ID, Trip.TravelMode.CAR);
 
         assertThat(trip.getTravelMode()).isEqualTo(Trip.TravelMode.CAR);
         assertThat(trip.getUpdatedBy()).isEqualTo(MEMBER_ID);
         then(syncService).should().publishTripChange(TRIP_ID, ChangeType.TRIP_INFO, List.of(TRIP_ID), MEMBER_ID);
+        // 이동수단이 구간 캐시 기준이라 여행 전체 구간을 다시 넘긴다 (11/30 C와 정함)
+        then(scheduleService).should().requestAllSegments(TRIP_ID);
     }
 
     // 도쿄 3일 여행 4명 + 상세 응답에 필요한 가짜 값

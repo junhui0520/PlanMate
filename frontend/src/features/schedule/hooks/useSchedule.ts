@@ -57,13 +57,15 @@ export function useSchedule(tripId: number) {
   // 저장 성공 응답(최신 시간표)으로 바로 바꾸기
   const replace = useCallback((timetable: TimetableResponse) => setState({ status: 'done', timetable }), []);
 
-  // 다른 참여자가 일정·메모·후보(장소 이름·별)·기간을 바꾸거나 끊겼다 다시 붙으면 다시 받기 (COL-06-01)
-  // TODO(B, C RouteService 합친 뒤): ROUTE_SEGMENT를 받으면 다시 받아 구간 이동시간을 갱신
+  // 다시 받기 (COL-06-01): 다른 참여자가 일정·메모·후보(장소 이름·별)·기간·이동수단을 바꿈,
+  // C의 구간 조회가 끝남(ROUTE_SEGMENT: "경로 확인 중..." -> 이동시간), 끊겼다 다시 붙음
   const syncEnabled = !USE_MOCK || MOCK_SYNC_PREVIEW;
   useTripChanges(
     tripId,
     (message) => {
-      if (['VISIT', 'MEMO', 'CANDIDATE', 'TRIP_PERIOD'].includes(message.changeType)) reload();
+      if (['VISIT', 'MEMO', 'CANDIDATE', 'TRIP_PERIOD', 'TRIP_INFO', 'ROUTE_SEGMENT'].includes(message.changeType)) {
+        reload();
+      }
     },
     syncEnabled,
   );

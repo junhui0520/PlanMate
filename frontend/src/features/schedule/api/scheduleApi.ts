@@ -6,6 +6,7 @@
  */
 import { api } from '../../../shared/api/client';
 import type { PlaceCategory } from '../../place/api/placeApi';
+import type { RouteSegmentInfo } from '../../route/api/routeApi';
 import { USE_MOCK } from '../../trip/api/tripApi';
 import {
   mockAddCandidate,
@@ -13,6 +14,7 @@ import {
   mockGetCandidatePlaces,
   mockGetCandidates,
   mockGetTimetable,
+  mockRefreshSegment,
   mockSaveSchedule,
   mockSetCandidateRequired,
 } from '../../trip/mockData';
@@ -129,6 +131,11 @@ export interface TimetableDay {
   dayNo: number;
   date: string; // "2026-12-20"
   visits: VisitItem[]; // 방문시간 -> 추가된 순서. 목록 순서 = 순서 번호 = 지도 핀 번호
+  /**
+   * 구간 이동 정보 (C 공통 구간 형식, RTE-02-01). segments[i] = visits[i] -> visits[i+1] (방문 n개면 n-1개).
+   * 새 구간·24시간 지난 구간은 status = 'CHECKING'으로 오고, 조회가 끝나면 ROUTE_SEGMENT 알림이 온다
+   */
+  segments: RouteSegmentInfo[];
 }
 
 /** SCH-01-01 여행 전체 시간표 */
@@ -181,6 +188,15 @@ export function getTimetable(tripId: number): Promise<TimetableResponse> {
 export function saveSchedule(tripId: number, request: ScheduleSaveRequest): Promise<TimetableResponse> {
   if (USE_MOCK) return mockSaveSchedule(tripId, request);
   return api.post<TimetableResponse>(`/api/trips/${tripId}/schedule`, request);
+}
+
+/**
+ * RTE-02-01 구간 [다시 조회] (소유자·편집 참여자). 그 방문 -> 같은 날 다음 방문 구간. 보통 'CHECKING'을 돌려준다.
+ * 그사이 그 구간이 없어졌으면 ApiError(code = 'RESOURCE_NOT_ACCESSIBLE', 404) -> 시간표를 다시 받는다
+ */
+export function refreshSegment(tripId: number, fromVisitId: number): Promise<RouteSegmentInfo> {
+  if (USE_MOCK) return mockRefreshSegment(tripId, fromVisitId);
+  return api.post<RouteSegmentInfo>(`/api/trips/${tripId}/schedule/segments/${fromVisitId}/refresh`);
 }
 
 // ===== 시간표 도우미 (화면 여러 곳에서 같이 씀) =====

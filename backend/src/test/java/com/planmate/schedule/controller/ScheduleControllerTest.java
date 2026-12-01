@@ -7,6 +7,8 @@ import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.place.dto.PlaceResponse.Category;
 import com.planmate.place.dto.PlaceResponse.Provider;
 import com.planmate.schedule.dto.TimetableResponse;
+import com.planmate.route.dto.RouteSegmentResponse;
+import com.planmate.route.entity.RouteSegment;
 import com.planmate.schedule.dto.ScheduleSaveRequest;
 import com.planmate.schedule.entity.Visit.PinType;
 import com.planmate.schedule.service.ScheduleSaveService;
@@ -61,8 +63,8 @@ class ScheduleControllerTest {
                     new TimetableResponse.VisitItem(501L, 301L, "10:00", 90, PinType.TIME, 3,
                             new TimetableResponse.Place(Provider.KAKAO, "kakao-1", "성산일출봉", "제주 서귀포시",
                                     new BigDecimal("33.4580000"), new BigDecimal("126.9420000"), Category.ATTRACTION, true),
-                            new TimetableResponse.Memo("일출 보기", MEMBER_ID, LocalDateTime.of(2026, 11, 30, 14, 5), 2)))),
-            new TimetableResponse.Day(2, LocalDate.of(2026, 12, 21), List.of())));
+                            new TimetableResponse.Memo("일출 보기", MEMBER_ID, LocalDateTime.of(2026, 11, 30, 14, 5), 2))), List.of()),
+            new TimetableResponse.Day(2, LocalDate.of(2026, 12, 21), List.of(), List.of())));
 
     @Test
     @WithMockUser
@@ -153,5 +155,19 @@ class ScheduleControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("다른 참여자가 고정한 일정이 있어 저장하지 못했어요. 표시된 일정을 확인해 주세요."))
                 .andExpect(jsonPath("$.data.fieldErrors[0].field").value("changes[0]"));
+    }
+
+    @Test
+    @WithMockUser
+    void 다시_조회하면_경로_확인_중을_돌려준다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(scheduleService.refreshSegment(12L, MEMBER_ID, 501L)).willReturn(new RouteSegmentResponse(501L, 502L,
+                RouteSegment.Provider.KAKAO, "kakao-1", "kakao-2", RouteSegment.TravelMode.TRANSIT_WALK,
+                RouteSegmentResponse.Status.CHECKING, null, null, List.of(), null, null, null, null, null, null, false));
+
+        mockMvc.perform(post("/api/trips/12/schedule/segments/501/refresh").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fromVisitId").value(501))
+                .andExpect(jsonPath("$.data.status").value("CHECKING"));
     }
 }
