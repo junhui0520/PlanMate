@@ -233,11 +233,12 @@ paths:
         - 시간은 여행 도시의 현지 시각 그대로("HH:mm", 시간대 변환 없음). 화면이 12시간제로 바꾼다.
         - 보이는 조건(info 참고)에 맞지 않거나 없는 게시물이면 404 PUBLIC_POST_NOT_VISIBLE.
         - `viewer`: 로그인한 회원이면 내 게시물·좋아요·북마크·커뮤니티 쓰기 가능 여부(PUB-04-03 버튼 표시용). 비회원이면 모두 false.
-        - 일정은 B의 시간표(ScheduleService.read)에서 고른다. 구글 장소 이름·카테고리는 저장하지 않으므로 C의 PlaceDetailService로 다시 받고,
+        - 일정은 B의 시간표(ScheduleService.readStored)에서 고른다. 구글 장소 이름·카테고리는 저장하지 않으므로 C의 PlaceDetailService로 다시 받고,
           받지 못한 장소는 name이 null(화면은 "장소 정보를 불러오지 못했어요."). 좌표는 저장값 그대로.
         - 구간(segmentToNext)은 B 시간표의 구간을 C 공통 구간 형식 그대로 담고, 요금 칸(fareAmount·fareCurrency·fareBasis)은 C의 forPublic()으로 비운다(R11).
           화면은 C의 SegmentInfo로 그리고(다시 조회 없음), 그날 목록 맨 아래에 routeSourceText로 출처("경로 정보: 카카오맵")를 한 번 보여 준다.
-          공개 화면을 열어도 B 시간표 읽기가 24시간 안 결과가 없는 구간의 조회를 시작한다(참여자 일정 화면과 같음).
+          공개 화면은 B의 readStored로 저장된 구간만 읽고, 열어도 경로 조회를 시작하지 않는다. 24시간 지났거나 없는 구간은
+          "이동시간 미확인"으로 보이고, 참여자가 일정 화면을 열 때 다시 조회된다. 복제할 때 원래 여행을 읽는 것도 같다.
         권한: 모든 사용자(비회원 포함).
       parameters:
         - name: postId
@@ -1000,7 +1001,7 @@ paths:
         - 날짜 범위(여행지 오늘 ~ 1년 후)·3개 제한은 B가 검사하고 B 문구 그대로 나간다(TRIP_START_DATE_OUT_OF_RANGE, TRIP_LIMIT_EXCEEDED 등).
         - 같은 requestKey는 한 번만 처리(두 번 눌러도 여행 1개, 같은 tripId). 중간에 실패하면 새 여행도 만들어지지 않는다.
         - 복제 원본 게시물 ID는 저장하지 않는다(11/23 결정). 복제 수도 세지 않는다.
-        - 일정 복사: 원래 여행 시간표(B ScheduleService.read)를 읽어, 방문한 장소를 새 여행 공동 후보로 추가(B CandidateService.add,
+        - 일정 복사: 원래 여행 시간표(B ScheduleService.readStored, 경로 조회 시작 안 함)를 읽어, 방문한 장소를 새 여행 공동 후보로 추가(B CandidateService.add,
           같은 장소는 후보 1개)하고, 각 방문을 같은 N일차·방문시간·체류시간으로 한 번에 추가(B ScheduleSaveService.save, ADD).
           고정·메모·필수 방문·날짜·경비·참여자는 복사하지 않는다. 일정 저장 requestKey는 복제 requestKey에서 늘 같은 다른 값을 만들어 쓴다.
         - 여행 생성·후보 추가·일정 저장이 모두 한 트랜잭션이다. 후보 추가·일정 저장이 실패하거나 원래 여행에 방문 일정이 없으면

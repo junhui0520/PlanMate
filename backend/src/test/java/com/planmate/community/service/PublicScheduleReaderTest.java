@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -69,7 +70,7 @@ class PublicScheduleReaderTest {
 
     @Test
     void 공개_값만_담고_순서는_그날_1부터() {
-        when(scheduleService.read(TRIP)).thenReturn(new TimetableResponse(TRIP, List.of(
+        when(scheduleService.readStored(TRIP)).thenReturn(new TimetableResponse(TRIP, List.of(
                 new TimetableResponse.Day(1, LocalDate.of(2026, 11, 20), List.of(
                         visit(1L, "09:00", 60, kakao("k1", "경복궁", PlaceResponse.Category.ATTRACTION)),
                         visit(2L, "21:00", 720, kakao("k2", "호텔", PlaceResponse.Category.LODGING)))),
@@ -100,7 +101,7 @@ class PublicScheduleReaderTest {
 
     @Test
     void 구글_장소는_C에서_이름_카테고리를_다시_받고_같은_장소는_한_번만() {
-        when(scheduleService.read(TRIP)).thenReturn(new TimetableResponse(TRIP, List.of(
+        when(scheduleService.readStored(TRIP)).thenReturn(new TimetableResponse(TRIP, List.of(
                 new TimetableResponse.Day(1, LocalDate.of(2026, 11, 20), List.of(
                         visit(1L, "09:00", 60, google("g1")), visit(2L, "11:00", 60, google("g2")))),
                 new TimetableResponse.Day(2, LocalDate.of(2026, 11, 21), List.of(visit(3L, "10:00", 30, google("g1")))))));
@@ -146,7 +147,7 @@ class PublicScheduleReaderTest {
                 List.of(new RouteSegmentResponse.LatLng(new BigDecimal("37.5"), new BigDecimal("127.0"))),
                 "버스 76 → 지하철 신분당선 · 환승 1회", new BigDecimal("1500"), "KRW", RouteSegment.FareBasis.PER_PERSON,
                 RouteSegment.Source.KAKAO, LocalDateTime.of(2026, 12, 1, 9, 0), false);
-        when(scheduleService.read(TRIP)).thenReturn(new TimetableResponse(TRIP, List.of(
+        when(scheduleService.readStored(TRIP)).thenReturn(new TimetableResponse(TRIP, List.of(
                 new TimetableResponse.Day(1, LocalDate.of(2026, 11, 20), List.of(
                         visit(1L, "09:00", 60, kakao("k1", "경복궁", PlaceResponse.Category.ATTRACTION)),
                         visit(2L, "11:00", 60, kakao("k2", "광화문", PlaceResponse.Category.ATTRACTION))),
@@ -163,5 +164,16 @@ class PublicScheduleReaderTest {
         assertNull(first.fareCurrency());
         assertNull(first.fareBasis());
         assertNull(places.get(1).segmentToNext()); // 그날 마지막 장소
+    }
+
+    @Test
+    void 공개_화면은_저장된_구간만_읽고_경로_조회를_시작하지_않는다() {
+        when(scheduleService.readStored(TRIP)).thenReturn(new TimetableResponse(TRIP, List.of()));
+
+        reader.read(TRIP);
+        reader.readTimetable(TRIP);
+
+        verify(scheduleService, times(2)).readStored(TRIP);
+        verify(scheduleService, never()).read(any()); // read는 24시간 지난 구간 조회를 시작함
     }
 }
