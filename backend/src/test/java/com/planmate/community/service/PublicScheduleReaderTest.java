@@ -22,6 +22,8 @@ import com.planmate.community.dto.PostDetailResponse.PublicDay;
 import com.planmate.community.dto.PostDetailResponse.PublicPlace;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.place.service.PlaceDetailService;
+import com.planmate.route.dto.RouteSegmentResponse;
+import com.planmate.route.entity.RouteSegment;
 import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.entity.Visit;
 import com.planmate.schedule.service.ScheduleService;
@@ -88,7 +90,7 @@ class PublicScheduleReaderTest {
         assertFalse(first.lodging());
         assertEquals(new BigDecimal("37.5"), first.lat());
         assertEquals("KAKAO:k1", first.placeKey());
-        assertNull(first.segmentToNext()); // TODO(C) 구간
+        assertNull(first.segmentToNext()); // 가짜 B 시간표에 구간이 없음
         PublicPlace hotel = days.get(0).places().get(1);
         assertEquals(2, hotel.order());
         assertTrue(hotel.lodging()); // 숙소도 공개
@@ -135,5 +137,31 @@ class PublicScheduleReaderTest {
         assertEquals("00:30", PublicScheduleReader.endTime("23:30", 60));
         assertNull(PublicScheduleReader.endTime(null, 60));
         assertNull(PublicScheduleReader.endTime("09:00", null));
+    }
+
+    @Test
+    void 구간은_다음_장소_카드에_붙고_요금은_뺀다() {
+        RouteSegmentResponse segment = new RouteSegmentResponse(1L, 2L, RouteSegment.Provider.KAKAO, "k1", "k2",
+                RouteSegment.TravelMode.TRANSIT_WALK, RouteSegmentResponse.Status.CONFIRMED, 25, 3200L,
+                List.of(new RouteSegmentResponse.LatLng(new BigDecimal("37.5"), new BigDecimal("127.0"))),
+                "버스 76 → 지하철 신분당선 · 환승 1회", new BigDecimal("1500"), "KRW", RouteSegment.FareBasis.PER_PERSON,
+                RouteSegment.Source.KAKAO, LocalDateTime.of(2026, 12, 1, 9, 0), false);
+        when(scheduleService.read(TRIP)).thenReturn(new TimetableResponse(TRIP, List.of(
+                new TimetableResponse.Day(1, LocalDate.of(2026, 11, 20), List.of(
+                        visit(1L, "09:00", 60, kakao("k1", "경복궁", PlaceResponse.Category.ATTRACTION)),
+                        visit(2L, "11:00", 60, kakao("k2", "광화문", PlaceResponse.Category.ATTRACTION))),
+                        List.of(segment)))));
+
+        List<PublicPlace> places = reader.read(TRIP).get(0).places();
+
+        RouteSegmentResponse first = places.get(0).segmentToNext();
+        assertEquals(25, first.durationMin());
+        assertEquals(3200L, first.distanceM());
+        assertEquals("버스 76 → 지하철 신분당선 · 환승 1회", first.transitSummary());
+        assertEquals(RouteSegment.Source.KAKAO, first.source()); // 출처 표시용
+        assertNull(first.fareAmount()); // 요금 칸은 비움 (R11)
+        assertNull(first.fareCurrency());
+        assertNull(first.fareBasis());
+        assertNull(places.get(1).segmentToNext()); // 그날 마지막 장소
     }
 }

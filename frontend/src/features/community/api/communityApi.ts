@@ -5,6 +5,7 @@
 //                 (401이면 client.ts가 로그인 화면으로 보냄).
 import { api, ApiError, type PageResponse } from '../../../shared/api/client'
 import type { PlaceCategory } from '../../place/api/placeApi.ts'
+import type { RouteSegmentInfo } from '../../route/api/routeApi'
 
 // 정렬: 최신순 / 좋아요순 (PUB-03-03)
 export type PostSort = 'LATEST' | 'LIKES'
@@ -77,17 +78,6 @@ export interface PostViewer {
   communityWritable: boolean // false(이용 제한 회원) → 버튼 모두 비활성
 }
 
-// 다음 장소까지 이동 (요금 없음). 임시 모양 — TODO(C와 맞추기, RTE-02-02)
-export type SegmentMode = 'WALK' | 'TRANSIT' | 'CAR'
-export interface PublicSegment {
-  mode: SegmentMode
-  durationMinutes: number | null // null이면 "이동시간 미확인"
-  estimated: boolean // "(예상)"
-  distanceMeters: number | null
-  transitSummary: string | null // 노선·환승 요약
-  walkSummary: string | null // 도보 구간 요약
-}
-
 export interface PublicPlace {
   order: number // 그날 방문 순서 (지도 핀 번호)
   name: string | null // 구글 장소 이름을 다시 받지 못하면 null
@@ -98,7 +88,8 @@ export interface PublicPlace {
   lodging: boolean
   lat: number | null // null이면 지도 핀만 뺌
   lng: number | null
-  segmentToNext: PublicSegment | null // 그날 마지막 장소면 null. TODO(C): 구간 정보가 연결되기 전까지 항상 null
+  // 같은 날 다음 장소까지 구간 (C 공통 구간 형식, RTE-02-02). 요금 칸은 서버가 비워서 보냄. 그날 마지막 장소면 null
+  segmentToNext: RouteSegmentInfo | null
   placeKey: string | null // 지도 핀 묶기용 "provider:placeId" (예: "GOOGLE:장소ID")
 }
 
@@ -120,7 +111,7 @@ export interface PostDetail {
   publishedAt: string
   updatedAt: string | null
   viewer: PostViewer
-  schedule: PublicDay[] // 원래 여행의 현재 일정 중 공개 값만 (B 시간표). 구간은 TODO(C)
+  schedule: PublicDay[] // 원래 여행의 현재 일정 중 공개 값만 (B 시간표, 구간은 요금 없이)
 }
 
 // 볼 수 없는 게시물 (비공개·관리자 숨김·원래 여행 휴지통·없는 게시물) 서버 에러 코드

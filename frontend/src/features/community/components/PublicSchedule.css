@@ -1,5 +1,5 @@
 /* 공개 일정 (PublicSchedule): 공개 상세 D-02·공개 미리보기 D-08. 값은 shared/styles/variables.css */
-/* TODO(B 일정 화면 부품으로 교체): 아래 N일차 탭·장소 카드·구간 줄 모양은 임시 (B 부품이 생기면 지움) */
+/* TODO(B 일정 화면 부품으로 교체): 아래 N일차 탭·장소 카드 모양은 임시 (B 부품이 생기면 지움). 구간은 C SegmentInfo */
 /* N일차 탭 */
 .post-detail__days {
   display: flex;
@@ -99,42 +99,11 @@ button.post-place {
   color: var(--color-text-sub);
 }
 
-/* 장소 사이 구간 한 줄 */
-.post-segment {
-  margin: var(--space-2) 0 0 var(--space-7);
-  font-size: var(--font-size-xs);
+/* RTE-02-02 목록 맨 아래 경로 정보 출처 (B 시간표와 같은 모양) */
+.post-places__source {
+  margin: var(--space-3) 0 0;
   color: var(--color-text-sub);
-}
-
-.post-segment__toggle {
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-/* 펼친 구간: 노선 요약·환승·도보 구간 */
-.post-segment--open {
-  margin-left: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-sub);
-}
-
-.post-segment--open .post-segment__toggle {
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-bold);
-}
-
-.post-segment__details {
-  margin: var(--space-1) 0 0;
-  padding: 0;
-  list-style: none;
+  font-size: var(--font-size-xs);
 }
 
 /* 지도 자리: C의 MapView가 이 크기를 채움 (PUB-04-02) */
