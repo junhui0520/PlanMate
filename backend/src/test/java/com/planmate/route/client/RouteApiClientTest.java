@@ -1,6 +1,7 @@
 package com.planmate.route.client;
 
 import com.planmate.place.client.ProviderCall;
+import com.planmate.route.client.RouteApiClient.GoogleMoney;
 import com.planmate.route.client.RouteApiClient.RouteResult;
 import com.planmate.route.entity.RouteSegment.FareBasis;
 import com.planmate.route.entity.RouteSegment.Provider;
@@ -15,18 +16,24 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-/** 카카오 대중교통·도보, 카카오모빌리티 자동차 경로: 요청 형식·응답 읽기·경로 없음·실패 (가짜 서버, RTE-02-01) */
+/**
+ * 카카오 대중교통·도보, 카카오모빌리티 자동차, 구글 Routes 경로: 요청 형식·응답 읽기·경로 없음·실패 (가짜 서버, RTE-02-01)
+ */
 class RouteApiClientTest {
 
     // 판교역 -> 성남시청 (카카오 문서 예시 좌표). x = 경도, y = 위도
@@ -35,6 +42,13 @@ class RouteApiClientTest {
     private static final BigDecimal TO_LAT = new BigDecimal("37.41993056");
     private static final BigDecimal TO_LNG = new BigDecimal("127.12628814");
 
+    // 도쿄 타워 -> 센소지
+    private static final BigDecimal TOKYO_TOWER_LAT = new BigDecimal("35.6586");
+    private static final BigDecimal TOKYO_TOWER_LNG = new BigDecimal("139.7454");
+    private static final BigDecimal SENSOJI_LAT = new BigDecimal("35.7148");
+    private static final BigDecimal SENSOJI_LNG = new BigDecimal("139.7967");
+    private static final String TOKYO = "Asia/Tokyo";
+
     private static final String TRANSIT_URL = "https://dapi.kakao.com/v2/routing/publictraffic"
             + "?start_x=127.11119217&start_y=37.39477123&end_x=127.12628814&end_y=37.41993056";
     private static final String WALK_URL = "https://dapi.kakao.com/v2/routing/walk"
@@ -42,6 +56,14 @@ class RouteApiClientTest {
     private static final String CAR_URL = "https://apis-navi.kakaomobility.com/v1/directions"
             + "?origin=127.11119217,37.39477123&destination=127.12628814,37.41993056"
             + "&priority=RECOMMEND&alternatives=false&road_details=false&summary=false";
+    private static final String GOOGLE_URL = "https://routes.googleapis.com/directions/v2:computeRoutes";
+    private static final String GOOGLE_FIELD_MASK = "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,"
+            + "routes.travelAdvisory.transitFare,"
+            + "routes.legs.steps.transitDetails.transitLine.name,"
+            + "routes.legs.steps.transitDetails.transitLine.nameShort,"
+            + "routes.legs.steps.transitDetails.transitLine.vehicle";
+    // 구글 문서의 경로선 예시: (38.5, -120.2) -> (40.7, -120.95) -> (43.252, -126.453)
+    private static final String GOOGLE_POLYLINE = "_p~iF~ps|U_ulLnnqC_mqNvxq`@";
 
     private MockRestServiceServer server;
     private RouteApiClient client;
@@ -50,18 +72,26 @@ class RouteApiClientTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        client = new RouteApiClient(builder, "test-key");
+        client = new RouteApiClient(builder, "test-key", "google-key");
     }
 
     private ProviderCall<RouteResult> find(TravelMode mode) {
-        return client.findRoute(Provider.KAKAO, mode, FROM_LAT, FROM_LNG, TO_LAT, TO_LNG, null);
+        return client.findRoute(Provider.KAKAO, mode, FROM_LAT, FROM_LNG, TO_LAT, TO_LNG, null, null);
+    }
+
+    private ProviderCall<RouteResult> findGoogle(TravelMode mode, LocalDateTime departAt, String timezone) {
+        return client.findRoute(Provider.GOOGLE, mode, TOKYO_TOWER_LAT, TOKYO_TOWER_LNG, SENSOJI_LAT, SENSOJI_LNG,
+                departAt, timezone);
     }
 
     @Test
-    void 키가_있으면_국내만_부르고_해외는_아직_부르지_않는다() {
+    void 키가_있는_제공자만_부른다() {
         assertThat(client.isConfigured(Provider.KAKAO, TravelMode.TRANSIT_WALK)).isTrue();
         assertThat(client.isConfigured(Provider.KAKAO, TravelMode.CAR)).isTrue();
-        assertThat(client.isConfigured(Provider.GOOGLE, TravelMode.TRANSIT_WALK)).isFalse();
+        assertThat(client.isConfigured(Provider.GOOGLE, TravelMode.TRANSIT_WALK)).isTrue();
+        assertThat(client.isConfigured(Provider.GOOGLE, null)).isFalse();
+        assertThat(new RouteApiClient(RestClient.builder(), "test-key").isConfigured(Provider.GOOGLE, TravelMode.WALK))
+                .isFalse();
         assertThat(new RouteApiClient(RestClient.builder(), " ").isConfigured(Provider.KAKAO, TravelMode.WALK))
                 .isFalse();
     }
@@ -268,9 +298,12 @@ class RouteApiClientTest {
         RouteApiClient noKey = new RouteApiClient(RestClient.builder(), "");
 
         ProviderCall<RouteResult> call = noKey.findRoute(Provider.KAKAO, TravelMode.CAR,
-                FROM_LAT, FROM_LNG, TO_LAT, TO_LNG, null);
+                FROM_LAT, FROM_LNG, TO_LAT, TO_LNG, null, null);
+        ProviderCall<RouteResult> google = noKey.findRoute(Provider.GOOGLE, TravelMode.CAR,
+                TOKYO_TOWER_LAT, TOKYO_TOWER_LNG, SENSOJI_LAT, SENSOJI_LNG, null, null);
 
         assertThat(call.succeeded()).isFalse();
+        assertThat(google.succeeded()).isFalse();
     }
 
     @Test
@@ -288,5 +321,177 @@ class RouteApiClientTest {
         assertThat(thinned).hasSize(RouteApiClient.MAX_PATH_POINTS);
         assertThat(thinned.get(0)).isSameAs(many.get(0));
         assertThat(thinned.get(thinned.size() - 1)).isSameAs(many.get(4999));
+    }
+
+    // ===== 구글 Routes (해외) =====
+
+    @Test
+    void 구글_대중교통은_현지_출발_시각을_UTC로_넣고_노선_요약과_1인_요금을_읽는다() {
+        // 테스트 날짜와 상관없이 구글이 받는 범위(100일 안)에 들도록 사흘 뒤 오전 10:30(도쿄)
+        LocalDateTime departAt = LocalDateTime.now(ZoneId.of(TOKYO)).plusDays(3)
+                .withHour(10).withMinute(30).withSecond(0).withNano(0);
+        String departureTime = departAt.atZone(ZoneId.of(TOKYO)).toInstant().toString();
+        server.expect(requestTo(GOOGLE_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Goog-Api-Key", "google-key"))
+                .andExpect(header("X-Goog-FieldMask", GOOGLE_FIELD_MASK))
+                .andExpect(jsonPath("$.origin.location.latLng.latitude").value(35.6586))
+                .andExpect(jsonPath("$.origin.location.latLng.longitude").value(139.7454))
+                .andExpect(jsonPath("$.destination.location.latLng.latitude").value(35.7148))
+                .andExpect(jsonPath("$.destination.location.latLng.longitude").value(139.7967))
+                .andExpect(jsonPath("$.travelMode").value("TRANSIT"))
+                .andExpect(jsonPath("$.languageCode").value("ko"))
+                .andExpect(jsonPath("$.departureTime").value(departureTime))
+                .andExpect(jsonPath("$.routingPreference").doesNotExist())
+                .andExpect(jsonPath("$.extraComputations").doesNotExist())
+                .andRespond(withSuccess("""
+                        {
+                          "routes": [
+                            {
+                              "distanceMeters": 7800,
+                              "duration": "1530s",
+                              "polyline": { "encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@" },
+                              "legs": [
+                                { "steps": [
+                                  {},
+                                  { "transitDetails": { "transitLine": {
+                                      "name": "긴자선", "nameShort": "G",
+                                      "vehicle": { "name": { "text": "지하철" }, "type": "SUBWAY" } } } },
+                                  {},
+                                  { "transitDetails": { "transitLine": {
+                                      "name": "도쿄 순환", "nameShort": "01",
+                                      "vehicle": { "name": { "text": "버스" }, "type": "BUS" } } } }
+                                ] }
+                              ],
+                              "travelAdvisory": { "transitFare": { "currencyCode": "JPY", "units": "380" } }
+                            }
+                          ]
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        ProviderCall<RouteResult> call = findGoogle(TravelMode.TRANSIT_WALK, departAt, TOKYO);
+
+        server.verify();
+        RouteResult result = call.body();
+        assertThat(result.durationMin()).isEqualTo(26); // 1530초 -> 25.5분 올림
+        assertThat(result.distanceM()).isEqualTo(7800L);
+        assertThat(result.transitSummary()).isEqualTo("지하철 긴자선 → 버스 01 · 환승 1회");
+        assertThat(result.fareAmount()).isEqualByComparingTo("380");
+        assertThat(result.fareCurrency()).isEqualTo("JPY");
+        assertThat(result.fareBasis()).isEqualTo(FareBasis.PER_PERSON);
+        assertThat(result.source()).isEqualTo(Source.GOOGLE);
+        assertThat(result.departTimeApplied()).isTrue(); // 출발 시각을 넣어 조회 -> '(예상)' 아님
+        assertThat(result.path()).hasSize(3);
+        assertThat(result.path().get(0)).containsExactly(38.5, -120.2);
+        assertThat(result.path().get(2)).containsExactly(43.252, -126.453);
+    }
+
+    @Test
+    void 구글_자동차는_출발_시각_없이_부르고_통행료는_요청하지_않는다() {
+        server.expect(requestTo(GOOGLE_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.travelMode").value("DRIVE"))
+                .andExpect(jsonPath("$.departureTime").doesNotExist())
+                .andExpect(jsonPath("$.routingPreference").doesNotExist())
+                .andExpect(jsonPath("$.extraComputations").doesNotExist())
+                .andRespond(withSuccess("""
+                        { "routes": [ { "distanceMeters": 9100, "duration": "1201s",
+                                        "polyline": { "encodedPolyline": "_p~iF~ps|U" } } ] }
+                        """, MediaType.APPLICATION_JSON));
+
+        ProviderCall<RouteResult> call = findGoogle(TravelMode.CAR, LocalDateTime.now().plusDays(3), TOKYO);
+
+        server.verify();
+        RouteResult result = call.body();
+        assertThat(result.durationMin()).isEqualTo(21); // 1201초 -> 20.02분 올림
+        assertThat(result.fareAmount()).isNull(); // 통행료 미확인
+        assertThat(result.fareBasis()).isNull();
+        assertThat(result.transitSummary()).isNull();
+        assertThat(result.departTimeApplied()).isFalse();
+        assertThat(result.path()).hasSize(1);
+    }
+
+    @Test
+    void 구글_도보는_WALK로_부른다() {
+        server.expect(requestTo(GOOGLE_URL))
+                .andExpect(jsonPath("$.travelMode").value("WALK"))
+                .andExpect(jsonPath("$.departureTime").doesNotExist())
+                .andRespond(withSuccess("""
+                        { "routes": [ { "distanceMeters": 640, "duration": "500s" } ] }
+                        """, MediaType.APPLICATION_JSON));
+
+        RouteResult result = findGoogle(TravelMode.WALK, null, TOKYO).body();
+
+        server.verify();
+        assertThat(result.durationMin()).isEqualTo(9);
+        assertThat(result.distanceM()).isEqualTo(640L);
+        assertThat(result.path()).isEmpty();
+        assertThat(result.source()).isEqualTo(Source.GOOGLE);
+    }
+
+    @Test
+    void 구글_경로가_없으면_성공이지만_미확인() {
+        server.expect(requestTo(GOOGLE_URL)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+        ProviderCall<RouteResult> call = findGoogle(TravelMode.TRANSIT_WALK, null, null);
+
+        assertThat(call.succeeded()).isTrue();
+        assertThat(call.body().durationMin()).isNull();
+        assertThat(call.body().path()).isEmpty();
+        assertThat(call.body().source()).isEqualTo(Source.GOOGLE);
+    }
+
+    @Test
+    void 구글_호출_한도_초과와_권한_오류를_나눈다() {
+        server.expect(requestTo(GOOGLE_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        server.expect(requestTo(GOOGLE_URL)).andRespond(withStatus(HttpStatus.FORBIDDEN)); // 예: Routes API를 켜지 않음
+
+        ProviderCall<RouteResult> limited = findGoogle(TravelMode.CAR, null, null);
+        ProviderCall<RouteResult> failed = findGoogle(TravelMode.CAR, null, null);
+
+        assertThat(limited.rateLimited()).isTrue();
+        assertThat(failed.succeeded()).isFalse();
+        assertThat(failed.rateLimited()).isFalse();
+    }
+
+    @Test
+    void 구글_출발_시각은_대중교통이고_시간대를_알고_7일_전에서_100일_뒤_사이일_때만_넣는다() {
+        Instant now = Instant.parse("2026-12-01T00:00:00Z");
+        LocalDateTime depart = LocalDateTime.of(2026, 12, 20, 10, 30);
+
+        assertThat(RouteApiClient.googleDepartureTime(TravelMode.TRANSIT_WALK, depart, TOKYO, now))
+                .isEqualTo(Instant.parse("2026-12-20T01:30:00Z")); // 도쿄 10:30 = UTC 01:30
+        assertThat(RouteApiClient.googleDepartureTime(TravelMode.CAR, depart, TOKYO, now)).isNull();
+        assertThat(RouteApiClient.googleDepartureTime(TravelMode.WALK, depart, TOKYO, now)).isNull();
+        assertThat(RouteApiClient.googleDepartureTime(TravelMode.TRANSIT_WALK, depart, null, now)).isNull();
+        assertThat(RouteApiClient.googleDepartureTime(TravelMode.TRANSIT_WALK, depart, "Not/AZone", now)).isNull();
+        assertThat(RouteApiClient.googleDepartureTime(TravelMode.TRANSIT_WALK, null, TOKYO, now)).isNull();
+        // 100일 넘게 뒤, 7일 넘게 전
+        assertThat(RouteApiClient.googleDepartureTime(TravelMode.TRANSIT_WALK,
+                LocalDateTime.of(2027, 4, 1, 10, 0), TOKYO, now)).isNull();
+        assertThat(RouteApiClient.googleDepartureTime(TravelMode.TRANSIT_WALK,
+                LocalDateTime.of(2026, 11, 20, 10, 0), TOKYO, now)).isNull();
+        // 사흘 전(지난 여행 마지막 날 등)은 대중교통이라 넣는다
+        assertThat(RouteApiClient.googleDepartureTime(TravelMode.TRANSIT_WALK,
+                LocalDateTime.of(2026, 11, 28, 10, 0), TOKYO, now)).isEqualTo(Instant.parse("2026-11-28T01:00:00Z"));
+    }
+
+    @Test
+    void 구글_시간_요금_경로선_글자를_읽는다() {
+        assertThat(RouteApiClient.minutesOfDuration("165s")).isEqualTo(3);
+        assertThat(RouteApiClient.minutesOfDuration("3.5s")).isEqualTo(1);
+        assertThat(RouteApiClient.minutesOfDuration("0s")).isEqualTo(0); // 0분은 RouteService가 미확인으로 바꾼다
+        assertThat(RouteApiClient.minutesOfDuration("abc")).isNull();
+        assertThat(RouteApiClient.minutesOfDuration(null)).isNull();
+
+        assertThat(RouteApiClient.amountOf(new GoogleMoney("USD", "2", 750_000_000))).isEqualByComparingTo("2.75");
+        assertThat(RouteApiClient.amountOf(new GoogleMoney("JPY", "380", null))).isEqualByComparingTo("380");
+        assertThat(RouteApiClient.amountOf(new GoogleMoney(null, "380", null))).isNull();
+        assertThat(RouteApiClient.amountOf(new GoogleMoney("JPY", "-1", null))).isNull();
+        assertThat(RouteApiClient.amountOf(null)).isNull();
+
+        assertThat(RouteApiClient.decodePolyline(GOOGLE_POLYLINE)).hasSize(3);
+        assertThat(RouteApiClient.decodePolyline("_p~iF~ps|U_ulL")).hasSize(1); // 중간에 끊긴 글자는 읽은 데까지
+        assertThat(RouteApiClient.decodePolyline(null)).isEmpty();
     }
 }
