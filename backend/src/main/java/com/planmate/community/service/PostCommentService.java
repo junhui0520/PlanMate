@@ -28,7 +28,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * 공개 댓글 작성·목록·수정·삭제·새 댓글 알림 (PUB-08). 대댓글·멘션 없음.
  * 목록은 비회원도 볼 수 있고, 쓰기·고치기·지우기는 로그인한 정상 회원(이용 제한 회원 불가).
- * 관리자 댓글 삭제(PUB-09-02)는 deleteByAdmin. TODO(A에 요청): 탈퇴 때 본인 댓글 삭제를 부를 함수는 A와 이름을 맞춘 뒤 만든다.
+ * 관리자 댓글 삭제(PUB-09-02)는 deleteByAdmin. 탈퇴 2주 뒤 본인 댓글 삭제(ACC-06-03)는 deleteAllByMember
+ * (A의 탈퇴 절차가 부른다, 함수 이름은 A와 맞추기 전 제안).
  */
 @Service
 @RequiredArgsConstructor
@@ -144,6 +145,21 @@ public class PostCommentService {
         PostComment comment = findComment(commentId);
         postCommentRepository.delete(comment);
         return new AdminCommentDeletedResponse(comment.getCommentId(), comment.getPostId(), comment.getAuthorId());
+    }
+
+    /**
+     * ACC-06-03 탈퇴 2주 뒤: 그 회원이 쓴 댓글을 모두 지운다(되돌릴 수 없음). 어느 게시물이든, 게시물 상태와 관계없이.
+     * A가 회원 행을 지우기 직전에 같은 트랜잭션 안에서 부른다(회원 행을 먼저 지우면 작성자가 비어 누구 댓글인지 알 수 없음).
+     * 댓글 수는 따로 저장하지 않고 볼 때마다 세므로 함께 줄어든다. 신고·조치 행의 댓글 ID는 DB가 비운다(ON DELETE SET NULL).
+     * 2주 보관 중 숨기기는 이 함수가 아니다(TODO(A): 탈퇴 처리 중 회원 ID 목록 함수가 생기면 목록·댓글 수에서 뺀다).
+     * 권한 검사 없음. 돌려주는 값: 지운 댓글 수
+     */
+    @Transactional
+    public int deleteAllByMember(Long memberId) {
+        if (memberId == null) {
+            return 0;
+        }
+        return postCommentRepository.deleteAllByAuthorId(memberId);
     }
 
     // PUB-08-05 본인 게시물에 본인이 단 댓글이면 알림 없음 (작성자 정보가 없어도 없음)

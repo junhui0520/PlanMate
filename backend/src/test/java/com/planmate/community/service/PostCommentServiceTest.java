@@ -343,4 +343,38 @@ class PostCommentServiceTest {
         assertError(ErrorCode.ADMIN_ONLY, () -> service.deleteByAdmin(8L));
         verify(comments, never()).delete(any());
     }
+
+    // ---- ACC-06-03 탈퇴 2주 뒤 본인 댓글 삭제 (A가 부름) ----
+
+    @Test
+    void 탈퇴_회원의_댓글을_모두_지우고_지운_수를_돌려준다() {
+        when(comments.deleteAllByAuthorId(42L)).thenReturn(3);
+
+        assertEquals(3, service.deleteAllByMember(42L));
+        verify(comments).deleteAllByAuthorId(42L);
+    }
+
+    @Test
+    void 댓글이_없으면_0() {
+        when(comments.deleteAllByAuthorId(42L)).thenReturn(0);
+
+        assertEquals(0, service.deleteAllByMember(42L));
+    }
+
+    @Test
+    void 탈퇴_정리는_로그인_이용제한_관리자_검사를_하지_않는다() {
+        // A의 탈퇴 절차(로그인한 사람 없음)가 부르므로 로그인 회원을 묻지 않는다
+        when(comments.deleteAllByAuthorId(42L)).thenReturn(1);
+
+        service.deleteAllByMember(42L);
+
+        verify(account, never()).requireLoginMemberId();
+        verify(admin, never()).requireAdmin();
+    }
+
+    @Test
+    void 회원_ID가_없으면_아무것도_지우지_않는다() {
+        assertEquals(0, service.deleteAllByMember(null));
+        verify(comments, never()).deleteAllByAuthorId(any());
+    }
 }

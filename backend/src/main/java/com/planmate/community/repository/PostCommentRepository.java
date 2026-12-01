@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -44,4 +45,10 @@ public interface PostCommentRepository extends JpaRepository<PostComment, Long> 
     // PUB-08-01 같은 회원 10초에 1개: 내가 마지막으로 쓴 댓글의 작성 시각 (없으면 null)
     @Query("select max(c.createdAt) from PostComment c where c.authorId = :authorId")
     LocalDateTime findLastWrittenAt(@Param("authorId") Long authorId);
+
+    // ACC-06-03 탈퇴 2주 뒤: 그 회원이 쓴 댓글 전부 지우기. 돌려주는 값은 지운 행 수
+    //   (댓글 수는 따로 저장하지 않고 countByPostId로 세므로 함께 줄어든다. 신고·조치 행의 댓글 ID는 DB가 비운다)
+    @Modifying
+    @Query("delete from PostComment c where c.authorId = :authorId")
+    int deleteAllByAuthorId(@Param("authorId") Long authorId);
 }
