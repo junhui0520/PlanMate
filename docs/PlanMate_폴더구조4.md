@@ -127,8 +127,8 @@ PlanMate/
 │   │   │   ├── controller/
 │   │   │   │   └── NotificationController.java       # 알림함 조회·읽음 요청 받기 (SUP-03-01)
 │   │   │   ├── service/
-│   │   │   │   ├── NotificationService.java          # 알림 저장, 같은 사람·종류·대상이면 기존 알림을 안 읽음으로 (다른 파트가 호출, SUP-03-02)
-│   │   │   │   └── NotificationMessageMaker.java     # 이벤트별 받을 사람·문구 정하기 (SUP-03-03)
+│   │   │   │   ├── NotificationService.java          # 알림 저장·받을 사람 판정, 같은 사람·종류·대상이면 기존 알림을 안 읽음으로 (다른 파트가 호출, SUP-03-02·03)
+│   │   │   │   └── NotificationMessageMaker.java     # 알림 문구 만들기 (SUP-03-01·03, 2단계)
 │   │   │   ├── job/
 │   │   │   │   └── NotificationScheduler.java        # 하루 1번 30일 지난 알림 삭제 (SUP-03-02)
 │   │   │   ├── repository/
