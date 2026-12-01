@@ -150,6 +150,15 @@ public class RouteService implements DisposableBean {
         return inFlight.containsKey(key) ? checking(segment, key) : getSegments(tripMode, List.of(segment)).getFirst();
     }
 
+    /**
+     * 만료된 구간 정리 (RTE-02-01). 24시간이 지난 결과를 남겨 두지 않는다(구글 경로 결과 보관 기간 대비).
+     * 정해진 시간 작업(RouteSegmentCleanupScheduler)이 부른다. 지운 행 수를 돌려준다.
+     */
+    @Transactional
+    public int deleteExpiredSegments(LocalDateTime now) {
+        return routeSegmentRepository.deleteExpiredBefore(now);
+    }
+
     // ===== 조회 시작·외부 호출 =====
 
     // 커밋 뒤(또는 [다시 조회]) 구간 하나 처리. force = 캐시를 무시하고 다시 조회

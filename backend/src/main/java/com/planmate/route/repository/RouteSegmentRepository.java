@@ -4,7 +4,11 @@ import com.planmate.route.entity.RouteSegment;
 import com.planmate.route.entity.RouteSegment.Provider;
 import com.planmate.route.entity.RouteSegment.TravelMode;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 /**
@@ -21,4 +25,12 @@ public interface RouteSegmentRepository extends JpaRepository<RouteSegment, Long
     // 그 밖의 구간: 출발 시간대가 비어 있는 행
     Optional<RouteSegment> findByProviderAndFromPlaceIdAndToPlaceIdAndTravelModeAndDepartHourIsNull(
             Provider provider, String fromPlaceId, String toPlaceId, TravelMode travelMode);
+
+    /**
+     * 만료된 구간(EXPIRES_AT이 지금보다 이전)을 지운다 (RTE-02-01 캐시 24시간, 정리 작업). 지운 행 수.
+     * 지운 구간은 다음에 화면이 열 때 다시 조회된다.
+     */
+    @Modifying
+    @Query("delete from RouteSegment s where s.expiresAt < :now")
+    int deleteExpiredBefore(@Param("now") LocalDateTime now);
 }
