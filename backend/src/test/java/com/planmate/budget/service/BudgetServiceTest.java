@@ -262,7 +262,7 @@ class BudgetServiceTest {
 
 	@Test
 	void 환율이_없는_통화나_잘못된_통화_코드는_거절한다() {
-		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("마사지", "500", "THB"))); // 오늘 환율 없음
+		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("마사지", "500", "THB"))); // 오늘 환율 없음, 여행 도시(일본) 통화도 아님
 		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("라멘", "500", "jpy")));
 		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("라멘", "500", null)));
 	}
@@ -691,5 +691,52 @@ class BudgetServiceTest {
 
 		verify(repository, never()).deleteAll(any());
 		verifyNoInteractions(syncService);
+	}
+
+	// ---- 환율 없는 나라 여행 (12/02 결정: 기본값 USD, 현지 통화도 저장 가능) ----
+
+	// 베트남 2명 2일 (VND는 오늘 환율 없음)
+	private void vietnamTrip() {
+		when(tripService.findBasicInfo(TRIP)).thenReturn(Optional.of(
+				new TripBasicInfo(2, LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 11), "VN")));
+		when(tripAccess.requireParticipant(TRIP, ME)).thenReturn(TripMember.Role.OWNER);
+		when(repository.findByTripIdOrderByItemIdAsc(TRIP)).thenReturn(List.of());
+	}
+
+	@Test
+	void 환율이_있는_나라는_기본값이_여행_도시_통화() {
+		when(tripAccess.requireParticipant(TRIP, ME)).thenReturn(TripMember.Role.OWNER);
+		when(repository.findByTripIdOrderByItemIdAsc(TRIP)).thenReturn(List.of());
+
+		BudgetListResponse r = service.getBudgetList(TRIP);
+
+		assertEquals("JPY", r.tripCurrency());
+		assertEquals("JPY", r.defaultCurrency());
+	}
+
+	@Test
+	void 환율이_없는_나라는_기본값_USD_여행_도시_통화는_그대로_알려_준다() {
+		vietnamTrip();
+
+		BudgetListResponse r = service.getBudgetList(TRIP);
+
+		assertEquals("VND", r.tripCurrency()); // 통화 목록에 넣을 현지 통화
+		assertEquals("USD", r.defaultCurrency()); // 추가 창 기본값·환율 위젯
+	}
+
+	@Test
+	void 환율이_없어도_그_여행_도시_통화로는_저장된다_1억_검사는_건너뜀() {
+		vietnamTrip();
+
+		BudgetItemResponse r = add(personal("쌀국수", "5000000000", "VND")); // 원화로 바꿀 수 없어 1억 검사 안 함
+
+		assertEquals("VND", r.currency());
+	}
+
+	@Test
+	void 환율이_없는데_여행_도시_통화도_아니면_거절() {
+		vietnamTrip();
+
+		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("마사지", "500", "THB")));
 	}
 }

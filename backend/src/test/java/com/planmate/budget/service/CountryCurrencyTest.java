@@ -2,6 +2,8 @@ package com.planmate.budget.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.Set;
+
 import org.junit.jupiter.api.Test;
 
 /**
@@ -35,5 +37,23 @@ class CountryCurrencyTest {
 		assertEquals("KRW", CountryCurrency.of("  "));
 		assertEquals("KRW", CountryCurrency.of("ZZ"));
 		assertEquals("KRW", CountryCurrency.of("AQ")); // 통화가 없는 곳(남극)
+	}
+
+	// ---- 통화 기본값 (12/02 결정: 은행 환율 표에 없으면 USD) ----
+
+	@Test
+	void 환율이_있는_나라와_국내는_여행_도시_통화가_기본값() {
+		Set<String> rated = Set.of("JPY", "USD", "EUR", "CNH");
+		assertEquals("JPY", CountryCurrency.defaultFor("JPY", rated));
+		assertEquals("EUR", CountryCurrency.defaultFor("EUR", rated));
+		assertEquals("CNH", CountryCurrency.defaultFor("CNH", rated));
+		assertEquals("KRW", CountryCurrency.defaultFor("KRW", rated)); // 원화는 환율 표에 없어도 그대로
+	}
+
+	@Test
+	void 환율이_없는_나라는_USD가_기본값() {
+		Set<String> rated = Set.of("JPY", "USD", "EUR");
+		assertEquals("USD", CountryCurrency.defaultFor("VND", rated));
+		assertEquals("USD", CountryCurrency.defaultFor("TWD", rated));
 	}
 }

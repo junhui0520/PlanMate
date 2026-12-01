@@ -297,14 +297,21 @@ components:
     BudgetListResponse:
       type: object
       description: "BUD-01-01 경비 탭 목록. 경비 항목과 화면이 쓰는 여행 정보"
-      required: [tripId, tripCurrency, memberCount, tripDays, myMemberId, myRole, participants, items]
+      required: [tripId, tripCurrency, defaultCurrency, memberCount, tripDays, myMemberId, myRole, participants, items]
       properties:
         tripId:
           $ref: './common.yaml#/components/schemas/Id'
         tripCurrency:
           type: string
-          description: "여행 도시 통화 (BUD-01-02 통화 기본값). KRW면 국내 여행이라 환율 위젯을 숨긴다"
+          description: "여행 도시 통화 (나라 코드 → 통화). 통화 선택 목록에 항상 넣는다. 기본값·환율 위젯은 defaultCurrency"
           example: "JPY"
+        defaultCurrency:
+          type: string
+          example: USD
+          description: |
+            추가 창 통화 기본값·환율 위젯 통화 (12/02 결정, 서버가 정해 화면이 그대로 씀).
+            여행 도시 통화(tripCurrency)가 원화이거나 오늘 환율이 있으면 그 통화, 은행 환율 표에 없으면(예: 베트남 VND) USD.
+            KRW면 국내 여행이라 환율 위젯을 숨긴다.
         memberCount:
           type: integer
           minimum: 1
@@ -440,7 +447,7 @@ components:
           example: false
         currency:
           type: string
-          description: "원화 또는 오늘 환율이 있는 통화 (기본값은 여행 도시 통화, 화면이 채움)"
+          description: "원화, 오늘 환율이 있는 통화, 또는 이 여행 도시 통화(환율이 없어도 저장, 원화 합계에서 \"환율 없음\"으로 빠지고 1억 검사는 건너뜀). 기본값은 목록의 defaultCurrency"
           example: KRW
         memo:
           type: [string, "null"]
