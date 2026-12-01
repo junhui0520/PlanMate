@@ -1,0 +1,88 @@
+/* RTE-04-01·04-02 나의 출발 안내 카드·설정 창. 값은 shared/styles/variables.css */
+.personal-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-sub);
+}
+
+.personal-transfer__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.personal-transfer__title {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.personal-transfer__only-me {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+.personal-transfer__route {
+  margin: 0;
+  font-size: var(--font-size-md);
+}
+
+.personal-transfer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.personal-transfer__error {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+/* 설정 창 */
+.personal-transfer-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.personal-transfer-dialog__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.personal-transfer-dialog__label {
+  padding: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+}
+
+.personal-transfer-dialog__address {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.personal-transfer-dialog__select {
+  height: 40px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-md);
+}
+
+.personal-transfer-dialog__select:focus-visible {
+  outline: 2px solid var(--color-border-strong);
+  outline-offset: 2px;
+}

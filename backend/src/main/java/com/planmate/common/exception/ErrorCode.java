@@ -110,6 +110,8 @@ public enum ErrorCode {
     PLACE_SEARCH_FAILED(HttpStatus.BAD_GATEWAY, "장소를 검색하지 못했어요. 잠시 후 다시 시도해 주세요."),
     PLACE_SEARCH_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "검색 요청이 많아요. 잠시 후 다시 시도해 주세요."),
     PLACE_SEARCH_UNSUPPORTED_CITY(HttpStatus.BAD_REQUEST, "이 도시는 장소 검색을 지원하지 않아요."),
+    ROUTE_LINK_FAILED(HttpStatus.BAD_GATEWAY, "지도 서비스를 열지 못했어요. 잠시 후 다시 시도해 주세요."),
+    PERSONAL_TRANSFER_SAVE_FAILED(HttpStatus.CONFLICT, "저장하지 못했어요. 다시 시도해 주세요."),
 
     // ===== D 파트 (community·budget) =====
     // BUD-01-02 경비 항목 추가 (기능정의서 '예외·오류 안내 문구' 그대로)

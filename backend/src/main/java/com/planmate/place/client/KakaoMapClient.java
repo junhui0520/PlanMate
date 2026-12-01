@@ -26,6 +26,11 @@ import java.util.List;
  * - query(필수), x = 경도, y = 위도, radius(0~20000m), page(1~45), size(1~15)
  * - 응답 meta.is_end(마지막 페이지인지), documents[].id·place_name·category_group_code·category_name·
  *   address_name·road_address_name·x·y
+ *
+ * 카카오맵 REST API "주소로 좌표 변환" 문서 기준 (RTE-05-01 출발 장소 좌표, 12/01 확인)
+ * - GET https://dapi.kakao.com/v2/local/search/address.json, 같은 헤더
+ * - query(필수), page(1~45), size(1~30)
+ * - 응답 documents[].address_name·x(경도)·y(위도). 지번·도로명 주소 모두 받는다
  */
 @Slf4j
 @Component
@@ -33,11 +38,17 @@ public class KakaoMapClient {
 
     static final String KEYWORD_URL = "https://dapi.kakao.com/v2/local/search/keyword.json"
             + "?query={query}&x={x}&y={y}&radius={radius}&page={page}&size={size}";
+    // 중심 좌표 없이 전국에서 찾기 (RTE-05-01 공항 좌표)
+    static final String KEYWORD_ANYWHERE_URL = "https://dapi.kakao.com/v2/local/search/keyword.json"
+            + "?query={query}&size={size}";
+    static final String ADDRESS_URL = "https://dapi.kakao.com/v2/local/search/address.json"
+            + "?query={query}&size={size}";
 
     /** 문서의 허용 범위 */
     public static final int MAX_RADIUS_METERS = 20_000;
     public static final int MAX_PAGE = 45;
     public static final int MAX_SIZE = 15;
+    public static final int MAX_ADDRESS_SIZE = 30;
 
     private static final int TOO_MANY_REQUESTS = 429;
 
@@ -106,6 +117,53 @@ public class KakaoMapClient {
         return ProviderCall.ok(result);
     }
 
+    /**
+     * 중심 좌표 없이 전국에서 키워드로 장소를 찾는다 (RTE-05-01 출발 공항 좌표).
+     * 실패 처리는 searchKeyword와 같다.
+     */
+    public ProviderCall<KeywordResult> searchKeywordAnywhere(String query, int size) {
+        if (size < 1 || size > MAX_SIZE) {
+            throw new IllegalArgumentException("카카오 키워드 검색 범위를 벗어난 값");
+        }
+        return get("카카오 장소 검색", KEYWORD_ANYWHERE_URL, KeywordResult.class, query, size);
+    }
+
+    /**
+     * 주소로 좌표를 찾는다 (RTE-05-01 출발 장소 -> 카카오맵 길찾기 좌표).
+     * 주소는 개인 정보라 로그에 남기지 않는다(실패 종류만). 실패 처리는 searchKeyword와 같다.
+     */
+    public ProviderCall<AddressResult> searchAddress(String query, int size) {
+        if (size < 1 || size > MAX_ADDRESS_SIZE) {
+            throw new IllegalArgumentException("카카오 주소 검색 범위를 벗어난 값");
+        }
+        return get("카카오 주소 검색", ADDRESS_URL, AddressResult.class, query, size);
+    }
+
+    // GET 한 번. 키 없음·오류 응답·시간 초과·빈 응답이면 실패, 429면 한도 초과
+    private <T> ProviderCall<T> get(String name, String url, Class<T> type, Object... uriVariables) {
+        if (!isConfigured()) {
+            log.warn("{} 실패: reason=KEY_MISSING", name);
+            return ProviderCall.failed();
+        }
+        T result;
+        try {
+            result = restClient.get()
+                    .uri(url, uriVariables)
+                    .header("Authorization", "KakaoAK " + apiKey)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .retrieve()
+                    .body(type);
+        } catch (RestClientException e) {
+            log.warn("{} 실패: reason={}", name, reason(e));
+            return isTooManyRequests(e) ? ProviderCall.limited() : ProviderCall.failed();
+        }
+        if (result == null) {
+            log.warn("{} 실패: reason=EMPTY_BODY", name);
+            return ProviderCall.failed();
+        }
+        return ProviderCall.ok(result);
+    }
+
     private static boolean isTooManyRequests(RestClientException e) {
         return e instanceof RestClientResponseException response
                 && response.getStatusCode().value() == TOO_MANY_REQUESTS;
@@ -150,6 +208,24 @@ public class KakaoMapClient {
             @JsonProperty("category_name") String categoryName,
             @JsonProperty("address_name") String addressName,
             @JsonProperty("road_address_name") String roadAddressName,
+            String x,
+            String y) {
+    }
+
+    /** 주소로 좌표 변환 결과 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record AddressResult(Meta meta, List<AddressDocument> documents) {
+
+        /** documents가 비어 오거나 빠져도 빈 목록으로 */
+        public List<AddressDocument> documentsOrEmpty() {
+            return documents == null ? List.of() : documents;
+        }
+    }
+
+    /** 주소 1건. x = 경도, y = 위도 (문자열) */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record AddressDocument(
+            @JsonProperty("address_name") String addressName,
             String x,
             String y) {
     }
