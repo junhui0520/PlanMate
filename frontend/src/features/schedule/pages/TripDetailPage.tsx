@@ -29,10 +29,11 @@ import { TripEditModal } from '../../trip/components/TripEditModal';
 import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
 import { toMapSegment } from '../../route/api/routeApi';
 import type { RouteSegmentInfo } from '../../route/api/routeApi';
-import { endTimeOf, getCandidatePlaces, refreshSegment, visitPlaceName } from '../api/scheduleApi';
-import type { PlaceNameLoad, VisitItem } from '../api/scheduleApi';
+import { dayWarnings, endTimeOf, getCandidatePlaces, refreshSegment, visitPlaceName } from '../api/scheduleApi';
+import type { PlaceNameLoad, ScheduleChange, VisitItem } from '../api/scheduleApi';
 import { DayTabs } from '../components/DayTabs';
 import { Timetable } from '../components/Timetable';
+import { VisitEditModal } from '../components/VisitEditModal';
 import { useSchedule, useScheduleSave } from '../hooks/useSchedule';
 import './TripDetailPage.css';
 
@@ -324,7 +325,8 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
   const navigate = useNavigate();
   const toast = useToast();
   const { state, reload, retry, replace } = useSchedule(tripId);
-  const { save } = useScheduleSave(tripId, { onSaved: replace, onReload: reload, onPermissionChanged });
+  const { save, saving } = useScheduleSave(tripId, { onSaved: replace, onReload: reload, onPermissionChanged });
+  const [editing, setEditing] = useState<VisitItem | null>(null); // [수정] 창 대상 (SCH-04-01)
   const [highlightedId, setHighlightedId] = useState<number | null>(null);
 
   const timetable = state.status === 'done' ? state.timetable : null;
@@ -380,6 +382,28 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
 
   // SCH-02-01 [삭제]: 그 방문 하나만 (메모 확인 창은 Timetable이 띄움)
   const deleteVisit = (visit: VisitItem) => save([{ type: 'DELETE', visitId: visit.visitId }]);
+  // SCH-04-02 고정 해제 (압정 > "고정을 해제할까요?")
+  const unpinVisit = (visit: VisitItem) => save([{ type: 'UPDATE', visitId: visit.visitId, pinType: 'NONE' }]);
+  // SCH-04-01 [수정] 창 [저장]: 성공하면 창을 닫는다(실패하면 창을 그대로 두고 안내)
+  const saveEdit = async (change: ScheduleChange) => {
+    if (await save([change])) setEditing(null);
+  };
+  const placeNameOf = (visit: VisitItem) => visitPlaceName(visit, placeNames) ?? '';
+
+  // SCH-04-01 경고가 있는 날짜 탭 (개수 없이 구별 표시)
+  const warningDayNos = new Set(
+    (timetable?.days ?? [])
+      .filter((d) => {
+        const list = d.visits.map((v) => ({
+          visitId: v.visitId,
+          startTime: v.startTime,
+          stayMinutes: v.stayMinutes,
+          placeName: placeNameOf(v),
+        }));
+        return dayWarnings(list, d.segments).size > 0;
+      })
+      .map((d) => d.dayNo),
+  );
 
   // RTE-02-01 구간 [다시 조회] (소유자·편집 참여자). 바로 "경로 확인 중..."으로 바꾸고, 끝나면 ROUTE_SEGMENT로 다시 받는다
   const [refetchingVisitId, setRefetchingVisitId] = useState<number | null>(null);
@@ -427,7 +451,12 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
   return (
     <div className="trip-schedule">
       <div className="trip-schedule__timetable">
-        <DayTabs days={trip.days} selectedDayNo={selectedDayNo} onSelect={onSelectDay} />
+        <DayTabs
+          days={trip.days}
+          selectedDayNo={selectedDayNo}
+          onSelect={onSelectDay}
+          warningDayNos={warningDayNos}
+        />
         <p className="trip-schedule__local-time">
           현지 시간 기준 · {trip.city.nameKo}({formatUtcOffset(trip.city.utcOffset)})
         </p>
@@ -453,6 +482,8 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
             highlightedId={highlightedId}
             onSelect={setHighlightedId}
             onDelete={deleteVisit}
+            onEdit={setEditing}
+            onUnpin={unpinVisit}
             // 후보 탭 검색창에 바로 커서 (11/30 C와 정함)
             onAddFromCandidates={() => navigate(`/trips/${tripId}/candidates`, { state: { focusSearch: true } })}
             onRefetchSegment={canEdit ? (segment) => void refetchSegment(segment) : undefined}
@@ -464,6 +495,20 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
         C의 공통 지도 (PLC-03-01, 국내 카카오·해외 구글). 고른 일차의 핀만 보인다.
         시간표 항목을 누르면 그 핀 강조, 핀을 누르면 그 항목 강조·스크롤 (SCH-01-01)
       */}
+      {editing && timetable && (
+        <VisitEditModal
+          visit={editing}
+          currentDayNo={
+            timetable.days.find((d) => d.visits.some((v) => v.visitId === editing.visitId))?.dayNo ?? selectedDayNo
+          }
+          tripDays={trip.days}
+          timetableDays={timetable.days}
+          placeNameOf={placeNameOf}
+          saving={saving}
+          onSave={(change) => void saveEdit(change)}
+          onClose={() => setEditing(null)}
+        />
+      )}
       <div className="trip-schedule__map">
         <MapView
           provider={trip.city.mapProvider}
