@@ -166,23 +166,21 @@ PlanMate/
 │   │   ├── trip/                                     # [B] 여행 생성·목록·수정·삭제 (TRP-01~05)
 │   │   │   ├── controller/
 │   │   │   │   ├── TripController.java               # 여행 생성·목록·상세·수정 요청 받기 (TRP-01~04)
-│   │   │   │   ├── CityController.java               # 도시 검색·선택 요청 받기 (TRP-01-02)
+│   │   │   │   ├── CityController.java               # 도시 검색 요청 받기 (TRP-01-02)
 │   │   │   │   ├── MainController.java               # 메인 화면 데이터 (TRP-02-03)
 │   │   │   │   └── TrashController.java              # 삭제·휴지통·복원 요청 받기 (TRP-05)
 │   │   │   ├── service/
 │   │   │   │   ├── TripService.java                  # 여행 생성·목록·검색·상세·정보 수정 (TRP-01~03)
 │   │   │   │   ├── TripPeriodService.java            # 기간 변경 확정·일정 비우기 (TRP-03-03)
-│   │   │   │   ├── CityService.java                  # 도시 검색·선택 (TRP-01-02, GeoNames 목록에서 찾기)
+│   │   │   │   ├── CityService.java                  # 도시 검색·처음 선택 시 자동 등록 (TRP-01-02)
 │   │   │   │   ├── MainService.java                  # 다가오는 여행·인기 공개 여행 모으기 (TRP-02-03)
 │   │   │   │   └── TrashService.java                 # 휴지통 이동·목록·복원·영구 삭제 (TRP-05)
 │   │   │   ├── job/
-│   │   │   │   ├── TrashPurgeScheduler.java          # 보관 기간 끝난 여행 영구 삭제 (TRP-05-04)
-│   │   │   │   └── CityDataLoader.java               # 서버가 켜질 때 CITY가 비어 있으면 GeoNames 도시 목록 채우기 (TRP-01-02)
+│   │   │   │   └── TrashPurgeScheduler.java          # 보관 기간 끝난 여행 영구 삭제 (TRP-05-04)
 │   │   │   ├── repository/
 │   │   │   │   ├── TripRepository.java               # TRIP (여행) 넣기·꺼내기
 │   │   │   │   ├── TripDayRepository.java            # TRIP_DAY (일차) 넣기·꺼내기
 │   │   │   │   ├── CityRepository.java               # CITY (도시) 넣기·꺼내기
-│   │   │   │   ├── CityNameRepository.java           # CITY_NAME (도시 별칭) 검색
 │   │   │   │   └── PurgeLogRepository.java           # PURGE_LOG (영구 삭제 기록) 넣기·꺼내기
 │   │   │   ├── dto/
 │   │   │   │   ├── TripCreateRequest.java            # 여행 생성 입력값
@@ -191,41 +189,31 @@ PlanMate/
 │   │   │   │   ├── TripSearchRequest.java            # 내 여행 검색 조건
 │   │   │   │   ├── TripListResponse.java             # 내 여행 목록 한 줄
 │   │   │   │   ├── TripDetailResponse.java           # 여행 상세 정보
-│   │   │   │   ├── CitySearchResponse.java           # 도시 검색 결과 한 줄
-│   │   │   │   ├── CityResponse.java                 # 고른 도시 정보 (시간대·지도 제공자)
+│   │   │   │   ├── CityResponse.java                 # 도시 검색 결과
 │   │   │   │   ├── MainResponse.java                 # 메인 화면 데이터
 │   │   │   │   └── TrashListResponse.java            # 휴지통 목록 한 줄
 │   │   │   └── entity/
 │   │   │       ├── Trip.java                         # TRIP 테이블과 연결된 클래스
 │   │   │       ├── TripDay.java                      # TRIP_DAY 테이블과 연결된 클래스
 │   │   │       ├── City.java                         # CITY 테이블과 연결된 클래스
-│   │   │       ├── CityName.java                     # CITY_NAME 테이블과 연결된 클래스
 │   │   │       └── PurgeLog.java                     # PURGE_LOG 테이블과 연결된 클래스
 │   │   ├── schedule/                                 # [B] 일정·공동 후보·메모 (SCH-01~06, PLC-05)
 │   │   │   ├── controller/
-│   │   │   │   ├── ScheduleController.java           # 시간표 조회·방문 추가·삭제·순서·수정·저장 (SCH-01~04·06)
-│   │   │   │   ├── CandidateController.java          # 공동 후보 추가·삭제·목록·필수 방문 (PLC-05)
-│   │   │   │   └── MemoController.java               # 메모 작성·수정·삭제·열람 (SCH-05)
+│   │   │   │   ├── ScheduleController.java           # 시간표 조회·일정 저장(추가·삭제·순서·수정·고정·메모)·구간 다시 조회 (SCH-01~06)
+│   │   │   │   └── CandidateController.java          # 공동 후보 추가·삭제·목록·필수 방문 (PLC-05)
 │   │   │   ├── service/
-│   │   │   │   ├── ScheduleService.java              # 시간표 조회·방문 일정 추가·삭제·수정·고정 (SCH-01~04)
-│   │   │   │   ├── ScheduleSaveService.java          # 일정 저장 공통 처리 (SCH-06-01, AI 추천 적용도 이걸 호출)
-│   │   │   │   ├── CandidateService.java             # 공동 후보·필수 방문·배치 상태 (PLC-05)
-│   │   │   │   └── MemoService.java                  # 메모 (SCH-05)
+│   │   │   │   ├── ScheduleService.java              # 시간표 조회 + 구간 이동시간(C RouteService 연결) (SCH-01-01)
+│   │   │   │   ├── ScheduleSaveService.java          # 일정 저장 공통 처리: 추가·삭제·순서·수정·고정·메모 (SCH-02~06, AI 적용·복제도 이걸 호출)
+│   │   │   │   └── CandidateService.java             # 공동 후보·필수 방문·배치 상태 (PLC-05)
 │   │   │   ├── repository/
 │   │   │   │   ├── VisitRepository.java              # VISIT (방문 항목) 넣기·꺼내기
 │   │   │   │   ├── VisitMemoRepository.java          # VISIT_MEMO (메모) 넣기·꺼내기
 │   │   │   │   └── TripCandidateRepository.java      # TRIP_CANDIDATE (공동 후보) 넣기·꺼내기
 │   │   │   ├── dto/
-│   │   │   │   ├── TimetableResponse.java            # 날짜별 시간표
-│   │   │   │   ├── VisitAddRequest.java              # 방문 일정 추가 입력값
-│   │   │   │   ├── VisitUpdateRequest.java           # 날짜·방문시간·체류시간 수정값
-│   │   │   │   ├── VisitOrderRequest.java            # 순서 변경 입력값
-│   │   │   │   ├── VisitFixRequest.java              # 날짜·시간 고정 설정값
-│   │   │   │   ├── ScheduleSaveRequest.java          # 일정 저장 입력값
+│   │   │   │   ├── TimetableResponse.java            # 날짜별 시간표 (방문·장소·메모·구간)
+│   │   │   │   ├── ScheduleSaveRequest.java          # 일정 저장 입력값 (편집 동작 목록: 추가·수정·삭제·메모)
 │   │   │   │   ├── CandidateAddRequest.java          # 공동 후보 추가 입력값
-│   │   │   │   ├── CandidateResponse.java            # 공동 후보 한 개·배치 상태
-│   │   │   │   ├── MemoRequest.java                  # 메모 입력값
-│   │   │   │   └── MemoResponse.java                 # 메모 결과
+│   │   │   │   └── CandidateResponse.java            # 공동 후보 한 개·배치 상태
 │   │   │   └── entity/
 │   │   │       ├── Visit.java                        # VISIT 테이블과 연결된 클래스
 │   │   │       ├── VisitMemo.java                    # VISIT_MEMO 테이블과 연결된 클래스
@@ -421,12 +409,8 @@ PlanMate/
 │   ├── src/main/resources/                           # 설정·SQL
 │   │   ├── application.yml                           # 공통 설정 (환경 변수 ${...}로 읽기)
 │   │   ├── application-local.yml                     # 내 컴퓨터용 설정 (git에 안 올림)
-│   │   ├── db/
-│   │   │   └── schema.sql                            # 테이블 생성 SQL (DB설계_v7_oracle.sql 내용)
-│   │   └── geonames/
-│   │       └── cities.tsv                            # [B] GeoNames 도시 목록(걸러 둔 파일, CC BY 4.0). CityDataLoader가 읽음
-│   ├── tools/geonames/
-│   │   └── build-cities.mjs                          # [B] GeoNames 원본 -> cities.tsv 만들기 (처음 한 번, node로 실행)
+│   │   └── db/
+│   │       └── schema.sql                            # 테이블 생성 SQL (DB설계_v7_oracle.sql 내용)
 │   └── src/test/java/com/planmate/                   # 테스트 (기능 폴더 이름 동일)
 │       ├── trip/
 │       │   └── service/
