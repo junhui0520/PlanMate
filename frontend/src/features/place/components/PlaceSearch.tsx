@@ -1,5 +1,5 @@
 /*
- * 장소 검색창·자동완성·결과 목록 (PLC-01-01). B의 후보 탭(PLC-05-02)·일정 추가 화면 안에 들어간다.
+ * 장소 검색창·자동완성·결과 목록 (PLC-01-01)과 장소 상세(PLC-02-01). B의 후보 탭(PLC-05-02)·일정 추가 화면 안에 들어간다.
  *
  * 기능정의서 v34 그대로
  * - 검색창: "장소 이름이나 주소를 검색하세요", 50자에서 더 입력되지 않음, 오른쪽 X(지우기). 공백만이면 요청하지 않음
@@ -8,11 +8,13 @@
  * - 입력이 빨리 바뀌어도 마지막 검색어 결과만 보여 준다(이전 요청은 취소)
  * - 결과 없음 / 조회 실패 [다시 시도] / 호출 한도 초과 / 미지원 도시를 따로 보여 준다(실패를 빈 결과로 보여 주지 않음)
  * - 카드: 카테고리, 장소명, 주소, 도시 중심에서의 거리. 대표 사진이 없으면 카테고리 표시. 먼 장소는 경고 문구
- * - 카드 클릭 -> 장소 상세(PLC-02-01, onSelectPlace) / X -> 다시 후보 목록(onResultsChange(null))
- * - 구글 자동완성 세션 토큰: 검색 세션마다 새로 만들고, 검색창을 비우거나 상세를 열면 새로 시작
+ * - 카드 클릭 -> 장소 상세(PLC-02-01): 검색창 바로 아래 목록 자리에 PlaceDetail, [이전]으로 목록 복귀(11/13 결정).
+ *   상세를 여는 동안 지도에는 그 장소 핀 하나만 넘긴다(onResultsChange). 목록은 숨겨 두기만 해서 돌아오면 그대로다
+ *   / X -> 다시 후보 목록(onResultsChange(null))
+ * - 구글 자동완성 세션 토큰: 검색 세션마다 새로 만들고, 검색창을 비우거나 상세를 열면 새로 시작(상세 요청에 그 토큰을 보냄)
  *
  * 아직 없는 것: [이 지역에서 다시 검색](MapView가 지도 움직임을 알려 줘야 함), 대표 사진
- * 카드 버튼(하트·[후보에 추가], PLC-01-03)은 부르는 화면이 renderActions로 넣는다.
+ * 카드·상세 버튼(하트·[후보에 추가], PLC-01-03)은 부르는 화면이 renderActions로 넣는다.
  * 검색창 바로 커서(autoFocus)는 B 요청(11/30): 빈 일정의 [후보에서 장소 추가하기]로 왔을 때만.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -32,15 +34,22 @@ import {
   searchPlaces,
 } from '../api/placeApi';
 import type { PlaceResponse, PlaceSearchItem, PlaceSuggestion } from '../api/placeApi';
+import { PlaceDetail } from './PlaceDetail';
 import './PlaceSearch.css';
 
 export interface PlaceSearchProps {
   tripId: number;
-  /** 카드를 눌렀을 때 -> 장소 상세(PLC-02-01). sessionToken은 상세 요청에 같이 보낸다(구글 세션 마무리) */
+  /**
+   * 카드를 눌렀을 때 알림(선택). 장소 상세(PLC-02-01)는 이 부품이 목록 자리에 직접 보여 준다.
+   * sessionToken은 상세 요청에 이미 같이 보냈다(구글 세션 마무리)
+   */
   onSelectPlace?: (place: PlaceResponse, sessionToken: string | null) => void;
-  /** 검색 결과가 바뀔 때 (지도 핀용). null = 검색 결과 화면이 아님(부르는 화면이 후보 목록을 보여 줄 때) */
+  /**
+   * 검색 결과가 바뀔 때 (지도 핀용). null = 검색 결과 화면이 아님(부르는 화면이 후보 목록을 보여 줄 때).
+   * 장소 상세를 여는 동안은 그 장소 하나만, [이전]으로 돌아오면 다시 목록 전체
+   */
   onResultsChange?: (items: PlaceSearchItem[] | null) => void;
-  /** 카드 오른쪽 버튼 (하트·[후보에 추가], PLC-01-03) */
+  /** 카드 오른쪽 버튼 (하트·[후보에 추가], PLC-01-03). 장소 상세에서도 장소명 오른쪽에 같은 버튼을 보여 준다 */
   renderActions?: (item: PlaceSearchItem) => ReactNode;
   /** 지도에서 누른 핀의 장소 키("provider:placeId"). 그 카드를 강조하고 보이게 스크롤한다 */
   highlightedKey?: string | null;
@@ -72,6 +81,12 @@ type ResultState =
       moreFailed: boolean;
     }
   | { status: 'error'; query: string; message: string; retryable: boolean };
+
+// 열어 둔 장소 상세: 누른 카드 + 그때의 검색 세션 토큰
+interface OpenDetail {
+  item: PlaceSearchItem;
+  sessionToken: string | null;
+}
 
 // 서버 오류 코드 -> 화면 문구. 처음 보는 코드도 '조회 실패'로 보여 준다
 function failureOf(error: unknown): { message: string; retryable: boolean } {
@@ -110,6 +125,7 @@ export function PlaceSearch({
   // 마지막으로 받은 자동완성과 그 검색어. suggestions가 null이면 실패
   const [found, setFound] = useState<{ query: string; suggestions: PlaceSuggestion[] | null }>();
   const [result, setResult] = useState<ResultState>({ status: 'idle' });
+  const [detail, setDetail] = useState<OpenDetail | null>(null); // 장소 상세를 열었으면 그 장소
 
   const sessionTokenRef = useRef<string | null>(null);
   const searchControllerRef = useRef<AbortController | null>(null);
@@ -174,6 +190,7 @@ export function PlaceSearch({
       setOpen(false);
       setTyped('');
       setActiveIndex(-1);
+      setDetail(null); // 새로 검색하면 상세를 닫고 새 목록
       toast.close(); // 이전 검색의 '다음 10개 실패' 안내는 닫는다
       setResult({ status: 'loading', query: q });
       searchPlaces({ tripId, q }, controller.signal)
@@ -228,7 +245,7 @@ export function PlaceSearch({
       });
   }, [result, tripId, toast]);
 
-  // 목록 끝 표시가 화면에 들어오면 다음 10개 (TripListPage와 같은 방식)
+  // 목록 끝 표시가 화면에 들어오면 다음 10개 (TripListPage와 같은 방식). 상세를 여는 동안은 목록이 숨어 있어 부르지 않는다
   useEffect(() => {
     const target = sentinelRef.current;
     if (!target || typeof IntersectionObserver === 'undefined') return undefined;
@@ -239,14 +256,15 @@ export function PlaceSearch({
     return () => observer.disconnect();
   }, [loadMore]);
 
-  // 검색 결과를 부르는 화면에 알린다 (지도 핀). 결과 화면이 아니면 null
+  // 검색 결과를 부르는 화면에 알린다 (지도 핀). 결과 화면이 아니면 null, 상세를 열었으면 그 장소 하나
   useEffect(() => {
     const notify = onResultsChangeRef.current;
     if (!notify) return;
-    if (result.status === 'idle') notify(null);
+    if (detail) notify([detail.item]);
+    else if (result.status === 'idle') notify(null);
     else if (result.status === 'done') notify(result.items);
     else notify([]);
-  }, [result]);
+  }, [result, detail]);
 
   // 지도에서 누른 핀의 카드가 보이게
   useEffect(() => {
@@ -297,13 +315,17 @@ export function PlaceSearch({
     setTyped('');
     setOpen(false);
     setActiveIndex(-1);
+    setDetail(null);
     setResult({ status: 'idle' });
     sessionTokenRef.current = null;
     inputRef.current?.focus();
   };
 
+  // 카드 클릭: 목록 자리에 장소 상세를 연다. 그 검색 세션의 토큰은 상세 요청에 보내고 세션을 끝낸다
   const selectPlace = (item: PlaceSearchItem) => {
-    onSelectPlace?.(item.place, sessionTokenRef.current);
+    const sessionToken = sessionTokenRef.current;
+    setDetail({ item, sessionToken });
+    onSelectPlace?.(item.place, sessionToken);
     sessionTokenRef.current = null; // 상세를 열면 세션이 끝난다 -> 다음 검색은 새 세션
   };
 
@@ -365,63 +387,78 @@ export function PlaceSearch({
         </Button>
       </div>
 
-      {result.status === 'loading' && <Loading count={3} />}
-
-      {result.status === 'error' && (
-        <EmptyState
-          message={result.message}
-          action={
-            result.retryable ? (
-              <Button type="button" variant="secondary" onClick={() => runSearch(result.query)}>
-                다시 시도
-              </Button>
-            ) : undefined
-          }
+      {/* 장소 상세 (PLC-02-01): 목록 자리에 보여 준다 */}
+      {detail && (
+        <PlaceDetail
+          key={placeKey(detail.item.place)}
+          tripId={tripId}
+          place={detail.item.place}
+          sessionToken={detail.sessionToken}
+          actions={renderActions?.(detail.item)}
+          onBack={() => setDetail(null)}
         />
       )}
 
-      {result.status === 'done' && result.items.length === 0 && <EmptyState message={msgEmpty(result.query)} />}
+      {/* 검색 결과. 상세를 여는 동안은 숨겨 두기만 한다(돌아오면 목록·불러온 페이지 그대로) */}
+      <div className="place-search__body" hidden={detail !== null}>
+        {result.status === 'loading' && <Loading count={3} />}
 
-      {result.status === 'done' && result.items.length > 0 && (
-        <ul className="place-search__results" aria-label={`'${result.query}' 검색 결과`}>
-          {result.items.map((item) => {
-            const key = placeKey(item.place);
-            const category = item.place.category ? PLACE_CATEGORY_LABEL[item.place.category] : '장소';
-            return (
-              <li
-                key={key}
-                ref={(node) => {
-                  if (node) cardRefs.current.set(key, node);
-                  else cardRefs.current.delete(key);
-                }}
-                className={`place-search__card${key === highlightedKey ? ' is-highlighted' : ''}`}
-              >
-                <button type="button" className="place-search__card-main" onClick={() => selectPlace(item)}>
-                  {/* 대표 사진이 없으면 카테고리 표시 (기능정의서) */}
-                  <span className="place-search__thumb" aria-hidden="true">
-                    {category}
-                  </span>
-                  <span className="place-search__card-body">
-                    <span className="place-search__name">{item.place.placeName}</span>
-                    <span className="place-search__meta">
-                      {category} · {formatDistance(item.distanceMeters)}
+        {result.status === 'error' && (
+          <EmptyState
+            message={result.message}
+            action={
+              result.retryable ? (
+                <Button type="button" variant="secondary" onClick={() => runSearch(result.query)}>
+                  다시 시도
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
+
+        {result.status === 'done' && result.items.length === 0 && <EmptyState message={msgEmpty(result.query)} />}
+
+        {result.status === 'done' && result.items.length > 0 && (
+          <ul className="place-search__results" aria-label={`'${result.query}' 검색 결과`}>
+            {result.items.map((item) => {
+              const key = placeKey(item.place);
+              const category = item.place.category ? PLACE_CATEGORY_LABEL[item.place.category] : '장소';
+              return (
+                <li
+                  key={key}
+                  ref={(node) => {
+                    if (node) cardRefs.current.set(key, node);
+                    else cardRefs.current.delete(key);
+                  }}
+                  className={`place-search__card${key === highlightedKey ? ' is-highlighted' : ''}`}
+                >
+                  <button type="button" className="place-search__card-main" onClick={() => selectPlace(item)}>
+                    {/* 대표 사진이 없으면 카테고리 표시 (기능정의서) */}
+                    <span className="place-search__thumb" aria-hidden="true">
+                      {category}
                     </span>
-                    {item.place.address && <span className="place-search__address">{item.place.address}</span>}
-                    {item.farFromCenter && <span className="place-search__warning">{MSG_FAR}</span>}
-                  </span>
-                </button>
-                {renderActions && <div className="place-search__actions">{renderActions(item)}</div>}
+                    <span className="place-search__card-body">
+                      <span className="place-search__name">{item.place.placeName}</span>
+                      <span className="place-search__meta">
+                        {category} · {formatDistance(item.distanceMeters)}
+                      </span>
+                      {item.place.address && <span className="place-search__address">{item.place.address}</span>}
+                      {item.farFromCenter && <span className="place-search__warning">{MSG_FAR}</span>}
+                    </span>
+                  </button>
+                  {renderActions && <div className="place-search__actions">{renderActions(item)}</div>}
+                </li>
+              );
+            })}
+            {/* 목록 끝 표시: 화면에 들어오면 다음 10개 */}
+            {result.nextCursor !== null && !result.moreFailed && (
+              <li ref={sentinelRef} className="place-search__more" aria-hidden={!result.loadingMore}>
+                {result.loadingMore && <Loading count={3} />}
               </li>
-            );
-          })}
-          {/* 목록 끝 표시: 화면에 들어오면 다음 10개 */}
-          {result.nextCursor !== null && !result.moreFailed && (
-            <li ref={sentinelRef} className="place-search__more" aria-hidden={!result.loadingMore}>
-              {result.loadingMore && <Loading count={3} />}
-            </li>
-          )}
-        </ul>
-      )}
+            )}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

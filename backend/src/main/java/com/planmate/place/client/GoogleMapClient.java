@@ -22,12 +22,17 @@ import java.util.Optional;
 /**
  * 해외 장소 (구글 Places API (New)). 키는 서버에서만 쓴다(GOOGLE_MAPS_API_KEY).
  * - 장소 하나 다시 조회: Place Details (New) (PlaceDetailService가 사용)
+ * - 장소 상세 화면: Place Details (New), 영업시간·전화·웹사이트까지 (PlaceDetailViewService가 사용, PLC-02-01)
  * - 키워드 검색: Text Search (New), 자동완성: Autocomplete (New) (PlaceSearchService가 사용, PLC-01-01)
  *
- * Place Details (New) 문서 기준 (2026-11-09 수정본)
+ * Place Details (New) 문서 기준 (2026-11-09 수정본, 12/01 다시 확인)
  * - GET https://places.googleapis.com/v1/places/{PLACE_ID}
  * - 헤더 X-Goog-Api-Key, X-Goog-FieldMask(필수, 빠지면 오류, 공백 없이 쉼표로)
  * - languageCode: 없으면 en. 그 언어 이름이 없으면 가장 가까운 언어로 준다
+ * - sessionToken: 자동완성(New) 뒤의 상세 1번을 같은 세션으로 묶는다(요금)
+ * - 없어진 장소 ID는 NOT_FOUND(HTTP 404). 장소가 문을 닫거나 옮기면 ID가 쓸 수 없게 될 수 있다(장소 ID 문서)
+ * - regularOpeningHours.periods[]: open·close = { day(0 = 일요일 ~ 6), hour(0~23), minute }, 현지 시각.
+ *   24시간 영업은 close 없는 open(day·hour·minute 모두 0) 하나
  *
  * Text Search (New) 문서 기준 (Web Service, 2026-11-09 수정본)
  * - POST https://places.googleapis.com/v1/places:searchText, 값은 JSON 본문, FieldMask 필수
@@ -44,13 +49,24 @@ import java.util.Optional;
 public class GoogleMapClient {
 
     static final String PLACE_DETAILS_URL = "https://places.googleapis.com/v1/places/{placeId}?languageCode={languageCode}";
+    // 자동완성 세션을 마무리하는 상세 (PLC-02-01)
+    static final String PLACE_DETAILS_SESSION_URL = PLACE_DETAILS_URL + "&sessionToken={sessionToken}";
 
     /*
      * 목록 표시·다시 조회에 필요한 최소 필드 (v34 PLC-02-01: 필요한 필드만 요청).
      * displayName·primaryType이 Pro 등급이라 이 요청은 Place Details Pro 요금이 된다(문서의 필드별 SKU 표).
-     * 영업시간·전화·웹사이트(Enterprise 등급)는 장소 상세 화면(PLC-02-01)을 만들 때 따로 요청한다.
+     * 영업시간·전화·웹사이트(Enterprise 등급)는 장소 상세 화면(PLC-02-01)용 DETAIL_FIELD_MASK로 따로 요청한다.
      */
     static final String LOOKUP_FIELD_MASK = "id,displayName,formattedAddress,location,types,primaryType";
+
+    /*
+     * 장소 상세 화면 필드 (v34 PLC-02-01, 11/05 결정: 이름·주소·좌표·영업시간·전화·웹사이트만, 사진 제외).
+     * 카테고리(내부 코드)를 만들려고 types·primaryType도 받는다(목록과 같은 대응표).
+     * regularOpeningHours·internationalPhoneNumber·websiteUri가 Enterprise 등급이라 Place Details Enterprise 요금이 된다.
+     * 전화번호는 해외 장소라 국가 번호가 붙은 국제 형식으로 받는다.
+     */
+    static final String DETAIL_FIELD_MASK = "id,displayName,formattedAddress,location,types,primaryType,"
+            + "regularOpeningHours,internationalPhoneNumber,websiteUri";
 
     // v34 PLC-01-01: 해외는 한국어 결과 요청, 한국어 이름이 없으면 현지어 그대로
     static final String LANGUAGE_KO = "ko";
@@ -79,6 +95,7 @@ public class GoogleMapClient {
     // DB의 PLACE_ID 칸 길이 (TRIP_CANDIDATE·SAVED_PLACE VARCHAR2(300))
     private static final int PLACE_ID_MAX_LENGTH = 300;
     private static final int TOO_MANY_REQUESTS = 429;
+    private static final int NOT_FOUND = 404;
 
     private final RestClient restClient;
     private final String apiKey;
@@ -142,6 +159,46 @@ public class GoogleMapClient {
             return Optional.empty();
         }
         return Optional.of(place);
+    }
+
+    /**
+     * 장소 상세 화면용 조회 (PLC-02-01): 이름·주소·좌표·유형 + 영업시간·전화·웹사이트.
+     * 없어진 장소(404 NOT_FOUND)는 실패와 나눠 돌려준다("더 이상 확인되지 않는 장소예요.").
+     *
+     * @param sessionToken 자동완성 세션 토큰(검색 화면에서 상세를 열 때). 없으면 null
+     */
+    public DetailCall getPlaceDetail(String placeId, String sessionToken) {
+        if (!isConfigured()) {
+            log.warn("구글 장소 상세 실패: reason=KEY_MISSING");
+            return DetailCall.failed();
+        }
+        if (!isValidPlaceId(placeId)) {
+            log.warn("구글 장소 상세 실패: reason=INVALID_PLACE_ID");
+            return DetailCall.failed();
+        }
+        GooglePlaceDetail place;
+        try {
+            RestClient.RequestHeadersSpec<?> request = sessionToken == null
+                    ? restClient.get().uri(PLACE_DETAILS_URL, placeId, LANGUAGE_KO)
+                    : restClient.get().uri(PLACE_DETAILS_SESSION_URL, placeId, LANGUAGE_KO, sessionToken);
+            place = request
+                    .header("X-Goog-Api-Key", apiKey)
+                    .header("X-Goog-FieldMask", DETAIL_FIELD_MASK)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .retrieve()
+                    .body(GooglePlaceDetail.class);
+        } catch (RestClientException e) {
+            log.warn("구글 장소 상세 실패: reason={}", reason(e));
+            if (e instanceof RestClientResponseException response && response.getStatusCode().value() == NOT_FOUND) {
+                return DetailCall.gone();
+            }
+            return isTooManyRequests(e) ? DetailCall.limited() : DetailCall.failed();
+        }
+        if (place == null) {
+            log.warn("구글 장소 상세 실패: reason=EMPTY_BODY");
+            return DetailCall.failed();
+        }
+        return DetailCall.ok(place);
     }
 
     /**
@@ -274,6 +331,72 @@ public class GoogleMapClient {
 
         public Double longitude() {
             return location == null ? null : location.longitude();
+        }
+    }
+
+    /** Place Details (New) 응답 중 DETAIL_FIELD_MASK로 요청한 칸 (장소 상세 화면, PLC-02-01). 없는 칸은 null */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GooglePlaceDetail(
+            String id,
+            LocalizedText displayName,
+            String formattedAddress,
+            LatLng location,
+            List<String> types,
+            String primaryType,
+            OpeningHours regularOpeningHours,
+            String internationalPhoneNumber,
+            String websiteUri) {
+
+        public String placeName() {
+            return displayName == null ? null : displayName.text();
+        }
+
+        public Double latitude() {
+            return location == null ? null : location.latitude();
+        }
+
+        public Double longitude() {
+            return location == null ? null : location.longitude();
+        }
+    }
+
+    /** 평소 영업시간. periods가 빠지면 영업시간을 모르는 것(정보 없음), 비어 있으면 늘 닫혀 있는 것(문서) */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record OpeningHours(List<Period> periods) {
+    }
+
+    /** 문을 여는 때(open) ~ 닫는 때(close). 24시간 영업이면 close가 없다 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Period(Point open, Point close) {
+    }
+
+    /** day 0 = 일요일 ~ 6 = 토요일, hour 0~23, minute 0~59 (현지 시각). 0인 값은 응답에서 빠질 수 있어 null이면 0으로 본다 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Point(Integer day, Integer hour, Integer minute) {
+    }
+
+    /** 장소 상세 조회 결과: 성공(place) / 없어진 장소(notFound) / 한도 초과(rateLimited) / 그 밖의 실패 */
+    public record DetailCall(GooglePlaceDetail place, boolean notFound, boolean rateLimited) {
+
+        public static DetailCall ok(GooglePlaceDetail place) {
+            return new DetailCall(place, false, false);
+        }
+
+        /** 없어진 장소 (404 NOT_FOUND) */
+        public static DetailCall gone() {
+            return new DetailCall(null, true, false);
+        }
+
+        public static DetailCall limited() {
+            return new DetailCall(null, false, true);
+        }
+
+        public static DetailCall failed() {
+            return new DetailCall(null, false, false);
+        }
+
+        public boolean succeeded() {
+            return place != null;
         }
     }
 

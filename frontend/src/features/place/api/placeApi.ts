@@ -1,11 +1,9 @@
 /*
- * 장소 서버 호출과 공통 장소 형식 (PLC-01 장소 검색·정보 표준화). 약속: contracts/place.yaml
+ * 장소 서버 호출과 공통 장소 형식 (PLC-01 장소 검색·정보 표준화, PLC-02 장소 상세). 약속: contracts/place.yaml
  * 화면 파일은 이 파일의 함수·타입만 쓴다(서버 주소·모양을 화면에 흩어 놓지 않기 위해).
  *
  * A(보관함)·B(공동 후보·일정)·D(공개 화면)도 장소 모양과 카테고리 한글 이름은 여기 것을 가져다 쓴다.
  * (MapView.tsx처럼 C 폴더에 두고 같이 쓴다)
- *
- * 장소 상세(PLC-02-01) 호출 함수는 만들 때 여기에 더한다.
  */
 import { api } from '../../../shared/api/client';
 
@@ -108,4 +106,60 @@ export function autocompletePlaces(
   signal?: AbortSignal,
 ): Promise<PlaceSuggestion[]> {
   return api.get<PlaceSuggestion[]>('/api/places/autocomplete', { tripId, q, sessionToken }, signal);
+}
+
+// ===== PLC-02-01 장소 상세·권장 체류시간 =====
+
+/**
+ * 장소 상세 (저장하지 않음, 열 때마다 제공자에서 조회). null인 칸은 화면에서 '정보 없음'
+ * - status GONE: 제공자에서 사라진 장소(구글만) -> "더 이상 확인되지 않는 장소예요."
+ * - place: 제공자에서 다시 받은 장소. 카카오에서 다시 찾지 못하면 null -> 누른 장소 값을 그대로 보여 준다
+ * - openingHours: "월~금 오전 10:00~오후 10:00 / 토 오전 10:00~오후 08:00 / 일 휴무". 카카오는 항상 null
+ * - closedDays: 휴무일(매주 쉬는 요일, 월요일부터). 예: ["일"]. 쉬는 요일이 없으면 [] -> "없음", 모르면 null(카카오는 항상 null)
+ * - websiteUrl(구글) / providerUrl(카카오맵 상세 링크): 새 탭으로 연다
+ * - recommendedStayMinutes: null이면 표시 안 함(숙소·교통)
+ */
+export interface PlaceDetailResponse {
+  status: 'OK' | 'GONE';
+  place: PlaceResponse | null;
+  phone: string | null;
+  openingHours: string | null;
+  closedDays: string[] | null;
+  websiteUrl: string | null;
+  providerUrl: string | null;
+  recommendedStayMinutes: number | null;
+  source: 'KAKAO' | 'GOOGLE';
+}
+
+/** 정보 출처 이름 ("정보 출처: Google"). 구간 경로 출처(routeApi)와 같은 이름 */
+export const PLACE_SOURCE_LABEL: Record<PlaceDetailResponse['source'], string> = {
+  KAKAO: '카카오맵',
+  GOOGLE: 'Google',
+};
+
+/**
+ * 장소 상세. 누른 장소의 값을 그대로 보낸다(카카오는 장소 ID 조회가 없어 이름·좌표로 다시 찾음).
+ * sessionToken: 검색 화면에서 열 때 그 검색 세션의 토큰(구글 자동완성 세션 마무리). 그 밖에는 null
+ * 실패는 ApiError (502 PLACE_SEARCH_FAILED, 429 PLACE_SEARCH_RATE_LIMITED, 404 여행 접근 불가 등)
+ */
+export function getPlaceDetail(
+  tripId: number,
+  place: PlaceResponse,
+  sessionToken: string | null,
+  signal?: AbortSignal,
+): Promise<PlaceDetailResponse> {
+  return api.get<PlaceDetailResponse>(
+    '/api/places/detail',
+    {
+      tripId,
+      provider: place.provider,
+      placeId: place.placeId,
+      name: place.placeName,
+      lat: place.lat,
+      lng: place.lng,
+      category: place.category,
+      sessionToken,
+    },
+    signal,
+  );
 }
