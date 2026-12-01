@@ -174,10 +174,13 @@ export function newRequestKey(): string {
   return crypto.randomUUID();
 }
 
-/** SCH-01-01 여행 전체 시간표 (참여자 모두) */
-export function getTimetable(tripId: number): Promise<TimetableResponse> {
+/**
+ * SCH-01-01 여행 전체 시간표 (참여자 모두).
+ * viewDayNo = 보고 있는 일차. 해외 여행만 넘긴다: 그 일차 구간만 서버가 구글 이동시간을 그때 받아 넣는다(저장 안 됨)
+ */
+export function getTimetable(tripId: number, viewDayNo?: number): Promise<TimetableResponse> {
   if (USE_MOCK) return mockGetTimetable(tripId);
-  return api.get<TimetableResponse>(`/api/trips/${tripId}/schedule`);
+  return api.get<TimetableResponse>(`/api/trips/${tripId}/schedule`, { dayNo: viewDayNo });
 }
 
 /**

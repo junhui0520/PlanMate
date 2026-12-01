@@ -32,7 +32,7 @@ import { PersonalTransferForm } from '../../route/components/PersonalTransferFor
 import { TravelModeSelector } from '../../route/components/TravelModeSelector';
 import type { RouteSegmentInfo } from '../../route/api/routeApi';
 import { dayWarnings, endTimeOf, getCandidatePlaces, refreshSegment, visitPlaceName } from '../api/scheduleApi';
-import type { PlaceNameLoad, ScheduleChange, VisitItem } from '../api/scheduleApi';
+import type { PlaceNameLoad, ScheduleChange, TimetableResponse, VisitItem } from '../api/scheduleApi';
 import { DayTabs } from '../components/DayTabs';
 import { Timetable } from '../components/Timetable';
 import { VisitEditModal } from '../components/VisitEditModal';
@@ -319,6 +319,8 @@ interface ScheduleTabProps {
 /*
  * 일정 탭: 왼쪽 시간표 40% + 오른쪽 지도 60% (SCH-01-01, PC 기준 폭 1024px 이상)
  * - 여행 전체 시간표를 한 번 받고, 날짜 탭을 바꿀 때는 다시 부르지 않는다
+ *   해외(구글) 여행만 예외: 구간 이동시간을 저장할 수 없어 보고 있는 일차 구간만 서버가 그때 받아 준다(12/01 C와 정함).
+ *   그래서 날짜 탭을 바꾸면 다시 받고, 저장 응답(구간 '미확인')으로 바꾼 뒤에도 한 번 더 받는다
  * - 구글 장소(해외)는 이름을 저장하지 않아 고른 날의 장소만 이름을 받는다(공동 후보와 같은 방식)
  * - 지도 핀 id = 방문 항목 ID (C 경로선이 핀에 이어지는 기준), 핀 번호 = 시간표 순서 번호
  * - 구간 이동 정보·경로선은 시간표 응답의 segments (C RouteService). 조회가 끝나면 ROUTE_SEGMENT로 다시 받는다
@@ -328,8 +330,16 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged, on
   const canEdit = trip.myRole === 'OWNER' || trip.myRole === 'EDITOR';
   const navigate = useNavigate();
   const toast = useToast();
-  const { state, reload, retry, replace } = useSchedule(tripId);
-  const { save, saving } = useScheduleSave(tripId, { onSaved: replace, onReload: reload, onPermissionChanged });
+  const overseas = trip.city.mapProvider === 'GOOGLE';
+  const { state, reload, retry, replace } = useSchedule(tripId, overseas ? selectedDayNo : undefined);
+  const onSaved = useCallback(
+    (latest: TimetableResponse) => {
+      replace(latest);
+      if (overseas) reload(); // 저장 응답의 해외 구간은 '미확인'이라 보고 있는 일차 이동시간을 다시 받는다
+    },
+    [replace, reload, overseas],
+  );
+  const { save, saving } = useScheduleSave(tripId, { onSaved, onReload: reload, onPermissionChanged });
   const [editing, setEditing] = useState<VisitItem | null>(null); // [수정] 창 대상 (SCH-04-01)
 
   // RTE-01-01 내가 방금 바꾼 이동수단: 여행 정보를 다시 받을 때까지 이 값으로 보여 준다

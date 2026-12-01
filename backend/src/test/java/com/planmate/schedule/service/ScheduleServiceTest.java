@@ -14,8 +14,10 @@ import com.planmate.schedule.entity.Visit;
 import com.planmate.schedule.repository.TripCandidateRepository;
 import com.planmate.schedule.repository.VisitMemoRepository;
 import com.planmate.schedule.repository.VisitRepository;
+import com.planmate.trip.entity.City;
 import com.planmate.trip.entity.Trip;
 import com.planmate.trip.entity.TripDay;
+import com.planmate.trip.repository.CityRepository;
 import com.planmate.trip.repository.TripDayRepository;
 import com.planmate.trip.repository.TripRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +45,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
 /**
@@ -66,6 +69,8 @@ class ScheduleServiceTest {
     @Mock
     private TripRepository tripRepository;
     @Mock
+    private CityRepository cityRepository;
+    @Mock
     private TripAccessChecker tripAccessChecker;
     @Mock
     private RouteService routeService;
@@ -86,6 +91,7 @@ class ScheduleServiceTest {
                 TripDay.of(TRIP_ID, 2, LocalDate.of(2026, 12, 21))));
         given(tripCandidateRepository.findByTripIdOrderByCandidateIdDesc(TRIP_ID)).willReturn(List.of(market, palace, tower));
         given(visitMemoRepository.findByVisitIdIn(anyList())).willReturn(List.of());
+        givenCity(City.MapProvider.KAKAO, "Asia/Seoul"); // 여행 도시 ID 1 = 국내
     }
 
     @Test
@@ -206,6 +212,71 @@ class ScheduleServiceTest {
         then(routeService).should(never()).getSegments(any(), anyList());
     }
 
+    @Test
+    void 구간에_도시_시간대를_넣는다() {
+        given(visitRepository.findByTripIdOrderByDayNoAscStartTimeAscVisitIdAsc(TRIP_ID)).willReturn(List.of(
+                visit(501L, 301L, 1, "10:00", 60),
+                visit(502L, 302L, 1, "12:00", 60)));
+
+        scheduleService.read(TRIP_ID);
+
+        assertThat(requested().getFirst().timezone()).isEqualTo("Asia/Seoul");
+    }
+
+    @Test
+    void 해외_여행은_보고_있는_일차_구간만_보기용으로_받아_넣는다() {
+        givenCity(City.MapProvider.GOOGLE, "Asia/Tokyo");
+        given(visitRepository.findByTripIdOrderByDayNoAscStartTimeAscVisitIdAsc(TRIP_ID)).willReturn(List.of(
+                visit(501L, 301L, 1, "10:00", 60),
+                visit(502L, 302L, 1, "12:00", 60),
+                visit(503L, 303L, 2, "10:00", 60),
+                visit(504L, 301L, 2, "12:00", 60),
+                visit(505L, 302L, 2, "14:00", 60)));
+        given(routeService.getSegments(eq(Trip.TravelMode.TRANSIT_WALK), anyList())).willReturn(List.of(
+                segment(501L, 502L), segment(503L, 504L), segment(504L, 505L)));
+        RouteSegmentResponse view1 = segment(503L, 504L);
+        RouteSegmentResponse view2 = segment(504L, 505L);
+        given(routeService.getSegmentsForView(eq(Trip.TravelMode.TRANSIT_WALK), anyList())).willReturn(List.of(view1, view2));
+
+        TimetableResponse res = scheduleService.getSchedule(TRIP_ID, MEMBER_ID, 2);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SegmentRequest>> captor = ArgumentCaptor.forClass(List.class);
+        then(routeService).should().getSegmentsForView(eq(Trip.TravelMode.TRANSIT_WALK), captor.capture());
+        // 2일차 구간 2개만 넘기고, 시간대도 같이 넘긴다
+        assertThat(captor.getValue()).extracting(SegmentRequest::fromVisitId).containsExactly(503L, 504L);
+        assertThat(captor.getValue()).extracting(SegmentRequest::timezone).containsOnly("Asia/Tokyo");
+        assertThat(res.days().get(1).segments()).containsExactly(view1, view2);
+        assertThat(res.days().get(0).segments()).extracting(RouteSegmentResponse::fromVisitId).containsExactly(501L);
+        then(tripAccessChecker).should().requireParticipant(TRIP_ID, MEMBER_ID);
+    }
+
+    @Test
+    void 해외_여행이어도_보고_있는_일차가_없으면_구글을_부르지_않는다() {
+        givenCity(City.MapProvider.GOOGLE, "Asia/Tokyo");
+        given(visitRepository.findByTripIdOrderByDayNoAscStartTimeAscVisitIdAsc(TRIP_ID)).willReturn(List.of(
+                visit(501L, 301L, 1, "10:00", 60),
+                visit(502L, 302L, 1, "12:00", 60)));
+
+        scheduleService.read(TRIP_ID); // 일정 저장 응답
+        scheduleService.readStored(TRIP_ID); // 공개 화면
+        scheduleService.getSchedule(TRIP_ID, MEMBER_ID, 2); // 2일차는 구간 없음
+
+        then(routeService).should(never()).getSegmentsForView(any(), anyList());
+    }
+
+    @Test
+    void 국내_여행은_보고_있는_일차가_있어도_보기용을_부르지_않는다() {
+        given(visitRepository.findByTripIdOrderByDayNoAscStartTimeAscVisitIdAsc(TRIP_ID)).willReturn(List.of(
+                visit(501L, 301L, 1, "10:00", 60),
+                visit(502L, 302L, 1, "12:00", 60)));
+
+        scheduleService.getSchedule(TRIP_ID, MEMBER_ID, 1);
+
+        then(routeService).should(never()).getSegmentsForView(any(), anyList());
+        then(routeService).should().getSegments(eq(Trip.TravelMode.TRANSIT_WALK), anyList());
+    }
+
     // ===== 도우미 =====
 
     @SuppressWarnings("unchecked")
@@ -213,6 +284,14 @@ class ScheduleServiceTest {
         ArgumentCaptor<List<SegmentRequest>> captor = ArgumentCaptor.forClass(List.class);
         then(routeService).should().requestSegments(eq(TRIP_ID), eq(Trip.TravelMode.TRANSIT_WALK), captor.capture());
         return new ArrayList<>(captor.getValue());
+    }
+
+    // CITY 모양이 바뀌어도(GeoNames) 시험이 깨지지 않도록 가짜 도시를 쓴다
+    private void givenCity(City.MapProvider provider, String timezone) {
+        City city = mock(City.class);
+        given(city.getMapProvider()).willReturn(provider);
+        given(city.getTimezone()).willReturn(timezone);
+        given(cityRepository.findById(1L)).willReturn(Optional.of(city));
     }
 
     private static Visit visit(Long visitId, Long candidateId, int dayNo, String startTime, int stayMinutes) {
