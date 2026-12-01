@@ -388,6 +388,13 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
   const saveEdit = async (change: ScheduleChange) => {
     if (await save([change])) setEditing(null);
   };
+  // SCH-03-01 드래그로 옮김: 옮긴 항목의 방문시간만 (Timetable이 규칙대로 계산)
+  const moveVisit = (visit: VisitItem, startTime: string) =>
+    save([{ type: 'UPDATE', visitId: visit.visitId, startTime }]);
+  // SCH-05-01 메모 [완료]·[삭제] (내용을 다 지우고 [완료]해도 서버가 삭제로 처리)
+  const saveMemo = (visit: VisitItem, content: string) =>
+    save([{ type: 'MEMO_SAVE', visitId: visit.visitId, content }]);
+  const deleteMemo = (visit: VisitItem) => save([{ type: 'MEMO_DELETE', visitId: visit.visitId }]);
   const placeNameOf = (visit: VisitItem) => visitPlaceName(visit, placeNames) ?? '';
 
   // SCH-04-01 경고가 있는 날짜 탭 (개수 없이 구별 표시)
@@ -484,6 +491,10 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged }: 
             onDelete={deleteVisit}
             onEdit={setEditing}
             onUnpin={unpinVisit}
+            onMove={moveVisit}
+            onSaveMemo={saveMemo}
+            onDeleteMemo={deleteMemo}
+            saving={saving}
             // 후보 탭 검색창에 바로 커서 (11/30 C와 정함)
             onAddFromCandidates={() => navigate(`/trips/${tripId}/candidates`, { state: { focusSearch: true } })}
             onRefetchSegment={canEdit ? (segment) => void refetchSegment(segment) : undefined}
