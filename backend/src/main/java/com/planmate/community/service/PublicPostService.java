@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
@@ -60,6 +61,7 @@ public class PublicPostService {
     private final PostCommentRepository postCommentRepository;
     private final AdminAccessChecker adminAccessChecker; // A: 관리자 다시 확인
     private final PublicScheduleReader publicScheduleReader; // 원래 여행의 현재 일정 중 공개 허용 값 (B 시간표)
+    private final CommunityNicknames communityNicknames; // A: 작성자 닉네임·탈퇴 처리 중 회원
 
     /**
      * 여행의 게시 상태 (권한 검사 없음). PUB-02-03 내 여행 카드 표시용으로 B가 부른다.
@@ -88,17 +90,17 @@ public class PublicPostService {
      * PUB-01-02 공개 미리보기: 원래 여행에서 공개 허용 값만. 열기만 해서는 아무것도 저장하지 않는다.
      * 시간표에 방문 일정이 하나도 없으면 미리보기를 만들지 않고 "일정을 추가한 뒤 공유할 수 있어요."
      * 도시 이름·지도 제공자·일수는 B의 여행 기본 정보(findBasicInfo)에서 읽는다.
-     * TODO(A에 요청): 작성자 닉네임(MemberService)은 아직 null.
+     * 작성자 닉네임은 게시할 사람(지금 로그인한 소유자)의 닉네임(A MemberService).
      */
     @Transactional(readOnly = true)
     public PostPreviewResponse getPreview(Long tripId) {
-        checkCanPublish(tripId);
+        Long memberId = checkCanPublish(tripId);
         TripBasicInfo trip = tripService.findBasicInfo(tripId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
         TimetableResponse timetable = publicScheduleReader.readTimetable(tripId);
         requireVisits(timetable);
-        return new PostPreviewResponse(trip.cityName(), trip.mapProvider(), PublicPostQueryService.daysOf(trip), null,
-                publicScheduleReader.toPublic(timetable));
+        return new PostPreviewResponse(trip.cityName(), trip.mapProvider(), PublicPostQueryService.daysOf(trip),
+                communityNicknames.nameOf(memberId), publicScheduleReader.toPublic(timetable));
     }
 
     /**
@@ -274,10 +276,11 @@ public class PublicPostService {
         }
         boolean hasNext = picked.size() > MY_POSTS_PAGE_SIZE;
         boolean writable = publicPostQueryService.isCommunityWritable(memberId);
+        Set<Long> hidden = communityNicknames.withdrawnIdsForQuery(); // ACC-06-03 탈퇴 처리 중 회원 댓글은 수에서 뺌
         List<MyPostResponse> content = picked.stream().limit(MY_POSTS_PAGE_SIZE)
                 .map(post -> new MyPostResponse(post.getPostId(), post.getTripId(), post.getPostTitle(),
                         statusOf(post).status(), post.getPublishedAt(), post.getUpdatedAt(), post.getLikeCount(),
-                        postCommentRepository.countByPostId(post.getPostId()), writable))
+                        postCommentRepository.countShown(post.getPostId(), hidden), writable))
                 .toList();
 
         long total = publicPostRepository.findTripIdsByAuthorId(memberId).stream()

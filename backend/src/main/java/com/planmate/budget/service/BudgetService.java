@@ -23,6 +23,7 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.TripAccessChecker;
+import com.planmate.participant.service.ParticipantService;
 import com.planmate.participant.entity.TripMember;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.service.TripService;
@@ -48,12 +49,14 @@ public class BudgetService {
 	private final TripAccessChecker tripAccessChecker; // A: 여행 참여자·역할·휴지통 검사
 	private final TripService tripService; // B: 여행 인원·날짜·나라 코드 (findBasicInfo)
 	private final SyncService syncService; // B: 저장 뒤 다른 참여자 화면에 알림 (COL-06-01)
+	private final ParticipantService participantService; // A: 참여자 닉네임 (COL-03-01)
 
 	/**
 	 * BUD-01-01 여행 경비 목록 (공통·개인 모두, 추가한 순서) + 경비 탭이 쓰는 여행 정보.
 	 * 개인 경비도 모든 참여자가 볼 수 있다.
 	 * 권한: 로그인한 이 여행의 참여자(소유자·편집·조회), 휴지통 여행은 막음 (ACC-07)
-	 * TODO(A에 요청): participants(참여자 닉네임)는 ParticipantService·MemberService가 생기면 채운다. 지금은 빈 목록.
+	 * participants(개인 경비 카드 주인 닉네임)는 A의 참여자 목록(ParticipantService.findParticipants, 정상 회원만).
+	 * 목록에 없는 개인 경비 주인은 탈퇴 처리 중 회원이다(나가기·내보내기는 개인 경비를 바로 지움) → 화면이 "탈퇴한 회원".
 	 */
 	@Transactional(readOnly = true)
 	public BudgetListResponse getBudgetList(Long tripId) {
@@ -66,7 +69,14 @@ public class BudgetService {
 		String localCurrency = CountryCurrency.of(trip.countryCode());
 		String defaultCurrency = CountryCurrency.defaultFor(localCurrency, todayKrwPerOne().keySet());
 		return new BudgetListResponse(tripId, localCurrency, defaultCurrency, trip.peopleCount(),
-				tripDays(trip), memberId, myRole, List.of(), items);
+				tripDays(trip), memberId, myRole, participants(tripId), items);
+	}
+
+	// COL-03-01 참여자 (소유자 -> 편집 -> 조회, 참여 순). A가 정상 회원만 준다
+	private List<BudgetListResponse.Participant> participants(Long tripId) {
+		return participantService.findParticipants(tripId).stream()
+				.map(p -> new BudgetListResponse.Participant(p.memberId(), p.nickname()))
+				.toList();
 	}
 
 	/**

@@ -135,7 +135,7 @@ export interface HomeAddress {
 export interface PersonalTransferInfo {
   airportCode: AirportCode | null; // 저장된 출발 공항. 없으면 null
   airportName: string | null; // "인천공항"
-  homeAddress: HomeAddress | null; // 없으면 카드에 "출발 장소 미정" (A 기능 전까지 항상 null)
+  homeAddress: HomeAddress | null; // 내 정보 집 주소(A). 없으면 카드에 "출발 장소 미정"
   airports: { code: AirportCode; name: string }[]; // 15곳, 가나다순
 }
 

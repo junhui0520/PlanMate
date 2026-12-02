@@ -630,7 +630,7 @@ paths:
         공개용 제목·소개는 저장 전이라 화면이 들고 있다. 실제 날짜·경비·참여자·메모·집<->공항·고정 상태·AI 조건·구간 요금은 칸이 없다.
         cityName·mapProvider·days는 B의 여행 기본 정보로, schedule은 B 시간표에서 공개 값만 골라 채운다(공개 상세와 같은 모양).
         시간표에 방문 일정이 하나도 없으면 미리보기를 만들지 않고 POST_SCHEDULE_EMPTY(409) "일정을 추가한 뒤 공유할 수 있어요."
-        TODO(A에 요청): authorNickname은 아직 null.
+        authorNickname은 게시할 사람(로그인한 소유자)의 닉네임(A).
         권한: 여행 소유자(이용 제한 회원 불가), 휴지통 여행이면 POST_TRIP_TRASHED(409).
       parameters:
         - name: tripId
@@ -815,7 +815,7 @@ paths:
             default: 0
       responses:
         '200':
-          description: "댓글 (한 번에 20개, totalElements는 이 게시물 댓글 수)"
+          description: "댓글 (한 번에 20개, totalElements는 이 게시물 댓글 수). 탈퇴 처리 중 회원(ACC-06-03)의 댓글은 목록·수에서 뺀다"
           content:
             application/json:
               schema:
@@ -843,8 +843,9 @@ paths:
       summary: "PUB-08-01 공개 댓글 작성"
       description: |
         공개 게시물에만. 내용 규칙은 CommentRequest. 같은 회원은 10초에 1개(429 COMMENT_TOO_FAST, Retry-After 헤더에 남은 초).
-        성공하면 게시물 작성자에게 새 댓글 알림(PUB-08-05, 본인 게시물에 본인 댓글이면 없음, 알림 저장 실패는 댓글에 영향 없음).
-        TODO(A에 요청): 알림 저장(NotificationService)·작성자 닉네임은 A 함수가 생기면 연결한다.
+        성공하면 게시물 작성자에게 새 댓글 알림(PUB-08-05): D가 A의 NotificationService.notifyPostComment(게시물 작성자 ID, 댓글 쓴 회원 ID, 댓글 ID)를 부른다.
+        본인 게시물에 본인 댓글·작성자 없음·탈퇴 처리 중 작성자는 A가 걸러 보내지 않고, 알림은 댓글 저장이 커밋된 뒤 저장된다(실패해도 댓글은 성공).
+        응답의 authorNickname은 내 닉네임(A).
         권한: 로그인한 정상 회원(이용 제한 COMMENT_RESTRICTED 403).
       requestBody:
         required: true
@@ -1207,8 +1208,8 @@ components:
           maximum: 7
           description: "원래 여행 일수. 못 읽으면 null"
         authorNickname:
-          type: [string, 'null']
-          description: "작성자 닉네임. 작성자 정보가 없으면 null"
+          type: string
+          description: "작성자 닉네임(A MemberService, ACC-05-01). 정상 회원이 아니면(탈퇴 처리 중·작성자 비어 있음) \"탈퇴한 회원\""
         likeCount:
           type: integer
           minimum: 0
@@ -1249,7 +1250,8 @@ components:
           maximum: 7
           description: "원래 여행 일수 (복제 창 종료일 계산에도 씀). 못 읽으면 null"
         authorNickname:
-          type: [string, 'null']
+          type: string
+          description: "작성자 닉네임(A MemberService, ACC-05-01). 정상 회원이 아니면(탈퇴 처리 중·작성자 비어 있음) \"탈퇴한 회원\""
         likeCount:
           type: integer
           minimum: 0
@@ -1412,7 +1414,8 @@ components:
           minimum: 1
           maximum: 7
         authorNickname:
-          type: [string, 'null']
+          type: string
+          description: "작성자 닉네임(A MemberService, ACC-05-01). 정상 회원이 아니면(탈퇴 처리 중·작성자 비어 있음) \"탈퇴한 회원\""
         schedule:
           type: array
           items:
@@ -1508,8 +1511,8 @@ components:
           type: string
           description: "글자 그대로 (화면도 글자로만 표시, 링크 자동 실행 안 함)"
         authorNickname:
-          type: [string, 'null']
-          description: "TODO(A에 요청): 지금은 null"
+          type: string
+          description: "작성자 닉네임(A MemberService, ACC-05-01). 정상 회원이 아니면(탈퇴 처리 중·작성자 비어 있음) \"탈퇴한 회원\""
         createdAt:
           $ref: './common.yaml#/components/schemas/LocalDateTime'
         edited:

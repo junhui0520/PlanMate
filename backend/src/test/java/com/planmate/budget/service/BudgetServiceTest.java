@@ -40,7 +40,9 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.TripAccessChecker;
+import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
+import com.planmate.participant.service.ParticipantService;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.service.TripService;
 
@@ -58,6 +60,7 @@ class BudgetServiceTest {
 	private TripService tripService;
 	private SyncService syncService;
 	private BudgetService service;
+	private ParticipantService participantService;
 
 	@BeforeEach
 	void setUp() {
@@ -81,7 +84,11 @@ class BudgetServiceTest {
 				new TripBasicInfo(4, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 23), "JP")));
 		// 가짜 B 실시간 전파: 실제로 보내지 않고 불렸는지만 확인 (COL-06-01)
 		syncService = mock(SyncService.class);
-		service = new BudgetService(repository, rates, account, tripAccess, tripService, syncService);
+		// 가짜 A 참여자 목록 (정상 회원만, 소유자 -> 편집 -> 조회)
+		participantService = mock(ParticipantService.class);
+		when(participantService.findParticipants(TRIP)).thenReturn(List.of(
+				new ParticipantResponse(ME, "나그네", TripMember.Role.EDITOR)));
+		service = new BudgetService(repository, rates, account, tripAccess, tripService, syncService, participantService);
 	}
 
 	// 나를 조회 참여자로: requireEditor가 넘겨받은 기능별 문구로 거부한다 (진짜 TripAccessChecker와 같은 동작)
@@ -593,7 +600,7 @@ class BudgetServiceTest {
 		assertEquals(4, r.tripDays()); // 11/20~11/23
 		assertEquals(ME, r.myMemberId());
 		assertEquals(TripMember.Role.EDITOR, r.myRole());
-		assertEquals(List.of(), r.participants()); // TODO(A) 닉네임
+		assertEquals(List.of(new BudgetListResponse.Participant(ME, "나그네")), r.participants()); // A 참여자 목록
 	}
 
 	@Test

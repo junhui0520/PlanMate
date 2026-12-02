@@ -13,7 +13,6 @@
  *
  * 확정 필요(기능정의서에 문구 없음): 공항을 아직 안 골랐을 때 카드 글자 "출발 공항 미정", 설정 창 제목 "출발 설정",
  *   우편번호 서비스를 못 불러왔을 때 문구, 안내를 불러오지 못했을 때(서버 문구 + [다시 시도])
- * TODO(A에 요청): 집 주소가 생기면 서버가 homeAddress를 채운다(지금은 항상 없음 = "출발 장소 미정")
  */
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../../shared/api/client';
