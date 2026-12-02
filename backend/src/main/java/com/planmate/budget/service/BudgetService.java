@@ -2,6 +2,8 @@ package com.planmate.budget.service;
 
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +16,7 @@ import com.planmate.budget.dto.BudgetItemRequest;
 import com.planmate.budget.dto.BudgetListResponse;
 import com.planmate.budget.dto.BudgetItemResponse;
 import com.planmate.budget.dto.ExchangeRateResponse;
+import com.planmate.budget.dto.RouteFareItemRequest;
 import com.planmate.budget.entity.BudgetItem;
 import com.planmate.budget.entity.BudgetItem.Scope;
 import com.planmate.budget.repository.BudgetItemRepository;
@@ -25,6 +28,7 @@ import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.participant.service.ParticipantService;
 import com.planmate.participant.entity.TripMember;
+import com.planmate.route.entity.RouteSegment;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.service.TripService;
 
@@ -226,6 +230,74 @@ public class BudgetService {
 		item.update(req.category(), name, common ? req.calcType() : null, amount, currency, memo);
 		publishChange(tripId, itemId, memberId);
 		return BudgetItemResponse.from(item);
+	}
+
+	// ===== BUD-02-02 교통비 반영 받기: C의 FareService가 서버 안에서 부른다 (화면 주소 없음) =====
+	// 반영은 C의 교통비 반영 미리보기(RTE-03-02)에서만. 같은 일차·구간인지와 연결 기록(FARE_EXPENSE_LINK)은 C가 저장한다.
+	// 규칙은 경비 추가·수정과 같다: 권한(소유자·편집), 공통 경비 200개(만들 때만), 원화 기준 1억, 통화, 실시간 반영.
+
+	/**
+	 * BUD-02-02 교통비로 공통 경비 항목을 만든다. 분류 교통(TRANSPORT), 금액 입력 방식 교통비(ROUTE_FARE).
+	 * 금액 계산 설명(CALC_NOTE)에 출처·조회 시각·요금 기준을 읽는 문장으로 남긴다(BUD-02-03 펼친 칸에 그대로 보임).
+	 * 돌려주는 값: 만든 경비 항목 ID (C가 FARE_EXPENSE_LINK에 저장)
+	 */
+	@Transactional
+	public Long createRouteFareItem(RouteFareItemRequest req) {
+		if (req == null || req.tripId() == null || req.memberId() == null || req.calcType() == null) {
+			throw new BusinessException(ErrorCode.INVALID_INPUT);
+		}
+		Long tripId = req.tripId();
+		tripAccessChecker.requireEditor(tripId, req.memberId(), ErrorCode.BUDGET_COMMON_EDIT_FORBIDDEN);
+		String name = checkName(req.name());
+		String currency = checkCurrency(req.currency(), tripId);
+		BigDecimal amount = checkAmount(req.amount(), false, currency); // 미확인(금액 없음)은 반영하지 않음
+		checkLimit(tripId, req.memberId(), Scope.COMMON);
+
+		BudgetItem item = BudgetItem.create(tripId, Scope.COMMON, BudgetItem.Category.TRANSPORT, name, req.calcType(),
+				amount, currency, BudgetItem.AmountSource.ROUTE_FARE, null, req.memberId());
+		item.recordBasis(routeFareNote(req.source(), req.fetchedAt(), req.fareBasis()), null);
+		BudgetItem saved = budgetItemRepository.save(item);
+		publishChange(tripId, saved.getItemId(), req.memberId());
+		return saved.getItemId();
+	}
+
+	/**
+	 * BUD-02-02 같은 일차·구간 교통비를 다시 반영: 새 항목 없이 금액만 바꾼다("이미 반영된 교통비가 있어요. 새 금액으로 바꿀까요?" 뒤).
+	 * 금액 계산 설명도 새 출처·조회 시각·요금 기준으로 다시 쓴다(12/02 결정). 이름·계산 방식·통화·메모는 그대로.
+	 * 교통비 항목(ROUTE_FARE)이 아니면 INVALID_INPUT, 그사이 지워졌으면 "이미 삭제된 경비예요."
+	 * 권한은 경비 수정과 같다(소유자·편집 참여자, 저장 직전에 다시 확인).
+	 */
+	@Transactional
+	public void changeRouteFareAmount(Long tripId, Long itemId, Long memberId, BigDecimal amount,
+			RouteSegment.Source source, LocalDateTime fetchedAt, RouteSegment.FareBasis fareBasis) {
+		BudgetItem item = findEditableItem(tripId, itemId, memberId);
+		if (item.getAmountSource() != BudgetItem.AmountSource.ROUTE_FARE) {
+			throw new BusinessException(ErrorCode.INVALID_INPUT);
+		}
+		BigDecimal checked = checkAmount(amount, false, item.getCurrency().trim());
+		item.changeRouteFareAmount(checked, routeFareNote(source, fetchedAt, fareBasis));
+		publishChange(tripId, itemId, memberId);
+	}
+
+	/**
+	 * BUD-02-03 교통비 항목의 금액 계산 설명. 예: "출처: 카카오맵 · 10.28 기준 · 성인 1인 교통카드 기준"
+	 * 출처 이름은 C 화면(경로 정보 출처)과 같다. 조회 시각은 기록 시각 규칙대로 날짜만(올해면 "10.28", 아니면 "2025.10.28").
+	 * 정한 내용(12/02): 통행료 요금 기준 글자는 정의서에 없어 "차량 1대 기준"으로 둔다.
+	 */
+	static String routeFareNote(RouteSegment.Source source, LocalDateTime fetchedAt, RouteSegment.FareBasis basis) {
+		StringBuilder note = new StringBuilder("출처: ").append(source == null ? "확인 안 됨" : switch (source) {
+			case KAKAO -> "카카오맵";
+			case KAKAO_MOBILITY -> "카카오모빌리티";
+			case GOOGLE -> "Google";
+		});
+		if (fetchedAt != null) {
+			String pattern = fetchedAt.getYear() == LocalDateTime.now().getYear() ? "MM.dd" : "yyyy.MM.dd";
+			note.append(" · ").append(fetchedAt.format(DateTimeFormatter.ofPattern(pattern))).append(" 기준");
+		}
+		if (basis != null) {
+			note.append(" · ").append(basis == RouteSegment.FareBasis.PER_PERSON ? "성인 1인 교통카드 기준" : "차량 1대 기준");
+		}
+		return note.toString();
 	}
 
 	/**
