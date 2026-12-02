@@ -261,6 +261,7 @@ export async function mockChangeTripPeriod(tripId: number, request: TripPeriodCh
   await wait(600);
   mockRequireEditor(tripId);
   mockEdits.set(tripId, { ...mockEdits.get(tripId), startDate: request.startDate, endDate: request.endDate });
+  mockVisits.set(tripId, []); // 서버처럼 일정(방문·메모)을 모두 비운다. 후보는 그대로
   return mockGetTripDetail(tripId);
 }
 

@@ -57,10 +57,12 @@ export function PeriodPicker({ period, onPeriodChange, localToday, error, keepSt
   const [open, setOpen] = useState(false);
   const [viewMonth, setViewMonth] = useState<{ year: number; month: number } | null>(null);
 
-  // 달력이 열려 있는 동안만: 바깥을 누르거나 ESC를 누르면 닫는다
+  // 달력이 열려 있는 동안만: 바깥을 누르거나 ESC를 누르면 닫는다.
+  // 누르는 순간(pointerdown)이 아니라 다 누른 뒤(click)에 닫는다. 누르는 순간 닫으면 달력이 접히면서 아래 [저장] 버튼이
+  // 위로 올라가 버려서, 달력이 열린 채 [저장]을 한 번 누르면 저장이 안 되고 달력만 닫혔다(12/02)
   useEffect(() => {
     if (!open) return;
-    const handlePointerDown = (event: PointerEvent) => {
+    const handleOutsideClick = (event: MouseEvent) => {
       // 누른 곳이 기간 칸·달력 안이 아니면 닫기
       if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) setOpen(false);
     };
@@ -70,11 +72,11 @@ export function PeriodPicker({ period, onPeriodChange, localToday, error, keepSt
         fieldRef.current?.focus(); // 키보드 사용자가 길을 잃지 않게 기간 칸으로 돌아간다
       }
     };
-    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('click', handleOutsideClick);
     document.addEventListener('keydown', handleKeyDown);
     // 달력이 닫히거나 화면을 떠나면 등록한 것을 지운다
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('click', handleOutsideClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [open]);

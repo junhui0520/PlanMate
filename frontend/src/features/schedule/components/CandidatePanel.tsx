@@ -38,7 +38,7 @@ import {
   setCandidateRequired,
 } from '../api/scheduleApi';
 import type { CandidateResponse, TimetableDay } from '../api/scheduleApi';
-import { useScheduleSave } from '../hooks/useSchedule';
+import { useReloadOnPeriodChange, useScheduleSave } from '../hooks/useSchedule';
 import type { TripDetailOutletContext } from '../pages/TripDetailPage';
 import { CandidateItem } from './CandidateItem';
 import type { PlaceLoad } from './CandidateItem';
@@ -108,6 +108,7 @@ export function CandidatePanel() {
     syncEnabled,
   );
   useTripRejoined(tripId, reload, syncEnabled);
+  useReloadOnPeriodChange(trip.startDate, trip.endDate, reload); // 기간을 바꾸면 카드가 바로 '일정 없음'으로
 
   const items = useMemo(() => (state.status === 'done' ? state.items : []), [state]);
 

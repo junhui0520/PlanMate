@@ -36,7 +36,7 @@ import type { PlaceNameLoad, ScheduleChange, TimetableResponse, VisitItem } from
 import { DayTabs } from '../components/DayTabs';
 import { Timetable } from '../components/Timetable';
 import { VisitEditModal } from '../components/VisitEditModal';
-import { useSchedule, useScheduleSave } from '../hooks/useSchedule';
+import { useReloadOnPeriodChange, useSchedule, useScheduleSave } from '../hooks/useSchedule';
 import './TripDetailPage.css';
 
 /** 하위 탭 화면이 받는 값: useOutletContext<TripDetailOutletContext>() */
@@ -340,6 +340,7 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged, on
     [replace, reload, overseas],
   );
   const { save, saving } = useScheduleSave(tripId, { onSaved, onReload: reload, onPermissionChanged });
+  useReloadOnPeriodChange(trip.startDate, trip.endDate, reload); // 기간을 바꾸면 비워진 일정을 바로 보여 준다
   const [editing, setEditing] = useState<VisitItem | null>(null); // [수정] 창 대상 (SCH-04-01)
 
   // RTE-01-01 내가 방금 바꾼 이동수단: 여행 정보를 다시 받을 때까지 이 값으로 보여 준다
