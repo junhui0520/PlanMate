@@ -62,12 +62,14 @@ public class TripPeriodService {
         TripService.validatePeriod(req.startDate(), req.endDate(), city.getTimezone(), startChanged);
 
         try {
+            // 기간을 먼저 DB에 반영한다. 방문 삭제(visitRepository.deleteByTripId)가 끝나면 JPA가 들고 있던 엔티티를 모두
+            // 비우므로(clearAutomatically), 그 뒤에 trip을 바꾸면 저장되지 않는다(12/02 실제 DB에서 기간이 안 바뀌던 원인)
+            trip.changePeriod(req.startDate(), req.endDate(), memberId);
+            tripRepository.flush(); // 저장 실패를 여기서 잡으려고 바로 반영
+
             // 날짜만 옮기고 일수가 같아도 모든 방문 항목을 일정에서 뺀다(11/23 결정).
             // 메모는 DB가 같이 지우고(ON DELETE CASCADE), 공동 후보는 남기고, 고정은 방문 항목과 함께 사라진다
             visitRepository.deleteByTripId(tripId);
-
-            trip.changePeriod(req.startDate(), req.endDate(), memberId);
-            tripRepository.flush(); // 저장 실패를 여기서 잡으려고 바로 반영
             rebuildDays(tripId, req.startDate(), req.endDate());
         } catch (DataAccessException e) {
             throw new BusinessException(ErrorCode.TRIP_PERIOD_CHANGE_FAILED);
