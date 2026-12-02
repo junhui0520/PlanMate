@@ -2,6 +2,7 @@ package com.planmate.ai.service;
 
 import com.planmate.ai.dto.AiConditionRequest;
 import com.planmate.ai.dto.AiPlanResponse;
+import com.planmate.ai.dto.AiProgressResponse.Step;
 import com.planmate.ai.service.AiPlan.Condition;
 import com.planmate.ai.service.AiPlan.Day;
 import com.planmate.ai.service.AiPlan.Node;
@@ -42,12 +43,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
  * 공동 후보로 일정 짜기 (AIT-02-01·02-02). 지금은 AI 없이 서버 기준 순서로 추천안을 만든다.
  * TODO(AI 연결 단계): 하루 순서·추천 이유를 AI(AiClient)에 묻고(AIT-01-02 허용 목록), 서버가 총 이동시간을 다시 계산해 비교한다.
- * TODO(AIT-07): 1분 간격·중복 요청 방지·실패 원인 구분은 AiRequestService에서 더한다.
+ * 1분 간격·중복 요청 방지·실패 원인 구분은 AiRequestService(AIT-07-01)가 이 서비스를 감싸서 한다.
  *
  * 흐름
  * 1) 권한: 활성 여행의 소유자·편집 참여자 (조회 참여자 -> "편집 권한이 없어요.")
@@ -57,11 +59,13 @@ import java.util.regex.Pattern;
  *    - 읽기·데이터 구성 중 예상하지 못한 오류 -> "추천 준비 중 문제가 생겼어요. 다시 시도해 주세요." (AIT-01-02)
  * 4) 계산 (AiPlanner): 날짜 배분(직선거리) -> 그날 실제 이동시간 표(RouteTravelLookup, RTE-02) -> 순서 -> 시간표·제약 검사
  * 5) 추천안 + 생성 기준 상태(지금 일정의 방문 항목 ID·버전)를 돌려준다. 저장하지 않는다
+ * 생성 중 단계(AIT-07-01): 1)~3) 후보 장소 확인 -> 4) 시작 이동시간 확인 -> 날마다 첫 시간표를 만든 뒤 시간표 만들기
  *
  * 계산 재료 만들기
  * - 날짜 고정·시간 고정 방문은 그 날짜·시간 그대로(고정 일정). 그 후보는 다시 배치하지 않는다
  * - 고정되지 않은 방문이 있는 후보는 그 방문 항목을 다시 쓴다(체류시간 유지). 같은 후보의 방문이 여럿이면 앞의 하나만 쓰고
- *   나머지는 추천안에 넣지 않는다(확정 필요)
+ *   나머지는 추천안에 넣지 않는다(확정 필요). 고정 방문이 있는 후보의 고정되지 않은 방문도 넣지 않는다.
+ *   이렇게 빠지는 방문 수를 추천안에 담아 미리보기에서 알린다(적용하면 일정에서 삭제됨)
  * - 일정에 없는 후보는 새로 넣는다. 체류시간 = 권장 체류시간(PLC-02-01). 해외(구글) 후보는 카테고리를 저장하지 않아
  *   기본값 60분(확정 필요)
  * - 좌표가 없는 후보(위치 미확인)는 배분에서 빼고 '일정에 넣지 못한 장소'
@@ -91,14 +95,23 @@ public class AiRecommendService {
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AiPlanResponse recommend(Long tripId, Long memberId, AiConditionRequest request) {
+        return recommend(tripId, memberId, request, step -> {
+        });
+    }
+
+    /** 위와 같고, 단계가 바뀔 때마다 progress에 알린다(TRAVEL -> SCHEDULE). 처음 단계(CANDIDATES)는 부르는 쪽이 정한다 */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public AiPlanResponse recommend(Long tripId, Long memberId, AiConditionRequest request, Consumer<Step> progress) {
         tripAccessChecker.requireEditor(tripId, memberId);
         TripDetailResponse trip = tripService.getDetail(tripId, memberId);
         Condition condition = aiConditionService.toCondition(request, trip.city().mapProvider(), trip.days().size());
         Input input = readInput(tripId, memberId, trip);
 
+        progress.accept(Step.TRAVEL);
         RouteTravelLookup lookup = new RouteTravelLookup(routeService, request.travelMode(), trip.city().timezone(),
                 input.alwaysKeys(condition), ROUTE_LOOKUP_BUDGET);
-        Result result = AiPlanner.plan(condition, input.days(), input.places(), input.pins(), lookup);
+        Result result = AiPlanner.plan(condition, input.days(), input.places(), input.pins(), lookup,
+                () -> progress.accept(Step.SCHEDULE));
         return toResponse(result, request, input);
     }
 
@@ -142,14 +155,15 @@ public class AiRecommendService {
         Map<Long, VisitItem> reusable = new HashMap<>();
         List<AiPlanResponse.BaseVisit> baseline = new ArrayList<>();
         List<Long> unlocated = new ArrayList<>();
+        int repeatRemoved = 0; // 같은 장소를 여러 번 넣은 방문 중 추천안에서 빠지는 수
         for (TimetableResponse.Day day : timetable.days()) {
             for (VisitItem visit : day.visits()) {
                 baseline.add(new AiPlanResponse.BaseVisit(visit.visitId(), visit.version()));
                 CandidateResponse candidate = byId.get(visit.candidateId());
                 Pin pin = pinOf(visit.pinType());
                 if (pin == Pin.NONE) {
-                    if (candidate != null) {
-                        reusable.putIfAbsent(candidate.candidateId(), visit);
+                    if (candidate != null && reusable.putIfAbsent(candidate.candidateId(), visit) != null) {
+                        repeatRemoved++; // 같은 후보의 앞 방문을 이미 다시 씀
                     }
                     continue;
                 }
@@ -162,6 +176,12 @@ public class AiRecommendService {
                 pins.add(new PinnedVisit(visit.visitId(), candidate.candidateId(), day.dayNo(), pin,
                         startOf(visit.startTime()), stay, node, null));
                 pinnedCandidates.add(candidate.candidateId());
+            }
+        }
+
+        for (Long candidateId : pinnedCandidates) {
+            if (reusable.containsKey(candidateId)) {
+                repeatRemoved++; // 고정 방문이 있는 후보의 고정되지 않은 방문
             }
         }
 
@@ -182,7 +202,7 @@ public class AiRecommendService {
                     visit == null ? null : visit.visitId(), null));
         }
         return new Input(List.copyOf(days), dates, byId, List.copyOf(places), List.copyOf(pins),
-                List.copyOf(unlocated), List.copyOf(baseline));
+                List.copyOf(unlocated), List.copyOf(baseline), repeatRemoved);
     }
 
     // 5) 추천안 만들기
@@ -226,7 +246,8 @@ public class AiRecommendService {
                 responseWarnings,
                 requiredMissing,
                 new AiPlanResponse.TravelTotal(result.defaultOrderMinutes(), result.recommendedOrderMinutes()),
-                input.baseline());
+                input.baseline(),
+                input.repeatRemoved());
     }
 
     private static AiPlanResponse.Place place(CandidateResponse candidate) {
@@ -272,7 +293,7 @@ public class AiRecommendService {
     /** 계산 재료와 추천안에 다시 쓸 값 */
     private record Input(List<Day> days, Map<Integer, LocalDate> dates, Map<Long, CandidateResponse> candidates,
                          List<Place> places, List<PinnedVisit> pins, List<Long> unlocated,
-                         List<AiPlanResponse.BaseVisit> baseline) {
+                         List<AiPlanResponse.BaseVisit> baseline, int repeatRemoved) {
 
         // 항상 실제 조회할 장소: 필수 방문 장소, 도착·출발·숙소 장소
         Set<String> alwaysKeys(Condition condition) {

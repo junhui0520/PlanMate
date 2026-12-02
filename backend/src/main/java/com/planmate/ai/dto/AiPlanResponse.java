@@ -21,6 +21,8 @@ import java.util.List;
  * @param requiredMissing      일정에 넣지 못한 필수 방문 장소 수 ("필수 방문 장소 n곳을 ..."의 n)
  * @param travelTotal          기본 순서(후보 추가 순서)와 추천 순서의 총 이동시간 (서버 계산, V04)
  * @param baseline             생성 기준 상태: 추천을 만들 때 일정에 있던 방문 항목 ID·버전 (적용 때 비교, AIT-06)
+ * @param repeatVisitsRemoved  같은 장소를 여러 번 넣은 방문 중 추천안에서 빠진 수. 적용하면 일정에서 삭제된다
+ *                             (장소마다 방문 하나만 다시 쓰기 때문, 미리보기에 안내)
  */
 public record AiPlanResponse(
         Status status,
@@ -30,7 +32,8 @@ public record AiPlanResponse(
         List<Warning> warnings,
         int requiredMissing,
         TravelTotal travelTotal,
-        List<BaseVisit> baseline) {
+        List<BaseVisit> baseline,
+        int repeatVisitsRemoved) {
 
     /** 결과 상태 (AIT-02-02) */
     public enum Status {

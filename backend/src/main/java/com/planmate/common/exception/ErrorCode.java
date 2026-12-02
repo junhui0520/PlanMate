@@ -116,6 +116,9 @@ public enum ErrorCode {
     AI_NO_CANDIDATES(HttpStatus.CONFLICT, "추천할 후보 장소를 먼저 추가해 주세요."),
     // AIT-01-02 추천 데이터 구성 실패: 여행·후보·일정을 읽거나 계산 재료를 만들지 못함 (기능정의서 문구 그대로)
     AI_PREPARE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "추천 준비 중 문제가 생겼어요. 다시 시도해 주세요."),
+    // AIT-07-01 (기능정의서 문구 그대로). AI_REQUEST_TOO_SOON의 n은 화면이 Retry-After(남은 초)로 바꿔 보인다
+    AI_REQUEST_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "1분에 한 번만 추천받을 수 있어요. n초 뒤에 다시 시도해 주세요."),
+    AI_RECOMMEND_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "추천을 만들지 못했어요. 기존 일정은 그대로예요."),
     // AIT-06-01 추천 적용 (기능정의서 문구 그대로). 적용은 B 일정 저장(SCH-06-01)으로 한다
     AI_PLAN_OUTDATED(HttpStatus.CONFLICT, "추천 이후 일정이 바뀌었어요. 다시 추천받아 주세요."),
     AI_EDIT_PERMISSION_CHANGED(HttpStatus.FORBIDDEN, "편집 권한이 바뀌어 적용할 수 없어요."),

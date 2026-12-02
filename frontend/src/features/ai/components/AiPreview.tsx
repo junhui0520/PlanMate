@@ -2,6 +2,7 @@
  * 추천안 미리보기 (AIT-05-01). 일정 화면 위 전체 창. 열거나 닫는 것만으로는 일정이 바뀌지 않는다.
  * - 위: 결과 상태 배지(추천 완료·확인 필요·검토 필요), 사용한 조건 요약, 기본 순서 대비 총 이동시간 변화
  * - 안내: 다른 참여자가 일정을 바꿨으면 적용 막음 + [다시 추천] / 적용 실패 안내 / 검토 필요 사유 /
+ *   같은 장소를 여러 번 넣은 방문이 빠지면 "같은 장소를 여러 번 넣은 방문 n개는 빠져요."(적용은 막지 않음, 확정 필요) /
  *   확인 필요 경고 + "위 내용을 확인했어요" 체크(체크해야 [일정에 적용하기] 활성)
  * - 왼쪽: 일차 탭 + 추천 시간표(고정 항목만 '고정', 일정에서 빠진 항목·넣지 못한 장소는 보이지 않음)
  * - 오른쪽: 지도(추천 핀, VIEW 모드라 방문 순서대로 직선으로 이음, PLC-03)
@@ -28,6 +29,7 @@ import {
   loadedPlace,
   needsConfirm,
   planRows,
+  repeatRemovedText,
   reviewReasons,
   travelChangeText,
 } from '../api/aiApi';
@@ -136,6 +138,11 @@ export function AiPreview({
               {reasons.map((reason) => (
                 <p key={reason}>{reason}</p>
               ))}
+            </div>
+          )}
+          {plan.repeatVisitsRemoved > 0 && (
+            <div className="ai-notice">
+              <p>{repeatRemovedText(plan.repeatVisitsRemoved)}</p>
             </div>
           )}
           {confirmNeeded && (

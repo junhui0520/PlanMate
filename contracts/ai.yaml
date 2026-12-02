@@ -6,11 +6,13 @@ info:
   description: |
     기준: 세부기능정의서 v34 AIT-01~07. 응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
     - 지금 있는 것: 추천 조건(AIT-01-01) + 공동 후보로 일정 짜기(AIT-02-01·02-02, AI 없이 서버 기준 순서),
-      추천 적용(AIT-06-01). 미리보기·비교(AIT-05-01)는 화면만 있다(서버 호출 없음, 비교의 원래 일정은 B 시간표 조회).
-    - AI(하루 순서·추천 이유), 항목별 다시 추천(AIT-04), 1분 간격·중복 요청 방지(AIT-07)는 만들 때 이 파일에 더한다.
+      1분 간격·중복 요청 방지·생성 중 단계(AIT-07-01), 추천 적용(AIT-06-01).
+      미리보기·비교(AIT-05-01)는 화면만 있다(서버 호출 없음, 비교의 원래 일정은 B 시간표 조회).
+    - AI(하루 순서·추천 이유, AI 서비스 오류·시간 초과·호출 한도·응답 형식 오류 구분), 항목별 다시 추천(AIT-04)은 만들 때 이 파일에 더한다.
 
     ## 규칙
     - 조건·추천안은 서버에 저장하지 않는다. 화면이 추천안을 들고 있다가 미리보기(AIT-05)·적용(AIT-06)에 쓴다.
+    - 요청 상태(1분 간격·처리 중 요청·생성 중 단계)는 서버 메모리에만 둔다(AIT-07-01). 서버를 다시 켜면 사라진다.
     - 대상: 이 여행의 공동 후보 전체(필수 방문 포함). 후보에 없는 장소는 넣지 않는다.
     - 날짜 배분은 직선거리(외부 호출 없음), 하루 순서·시간표는 그날 장소끼리의 실제 이동시간(RTE-02 경로 캐시 재사용)으로 계산한다.
       - 그날 장소(출발·도착 장소 포함) 10곳 이하: 모든 쌍 조회 / 넘으면 가까운 5곳까지 + 필수 방문·출발·도착 장소가 들어간 쌍
@@ -41,7 +43,13 @@ paths:
       operationId: recommendSchedule
       summary: "AIT-01-01 조건 + AIT-02 공동 후보로 일정 짜기 (추천안 만들기)"
       description: |
-        화면: 조건 설정 창 [이 조건으로 추천받기]. 응답을 기다리는 동안 진행 표시(AIT-07-01).
+        화면: 조건 설정 창 [이 조건으로 추천받기]. 응답을 기다리는 동안 진행 표시(AIT-07-01, 아래 progress를 1초마다 물음).
+        - 1분 간격(AIT-07-01): 같은 회원은 마지막으로 추천을 요청한 시각부터 1분이 지나야 다시 요청(어느 여행이든 회원 기준).
+          넘기면 429 AI_REQUEST_TOO_SOON + Retry-After(남은 초). 화면은 문구의 n을 Retry-After로 바꿔 보인다.
+          실패한 요청은 간격에 넣지 않는다. 처리 중인 요청이 있으면 1분이 지났어도 끝날 때까지 막는다(Retry-After 최소 1)
+        - 같은 요청 식별값은 한 번만 처리: 처리 중이거나 이미 성공한 값이면 409 DUPLICATE_REQUEST.
+          추천안을 저장하지 않아 이전 결과를 다시 주지 않는다(common.yaml RequestKey의 '같은 결과'와 다름, 확정 필요). 실패한 값은 다시 보낼 수 있다
+        - 원인을 모르는 실패: 500 AI_RECOMMEND_FAILED("추천을 만들지 못했어요. 기존 일정은 그대로예요.")
         - 조건 검사(AIT-01-01): 칸 아래 문구는 fieldErrors로 준다(field = 요청 칸 이름).
           - activityEnd: "활동 종료 시각은 시작 시각보다 늦어야 해요."
           - arrivalTime: "첫날 도착 시각이 활동 종료 시각보다 늦어요."
@@ -57,24 +65,26 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AiConditionRequest'
+              $ref: '#/components/schemas/AiRecommendRequest'
             example:
-              travelMode: "TRANSIT_WALK"
-              density: "NORMAL"
-              activityStart: "09:00"
-              activityEnd: "22:00"
-              arrivalPlace: null
-              arrivalTime: "10:30"
-              departurePlace:
-                provider: "KAKAO"
-                placeId: "kakao-1"
-                placeName: "서울역"
-                address: null
-                lat: 37.5547
-                lng: 126.9707
-                category: "TRANSPORT"
-              departureTime: "18:00"
-              lodgingPlace: null
+              requestKey: "7b1e2c3d-4f5a-4b6c-8d9e-0a1b2c3d4e5f"
+              condition:
+                travelMode: "TRANSIT_WALK"
+                density: "NORMAL"
+                activityStart: "09:00"
+                activityEnd: "22:00"
+                arrivalPlace: null
+                arrivalTime: "10:30"
+                departurePlace:
+                  provider: "KAKAO"
+                  placeId: "kakao-1"
+                  placeName: "서울역"
+                  address: null
+                  lat: 37.5547
+                  lng: 126.9707
+                  category: "TRANSPORT"
+                departureTime: "18:00"
+                lodgingPlace: null
       responses:
         '200':
           description: "추천안 (저장하지 않음)"
@@ -99,11 +109,67 @@ paths:
           description: "참여 중이 아니거나 휴지통·없는 여행 (RESOURCE_NOT_ACCESSIBLE 등, B 여행 상세와 같은 코드)"
           $ref: './common.yaml#/components/responses/NotFound'
         '409':
-          description: "공동 후보가 없음 (AI_NO_CANDIDATES: 추천할 후보 장소를 먼저 추가해 주세요.)"
+          description: |
+            - AI_NO_CANDIDATES: 추천할 후보 장소를 먼저 추가해 주세요.
+            - DUPLICATE_REQUEST: 같은 요청 식별값이 처리 중이거나 이미 처리됨 (이미 처리된 요청이에요.)
           $ref: './common.yaml#/components/responses/Conflict'
+        '429':
+          description: "1분 안에 다시 요청 (AI_REQUEST_TOO_SOON: 1분에 한 번만 추천받을 수 있어요. n초 뒤에 다시 시도해 주세요.)"
+          headers:
+            Retry-After:
+              description: "다시 요청할 수 있을 때까지 남은 초 (올림, 최소 1)"
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
         '500':
-          description: "여행·후보·일정을 읽거나 계산 재료를 만들지 못함 (AI_PREPARE_FAILED: 추천 준비 중 문제가 생겼어요. 다시 시도해 주세요.)"
+          description: |
+            - AI_PREPARE_FAILED: 여행·후보·일정을 읽거나 계산 재료를 만들지 못함 (추천 준비 중 문제가 생겼어요. 다시 시도해 주세요.)
+            - AI_RECOMMEND_FAILED: 원인을 모르는 실패 (추천을 만들지 못했어요. 기존 일정은 그대로예요.)
           $ref: './common.yaml#/components/responses/InternalServerError'
+
+  /api/trips/{tripId}/ai/recommendations/progress:
+    parameters:
+      - name: tripId
+        in: path
+        required: true
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    get:
+      tags: [ai]
+      operationId: getRecommendProgress
+      summary: "AIT-07-01 생성 중 지금 단계"
+      description: |
+        화면: 추천 생성 중 창. 추천 요청을 기다리는 동안 1초마다 묻고, 지금 단계를 강조한다.
+        "후보 장소 확인 중(CANDIDATES) -> 이동시간 확인 중(TRAVEL) -> 시간표 만드는 중(SCHEDULE)"
+        - TRAVEL: 후보·일정을 다 읽고 실제 이동시간 조회를 시작함 / SCHEDULE: 날마다 첫 시간표를 만든 뒤(대부분의 이동시간 조회가 끝남)
+        - 내가 이 여행에서 이 요청 식별값으로 처리 중일 때만 단계를 준다. 끝났거나(성공·실패) 아직 시작 전이거나 모르는 값이면 step = null
+        - 서버 메모리만 읽는다(DB 읽지 않음). 권한: 로그인
+      parameters:
+        - name: requestKey
+          in: query
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/RequestKey'
+      responses:
+        '200':
+          description: "지금 단계 (없으면 null)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AiProgressResponse'
+        '400':
+          description: "requestKey 없음 (INVALID_INPUT)"
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
 
   /api/trips/{tripId}/ai/apply:
     parameters:
@@ -125,6 +191,9 @@ paths:
         - 변경 목록: 추천에서 빠진 기존 방문 삭제(메모 함께, 장소는 공동 후보에 남음) -> 기존 방문 날짜·시간 변경 -> 새 장소 추가.
           시간 고정은 그대로, 날짜 고정은 그날 안의 시간만 바뀔 수 있다. 고정 방문을 옮기거나 뺀 추천안은 400 INVALID_INPUT
         - 저장이 실패하면 아무것도 바뀌지 않는다. 비교와 저장 사이의 동시 수정은 B 규칙(COL-06-02, 나중 저장 우선)
+        - B 저장 거절 바꾸기: 이미 삭제·고정·형식 오류(그사이 들어온 일정 때문에 하루 25개 초과 등, SCHEDULE_INVALID) -> 409 AI_PLAN_OUTDATED /
+          권한 변경 -> 403 AI_EDIT_PERMISSION_CHANGED / 휴지통·볼 수 없음(RESOURCE_NOT_ACCESSIBLE·TRIP_IN_TRASH·TRIP_DELETED_BY_OWNER) -> 그 코드·문구 그대로 /
+          그 밖 -> 500 AI_APPLY_FAILED
         - 성공: 화면이 "일정에 적용 완료"(3초 뒤 자동으로 사라짐) -> 미리보기 닫기, 이 응답으로 시간표·지도 갱신.
           다른 참여자에게는 B 저장이 VISIT로 전파한다(적용한 사람 제외)
         권한: 적용 시점의 소유자·편집 참여자. 조회 참여자로 바뀌었으면 403 AI_EDIT_PERMISSION_CHANGED("편집 권한이 바뀌어 적용할 수 없어요.").
@@ -365,6 +434,30 @@ components:
                 type: integer
               version:
                 type: integer
+        repeatVisitsRemoved:
+          type: integer
+          minimum: 0
+          description: |
+            같은 장소를 여러 번 넣은 방문 중 추천안에서 빠진 수 (장소마다 방문 하나만 다시 쓰고, 고정 방문이 있는 장소의 고정 안 된 방문도 뺌).
+            적용하면 일정에서 삭제된다. 미리보기 위쪽에 "같은 장소를 여러 번 넣은 방문 n개는 빠져요."(확정 필요)
+
+    AiRecommendRequest:
+      type: object
+      required: [requestKey, condition]
+      properties:
+        requestKey:
+          $ref: './common.yaml#/components/schemas/RequestKey'
+          description: "추천 요청 하나에 화면이 한 번 만든 값([다시 시도]도 새 값). 같은 값은 한 번만 처리하고, progress 물음에도 쓴다"
+        condition:
+          $ref: '#/components/schemas/AiConditionRequest'
+
+    AiProgressResponse:
+      type: object
+      properties:
+        step:
+          type: [string, "null"]
+          enum: [CANDIDATES, TRAVEL, SCHEDULE, null]
+          description: "후보 장소 확인 중 / 이동시간 확인 중 / 시간표 만드는 중. 처리 중이 아니면 null"
 
     AiApplyRequest:
       type: object

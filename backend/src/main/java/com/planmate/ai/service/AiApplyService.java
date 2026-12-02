@@ -253,9 +253,10 @@ public class AiApplyService {
         ErrorCode code = e.getErrorCode();
         return switch (code) {
             case SCHEDULE_EDIT_PERMISSION_CHANGED -> new BusinessException(ErrorCode.AI_EDIT_PERMISSION_CHANGED);
-            // 비교한 뒤 저장하기 전에 다른 참여자가 지우거나 고정함
-            case VISIT_ALREADY_DELETED, VISIT_PINNED -> outdated();
+            // 비교한 뒤 저장하기 전에 다른 참여자가 지우거나 고정함, 또는 그사이 들어온 일정 때문에 형식 오류(하루 25개 초과 등)
+            case VISIT_ALREADY_DELETED, VISIT_PINNED, SCHEDULE_INVALID -> outdated();
             // 같은 요청 식별값이 동시에 들어와 앞의 것이 먼저 저장됨
+            // (차례로 다시 오면 B 저장은 성공처럼 지금 시간표를 돌려주므로, 저장 전에 findProcessed로 먼저 막는다)
             case DUPLICATE_REQUEST -> new BusinessException(ErrorCode.AI_ALREADY_APPLIED);
             // 여행에 들어갈 수 없게 됨(휴지통·참여 종료 등)은 그 안내 그대로
             case RESOURCE_NOT_ACCESSIBLE, TRIP_IN_TRASH, TRIP_DELETED_BY_OWNER -> e;

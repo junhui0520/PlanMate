@@ -1,5 +1,5 @@
 /*
- * AI 추천 흐름 전체 (AIT-01-01 조건 -> AIT-02 요청 -> AIT-07-01 생성 중·실패 -> AIT-05-01 미리보기·비교 -> AIT-06-01 적용).
+ * AI 추천 흐름 전체 (AIT-01-01 조건 -> AIT-02 요청 -> AIT-07-01 생성 중·실패·1분 간격 -> AIT-05-01 미리보기·비교 -> AIT-06-01 적용).
  * 여행 화면 AI 추천 아이콘을 누르면 부르는 쪽(B 여행 화면)이 이 부품을 그린다:
  *   {aiOpen && <AiRecommend trip={trip} onClose={() => setAiOpen(false)} onApplied={(timetable) => { setAiOpen(false); ... }} />}
  * - 추천안은 서버에 저장하지 않고 이 부품이 들고 있다. 닫으면 버린다(기존 일정 유지)
@@ -18,7 +18,7 @@ import type { TripDetailResponse } from '../../trip/api/tripApi';
 import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
 import { AI_TEXT, applyAiPlan, applyFailure } from '../api/aiApi';
 import type { AiApplyFailure, AiCondition } from '../api/aiApi';
-import { useAiRequest } from '../hooks/useAiRequest';
+import { useAiRequest, useAiWaitSeconds } from '../hooks/useAiRequest';
 import { AiCompare } from './AiCompare';
 import { AiConditionModal } from './AiConditionModal';
 import { AiPreview } from './AiPreview';
@@ -37,6 +37,7 @@ type Step = 'condition' | 'result' | 'compare';
 export function AiRecommend({ trip, onClose, onApplied }: AiRecommendProps) {
   const toast = useToast();
   const { state, request, cancel } = useAiRequest(trip.tripId);
+  const waitSeconds = useAiWaitSeconds(); // AIT-07-01 1분 간격 남은 초
   const [step, setStep] = useState<Step>('condition');
   const [condition, setCondition] = useState<AiCondition | null>(null);
   const [dayNo, setDayNo] = useState(trip.days[0]?.dayNo ?? 1);
@@ -144,13 +145,25 @@ export function AiRecommend({ trip, onClose, onApplied }: AiRecommendProps) {
   // ===== 화면 =====
 
   if (step === 'condition' || condition === null) {
-    return <AiConditionModal trip={trip} initialCondition={condition} onClose={onClose} onSubmit={submit} />;
+    return (
+      <AiConditionModal
+        trip={trip}
+        initialCondition={condition}
+        waitSeconds={waitSeconds}
+        onClose={onClose}
+        onSubmit={submit}
+      />
+    );
   }
   if (state.status !== 'done') {
     return (
       <AiStatus
+        step={state.status === 'loading' ? state.step : 'CANDIDATES'}
         failure={state.status === 'failed' ? state.message : null}
-        onRetry={() => request(condition)}
+        waitSeconds={waitSeconds}
+        onRetry={() => {
+          if (waitSeconds === 0) request(condition);
+        }}
         onClose={() => {
           cancel();
           onClose();

@@ -49,6 +49,16 @@ public final class AiPlanner {
      */
     public static Result plan(Condition condition, List<Day> days, List<Place> places, List<PinnedVisit> pins,
                               TravelLookup lookup) {
+        return plan(condition, days, places, pins, lookup, () -> {
+        });
+    }
+
+    /**
+     * 위와 같고, 날마다 이동시간 표를 준비해 첫 시간표를 만든 뒤(대부분의 이동시간 조회가 끝난 때) travelChecked를 부른다.
+     * 생성 중 단계 표시(AIT-07-01 "이동시간 확인 중 -> 시간표 만드는 중")에 쓴다
+     */
+    public static Result plan(Condition condition, List<Day> days, List<Place> places, List<PinnedVisit> pins,
+                              TravelLookup lookup, Runnable travelChecked) {
         int dayCount = days.size();
         List<Frame> frames = days.stream().map(day -> frame(condition, day, dayCount)).toList();
         DayDistributor.Assignment assignment = DayDistributor.distribute(frames, condition.density(), condition.mode(),
@@ -68,6 +78,7 @@ public final class AiPlanner {
             day.result = DayWork.run(frame, stops, timePins, lookup, true);
             work.put(frame.dayNo(), day);
         }
+        travelChecked.run();
 
         // 넘친 장소: 원래 날에서 빼고(그날 시간표에는 없음), 다른 날에 넣어 본다
         List<Stop> overflow = new ArrayList<>();
