@@ -182,8 +182,8 @@ public class PublicPostService {
      * 이미 숨김이면 그대로 성공하고 지금 상태를 돌려준다. 원래 여행이 휴지통이어도 할 수 있다.
      * 없는 게시물이면 RESOURCE_NOT_ACCESSIBLE → A는 '대상 없음으로 종료(TARGET_GONE)'로 처리한다.
      * 관리자 검사: A가 부르기 전에 확인하지만, 화면을 거치지 않은 호출 대비로 여기서도 다시 확인한다(본인 재확인은 A 몫).
-     * TODO(A와 확인): "관리자에 의해 비공개 처리되었습니다." 알림은 ADM-02-03(처리 후 A가 결과 알림)대로 A가 보낸다고 보고
-     *                 D는 보내지 않는다(AGENTS_D는 D가 보낸다고 적혀 있어 문서끼리 다름, 두 번 가지 않게 한 곳만).
+     * "관리자에 의해 비공개 처리되었습니다." 알림은 A가 보낸다(ADM-02-03 처리 뒤 결과 알림, 팀 결정). D는 보내지 않는다.
+     *   A가 받는 사람으로 쓰도록 돌려주는 값에 게시물 작성자(authorId)를 담는다.
      */
     @Transactional
     public AdminPostStateResponse hideByAdmin(Long postId) {

@@ -46,6 +46,7 @@ export default function BudgetItemForm({
   scope,
   editing,
   tripCurrency,
+  defaultCurrency,
   memberCount,
   tripDays,
   onClose,
@@ -55,7 +56,8 @@ export default function BudgetItemForm({
   tripId: number
   scope: BudgetScope // 누른 버튼으로 정해짐 (공통 / 내 개인), 수정이면 그 항목의 구분
   editing?: BudgetItem // BUD-01-04 수정할 항목 (없으면 추가)
-  tripCurrency: string
+  tripCurrency: string // 여행 도시 통화 (목록에 항상 넣음, 환율이 없으면 원화 합계에서 빠짐)
+  defaultCurrency: string // 추가 기본값 (서버가 정함: 여행 도시 통화에 환율이 없으면 USD)
   memberCount: number
   tripDays: number // BUD-02-01 일수 기본값
   onClose: () => void
@@ -71,7 +73,7 @@ export default function BudgetItemForm({
   const [amountText, setAmountText] = useState(
     editing && editing.amount !== null ? formatAmountInput(String(editing.amount), editing.currency) : '',
   )
-  const [currency, setCurrency] = useState(editing?.currency ?? tripCurrency) // 추가 기본값은 여행 도시 통화
+  const [currency, setCurrency] = useState(editing?.currency ?? defaultCurrency) // 추가 기본값: 서버가 정한 통화
   const [priceUnknown, setPriceUnknown] = useState(editing ? editing.amount === null : false)
   const [memo, setMemo] = useState(editing?.memo ?? '')
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -288,7 +290,7 @@ export default function BudgetItemForm({
               value={currency}
               onChange={(e) => onCurrencyChange(e.target.value)}
             >
-              {[...new Set([tripCurrency, ...CURRENCIES])].map((c) => (
+              {[...new Set([defaultCurrency, tripCurrency, ...CURRENCIES])].map((c) => (
                 <option key={c} value={c}>
                   {c} {currencyUnitName(c)}
                 </option>

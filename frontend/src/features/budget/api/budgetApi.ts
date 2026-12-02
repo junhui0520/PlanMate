@@ -59,7 +59,9 @@ export interface BudgetParticipant {
 
 export interface BudgetListResponse {
   tripId: number
-  tripCurrency: string // 여행 도시 통화 (B의 여행 정보, KRW면 국내 여행)
+  tripCurrency: string // 여행 도시 통화 (B의 여행 정보, KRW면 국내 여행). 통화 선택 목록에 항상 넣음
+  // 추가 창 통화 기본값·환율 위젯 통화 (서버가 정함: 여행 도시 통화에 은행 환율이 없으면 USD, 12/02 결정)
+  defaultCurrency: string
   memberCount: number // 여행 인원 (1인당 금액 표시에 씀)
   tripDays: number // 여행 일수 (B의 여행 정보, BUD-02-01 일수 기본값)
   myMemberId: number

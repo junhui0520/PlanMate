@@ -66,7 +66,9 @@ public class BudgetService {
 		List<BudgetItemResponse> items = budgetItemRepository.findByTripIdOrderByItemIdAsc(tripId).stream()
 				.map(BudgetItemResponse::from)
 				.toList();
-		return new BudgetListResponse(tripId, CountryCurrency.of(trip.countryCode()), trip.peopleCount(),
+		String localCurrency = CountryCurrency.of(trip.countryCode());
+		String defaultCurrency = CountryCurrency.defaultFor(localCurrency, todayKrwPerOne().keySet());
+		return new BudgetListResponse(tripId, localCurrency, defaultCurrency, trip.peopleCount(),
 				tripDays(trip), memberId, myRole, participants(tripId), items);
 	}
 
@@ -113,7 +115,7 @@ public class BudgetService {
 		String name = checkName(req.name());
 		String memo = checkMemo(common, req.memo());
 		checkCalcType(common, req.calcType());
-		String currency = checkCurrency(req.currency());
+		String currency = checkCurrency(req.currency(), tripId);
 
 		// BUD-02-01 예산 기준 계산이면 금액은 서버가 정해진 산식으로만 계산한다 (여행 인원은 B의 여행 정보)
 		RuleResult rule = req.budgetRule() == null ? null
@@ -218,7 +220,7 @@ public class BudgetService {
 		String name = checkName(req.name());
 		String memo = checkMemo(common, req.memo());
 		checkCalcType(common, req.calcType());
-		String currency = checkCurrency(req.currency());
+		String currency = checkCurrency(req.currency(), tripId);
 		BigDecimal amount = checkAmount(req.amount(), req.priceUnknown(), currency);
 
 		item.update(req.category(), name, common ? req.calcType() : null, amount, currency, memo);
@@ -331,18 +333,25 @@ public class BudgetService {
 		}
 	}
 
-	// 통화: 원화 또는 오늘 환율이 있는 통화(환율 API가 지원하는 통화)만
-	private String checkCurrency(String raw) {
+	/**
+	 * 통화: 원화, 오늘 환율이 있는 통화(환율 API가 지원하는 통화), 또는 이 여행 도시 통화(12/02 결정).
+	 * 여행 도시 통화에 환율이 없으면(예: VND) 저장은 되고, 원화 합계에서 "환율 없음"으로 빠진다(BUD-03-04).
+	 */
+	private String checkCurrency(String raw, Long tripId) {
 		if (raw == null || !raw.matches("[A-Z]{3}")) {
 			throw new BusinessException(ErrorCode.INVALID_INPUT);
 		}
-		if (!KRW.equals(raw) && !todayKrwPerOne().containsKey(raw)) {
-			throw new BusinessException(ErrorCode.INVALID_INPUT);
+		if (KRW.equals(raw) || todayKrwPerOne().containsKey(raw)) {
+			return raw;
 		}
-		return raw;
+		if (raw.equals(CountryCurrency.of(tripInfo(tripId).countryCode()))) {
+			return raw;
+		}
+		throw new BusinessException(ErrorCode.INVALID_INPUT);
 	}
 
 	// 금액: 입력하거나 '가격 확인 전'(둘 중 하나만), 0 이상, 통화 표준 자릿수까지, 원화 기준 1억 이하
+	//   (환율이 없는 여행 도시 통화는 원화로 바꿀 수 없어 1억 검사만 건너뛴다)
 	private BigDecimal checkAmount(BigDecimal amount, boolean priceUnknown, String currency) {
 		if (priceUnknown) {
 			if (amount != null) {
@@ -360,7 +369,7 @@ public class BudgetService {
 			throw new BusinessException(ErrorCode.INVALID_INPUT);
 		}
 		BigDecimal perOne = KRW.equals(currency) ? BigDecimal.ONE : todayKrwPerOne().get(currency);
-		if (amount.multiply(perOne).compareTo(MAX_AMOUNT_KRW) > 0) {
+		if (perOne != null && amount.multiply(perOne).compareTo(MAX_AMOUNT_KRW) > 0) {
 			// TODO(D): 1억 초과 안내 문구가 정해지면 D 구역 ErrorCode로 바꾼다 (정한 내용 11/26)
 			throw new BusinessException(ErrorCode.INVALID_INPUT);
 		}
