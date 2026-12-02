@@ -9,6 +9,8 @@ import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.response.ApiResponse.FieldErrorData;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
+import com.planmate.notification.entity.Notification;
+import com.planmate.notification.service.NotificationService;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.place.service.PlaceDetailService;
 import com.planmate.schedule.dto.TimetableResponse;
@@ -59,7 +61,8 @@ import java.util.stream.Collectors;
  * 6) 커밋이 끝난 뒤 최신 시간표를 읽으면서 구간을 C의 RouteService에 넘긴다(ScheduleService.read).
  *    바뀐 순서·시간으로 구간을 다시 만들기 때문에 새로 생긴 구간만 실제로 조회되고, 그 구간은 '경로 확인 중'으로 보인다
  *    (AI 적용·복제처럼 부르는 쪽 트랜잭션 안이면 C가 그 커밋 뒤에 조회를 시작한다)
- * TODO(A에 요청): 바뀐 항목 점 — 일정 변경 알림 저장(NotificationService, COL-06-01)
+ * 5-1) 바뀐 항목 점: 추가·수정·삭제한 방문과 메모를 고친 방문을 A NotificationService에 일정 변경 알림으로 남긴다
+ *    (TARGET_TYPE=VISIT, 받는 사람 = 바꾼 사람을 뺀 활성 참여자, 커밋 뒤 저장). 지운 방문은 점 없이 알림함에만
  */
 @Service
 public class ScheduleSaveService {
@@ -91,6 +94,7 @@ public class ScheduleSaveService {
     private final DuplicateRequestChecker duplicateRequestChecker;
     private final PlaceDetailService placeDetailService;
     private final SyncService syncService;
+    private final NotificationService notificationService; // 바뀐 항목 점 (A, COL-06-01)
     private final ScheduleService scheduleService;
     private final TransactionTemplate transactionTemplate;
 
@@ -98,8 +102,8 @@ public class ScheduleSaveService {
                                TripCandidateRepository tripCandidateRepository, TripRepository tripRepository,
                                TripDayRepository tripDayRepository, TripAccessChecker tripAccessChecker,
                                DuplicateRequestChecker duplicateRequestChecker, PlaceDetailService placeDetailService,
-                               SyncService syncService, ScheduleService scheduleService,
-                               PlatformTransactionManager transactionManager) {
+                               SyncService syncService, NotificationService notificationService,
+                               ScheduleService scheduleService, PlatformTransactionManager transactionManager) {
         this.visitRepository = visitRepository;
         this.visitMemoRepository = visitMemoRepository;
         this.tripCandidateRepository = tripCandidateRepository;
@@ -109,6 +113,7 @@ public class ScheduleSaveService {
         this.duplicateRequestChecker = duplicateRequestChecker;
         this.placeDetailService = placeDetailService;
         this.syncService = syncService;
+        this.notificationService = notificationService;
         this.scheduleService = scheduleService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
@@ -404,6 +409,18 @@ public class ScheduleSaveService {
             }
             if (!memoTargets.isEmpty()) {
                 syncService.publishVersionedChange(tripId, ChangeType.MEMO, memoTargets, memberId);
+            }
+
+            // 일정 변경 알림(바뀐 항목 점·알림함): 추가·수정·삭제한 방문 + 메모를 고친 방문 (같은 방문은 한 번).
+            // 지운 방문은 카드가 없어 점은 안 보이지만 알림함에는 남는다(12/02 A 안내: publish 전체를 알림)
+            Set<Long> changedVisitIds = new LinkedHashSet<>();
+            added.forEach(visit -> changedVisitIds.add(visit.getVisitId()));
+            changedVisitIds.addAll(updatedIds);
+            changedVisitIds.addAll(memoContents.keySet());
+            changedVisitIds.addAll(deletedIds);
+            if (!changedVisitIds.isEmpty()) {
+                notificationService.notifyScheduleChanged(tripId, memberId, Notification.TargetType.VISIT,
+                        List.copyOf(changedVisitIds));
             }
         }
     }

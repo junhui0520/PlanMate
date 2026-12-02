@@ -394,6 +394,31 @@ paths:
         '409':
           description: "VISIT_PINNED(data.fieldErrors 포함) · VISIT_ALREADY_DELETED · DUPLICATE_REQUEST(다른 회원의 requestKey)"
 
+  /api/trips/{tripId}/schedule/changes:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      tags: [schedule]
+      operationId: getChangedMarks
+      summary: "COL-06-01 바뀐 항목 점 (안 읽은 일정 변경 알림의 방문·후보 ID)"
+      description: |
+        다른 참여자가 일정·메모를 바꾸면 그 방문, 후보를 추가하거나 필수 방문을 바꾸면 그 후보에
+        일정 변경 알림(A NotificationService, TYPE=SCHEDULE_CHANGED)이 남는다. 내가 아직 읽지 않은 것만 준다(30일 보관).
+        화면은 그 일정 카드·후보 카드 오른쪽 위 테두리에 점을 찍는다. 알림을 읽으면(A 알림함) 다음 조회에서 빠진다.
+        시간표·후보 목록과 같은 때(열 때, VISIT·MEMO·CANDIDATE 알림, 다시 연결) 다시 부른다.
+        권한: 이 여행의 참여자(조회 참여자 포함).
+      responses:
+        '200':
+          description: "점 찍을 ID"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ChangedMarksResponse'
   /api/trips/{tripId}/schedule/segments/{fromVisitId}/refresh:
     parameters:
       - $ref: '#/components/parameters/TripId'
@@ -618,6 +643,18 @@ components:
       enum: [NONE, DATE, TIME]
       description: "고정 안 함 / 날짜 고정 / 시간 고정(날짜 + 방문시간 + 체류시간)"
 
+    ChangedMarksResponse:
+      type: object
+      required: [visitIds, candidateIds]
+      properties:
+        visitIds:
+          type: array
+          items: { type: integer, format: int64 }
+          description: "점 찍을 방문 항목 ID (예: [502])"
+        candidateIds:
+          type: array
+          items: { type: integer, format: int64 }
+          description: "점 찍을 후보 ID (예: [301])"
     TimetableResponse:
       type: object
       required: [tripId, days]

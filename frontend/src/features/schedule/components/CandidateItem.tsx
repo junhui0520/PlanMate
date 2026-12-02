@@ -7,7 +7,7 @@
  * - 구글 장소는 이름이 저장돼 있지 않아서, 카드가 화면에 보이면 onVisible로 알리고 받아 온 이름을 보여 준다.
  *   받아 오지 못하면 "장소 정보를 불러오지 못했어요." + [다시 시도] (11/30 결정)
  * - 카드 오른쪽 아래 "지은 추가": 추가한 사람 닉네임(서버가 A MemberService로 채움). 없으면(탈퇴) "탈퇴한 회원 추가"
- * TODO(A에 요청): 바뀐 항목 점(알림, NotificationService)
+ * - 바뀐 항목 점: 다른 참여자가 이 후보를 추가하거나 별을 바꿨고 내가 알림을 아직 안 읽었으면 오른쪽 위 테두리에 점(COL-06-01)
  */
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../../shared/components/Button';
@@ -27,6 +27,7 @@ export interface CandidateItemProps {
   placeLoad: PlaceLoad | undefined; // 구글 장소만. 아직 요청 전이면 undefined
   canEdit: boolean; // 소유자·편집 참여자
   highlighted: boolean; // 지도에서 이 핀을 눌렀거나 카드를 고름
+  changed: boolean; // 바뀐 항목 점 (COL-06-01)
   onSelect: () => void; // 카드를 누름 -> 지도 핀 강조
   onVisible: () => void; // 구글 장소 카드가 화면에 보임 -> 장소 정보 요청
   onRetry: () => void; // 받아 오지 못한 카드의 [다시 시도]
@@ -40,6 +41,7 @@ export function CandidateItem({
   placeLoad,
   canEdit,
   highlighted,
+  changed,
   onSelect,
   onVisible,
   onRetry,
@@ -96,6 +98,8 @@ export function CandidateItem({
 
   return (
     <li ref={ref} className={classes}>
+      {/* COL-06-01 바뀐 항목 점: 다른 참여자가 바꿨고 내가 아직 알림을 안 읽음. 카드 오른쪽 위 테두리에 걸치게 */}
+      {changed && <span className="changed-dot" role="img" aria-label="다른 참여자가 바꾼 항목" />}
       <div className="candidate-item__main" onClick={onSelect}>
         <div className="candidate-item__title">
           <Star required={candidate.required} canEdit={canEdit} onToggle={onToggleRequired} />

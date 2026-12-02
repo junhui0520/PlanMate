@@ -6,9 +6,11 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.member.service.MemberService;
-import com.planmate.place.dto.PlaceResponse;
+import com.planmate.notification.entity.Notification;
+import com.planmate.notification.service.NotificationService;
 import com.planmate.place.dto.PlaceResponse.Category;
 import com.planmate.place.dto.PlaceResponse.Provider;
+import com.planmate.place.dto.PlaceResponse;
 import com.planmate.place.service.PlaceDetailService;
 import com.planmate.schedule.dto.CandidateAddRequest;
 import com.planmate.schedule.dto.CandidateResponse;
@@ -70,6 +72,8 @@ class CandidateServiceTest {
     private SyncService syncService;
     @Mock
     private MemberService memberService;
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private CandidateService candidateService;
@@ -98,6 +102,8 @@ class CandidateServiceTest {
         assertThat(res.candidateId()).isEqualTo(301L);
         assertThat(res.scheduled()).isFalse();
         assertThat(res.addedByNickname()).isEqualTo("지은"); // "지은 추가"
+        then(notificationService).should().notifyScheduleChanged(TRIP_ID, MEMBER_ID, Notification.TargetType.CANDIDATE,
+                List.of(301L));
         // 다른 참여자 화면에 반영
         then(syncService).should().publishTripChange(TRIP_ID, ChangeType.CANDIDATE, List.of(301L), MEMBER_ID);
     }
@@ -190,6 +196,9 @@ class CandidateServiceTest {
 
         then(tripCandidateRepository).should().delete(candidate);
         then(syncService).should().publishTripChange(TRIP_ID, ChangeType.CANDIDATE, List.of(301L), MEMBER_ID);
+        // 일정 변경 알림 (카드는 없어져서 점은 없고 알림함에만)
+        then(notificationService).should().notifyScheduleChanged(TRIP_ID, MEMBER_ID, Notification.TargetType.CANDIDATE,
+                List.of(301L));
     }
 
     @Test
@@ -319,6 +328,9 @@ class CandidateServiceTest {
 
         assertThat(candidate.getRequired()).isTrue();
         then(syncService).should().publishTripChange(TRIP_ID, ChangeType.CANDIDATE, List.of(301L), MEMBER_ID);
+        // 바뀐 항목 점: 다른 참여자에게 후보 변경 알림 (COL-06-01)
+        then(notificationService).should().notifyScheduleChanged(TRIP_ID, MEMBER_ID, Notification.TargetType.CANDIDATE,
+                List.of(301L));
     }
 
     @Test

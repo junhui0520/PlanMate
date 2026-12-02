@@ -16,7 +16,7 @@ import { useToast } from '../../../shared/hooks/useToast';
 import { useTripChanges, useTripRejoined } from '../../collab/hooks/useTripSync';
 import { USE_MOCK } from '../../trip/api/tripApi';
 import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
-import { getTimetable, newRequestKey, saveSchedule } from '../api/scheduleApi';
+import { getChangedMarks, getTimetable, newRequestKey, saveSchedule } from '../api/scheduleApi';
 import type { ScheduleChange, TimetableResponse } from '../api/scheduleApi';
 
 // 안내 문구 (기능정의서 SCH-06-01 그대로)
@@ -166,4 +166,44 @@ export function useReloadOnPeriodChange(startDate: string, endDate: string, relo
     lastPeriod.current = period;
     reload();
   }, [period, reload]);
+}
+
+/**
+ * COL-06-01 바뀐 항목 점: 안 읽은 일정 변경 알림이 있는 방문·후보 ID.
+ * 다른 참여자가 일정·메모·후보를 바꾸거나 다시 연결되면 다시 받는다. 알림을 읽으면(A 알림함) 다음에 받을 때 빠진다.
+ * 실패해도 점만 안 보일 뿐이라 안내 없이 빈 목록으로 둔다
+ */
+export function useChangedMarks(tripId: number) {
+  const [marks, setMarks] = useState<{ visitIds: Set<number>; candidateIds: Set<number> }>(() => ({
+    visitIds: new Set(),
+    candidateIds: new Set(),
+  }));
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  useEffect(() => {
+    let ignore = false;
+    getChangedMarks(tripId)
+      .then((res) => {
+        if (!ignore) setMarks({ visitIds: new Set(res.visitIds), candidateIds: new Set(res.candidateIds) });
+      })
+      .catch(() => {
+        // 점은 보조 표시라 실패해도 조용히 둔다
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [tripId, reloadKey]);
+
+  const syncEnabled = !USE_MOCK || MOCK_SYNC_PREVIEW;
+  useTripChanges(
+    tripId,
+    (message) => {
+      if (['VISIT', 'MEMO', 'CANDIDATE'].includes(message.changeType)) reload();
+    },
+    syncEnabled,
+  );
+  useTripRejoined(tripId, reload, syncEnabled);
+
+  return marks;
 }

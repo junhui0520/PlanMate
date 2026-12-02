@@ -3,6 +3,7 @@ package com.planmate.schedule.controller;
 import com.planmate.common.response.ApiResponse;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.route.dto.RouteSegmentResponse;
+import com.planmate.schedule.dto.ChangedMarksResponse;
 import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.dto.ScheduleSaveRequest;
 import com.planmate.schedule.service.ScheduleSaveService;
@@ -30,6 +31,13 @@ public class ScheduleController {
     private final AccountStatusChecker accountStatusChecker;
 
     // SCH-01-01 여행 전체 시간표 (일차별 방문 항목·장소·메모). dayNo = 보고 있는 일차(해외 여행 구글 이동시간용, 선택)
+    // COL-06-01 바뀐 항목 점: 안 읽은 일정 변경 알림의 방문·후보 ID
+    @GetMapping("/changes")
+    public ApiResponse<ChangedMarksResponse> getChangedMarks(@PathVariable("tripId") Long tripId) {
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        return ApiResponse.ok(scheduleService.getChangedMarks(tripId, memberId));
+    }
+
     @GetMapping
     public ApiResponse<TimetableResponse> getSchedule(@PathVariable("tripId") Long tripId,
                                                       @RequestParam(value = "dayNo", required = false) Integer dayNo) {

@@ -216,6 +216,7 @@ PlanMate/
 │   │   │   │   └── TripCandidateRepository.java      # TRIP_CANDIDATE (공동 후보) 넣기·꺼내기
 │   │   │   ├── dto/
 │   │   │   │   ├── TimetableResponse.java            # 날짜별 시간표 (방문·장소·메모·구간)
+│   │   │   │   ├── ChangedMarksResponse.java         # 바뀐 항목 점 (안 읽은 일정 변경 알림의 방문·후보 ID, COL-06-01)
 │   │   │   │   ├── ScheduleSaveRequest.java          # 일정 저장 입력값 (편집 동작 목록: 추가·수정·삭제·메모)
 │   │   │   │   ├── CandidateAddRequest.java          # 공동 후보 추가 입력값
 │   │   │   │   └── CandidateResponse.java            # 공동 후보 한 개·배치 상태

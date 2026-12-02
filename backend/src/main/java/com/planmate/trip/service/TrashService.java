@@ -5,6 +5,7 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
+import com.planmate.notification.service.NotificationService;
 import com.planmate.participant.entity.TripMember;
 import com.planmate.participant.service.ParticipantService;
 import com.planmate.trip.dto.TrashListResponse;
@@ -48,6 +49,7 @@ public class TrashService {
     private final ParticipantService participantService; // TRIP_MEMBER(A 테이블)는 이 서비스로만 읽고 쓴다
     private final PurgeLogRepository purgeLogRepository;
     private final SyncService syncService; // 휴지통으로 가면 열어 둔 참여자 화면을 닫게 (COL-06-01)
+    private final NotificationService notificationService; // 삭제 알림·영구 삭제 때 알림 정리 (A, SUP-03-02)
     private final PlatformTransactionManager transactionManager; // 영구 삭제는 여행 1개마다 따로 저장
 
     /**
@@ -73,8 +75,9 @@ public class TrashService {
         }
 
         // TODO(A에 요청): 초대 링크 사용 중단 (COL-01)
-        // TODO(A에 요청): 소유자를 뺀 삭제 시점 참여자 전원에게 삭제 알림 저장 (SUP-03-02)
-        //  문구: "'{여행 제목}' 여행이 삭제됐어요. 소유자가 복원해도 다시 초대받아야 참여할 수 있어요."
+        // 소유자를 뺀 삭제 시점 참여자 전원에게 삭제 알림 (SUP-03-02, 커밋 뒤 저장. 문구는 A 알림함이 만든다:
+        //  "'{여행 제목}' 여행이 삭제됐어요. 소유자가 복원해도 다시 초대받아야 참여할 수 있어요.")
+        notificationService.notifyTripDeleted(tripId, memberId);
         // 열어 둔 참여자 화면에 TRIP_ACCESS_ENDED (커밋 뒤). 지운 소유자 화면은 스스로 목록으로 간다
         syncService.endTripAccess(tripId, memberId);
     }
@@ -202,7 +205,9 @@ public class TrashService {
         int retryCount = (int) purgeLogRepository.countByTripIdAndResult(tripId, PurgeLog.Result.FAIL);
         try {
             inNewTransaction().executeWithoutResult(status -> {
-                // TODO(A에 요청): 이 여행을 대상으로 한 알림 삭제 (SUP-03-02). 알림 기능 전에는 알림 행이 없다(11/30 A와 정함)
+                // 이 여행을 대상으로 한 알림을 먼저 지운다(SUP-03-02). 여행 행을 지우면 DB가 알림의 TRIP_ID를 비워서 못 찾는다
+                // (그사이 복원된 여행이면 지난 알림만 지워지고 여행은 그대로라 문제없음)
+                notificationService.deleteByTripId(tripId);
                 int deleted = tripRepository.deleteByTripIdAndStatus(tripId, Trip.Status.TRASHED);
                 if (deleted > 0) {
                     purgeLogRepository.save(PurgeLog.success(tripId, attemptedAt, retryCount));

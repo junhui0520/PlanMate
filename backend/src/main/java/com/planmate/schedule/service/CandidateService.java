@@ -7,6 +7,8 @@ import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.member.service.MemberService;
+import com.planmate.notification.entity.Notification;
+import com.planmate.notification.service.NotificationService;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.place.service.PlaceDetailService;
 import com.planmate.schedule.dto.CandidateAddRequest;
@@ -38,7 +40,8 @@ import java.util.stream.Collectors;
  *
  * 저장 기준 (11/30 결정): 카카오 장소는 이름·주소·좌표·카테고리 저장, 구글 장소는 장소 ID·좌표만 저장.
  * 구글 장소의 이름·주소는 화면에 보이는 카드만 C의 PlaceDetailService로 다시 받는다(getPlaces, 요금 때문에).
- * TODO(A에 요청): 바뀐 항목 점 — 후보를 바꾸면 다른 참여자에게 일정 변경 알림(TARGET_TYPE=CANDIDATE, NotificationService)
+ * - 바뀐 항목 점: 후보를 추가·삭제하거나 필수 방문을 바꾸면 A NotificationService에 일정 변경 알림(TARGET_TYPE=CANDIDATE).
+ *   받는 사람 = 바꾼 사람을 뺀 활성 참여자, 커밋 뒤 저장. 지운 후보는 점 없이 알림함에만
  * TODO(B): 30일이 지난 구글 좌표를 하루 1번 정리하는 작업(V05). 지금은 화면에 보일 때만 갱신한다
  */
 @Service
@@ -58,6 +61,7 @@ public class CandidateService {
     private final PlaceDetailService placeDetailService;
     private final SyncService syncService;
     private final MemberService memberService; // 추가한 사람 닉네임 "지은 추가" (A, ACC-05-01)
+    private final NotificationService notificationService; // 바뀐 항목 점 (A, COL-06-01)
 
     /**
      * PLC-05-02 후보 목록 (여행 참여자 모두). 후보 ID 내림차순(새로 추가한 후보가 맨 위).
@@ -166,6 +170,8 @@ public class CandidateService {
         }
 
         syncService.publishTripChange(tripId, ChangeType.CANDIDATE, List.of(candidate.getCandidateId()), memberId);
+        notificationService.notifyScheduleChanged(tripId, memberId, Notification.TargetType.CANDIDATE,
+                List.of(candidate.getCandidateId()));
         // 방금 만든 후보라 일정은 없다. 구글 장소면 화면이 가진 이름을 그대로 쓴다(저장하지 않으므로 응답에도 없음)
         Map<Long, String> nickname = memberService.findNickname(memberId)
                 .map(name -> Map.of(memberId, name))
@@ -186,6 +192,8 @@ public class CandidateService {
         }
         tripCandidateRepository.delete(candidate);
         syncService.publishTripChange(tripId, ChangeType.CANDIDATE, List.of(candidateId), memberId);
+        notificationService.notifyScheduleChanged(tripId, memberId, Notification.TargetType.CANDIDATE,
+                List.of(candidateId)); // 카드가 없어 점은 안 보이지만 알림함에는 남는다
     }
 
     /**
@@ -197,6 +205,8 @@ public class CandidateService {
         TripCandidate candidate = findCandidate(tripId, candidateId);
         candidate.changeRequired(required);
         syncService.publishTripChange(tripId, ChangeType.CANDIDATE, List.of(candidateId), memberId);
+        notificationService.notifyScheduleChanged(tripId, memberId, Notification.TargetType.CANDIDATE,
+                List.of(candidateId));
     }
 
     // 이 여행의 후보 (없거나 다른 여행 후보면 RESOURCE_NOT_ACCESSIBLE: 그사이 다른 참여자가 지운 경우 등)

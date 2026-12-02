@@ -31,6 +31,7 @@ export interface VisitItemProps {
   placeFailed: boolean; // 구글 장소 이름을 받아 오지 못함
   canEdit: boolean;
   highlighted: boolean;
+  changed: boolean; // 바뀐 항목 점 (COL-06-01)
   deleting: boolean;
   warnings: VisitWarning[]; // SCH-04-01 경고 (없으면 빈 목록)
   onSelect: () => void;
@@ -58,6 +59,7 @@ export function VisitItem({
   placeFailed,
   canEdit,
   highlighted,
+  changed,
   deleting,
   warnings,
   onSelect,
@@ -100,6 +102,8 @@ export function VisitItem({
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
+      {/* COL-06-01 바뀐 항목 점: 다른 참여자가 바꿨고 내가 아직 알림을 안 읽음. 카드 오른쪽 위 테두리에 걸치게 */}
+      {changed && <span className="changed-dot" role="img" aria-label="다른 참여자가 바꾼 항목" />}
       {canEdit && (
         // 손잡이를 끌면 카드 전체가 따라온다. 시간 고정 항목은 끌 수 없음
         <span

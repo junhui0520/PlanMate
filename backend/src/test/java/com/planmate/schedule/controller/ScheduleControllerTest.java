@@ -6,10 +6,11 @@ import com.planmate.common.response.ApiResponse.FieldErrorData;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.place.dto.PlaceResponse.Category;
 import com.planmate.place.dto.PlaceResponse.Provider;
-import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.route.dto.RouteSegmentResponse;
 import com.planmate.route.entity.RouteSegment;
+import com.planmate.schedule.dto.ChangedMarksResponse;
 import com.planmate.schedule.dto.ScheduleSaveRequest;
+import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.entity.Visit.PinType;
 import com.planmate.schedule.service.ScheduleSaveService;
 import com.planmate.schedule.service.ScheduleService;
@@ -81,6 +82,19 @@ class ScheduleControllerTest {
                 .andExpect(jsonPath("$.data.days[0].visits[0].place.placeName").value("성산일출봉"))
                 .andExpect(jsonPath("$.data.days[0].visits[0].memo.content").value("일출 보기"))
                 .andExpect(jsonPath("$.data.days[1].visits").isEmpty());
+    }
+
+    @Test
+    @WithMockUser
+    void 바뀐_항목_점_ID를_돌려준다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(scheduleService.getChangedMarks(12L, MEMBER_ID))
+                .willReturn(new ChangedMarksResponse(List.of(502L), List.of(301L)));
+
+        mockMvc.perform(get("/api/trips/12/schedule/changes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.visitIds[0]").value(502))
+                .andExpect(jsonPath("$.data.candidateIds[0]").value(301));
     }
 
     @Test
