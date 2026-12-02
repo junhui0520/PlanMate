@@ -17,10 +17,10 @@ public record CommentResponse(
         boolean mine) { // 로그인 회원 본인 댓글이면 true → [수정] [삭제]
 
     /**
-     * TODO(A에 요청): authorNickname은 MemberService 닉네임 조회가 생기면 채운다. 지금은 null.
+     * authorNickname은 A의 닉네임 조회(MemberService)로 서비스가 넘긴다. 정상 회원이 아니면 "탈퇴한 회원".
      */
-    public static CommentResponse of(PostComment comment, Long viewerId) {
-        return new CommentResponse(comment.getCommentId(), comment.getContent(), null, comment.getCreatedAt(),
+    public static CommentResponse of(PostComment comment, Long viewerId, String authorNickname) {
+        return new CommentResponse(comment.getCommentId(), comment.getContent(), authorNickname, comment.getCreatedAt(),
                 Boolean.TRUE.equals(comment.getIsEdited()),
                 viewerId != null && viewerId.equals(comment.getAuthorId()));
     }

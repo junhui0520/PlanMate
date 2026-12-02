@@ -16,6 +16,8 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.LongStream;
 
@@ -39,6 +41,7 @@ import com.planmate.community.entity.PostComment;
 import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PostCommentRepository;
 import com.planmate.community.repository.PublicPostRepository;
+import com.planmate.notification.service.NotificationService;
 
 /**
  * PUB-08-01~05 공개 댓글 서버 확인. DB·A 체커·보이는지 검사는 가짜(Mock)로 둔다.
@@ -54,6 +57,8 @@ class PostCommentServiceTest {
     private AccountStatusChecker account;
     private PublicPostQueryService query;
     private PostCommentService service;
+    private CommunityNicknames nicknames;
+    private NotificationService notifications;
     private PublicPost post;
 
     @BeforeEach
@@ -76,7 +81,12 @@ class PostCommentServiceTest {
         });
         admin = mock(AdminAccessChecker.class);
         when(admin.requireAdmin()).thenReturn(99L);
-        service = new PostCommentService(comments, posts, account, query, admin);
+        nicknames = mock(CommunityNicknames.class); // 가짜 A: 닉네임 없음 → "탈퇴한 회원", 탈퇴 처리 중 회원 없음(-1)
+        when(nicknames.nameOf(any())).thenReturn(CommunityNicknames.WITHDRAWN);
+        when(nicknames.namesOf(any())).thenReturn(Map.of());
+        when(nicknames.withdrawnIdsForQuery()).thenReturn(Set.of(CommunityNicknames.NO_MEMBER));
+        notifications = mock(NotificationService.class); // 가짜 A 알림 (불렸는지만 확인)
+        service = new PostCommentService(comments, posts, account, query, admin, nicknames, notifications);
     }
 
     // 댓글 한 개 (commentId가 클수록 늦게 씀)
@@ -164,11 +174,27 @@ class PostCommentServiceTest {
     // ---- PUB-08-05 새 댓글 알림 ----
 
     @Test
-    void 남의_게시물에_쓴_댓글만_알림_대상() {
-        assertTrue(PostCommentService.shouldNotify(post, ME)); // 게시물 작성자 OTHER
-        assertFalse(PostCommentService.shouldNotify(post, OTHER)); // 본인 게시물에 본인 댓글
-        ReflectionTestUtils.setField(post, "authorId", null);
-        assertFalse(PostCommentService.shouldNotify(post, ME)); // 작성자 정보 없음
+    void 댓글을_쓰면_A에_게시물_작성자_쓴_회원_댓글_ID를_넘긴다() {
+        service.write(POST, new CommentRequest("좋은 일정이에요"));
+
+        verify(notifications).notifyPostComment(OTHER, ME, 55L); // 게시물 작성자 OTHER, 쓴 사람 ME, 새 댓글 55
+    }
+
+    @Test
+    void 본인_게시물_본인_댓글도_D는_그냥_넘긴다_거르기는_A() {
+        ReflectionTestUtils.setField(post, "authorId", ME);
+
+        service.write(POST, new CommentRequest("내 글에 내 댓글"));
+
+        verify(notifications).notifyPostComment(ME, ME, 55L);
+    }
+
+    @Test
+    void 댓글_저장이_실패하면_알림도_부르지_않는다() {
+        when(comments.findLastWrittenAt(ME)).thenReturn(java.time.LocalDateTime.now().plusSeconds(5)); // 10초 안에 또 씀
+
+        assertThrows(BusinessException.class, () -> service.write(POST, new CommentRequest("너무 빨리")));
+        verify(notifications, never()).notifyPostComment(any(), any(), any());
     }
 
     // ---- PUB-08-02 목록 ----
@@ -176,8 +202,8 @@ class PostCommentServiceTest {
     @Test
     void 오래된_순_20개와_다음이_있는지_내_댓글_표시() {
         List<PostComment> rows = LongStream.rangeClosed(1, 21).mapToObj(i -> comment(i, i == 2 ? ME : OTHER)).toList();
-        when(comments.findFirstPage(eq(POST), any(Limit.class))).thenReturn(rows);
-        when(comments.countByPostId(POST)).thenReturn(30L);
+        when(comments.findFirstPage(eq(POST), any(), any(Limit.class))).thenReturn(rows);
+        when(comments.countShown(eq(POST), any())).thenReturn(30L);
 
         PageResponse<CommentResponse> res = service.getComments(POST, null, null);
 
@@ -194,7 +220,7 @@ class PostCommentServiceTest {
     void 이어_받기는_마지막_댓글_다음부터() {
         PostComment last = comment(20, OTHER);
         when(comments.findById(20L)).thenReturn(Optional.of(last));
-        when(comments.findNextPage(eq(POST), eq(last.getCreatedAt()), eq(20L), any(Limit.class)))
+        when(comments.findNextPage(eq(POST), any(), eq(last.getCreatedAt()), eq(20L), any(Limit.class)))
                 .thenReturn(List.of(comment(21, OTHER)));
 
         PageResponse<CommentResponse> res = service.getComments(POST, 20L, 1);
@@ -207,7 +233,7 @@ class PostCommentServiceTest {
     @Test
     void 비회원도_목록을_본다_내_댓글은_없음() {
         when(account.findLoginMemberId()).thenReturn(Optional.empty());
-        when(comments.findFirstPage(eq(POST), any(Limit.class))).thenReturn(List.of(comment(1, ME)));
+        when(comments.findFirstPage(eq(POST), any(), any(Limit.class))).thenReturn(List.of(comment(1, ME)));
 
         assertFalse(service.getComments(POST, null, null).content().get(0).mine());
     }
@@ -376,5 +402,37 @@ class PostCommentServiceTest {
     void 회원_ID가_없으면_아무것도_지우지_않는다() {
         assertEquals(0, service.deleteAllByMember(null));
         verify(comments, never()).deleteAllByAuthorId(any());
+    }
+
+    // ---- 작성자 닉네임·탈퇴 처리 중 회원 댓글 숨기기 (ACC-05-01, ACC-06-03) ----
+
+    @Test
+    void 댓글_닉네임은_20개를_한_번에_읽고_없으면_탈퇴한_회원() {
+        when(comments.findFirstPage(eq(POST), any(), any(Limit.class))).thenReturn(List.of(comment(1, ME), comment(2, OTHER)));
+        when(nicknames.namesOf(List.of(ME, OTHER))).thenReturn(Map.of(ME, "나그네"));
+
+        List<CommentResponse> c = service.getComments(POST, null, null).content();
+
+        assertEquals("나그네", c.get(0).authorNickname());
+        assertEquals("탈퇴한 회원", c.get(1).authorNickname());
+    }
+
+    @Test
+    void 탈퇴_처리_중_회원_ID를_목록과_댓글_수_조회에_넘긴다() {
+        when(nicknames.withdrawnIdsForQuery()).thenReturn(Set.of(42L));
+        when(comments.findFirstPage(eq(POST), eq(Set.of(42L)), any(Limit.class))).thenReturn(List.of(comment(1, ME)));
+        when(comments.countShown(POST, Set.of(42L))).thenReturn(1L);
+
+        PageResponse<CommentResponse> res = service.getComments(POST, null, null);
+
+        assertEquals(1, res.content().size());
+        assertEquals(1, res.totalElements()); // 탈퇴 처리 중 회원 댓글은 수에서도 빠짐
+    }
+
+    @Test
+    void 쓴_댓글과_고친_댓글에도_내_닉네임() {
+        when(nicknames.nameOf(ME)).thenReturn("나그네");
+
+        assertEquals("나그네", service.write(POST, new CommentRequest("안녕하세요")).authorNickname());
     }
 }

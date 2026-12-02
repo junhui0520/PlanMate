@@ -51,12 +51,12 @@ public record PostDetailResponse(
      * cityName·mapProvider·days는 원래 여행에서 서비스가 읽어 넘긴다(B findBasicInfo, 못 읽으면 null).
      *   days는 PUB-07-01 복제 창 종료일 계산에도 쓴다.
      * schedule은 원래 여행의 현재 일정에서 공개 허용 값만 고른 것(PublicScheduleReader).
-     * TODO(A에 요청): authorNickname은 MemberService 닉네임 조회. 지금은 null.
+     * authorNickname은 A의 닉네임 조회(MemberService)로 서비스가 넘긴다. 정상 회원이 아니면 "탈퇴한 회원".
      */
     public static PostDetailResponse of(PublicPost post, String cityName, String mapProvider, Integer days, Viewer viewer,
-            List<PublicDay> schedule) {
+            List<PublicDay> schedule, String authorNickname) {
         return new PostDetailResponse(post.getPostId(), post.getPostTitle(), post.getPostIntro(),
-                post.getPostImageUrl(), cityName, mapProvider, days, null, post.getLikeCount(), post.getPublishedAt(),
+                post.getPostImageUrl(), cityName, mapProvider, days, authorNickname, post.getLikeCount(), post.getPublishedAt(),
                 post.getUpdatedAt(), viewer, schedule);
     }
 }
