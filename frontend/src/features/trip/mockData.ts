@@ -536,6 +536,12 @@ function mockSegment(tripId: number, from: MockVisit, to: MockVisit, fromC: Cand
     durationMin: Math.max(5, Math.round(walk ? km * 15 : km * 3 + 10)),
     distanceM: Math.round(km * 1000),
     transitSummary: walk ? null : '버스 201 → 버스 711 · 환승 1회',
+    // 교통비 (RTE-03-01): 대중교통은 1인 요금 예시, 도보는 C가 "0원"으로 보여 줌
+    ...(walk
+      ? {}
+      : fromC.provider === 'GOOGLE'
+        ? { fareAmount: 210, fareCurrency: 'JPY', fareBasis: 'PER_PERSON' as const }
+        : { fareAmount: 1500, fareCurrency: 'KRW', fareBasis: 'PER_PERSON' as const }),
     path: [{ lat: fromC.lat ?? 0, lng: fromC.lng ?? 0 }, { lat: toC.lat ?? 0, lng: toC.lng ?? 0 }],
     source: fromC.provider === 'GOOGLE' ? 'GOOGLE' : 'KAKAO',
   };
