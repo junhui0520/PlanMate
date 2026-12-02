@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static com.planmate.ai.service.AiPlanFixtures.hm;
 import static com.planmate.ai.service.AiPlanFixtures.node;
@@ -164,6 +165,33 @@ class AiPlannerTest {
         assertThat(total).isEqualTo(4); // 고정 1 + 장소 3 모두 들어감
         assertThat(result.days().get(1).visits()).isNotEmpty();
         assertThat(result.unplacedCandidateIds()).isEmpty();
+    }
+
+    @Test
+    void 다른_날에_넣어_볼_때는_이동시간_표를_새로_준비하지_않고_넣은_날만_끝에_다시_준비한다() {
+        // P1은 숙소 옆이라 1일차(월)로 나뉘지만 화요일에만 열어 2일차로 옮겨진다
+        WeeklyHours tuesdayOnly = new WeeklyHours(
+                java.util.Map.of(DayOfWeek.TUESDAY, List.of(new AiPlan.Range(hm(9, 0), hm(18, 0)))), false);
+        Condition day9to18 = new Condition(Mode.CAR, Density.PACKED, hm(9, 0), hm(18, 0), null, null, null, null,
+                null, lodging);
+        List<Place> places = List.of(new Place(1, node("P1", 0, 500), false, 60, null, tuesdayOnly),
+                new Place(2, node("P2", 0, 1_000), false, 60, null, OPEN),
+                new Place(3, node("P3", 0, 20_000), false, 60, null, OPEN),
+                new Place(4, node("P4", 0, 20_500), false, 60, null, OPEN));
+
+        Result result = AiPlanner.plan(day9to18, days(2), places, List.of(), lookup);
+
+        assertThat(ids(result.days().get(1)).contains(1L)).isTrue();
+        // 처음에 날마다 한 번(2번) + 장소를 옮겨 넣은 2일차를 끝에 한 번. 넣어 볼 때는 준비하지 않는다
+        assertThat(lookup.prepareCalls).hasSize(3);
+        assertThat(lookup.prepareCalls.get(2))
+                .isEqualTo(Set.of("KAKAO:H", "KAKAO:P1", "KAKAO:P3", "KAKAO:P4"));
+        // 순서를 정할 때마다(넣어 볼 때 포함) 그 순서의 구간을 알려 준다: 숙소 -> 방문들 -> 숙소
+        assertThat(lookup.routeCalls.size()).isGreaterThan(3);
+        for (List<String> route : lookup.routeCalls) {
+            assertThat(route.getFirst()).isEqualTo("KAKAO:H");
+            assertThat(route.getLast()).isEqualTo("KAKAO:H");
+        }
     }
 
     @Test

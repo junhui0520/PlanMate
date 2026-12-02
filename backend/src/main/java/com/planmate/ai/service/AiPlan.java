@@ -154,14 +154,21 @@ public final class AiPlan {
                          int requiredMissing, int defaultOrderMinutes, int recommendedOrderMinutes) {
     }
 
-    /** 이동시간을 알려 주는 곳. 2단계에서는 직선거리 추정, 이후 실제 경로 조회(RTE-02)를 붙인다 */
+    /** 이동시간을 알려 주는 곳. 직선거리 추정(TravelEstimator) 또는 실제 경로 조회(RouteTravelLookup, RTE-02) */
     public interface TravelLookup {
 
         /**
-         * 하루 순서를 정하기 전에 그날 장소(출발·도착 장소 포함)를 알려 준다. 실제 경로 조회를 붙이면 여기서
+         * 하루 순서를 정하기 전에 그날 장소(출발·도착 장소 포함)를 알려 준다. 실제 경로 조회는 여기서
          * 그날 이동시간 표를 미리 조회한다(10곳 이하 모든 쌍, 넘으면 가까운 5곳까지, AIT-02-01). 추정만 할 때는 할 일 없음
          */
         default void prepare(List<Node> nodes) {
+        }
+
+        /**
+         * 순서가 정해진 뒤 시간표를 만들기 전에 그 순서대로 이어지는 장소(출발 장소·방문·도착 장소)를 알려 준다.
+         * 실제 경로 조회는 아직 모르는 연속 구간을 여기서 한꺼번에 조회한다(시간표를 만들며 하나씩 기다리지 않게). 추정만 할 때는 할 일 없음
+         */
+        default void prepareRoute(List<Node> route) {
         }
 
         /** 순서 계산용: 이미 아는 값이 있으면 그 값, 없으면 직선거리 추정값. 외부를 부르지 않는다 */

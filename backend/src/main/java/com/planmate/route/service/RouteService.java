@@ -42,12 +42,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * 구간 경로·이동시간 조회·보관 (RTE-02-01). 다른 파트가 부르는 메서드: requestSegments / getSegments / refresh.
+ * C AI 추천(AIT-02-01)은 lookupAndWait로 그날 장소끼리의 이동시간을 조회한다(같은 캐시·같은 동시 호출 제한).
  *
  * 흐름
  * 1) B가 일정 저장에 성공하면 새로 생긴 구간 목록을 requestSegments로 넘긴다(SCH-06-01).
@@ -217,6 +221,63 @@ public class RouteService implements DisposableBean {
         return routeSegmentRepository.deleteExpiredBefore(now);
     }
 
+    // ===== C AI 추천이 부르는 것 =====
+
+    /**
+     * AI 추천의 그날 이동시간 표 (AIT-02-01). 구간들의 실제 이동시간을 조회하고, 끝나기를 최대 wait만큼 기다린다.
+     * - 국내(카카오): 유효한 저장 결과가 있으면 그 값. 없으면 외부를 불러 저장한다(requestSegments와 같은 캐시 기준·
+     *   동시 호출 5개·같은 구간은 호출 한 번). 일정에 없는 구간이라 끝나도 ROUTE_SEGMENT 알림은 보내지 않는다.
+     * - 해외(구글): 구글을 바로 불러 결과를 돌려준다. 저장하지 않는다(getSegmentsForView와 같음).
+     * - 미확인: 키가 없는 제공자, 최근에 실패한 구간(FAILURE_HOLD), 조회 실패·경로 없음.
+     *   wait 안에 끝나지 않은 구간은 국내면 '경로 확인 중', 해외면 '미확인'. 국내 조회는 계속 돌아 저장된다(다음 추천에서 재사용).
+     * 넘긴 순서대로 돌려준다. 외부 응답을 기다리는 동안 DB 연결을 잡지 않도록 트랜잭션 없이 돈다.
+     *
+     * @param tripMode 이번 추천의 이동수단 (조건 창에서 고른 값, AIT-01-01)
+     * @param wait     최대로 기다릴 시간. 0이면 기다리지 않는다
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<RouteSegmentResponse> lookupAndWait(Trip.TravelMode tripMode, List<SegmentRequest> segments,
+                                                    Duration wait) {
+        if (segments == null || segments.isEmpty()) {
+            return List.of();
+        }
+        long deadline = System.nanoTime() + (wait == null || wait.isNegative() ? 0L : wait.toNanos());
+        // 조회를 먼저 모두 시작하고(동시 5개) 끝나기를 기다린다
+        List<SegmentKey> keys = new ArrayList<>(segments.size());
+        List<CompletableFuture<RouteResult>> googleCalls = new ArrayList<>(segments.size());
+        List<CompletableFuture<Void>> domesticCalls = new ArrayList<>(segments.size());
+        for (SegmentRequest segment : segments) {
+            SegmentKey key = keyOf(tripMode, segment);
+            keys.add(key);
+            boolean google = key != null && key.provider() == Provider.GOOGLE;
+            googleCalls.add(google ? fetchGoogle(key, segment, false) : null);
+            domesticCalls.add(key != null && !google ? fetchDomestic(key, segment) : null);
+        }
+        googleCalls.forEach(call -> awaitUntil(call, deadline));
+        domesticCalls.forEach(call -> awaitUntil(call, deadline));
+
+        LocalDateTime now = DateTimeUtil.now();
+        List<RouteSegmentResponse> result = new ArrayList<>(segments.size());
+        for (int i = 0; i < segments.size(); i++) {
+            SegmentRequest segment = segments.get(i);
+            SegmentKey key = keys.get(i);
+            if (key == null) {
+                result.add(unknown(segment, null));
+            } else if (key.provider() == Provider.GOOGLE) {
+                // 끝나지 않았으면 null -> 미확인
+                result.add(googleResponse(segment, key, googleCalls.get(i).getNow(null)));
+            } else {
+                Optional<RouteSegment> stored = findValid(key, now);
+                if (stored.isPresent()) {
+                    result.add(toResponse(segment, stored.get()));
+                } else {
+                    result.add(inFlight.containsKey(key) ? checking(segment, key) : unknown(segment, key));
+                }
+            }
+        }
+        return List.copyOf(result);
+    }
+
     // ===== 조회 시작·외부 호출 =====
 
     // 커밋 뒤(또는 [다시 조회]) 구간 하나 처리. force = 캐시·실패 기억을 무시하고 다시 조회
@@ -241,33 +302,71 @@ public class RouteService implements DisposableBean {
             return; // 유효한 캐시가 있거나 방금 실패한 구간이면 외부를 부르지 않는다
         }
         // 같은 구간이 이미 조회 중이면 그 작업에 붙는다(외부 호출 한 번)
-        Running mine = new Running();
-        Running running = inFlight.putIfAbsent(key, mine);
-        if (running == null) {
-            executor.execute(() -> {
-                boolean fetched = false;
-                try {
-                    fetched = fetchAndStore(key, segment);
-                } catch (RuntimeException e) {
-                    // 백그라운드 작업이라 화면에 돌려줄 곳이 없다. 구간은 '미확인'으로 남고 [다시 조회]할 수 있다
-                    log.warn("구간 경로 조회 실패: provider={}, mode={}", key.provider(), key.travelMode(), e);
-                } finally {
-                    // 알림(다시 받기)보다 먼저 실패 기억·조회 중 해제를 끝낸다
-                    if (fetched) {
-                        failedAt.remove(key);
-                    } else {
-                        failedAt.put(key, DateTimeUtil.now());
-                    }
-                    inFlight.remove(key, mine);
-                    mine.done.complete(null);
-                }
-            });
-            running = mine;
-        }
+        Running running = join(key, segment);
         // 같은 여행·같은 출발 방문은 한 번만 알림을 건다(조회 중 시간표를 여러 번 다시 받아도 알림 한 번)
         Watcher watcher = new Watcher(tripId, segment.fromVisitId());
         if (running.watchers.add(watcher)) {
             running.done.whenComplete((ignored, error) -> publish(watcher.tripId(), watcher.fromVisitId()));
+        }
+    }
+
+    // 국내 구간 조회를 시작한다(이미 조회 중이면 그 작업). 키가 없거나, 유효한 저장 결과가 있거나, 방금 실패한 구간이면
+    // 부르지 않고 null (lookupAndWait용, 알림 없음)
+    private CompletableFuture<Void> fetchDomestic(SegmentKey key, SegmentRequest segment) {
+        if (!routeApiClient.isConfigured(key.provider(), key.travelMode())) {
+            return null;
+        }
+        LocalDateTime now = DateTimeUtil.now();
+        if (findValid(key, now).isPresent() || recentlyFailed(key, now)) {
+            return null;
+        }
+        return join(key, segment).done;
+    }
+
+    // 구간 하나 조회 작업. 같은 구간이 이미 조회 중이면 새로 부르지 않고 그 작업을 돌려준다(외부 호출 한 번).
+    // 끝나면(성공·실패 모두) 실패 기억을 고치고 조회 중에서 뺀 다음 done을 완료한다
+    private Running join(SegmentKey key, SegmentRequest segment) {
+        Running mine = new Running();
+        Running running = inFlight.putIfAbsent(key, mine);
+        if (running != null) {
+            return running;
+        }
+        executor.execute(() -> {
+            boolean fetched = false;
+            try {
+                fetched = fetchAndStore(key, segment);
+            } catch (RuntimeException e) {
+                // 백그라운드 작업이라 화면에 돌려줄 곳이 없다. 구간은 '미확인'으로 남고 [다시 조회]할 수 있다
+                log.warn("구간 경로 조회 실패: provider={}, mode={}", key.provider(), key.travelMode(), e);
+            } finally {
+                // 알림(다시 받기)보다 먼저 실패 기억·조회 중 해제를 끝낸다
+                if (fetched) {
+                    failedAt.remove(key);
+                } else {
+                    failedAt.put(key, DateTimeUtil.now());
+                }
+                inFlight.remove(key, mine);
+                mine.done.complete(null);
+            }
+        });
+        return mine;
+    }
+
+    // 마감 시각까지 끝나기를 기다린다. 시간이 지나면 더 기다리지 않는다(조회 작업은 계속 돈다)
+    private static void awaitUntil(CompletableFuture<?> call, long deadlineNanos) {
+        if (call == null || call.isDone()) {
+            return;
+        }
+        long remaining = deadlineNanos - System.nanoTime();
+        if (remaining <= 0L) {
+            return;
+        }
+        try {
+            call.get(remaining, TimeUnit.NANOSECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            // 실패·시간 초과는 부르는 쪽에서 미확인(국내는 조회 중)으로 본다
         }
     }
 

@@ -30,7 +30,9 @@ import java.util.function.ToIntBiFunction;
  *    TODO(AI 연결 단계): 3)의 순서를 AI가 정한 순서로 바꾸고, 서버 기준 순서와 총 이동시간을 비교한다
  * 4) 하루에 넘친 장소는 다른 날에 넣어 보고(필수 먼저, 그날 원래 장소가 빠지거나 고정 충돌이 생기면 안 됨),
  *    필수 장소가 그래도 안 들어가면 어느 날의 필수가 아닌 장소 하나와 바꿔 본다(빠진 장소는 다시 다른 날을 찾음).
- *    끝까지 안 되면 '일정에 넣지 못한 장소'(공동 후보에 그대로 남음)
+ *    끝까지 안 되면 '일정에 넣지 못한 장소'(공동 후보에 그대로 남음).
+ *    넣어 볼 때는 그날 이동시간 표를 새로 조회하지 않고(순서는 아는 값·추정값, 시간표의 연속 구간만 조회) 외부 호출을 줄인다.
+ *    넣은 날은 끝에 그날 장소 전체의 이동시간 표로 순서·시간표를 한 번 더 만든다(장소가 빠지거나 고정 충돌이 늘면 넣어 볼 때 결과 유지)
  * 5) 결과 상태: 필수 누락·고정 충돌·이동시간 미확인 = 검토 필요 / 영업시간 미확인만 = 확인 필요 / 그 밖 = 추천 완료
  */
 public final class AiPlanner {
@@ -63,7 +65,7 @@ public final class AiPlanner {
                 }
             }
             DayWork day = new DayWork(frame, stops, timePins);
-            day.run(lookup);
+            day.result = DayWork.run(frame, stops, timePins, lookup, true);
             work.put(frame.dayNo(), day);
         }
 
@@ -87,6 +89,15 @@ public final class AiPlanner {
                 unplaced.add(stop);
             } else {
                 overflow.add(evicted);
+            }
+        }
+        // 장소를 옮겨 넣은 날: 그날 장소 전체의 이동시간 표로 다시 만들어 본다
+        for (DayWork day : work.values()) {
+            if (day.moved) {
+                DayScheduler.Result full = DayWork.run(day.frame, day.stops, day.timePins, lookup, true);
+                if (full.overflow().isEmpty() && pinConflicts(full) <= pinConflicts(day.result)) {
+                    day.result = full;
+                }
             }
         }
         return result(work, unplaced, lookup);
@@ -130,10 +141,11 @@ public final class AiPlanner {
             }
             List<Stop> trial = new ArrayList<>(day.stops);
             trial.add(stop);
-            DayScheduler.Result tried = DayWork.run(day.frame, trial, day.timePins, lookup);
+            DayScheduler.Result tried = DayWork.run(day.frame, trial, day.timePins, lookup, false);
             if (tried.overflow().isEmpty() && pinConflicts(tried) <= pinConflicts(day.result)) {
                 day.stops.add(stop);
                 day.result = tried;
+                day.moved = true;
                 return true;
             }
         }
@@ -155,11 +167,12 @@ public final class AiPlanner {
                 List<Stop> trial = new ArrayList<>(day.stops);
                 trial.remove(victim);
                 trial.add(stop);
-                DayScheduler.Result tried = DayWork.run(day.frame, trial, day.timePins, lookup);
+                DayScheduler.Result tried = DayWork.run(day.frame, trial, day.timePins, lookup, false);
                 if (tried.overflow().isEmpty() && pinConflicts(tried) <= pinConflicts(day.result)) {
                     day.stops.remove(victim);
                     day.stops.add(stop);
                     day.result = tried;
+                    day.moved = true;
                     return victim;
                 }
             }
@@ -231,6 +244,7 @@ public final class AiPlanner {
         private final List<Stop> stops; // 시간을 새로 정할 장소(공동 후보 + 날짜 고정)
         private final List<Stop> timePins;
         private DayScheduler.Result result;
+        private boolean moved; // 다른 날에서 장소를 옮겨 넣었는지
 
         private DayWork(Frame frame, List<Stop> stops, List<Stop> timePins) {
             this.frame = frame;
@@ -238,26 +252,35 @@ public final class AiPlanner {
             this.timePins = timePins;
         }
 
-        private void run(TravelLookup lookup) {
-            result = run(frame, stops, timePins, lookup);
-        }
-
-        // 그날 이동시간 표 준비 -> 서버 기준 순서 -> 시간표
-        private static DayScheduler.Result run(Frame frame, List<Stop> stops, List<Stop> timePins, TravelLookup lookup) {
-            List<Node> nodes = new ArrayList<>();
-            if (frame.start() != null) {
-                nodes.add(frame.start());
+        // (그날 이동시간 표 준비) -> 서버 기준 순서 -> 그 순서의 구간 준비 -> 시간표
+        // fullTable = false(다른 날 장소를 넣어 볼 때)면 이동시간 표를 새로 조회하지 않는다
+        private static DayScheduler.Result run(Frame frame, List<Stop> stops, List<Stop> timePins, TravelLookup lookup,
+                                               boolean fullTable) {
+            if (fullTable) {
+                List<Node> nodes = new ArrayList<>();
+                if (frame.start() != null) {
+                    nodes.add(frame.start());
+                }
+                stops.forEach(stop -> nodes.add(stop.node()));
+                timePins.forEach(pin -> nodes.add(pin.node()));
+                if (frame.end() != null) {
+                    nodes.add(frame.end());
+                }
+                lookup.prepare(List.copyOf(nodes));
             }
-            stops.forEach(stop -> nodes.add(stop.node()));
-            timePins.forEach(pin -> nodes.add(pin.node()));
-            if (frame.end() != null) {
-                nodes.add(frame.end());
-            }
-            lookup.prepare(List.copyOf(nodes));
             List<Node> stopNodes = stops.stream().map(Stop::node).toList();
             List<Integer> order = DayOrderer.order(frame.start(), frame.end(), stopNodes,
                     (from, to) -> lookup.known(from, to).minutes());
             List<Stop> ordered = order.stream().map(stops::get).toList();
+            List<Node> route = new ArrayList<>();
+            if (frame.start() != null) {
+                route.add(frame.start());
+            }
+            ordered.forEach(stop -> route.add(stop.node()));
+            if (frame.end() != null) {
+                route.add(frame.end());
+            }
+            lookup.prepareRoute(List.copyOf(route));
             return DayScheduler.schedule(frame, ordered, timePins, lookup);
         }
 

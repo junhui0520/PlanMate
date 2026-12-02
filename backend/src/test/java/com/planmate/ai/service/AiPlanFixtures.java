@@ -5,7 +5,9 @@ import com.planmate.ai.service.AiPlan.Node;
 import com.planmate.ai.service.AiPlan.Travel;
 import com.planmate.ai.service.AiPlan.TravelLookup;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /** AI 계산 시험용 장소·이동시간 (DB·외부 호출 없음) */
@@ -30,19 +32,32 @@ final class AiPlanFixtures {
         return hour * 60 + minute;
     }
 
-    /** 직선거리 추정값을 '실제 조회 값'처럼 돌려준다. 실패로 만들 쌍은 failed에 넣는다 */
+    /**
+     * 직선거리 추정값을 '실제 조회 값'처럼 돌려준다. 실패로 만들 쌍은 failed에 넣는다.
+     * prepare·prepareRoute로 받은 장소를 부른 차례대로 남긴다
+     */
     static final class FakeLookup implements TravelLookup {
         private final Mode mode;
         final Set<String> failed = new HashSet<>();
         final Set<String> prepared = new HashSet<>();
+        final List<Set<String>> prepareCalls = new ArrayList<>();
+        final List<List<String>> routeCalls = new ArrayList<>();
 
         FakeLookup(Mode mode) {
             this.mode = mode;
         }
 
         @Override
-        public void prepare(java.util.List<Node> nodes) {
+        public void prepare(List<Node> nodes) {
             nodes.forEach(node -> prepared.add(node.key()));
+            Set<String> keys = new HashSet<>();
+            nodes.forEach(node -> keys.add(node.key()));
+            prepareCalls.add(keys);
+        }
+
+        @Override
+        public void prepareRoute(List<Node> route) {
+            routeCalls.add(route.stream().map(Node::key).toList());
         }
 
         @Override

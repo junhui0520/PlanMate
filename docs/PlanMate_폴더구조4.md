@@ -256,6 +256,13 @@ PlanMate/
 │   │   │   ├── service/
 │   │   │   │   ├── AiConditionService.java           # 추천 조건 검증·요청 데이터 구성, 조건은 저장 안 함 (AIT-01)
 │   │   │   │   ├── AiRecommendService.java           # 날짜 배분·방문 순서·시간표 생성 (AIT-02)
+│   │   │   │   ├── AiPlan.java                       # 추천 계산에 쓰는 값 모음 - 조건·장소·고정·결과 (AIT-02)
+│   │   │   │   ├── AiPlanner.java                    # 공동 후보로 일정 짜기 계산 순서 (AIT-02-01·02-02)
+│   │   │   │   ├── DayDistributor.java               # 날짜 배분 - 직선거리로 가까운 장소끼리 (AIT-02-01)
+│   │   │   │   ├── DayOrderer.java                   # 하루 서버 기준 순서 - 가까운 곳부터 + 교차 풀기 (AIT-02-01)
+│   │   │   │   ├── DayScheduler.java                 # 하루 시간표·제약 검사 (AIT-02-02)
+│   │   │   │   ├── TravelEstimator.java              # 직선거리 이동시간 추정 (날짜 배분·조회 실패 구간)
+│   │   │   │   ├── RouteTravelLookup.java            # 그날 실제 이동시간 표 - RouteService로 조회 (AIT-02-01)
 │   │   │   │   ├── AiItemRetryService.java           # 항목별 다시 추천 (AIT-04)
 │   │   │   │   ├── AiApplyService.java               # 추천 적용·재검증 (AIT-06, ScheduleSaveService 호출)
 │   │   │   │   └── AiRequestService.java             # 1분 간격·중복 요청 방지(서버 메모리)·실패 처리 (AIT-07)
