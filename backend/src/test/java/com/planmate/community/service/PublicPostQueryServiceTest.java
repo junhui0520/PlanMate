@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -62,6 +63,7 @@ class PublicPostQueryServiceTest {
     private ObjectProvider<TripStatusReader> readerProvider;
     private final Set<Long> trashedTrips = new HashSet<>(); // 휴지통에 있는 원래 여행
     private PublicScheduleReader scheduleReader;
+    private CommunityNicknames nicknames;
     private PublicPostQueryService service;
 
     @BeforeEach
@@ -79,8 +81,12 @@ class PublicPostQueryServiceTest {
         bookmarks = mock(PostBookmarkRepository.class);
         tripService = mock(TripService.class); // 기본: 원래 여행 정보 없음 → 일수 null
         scheduleReader = mock(PublicScheduleReader.class); // 기본: 빈 일정
+        when(account.isCommunityWritable(anyLong())).thenReturn(true); // 기본: 이용 제한 아님 (A 참·거짓 조회)
+        nicknames = mock(CommunityNicknames.class); // 가짜 A 닉네임: 기본은 아무도 없음 → "탈퇴한 회원"
+        when(nicknames.nameOf(any())).thenReturn(CommunityNicknames.WITHDRAWN);
+        when(nicknames.namesOf(any())).thenReturn(Map.of());
         service = new PublicPostQueryService(repository, account, readerProvider, likes, bookmarks, tripService,
-                scheduleReader);
+                scheduleReader, nicknames);
     }
 
     // 게시물 한 개 (여행 ID = postId + 1000, 게시 시각은 postId가 클수록 늦게)
@@ -240,7 +246,7 @@ class PublicPostQueryServiceTest {
         assertEquals("여행 3", card.title());
         assertEquals("도쿄", card.cityName());
         assertEquals(4, card.days());
-        assertNull(card.authorNickname()); // TODO(A)
+        assertEquals("탈퇴한 회원", card.authorNickname()); // 가짜 A에 닉네임이 없음
     }
 
     @Test
@@ -297,7 +303,7 @@ class PublicPostQueryServiceTest {
         assertEquals(PostDetailResponse.Viewer.GUEST, r.viewer());
         assertEquals("소개 3", r.intro());
         assertTrue(r.schedule().isEmpty()); // 가짜 B 시간표가 비어 있음
-        verify(account, never()).requireCommunityWritable(anyLong());
+        verify(account, never()).isCommunityWritable(anyLong());
     }
 
     @Test
@@ -324,7 +330,7 @@ class PublicPostQueryServiceTest {
     @Test
     void 이용_제한_회원이면_communityWritable이_false() {
         when(account.findLoginMemberId()).thenReturn(Optional.of(ME));
-        doThrow(new BusinessException(ErrorCode.COMMUNITY_RESTRICTED)).when(account).requireCommunityWritable(ME);
+        when(account.isCommunityWritable(ME)).thenReturn(false); // A: 이용 제한 중
         when(repository.findById(3L)).thenReturn(Optional.of(open(3)));
 
         PostDetailResponse.Viewer v = service.getPublicPostDetail(3L).viewer();
@@ -494,5 +500,30 @@ class PublicPostQueryServiceTest {
         assertFalse(PublicPostQueryService.matches(trip(3, 4), 3L, 3));
         assertFalse(PublicPostQueryService.matches(trip(3, 4), 5L, null));
         assertFalse(PublicPostQueryService.matches(Optional.empty(), null, 4));
+    }
+
+    // ---- 작성자 닉네임 (A MemberService, ACC-05-01·ACC-06-03) ----
+
+    @Test
+    void 상세_작성자_닉네임은_A에서_읽는다() {
+        when(repository.findById(3L)).thenReturn(Optional.of(post(3, 0, true, false, 77L)));
+        when(nicknames.nameOf(77L)).thenReturn("여행자");
+
+        assertEquals("여행자", service.getPublicPostDetail(3L).authorNickname());
+    }
+
+    @Test
+    void 목록_닉네임은_한_번에_읽고_없으면_탈퇴한_회원() {
+        PublicPost a = post(5, 0, true, false, 77L);
+        PublicPost b = post(4, 0, true, false, 88L); // 탈퇴 처리 중 → A 결과에 없음
+        when(repository.findLatest(eq("%"), any(Limit.class))).thenReturn(List.of(a, b));
+        when(repository.findOpenTripIds("%")).thenReturn(List.of(1005L, 1004L));
+        when(nicknames.namesOf(List.of(77L, 88L))).thenReturn(Map.of(77L, "여행자"));
+
+        List<PostListResponse> cards = service.getPublicPosts(new PostSearchRequest(null, null, null, null, null, null)).content();
+
+        assertEquals("여행자", cards.get(0).authorNickname());
+        assertEquals("탈퇴한 회원", cards.get(1).authorNickname());
+        verify(nicknames).namesOf(List.of(77L, 88L)); // 카드마다 따로 읽지 않음
     }
 }

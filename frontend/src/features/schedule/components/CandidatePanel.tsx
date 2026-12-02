@@ -2,7 +2,13 @@
  * B-06 후보 탭 (PLC-05-01 후보 추가·삭제, PLC-05-02 목록·배치 상태, PLC-05-03 필수 방문). 주소: /trips/:tripId/candidates
  * 왼쪽 40%: C의 장소 검색창(PLC-01-01) + 후보 목록 / 오른쪽 60%: C의 지도(MapView)
  * - 검색창에 입력하기 전에는 후보 목록, 입력하면 C의 검색 결과, X를 누르면 다시 후보 목록
- * - 검색 결과 카드의 [후보에 추가](PLC-01-03, 소유자·편집 참여자만). 이미 후보면 "후보에 있음"
+ * - 검색 결과 카드·상세의 [후보에 추가](PLC-01-03, 소유자·편집 참여자만). 이미 후보면 [후보에 있음]
+ *   [후보에 있음]을 다시 누르면 후보에서 뺀다(12/02 B 결정, 정의서 v35 반영 요청). 일정에 없는 후보는 바로,
+ *   일정에 있는 후보는 "일정에서도 빠져요" 확인 창 후 그 방문들을 일정에서 지우고 후보에서 뺀다
+ * - 후보 카드 [...] > [후보에서 삭제]도 같은 방식: 일정에 있는 후보면 확인 창에 "일정에서도 빠져요" 한 줄을 더한다
+ *   (12/02 B 결정: 전에는 시간표에 있으면 삭제 불가였음, PLC-05-01 v35 반영 요청). 고정된 방문이 있으면 빼지 않음
+ * - 검색 결과 카드·상세의 [일정에 추가](PLC-01-03·SCH-02-01, 11/23 결정): 이미 후보인 장소에도 보임(반복 방문 허용).
+ *   일차 선택 창 [추가] -> 후보에 없으면 공동 후보에 먼저 추가 -> 그날 마지막 일정 뒤에 저장. [취소]하면 아무것도 저장 안 함
  * - 필터 [전체] [일정 없음] [필수 방문], 일정에 없는 후보가 있으면 필터 아래 안내 문구, 그 카드에는 "일정 없음" 글씨
  * - 구글 장소(해외)는 이름을 저장하지 않아 보이는 카드만 장소 정보를 받는다(11/30 결정). 국내(카카오)는 바로 보임
  * - 다른 참여자가 후보·일정·기간을 바꾸거나 끊겼다 다시 붙으면 목록을 다시 받는다(COL-06-01)
@@ -35,10 +41,12 @@ import {
   getTimetable,
   MAX_PLACE_LOOKUP,
   MAX_VISITS_PER_DAY,
+  newRequestKey,
+  saveSchedule as saveScheduleNow,
   setCandidateRequired,
 } from '../api/scheduleApi';
 import type { CandidateResponse, TimetableDay } from '../api/scheduleApi';
-import { useScheduleSave } from '../hooks/useSchedule';
+import { useReloadOnPeriodChange, useScheduleSave } from '../hooks/useSchedule';
 import type { TripDetailOutletContext } from '../pages/TripDetailPage';
 import { CandidateItem } from './CandidateItem';
 import type { PlaceLoad } from './CandidateItem';
@@ -51,6 +59,10 @@ const MSG_UNSCHEDULED = '후보 중에 일정에 없는 장소가 있습니다.'
 const MSG_DELETE_CONFIRM = '후보에서 삭제할까요?';
 const MSG_DELETE_REQUIRED = '필수 방문으로 표시된 장소예요.'; // 필수 방문 후보면 확인 창 맨 앞에 한 줄
 const MSG_REQUIRED_FAILED = '바꾸지 못했어요. 다시 시도해 주세요.';
+// 일정에 있는 후보를 뺄 때 확인 창 맨 앞 한 줄 (12/02 B 결정, 방문을 지우면 메모도 같이 삭제)
+const MSG_DELETE_SCHEDULED = '일정에 들어 있는 장소예요. 후보에서 빼면 일정에서도 빠지고 메모도 삭제돼요.';
+const MSG_DELETE_PINNED = '고정을 해제한 뒤 삭제할 수 있어요.'; // 고정된 방문이 있으면 (SCH-02-01 문구 그대로)
+const MSG_DELETE_FAILED = '후보에서 빼지 못했어요. 다시 시도해 주세요.';
 
 type Filter = 'ALL' | 'UNSCHEDULED' | 'REQUIRED';
 const FILTERS: { value: Filter; label: string }[] = [
@@ -78,7 +90,11 @@ export function CandidatePanel() {
   const [adding, setAdding] = useState<Set<string>>(new Set()); // [후보에 추가] 처리 중인 장소 키
   const [deleteTarget, setDeleteTarget] = useState<CandidateResponse | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [scheduleTarget, setScheduleTarget] = useState<CandidateResponse | null>(null); // [일정에 추가]를 누른 후보
+  const [removing, setRemoving] = useState<Set<string>>(new Set()); // 검색 결과 [후보에 있음]으로 빼는 중인 장소 키
+  // [일정에 추가]를 누른 대상: 후보 카드(후보) 또는 검색 결과(장소, 후보에 없을 수 있음)
+  const [scheduleTarget, setScheduleTarget] = useState<ScheduleTarget | null>(null);
+  const [addingForSchedule, setAddingForSchedule] = useState(false); // 검색 결과 장소를 후보에 먼저 넣는 중
+  const scheduledCandidateId = useRef<number | null>(null); // 일정 저장이 끝나면 '일정 있음'으로 바꿀 후보
 
   // ===== 후보 목록 =====
   useEffect(() => {
@@ -108,6 +124,7 @@ export function CandidatePanel() {
     syncEnabled,
   );
   useTripRejoined(tripId, reload, syncEnabled);
+  useReloadOnPeriodChange(trip.startDate, trip.endDate, reload); // 기간을 바꾸면 카드가 바로 '일정 없음'으로
 
   const items = useMemo(() => (state.status === 'done' ? state.items : []), [state]);
 
@@ -165,12 +182,13 @@ export function CandidatePanel() {
     filter === 'UNSCHEDULED' ? !c.scheduled : filter === 'REQUIRED' ? c.required : true,
   );
   const hasUnscheduled = items.some((c) => !c.scheduled);
-  const candidateKeys = useMemo(() => new Set(items.map((c) => placeKey(c))), [items]);
+  const candidateByKey = useMemo(() => new Map(items.map((c) => [placeKey(c), c])), [items]); // 장소 키 -> 후보
 
   // ===== PLC-05-01 [후보에 추가] (검색 결과 카드) =====
-  const add = async (item: PlaceSearchItem) => {
+  // 성공하면 새 후보, 실패하면 null (안내는 여기서 띄움). [일정에 추가]도 후보에 없는 장소를 이걸로 먼저 넣는다
+  const add = async (item: PlaceSearchItem): Promise<CandidateResponse | null> => {
     const { place } = item;
-    if (place.provider === 'ADDRESS' || place.placeId === null || place.lat === null || place.lng === null) return;
+    if (place.provider === 'ADDRESS' || place.placeId === null || place.lat === null || place.lng === null) return null;
     const key = placeKey(place);
     setAdding((prev) => new Set(prev).add(key));
     try {
@@ -193,11 +211,13 @@ export function CandidatePanel() {
         );
       }
       setState((prev) => (prev.status === 'done' ? { status: 'done', items: [created, ...prev.items] } : prev));
+      return created;
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return;
+      if (error instanceof ApiError && error.status === 401) return null;
       // 중복·개수 초과·권한 없음은 서버 문구 그대로 (기능정의서 PLC-05-01)
       if (error instanceof ApiError && error.message) toast.show({ message: error.message, type: 'error' });
       if (error instanceof ApiError && error.code === 'CANDIDATE_DUPLICATE') reload(); // 그사이 다른 참여자가 추가
+      return null;
     } finally {
       setAdding((prev) => {
         const next = new Set(prev);
@@ -207,30 +227,48 @@ export function CandidatePanel() {
     }
   };
 
-  // 검색 결과 카드 오른쪽 버튼 (소유자·편집 참여자만)
+  // 검색 결과 카드·상세 오른쪽 버튼 (소유자·편집 참여자만): [후보에 추가] 또는 "후보에 있음" + [일정에 추가]
   const renderActions = (item: PlaceSearchItem) => {
     const key = placeKey(item.place);
-    if (candidateKeys.has(key)) {
-      return (
-        <span className="candidate-tab__in-list">
-          <CheckIcon filled />
-          후보에 있음
-        </span>
-      );
-    }
     // 장소 ID·장소명·좌표가 없으면 넘길 수 없음 (PLC-01-03 '넘기기 전 필수값 확인')
     const incomplete = !item.place.placeId || !item.place.placeName || item.place.lat === null || item.place.lng === null;
-    return (
-      <Button
-        variant="secondary"
-        disabled={incomplete}
-        loading={adding.has(key)}
-        loadingText="추가 중..."
-        onClick={() => void add(item)}
-      >
-        <CheckIcon filled={false} />
-        후보에 추가
+    const scheduleButton = (
+      <Button variant="secondary" disabled={incomplete} onClick={() => setScheduleTarget({ kind: 'SEARCH', item })}>
+        일정에 추가
       </Button>
+    );
+    const candidate = candidateByKey.get(key);
+    if (candidate) {
+      return (
+        <>
+          {/* 다시 누르면 후보에서 뺌. 일정에 있는 장소면 "일정에서도 빠져요" 확인 창 먼저 */}
+          <Button
+            variant="secondary"
+            loading={removing.has(key)}
+            loadingText="빼는 중..."
+            onClick={() => (candidate.scheduled ? setDeleteTarget(candidate) : void removeFromSearch(candidate))}
+          >
+            <CheckIcon filled />
+            후보에 있음
+          </Button>
+          {scheduleButton}
+        </>
+      );
+    }
+    return (
+      <>
+        <Button
+          variant="secondary"
+          disabled={incomplete}
+          loading={adding.has(key)}
+          loadingText="추가 중..."
+          onClick={() => void add(item)}
+        >
+          <CheckIcon filled={false} />
+          후보에 추가
+        </Button>
+        {scheduleButton}
+      </>
     );
   };
 
@@ -258,11 +296,24 @@ export function CandidatePanel() {
   };
 
   // ===== PLC-05-01 [후보에서 삭제] =====
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    const target = deleteTarget;
-    setDeleting(true);
+  // 후보 하나 빼기 (카드 [...] > [후보에서 삭제] 확인 창, 검색 결과 [후보에 있음] 공통)
+  const removeCandidate = async (target: CandidateResponse) => {
     try {
+      if (target.scheduled) {
+        // 이 후보로 만든 방문을 먼저 일정에서 지운다(메모도 같이). 서버는 일정에 있는 후보 삭제를 막아서(PLC-05-01)
+        const timetable = await getTimetable(tripId);
+        const visits = timetable.days.flatMap((day) => day.visits).filter((v) => v.candidateId === target.candidateId);
+        if (visits.some((v) => v.pinType !== 'NONE')) {
+          toast.show({ message: MSG_DELETE_PINNED, type: 'error' });
+          return;
+        }
+        if (visits.length > 0) {
+          await saveScheduleNow(tripId, {
+            requestKey: newRequestKey(),
+            changes: visits.map((v) => ({ type: 'DELETE' as const, visitId: v.visitId })),
+          });
+        }
+      }
       await deleteCandidate(tripId, target.candidateId);
       setState((prev) =>
         prev.status === 'done' ? { status: 'done', items: prev.items.filter((c) => c.candidateId !== target.candidateId) } : prev,
@@ -271,12 +322,37 @@ export function CandidatePanel() {
       if (error instanceof ApiError && error.status === 401) return;
       if (error instanceof ApiError && error.code === 'RESOURCE_NOT_ACCESSIBLE') {
         reload(); // 그사이 다른 참여자가 지움 -> 목록에서 빠진다
-      } else if (error instanceof ApiError && error.message) {
-        toast.show({ message: error.message, type: 'error' }); // 시간표에 있음·권한 없음
+      } else {
+        // 시간표에 있음(그사이 다른 참여자가 넣음)·권한 없음·고정은 서버 문구 그대로
+        const message = error instanceof ApiError && error.message ? error.message : MSG_DELETE_FAILED;
+        toast.show({ message, type: 'error' });
       }
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await removeCandidate(deleteTarget);
     } finally {
       setDeleting(false);
       setDeleteTarget(null);
+    }
+  };
+
+  // 검색 결과 [후보에 있음]: 확인 창 없이 바로 뺀다 (버튼이 '빼는 중...' -> [후보에 추가]로 돌아감)
+  const removeFromSearch = async (target: CandidateResponse) => {
+    const key = placeKey(target);
+    setRemoving((prev) => new Set(prev).add(key));
+    try {
+      await removeCandidate(target);
+    } finally {
+      setRemoving((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
     }
   };
 
@@ -284,14 +360,15 @@ export function CandidatePanel() {
   const { save: saveSchedule, saving: scheduling } = useScheduleSave(tripId, {
     // 성공 안내 없음: 카드의 "일정 없음"이 바로 사라진다
     onSaved: () => {
-      const target = scheduleTarget;
+      const candidateId = scheduledCandidateId.current;
+      scheduledCandidateId.current = null;
       setScheduleTarget(null);
-      if (!target) return;
+      if (candidateId === null) return;
       setState((prev) =>
         prev.status === 'done'
           ? {
               status: 'done',
-              items: prev.items.map((c) => (c.candidateId === target.candidateId ? { ...c, scheduled: true } : c)),
+              items: prev.items.map((c) => (c.candidateId === candidateId ? { ...c, scheduled: true } : c)),
             }
           : prev,
       );
@@ -302,9 +379,30 @@ export function CandidatePanel() {
       refreshTrip();
     },
   });
-  const addToSchedule = (dayNo: number) => {
+  const addToSchedule = async (dayNo: number) => {
     if (!scheduleTarget) return;
-    void saveSchedule([{ type: 'ADD', candidateId: scheduleTarget.candidateId, dayNo }]);
+    let candidateId: number;
+    if (scheduleTarget.kind === 'CANDIDATE') {
+      candidateId = scheduleTarget.candidate.candidateId;
+    } else {
+      // 검색 결과: 이미 후보면 그 후보로, 아니면 공동 후보에 먼저 추가 (PLC-05-01)
+      const key = placeKey(scheduleTarget.item.place);
+      const existing = items.find((c) => placeKey(c) === key);
+      if (existing) {
+        candidateId = existing.candidateId;
+      } else {
+        setAddingForSchedule(true);
+        const created = await add(scheduleTarget.item);
+        setAddingForSchedule(false);
+        if (!created) {
+          setScheduleTarget(null); // 후보 추가 실패 안내는 add가 띄움. 일정도 저장하지 않음
+          return;
+        }
+        candidateId = created.candidateId;
+      }
+    }
+    scheduledCandidateId.current = candidateId;
+    void saveSchedule([{ type: 'ADD', candidateId, dayNo }]);
   };
 
   // ===== 지도 핀 (검색 중이면 검색 결과, 아니면 지금 필터의 후보) =====
@@ -395,7 +493,7 @@ export function CandidatePanel() {
                     onVisible={() => requestPlaces([candidate.candidateId])}
                     onRetry={() => requestPlaces([candidate.candidateId])}
                     onToggleRequired={() => void toggleRequired(candidate)}
-                    onAddToSchedule={() => setScheduleTarget(candidate)}
+                    onAddToSchedule={() => setScheduleTarget({ kind: 'CANDIDATE', candidate })}
                     onDelete={() => setDeleteTarget(candidate)}
                   />
                 ))}
@@ -420,15 +518,21 @@ export function CandidatePanel() {
       <ConfirmDialog
         open={deleteTarget !== null}
         message={
-          deleteTarget?.required ? (
-            <>
-              {MSG_DELETE_REQUIRED}
-              <br />
-              {MSG_DELETE_CONFIRM}
-            </>
-          ) : (
-            MSG_DELETE_CONFIRM
-          )
+          <>
+            {deleteTarget?.scheduled && (
+              <>
+                {MSG_DELETE_SCHEDULED}
+                <br />
+              </>
+            )}
+            {deleteTarget?.required && (
+              <>
+                {MSG_DELETE_REQUIRED}
+                <br />
+              </>
+            )}
+            {MSG_DELETE_CONFIRM}
+          </>
         }
         confirmLabel="삭제"
         confirmLoading={deleting}
@@ -437,17 +541,21 @@ export function CandidatePanel() {
         onCancel={() => setDeleteTarget(null)}
       />
 
+
       {scheduleTarget && (
         <DayPickModal
           tripId={tripId}
-          saving={scheduling}
-          onAdd={addToSchedule}
+          saving={scheduling || addingForSchedule}
+          onAdd={(dayNo) => void addToSchedule(dayNo)}
           onCancel={() => setScheduleTarget(null)}
         />
       )}
     </div>
   );
 }
+
+/** [일정에 추가]를 누른 대상: 후보 카드의 후보, 또는 검색 결과의 장소(후보에 없으면 [추가] 때 후보에 먼저 넣음) */
+type ScheduleTarget = { kind: 'CANDIDATE'; candidate: CandidateResponse } | { kind: 'SEARCH'; item: PlaceSearchItem };
 
 // 안내 문구 (기능정의서 SCH-02-01 그대로)
 const MSG_DAY_FULL = '그날은 이미 25개의 일정이 있어요.';

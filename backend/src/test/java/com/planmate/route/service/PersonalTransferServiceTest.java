@@ -3,6 +3,8 @@ package com.planmate.route.service;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
+import com.planmate.member.dto.HomeAddressResponse;
+import com.planmate.member.service.HomeAddressService;
 import com.planmate.place.client.KakaoMapClient;
 import com.planmate.place.client.KakaoMapClient.AddressDocument;
 import com.planmate.place.client.KakaoMapClient.AddressResult;
@@ -12,6 +14,7 @@ import com.planmate.place.client.ProviderCall;
 import com.planmate.place.repository.ApiCallLogRepository;
 import com.planmate.route.dto.PersonalTransferRequest;
 import com.planmate.route.dto.PersonalTransferResponse;
+import com.planmate.route.dto.PersonalTransferResponse.HomeAddress;
 import com.planmate.route.entity.PersonalTransfer;
 import com.planmate.route.entity.PersonalTransfer.Airport;
 import com.planmate.route.repository.PersonalTransferRepository;
@@ -57,6 +60,8 @@ class PersonalTransferServiceTest {
     private KakaoMapClient kakaoMapClient;
     @Mock
     private ApiCallLogRepository apiCallLogRepository;
+    @Mock
+    private HomeAddressService homeAddressService;
 
     @InjectMocks
     private PersonalTransferService service;
@@ -86,6 +91,35 @@ class PersonalTransferServiceTest {
         assertThatThrownBy(() -> service.get(TRIP_ID, MEMBER_ID))
                 .isInstanceOf(BusinessException.class);
         then(personalTransferRepository).should(never()).findByTripIdAndMemberId(any(), any());
+        then(homeAddressService).should(never()).find(any()); // 집 주소도 읽지 않는다
+    }
+
+    @Test
+    void 내_정보_집_주소가_있으면_출발_장소_처음_값으로_온다() {
+        given(personalTransferRepository.findByTripIdAndMemberId(TRIP_ID, MEMBER_ID)).willReturn(Optional.empty());
+        given(homeAddressService.find(MEMBER_ID))
+                .willReturn(Optional.of(new HomeAddressResponse("07505", HOME, "101동 1001호")));
+
+        PersonalTransferResponse response = service.get(TRIP_ID, MEMBER_ID);
+
+        assertThat(response.homeAddress()).isEqualTo(new HomeAddress("07505", HOME, "101동 1001호"));
+        then(homeAddressService).should().find(MEMBER_ID); // 로그인 회원 본인 것만
+    }
+
+    @Test
+    void 집_주소가_없으면_null이라_출발_장소_미정() {
+        given(personalTransferRepository.findByTripIdAndMemberId(TRIP_ID, MEMBER_ID)).willReturn(Optional.empty());
+        given(homeAddressService.find(MEMBER_ID)).willReturn(Optional.empty());
+
+        assertThat(service.get(TRIP_ID, MEMBER_ID).homeAddress()).isNull();
+    }
+
+    @Test
+    void 나머지_주소가_없어도_우편번호와_기본_주소는_온다() {
+        given(personalTransferRepository.findByTripIdAndMemberId(TRIP_ID, MEMBER_ID)).willReturn(Optional.empty());
+        given(homeAddressService.find(MEMBER_ID)).willReturn(Optional.of(new HomeAddressResponse("07505", HOME, null)));
+
+        assertThat(service.get(TRIP_ID, MEMBER_ID).homeAddress()).isEqualTo(new HomeAddress("07505", HOME, null));
     }
 
     @Test
@@ -103,11 +137,13 @@ class PersonalTransferServiceTest {
         PersonalTransfer existing = PersonalTransfer.create(TRIP_ID, MEMBER_ID, Airport.GMP);
         given(personalTransferRepository.findByTripIdAndMemberId(TRIP_ID, MEMBER_ID)).willReturn(Optional.of(existing));
 
+        given(homeAddressService.find(MEMBER_ID)).willReturn(Optional.of(new HomeAddressResponse("07505", HOME, null)));
         PersonalTransferResponse changed = service.saveAirport(TRIP_ID, MEMBER_ID, new PersonalTransferRequest("ICN"));
 
         assertThat(existing.getAirport()).isEqualTo(Airport.ICN);
         assertThat(changed.airportCode()).isEqualTo("ICN");
         assertThat(changed.airportName()).isEqualTo("인천공항");
+        assertThat(changed.homeAddress()).isEqualTo(new HomeAddress("07505", HOME, null)); // 저장 응답에도 집 주소
     }
 
     @Test

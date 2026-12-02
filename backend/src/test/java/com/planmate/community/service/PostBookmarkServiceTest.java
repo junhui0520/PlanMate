@@ -61,7 +61,7 @@ class PostBookmarkServiceTest {
         when(posts.findByIdForUpdate(POST)).thenReturn(Optional.of(p));
         when(query.isVisible(any())).thenReturn(true);
         // 카드 모양은 공개 목록과 같은 함수(PublicPostQueryService.toCard)를 쓴다. 여기서는 도시·일수 없이 제목만
-        when(query.toCard(any())).thenAnswer(inv -> PostListResponse.from(inv.getArgument(0), null, null));
+        when(query.toCard(any())).thenAnswer(inv -> PostListResponse.from(inv.getArgument(0), null, null, "여행자"));
         service = new PostBookmarkService(bookmarks, posts, account, query);
     }
 

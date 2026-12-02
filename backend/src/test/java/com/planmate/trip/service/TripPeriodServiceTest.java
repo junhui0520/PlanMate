@@ -16,6 +16,7 @@ import com.planmate.schedule.repository.VisitRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -32,6 +33,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -87,6 +89,19 @@ class TripPeriodServiceTest {
         then(visitRepository).should().deleteByTripId(TRIP_ID);
         // 다른 참여자 화면의 기간·일차 탭을 바꾸게 알린다 (COL-06-01)
         then(syncService).should().publishTripChange(TRIP_ID, ChangeType.TRIP_PERIOD, List.of(TRIP_ID), MEMBER_ID);
+    }
+
+    @Test
+    void 기간을_DB에_먼저_반영한_뒤_방문을_지운다() {
+        // 방문 삭제는 JPA가 들고 있던 엔티티를 비워서(clearAutomatically), 그 뒤에 바꾼 기간은 저장되지 않는다
+        givenTrip(today.plusDays(10), today.plusDays(12));
+        LocalDate newStart = today.plusDays(20);
+
+        tripPeriodService.changePeriod(TRIP_ID, MEMBER_ID, new TripPeriodChangeRequest(newStart, newStart.plusDays(2)));
+
+        InOrder order = inOrder(tripRepository, visitRepository);
+        order.verify(tripRepository).flush();
+        order.verify(visitRepository).deleteByTripId(TRIP_ID);
     }
 
     @Test

@@ -152,3 +152,18 @@ export function useScheduleSave(tripId: number, callbacks: ScheduleSaveCallbacks
 
   return { save, saving };
 }
+
+/**
+ * TRP-03-03 기간이 바뀌면 reload() 한 번 (처음 그릴 때는 부르지 않음).
+ * 내가 기간을 바꾸면 서버는 다른 참여자에게만 TRIP_PERIOD를 보내서, 내 화면은 여행 정보(기간)가 바뀐 걸 보고 다시 받는다.
+ * 예: 설정 창에서 [변경] -> 위쪽 기간이 바뀌는 순간 시간표가 빈 일정으로, 후보 카드가 '일정 없음'으로
+ */
+export function useReloadOnPeriodChange(startDate: string, endDate: string, reload: () => void) {
+  const period = `${startDate}|${endDate}`;
+  const lastPeriod = useRef(period);
+  useEffect(() => {
+    if (lastPeriod.current === period) return;
+    lastPeriod.current = period;
+    reload();
+  }, [period, reload]);
+}

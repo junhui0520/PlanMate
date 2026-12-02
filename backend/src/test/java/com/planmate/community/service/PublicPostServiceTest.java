@@ -19,6 +19,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +75,7 @@ class PublicPostServiceTest {
     private PublicPostQueryService query;
     private PostCommentRepository comments;
     private PublicScheduleReader scheduleReader;
+    private CommunityNicknames nicknames;
     private PublicPostService service;
 
     @BeforeEach
@@ -99,8 +101,11 @@ class PublicPostServiceTest {
         when(admin.requireAdmin()).thenReturn(99L);
         scheduleReader = mock(PublicScheduleReader.class); // 기본: 원래 여행 1일차에 방문 1개
         when(scheduleReader.readTimetable(TRIP)).thenReturn(timetable(true));
+        nicknames = mock(CommunityNicknames.class);
+        when(nicknames.nameOf(ME)).thenReturn("여행자");
+        when(nicknames.withdrawnIdsForQuery()).thenReturn(Set.of(CommunityNicknames.NO_MEMBER));
         service = new PublicPostService(posts, account, tripAccess, tripStatus, tripService, duplicate, query, comments, admin,
-                scheduleReader);
+                scheduleReader, nicknames);
     }
 
     // 원래 여행 시간표 (B): 2일. withVisit이면 1일차에 카카오 장소 방문 1개(메모 있음)
@@ -228,6 +233,7 @@ class PublicPostServiceTest {
         when(scheduleReader.toPublic(any(TimetableResponse.class))).thenReturn(days);
 
         assertEquals(days, service.getPreview(TRIP).schedule());
+        assertEquals("여행자", service.getPreview(TRIP).authorNickname()); // 게시할 사람(나)의 닉네임
     }
 
     @Test
@@ -446,7 +452,7 @@ class PublicPostServiceTest {
                 mine(2, false, false, null),
                 mine(1, true, true, null)));
         when(posts.findTripIdsByAuthorId(ME)).thenReturn(List.of(1003L, 1002L, 1001L));
-        when(comments.countByPostId(3L)).thenReturn(3L);
+        when(comments.countShown(eq(3L), any())).thenReturn(3L);
 
         PageResponse<MyPostResponse> res = service.getMyPosts(null, null);
 
