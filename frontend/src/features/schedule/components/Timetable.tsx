@@ -5,9 +5,10 @@
  *   (소유자·편집 참여자만 버튼, 누르면 후보 탭 검색창에 바로 커서. 11/30 A·C와 정함, v35 반영 요청)
  * - [...] > [삭제]: 항상 확인 창 후 저장(SCH-02-01). 메모가 있으면 "메모도 함께 삭제돼요. 삭제할까요?",
  *   없으면 "일정에서 삭제할까요?" (12/02 B 결정: 메모가 없어도 잘못 눌러 지우지 않게, 정의서 v35 반영 요청)
- * - 카드 사이: 다음 장소까지 이동 정보(C SegmentInfo, RTE-02-02). "대중교통 25분(예상) · 3.2km" / "경로 확인 중..."
- *   / "이동시간 미확인" + [다시 조회](소유자·편집 참여자만)
- * - 목록 맨 아래: 정보 출처 "경로 정보: 카카오맵"(확인된 구간이 있을 때만, routeSourceText)
+ * - 카드 사이: 다음 장소까지 이동 정보(C SegmentInfo, RTE-02-02). "대중교통 25분(예상) · 3.2km · 1,500원" / "경로 확인 중..."
+ *   / "이동시간 미확인" + [다시 조회](소유자·편집 참여자만). 교통비(RTE-03-01)는 C가 "· 요금 미확인"·도보 "· 0원"까지 붙임
+ * - 목록 맨 아래: 그날 교통비 요약(C FareInfo, RTE-03-01) "교통비 3,000원 · 미확인 2건 제외"(통화별 한 줄, 구간 없는 날은 없음)
+ *   그 아래 정보 출처 "경로 정보: 카카오맵"(확인된 구간이 있을 때만, routeSourceText)
  * - 드래그 순서 변경 (SCH-03-01, 같은 날 안에서만): 옮긴 항목의 방문시간만 바꾼다
  *   - 새 방문시간 = 바로 앞 항목의 종료시각 / 맨 앞이면 = 바로 뒤 항목 방문시간 - 옮긴 항목 체류시간(최소 00:00)
  *   - 다른 항목 시간은 그대로(겹치면 경고). 계산한 방문시간이 23:55를 넘으면 옮기지 않고 안내
@@ -21,6 +22,7 @@ import { Button } from '../../../shared/components/Button';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { routeSourceText } from '../../route/api/routeApi';
 import type { RouteSegmentInfo } from '../../route/api/routeApi';
+import { FareInfo } from '../../route/components/FareInfo';
 import { SegmentInfo } from '../../route/components/SegmentInfo';
 import { dayWarnings, toMinutes, visitPlaceCategory, visitPlaceName } from '../api/scheduleApi';
 import type { PlaceNameLoad, TimetableDay, VisitItem as Visit } from '../api/scheduleApi';
@@ -232,6 +234,7 @@ export function Timetable({
                 <li className="timetable__segment">
                   <SegmentInfo
                     segment={segment}
+                    showFare // 교통비 (RTE-03-01)
                     onRefetch={onRefetchSegment ? () => onRefetchSegment(segment) : undefined}
                     refetching={refetchingVisitId === visit.visitId}
                   />
@@ -241,6 +244,8 @@ export function Timetable({
           );
         })}
       </ol>
+      {/* RTE-03-01 그날 교통비 요약 (12/02 C와 정함: 목록 맨 아래, 정보 출처 줄 바로 위) */}
+      <FareInfo segments={day.segments} />
       {sourceText && <p className="timetable__source">{sourceText}</p>}
 
       <ConfirmDialog
