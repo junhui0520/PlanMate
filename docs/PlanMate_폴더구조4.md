@@ -573,13 +573,20 @@ PlanMate/
 │       │   │       └── useMapScript.ts               # 지도 스크립트 불러오기
 │       │   ├── ai/                                   # [C]
 │       │   │   ├── components/
-│       │   │   │   ├── AiConditionForm.tsx           # AI 추천 조건 입력
-│       │   │   │   ├── AiPreview.tsx                 # 추천안 미리보기·이동시간 비교·항목별 다시 추천
-│       │   │   │   └── AiStatus.tsx                  # 생성 중·실패·재시도 표시
+│       │   │   │   ├── AiRecommend.tsx               # 추천 흐름 전체 - 조건·생성 중·미리보기·비교·적용 (B 여행 화면이 그림)
+│       │   │   │   ├── AiConditionModal.tsx          # AI 추천 조건 입력 창 (AIT-01-01)
+│       │   │   │   ├── PlacePicker.tsx               # 도착·출발·숙소 장소 고르기 (장소 검색)
+│       │   │   │   ├── TimeSelect.tsx                # [오전/오후]·시·분 선택 목록
+│       │   │   │   ├── AiStatus.tsx                  # 생성 중·실패·재시도 표시 (AIT-07-01)
+│       │   │   │   ├── AiPreview.tsx                 # 추천안 미리보기·적용 (AIT-05-01, AIT-06-01)
+│       │   │   │   ├── AiCompare.tsx                 # 원래 일정과 추천 일정 나란히 비교 (AIT-05-01)
+│       │   │   │   ├── AiVisitList.tsx               # 미리보기·비교 시간표 카드 (읽기 전용)
+│       │   │   │   └── AiOverlay.tsx                 # 미리보기·비교 전체 창
 │       │   │   ├── api/
-│       │   │   │   └── aiApi.ts                      # AI 추천 서버 호출
+│       │   │   │   ├── aiApi.ts                      # AI 추천 서버 호출·문구·도우미
+│       │   │   │   └── aiMock.ts                     # 가짜 데이터(USE_MOCK)일 때 추천·적용 흉내
 │       │   │   └── hooks/
-│       │   │       └── useAiRequest.ts               # 추천 요청·상태 확인
+│       │   │       └── useAiRequest.ts               # 추천 요청·상태 (생성 중에 닫으면 요청을 버림)
 │       │   ├── route/                                # [C]
 │       │   │   ├── components/
 │       │   │   │   ├── TransportModeSelect.tsx       # 기본 이동수단 선택
