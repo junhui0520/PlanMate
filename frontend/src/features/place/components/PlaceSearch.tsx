@@ -15,6 +15,8 @@
  *
  * 아직 없는 것: [이 지역에서 다시 검색](MapView가 지도 움직임을 알려 줘야 함), 대표 사진
  * 카드·상세 버튼(하트·[후보에 추가], PLC-01-03)은 부르는 화면이 renderActions로 넣는다.
+ * 카드 모양은 와이어프레임(C-02)처럼: 버튼(renderActions)은 장소명·주소 아래 줄 오른쪽, 하트(renderFavorite)는 카드 오른쪽 위
+ * (B 요청 12/02: 버튼이 옆에 있으면 글자 칸이 좁아져 해외 주소가 여러 줄로 꺾임)
  * 검색창 바로 커서(autoFocus)는 B 요청(11/30): 빈 일정의 [후보에서 장소 추가하기]로 왔을 때만.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -49,8 +51,13 @@ export interface PlaceSearchProps {
    * 장소 상세를 여는 동안은 그 장소 하나만, [이전]으로 돌아오면 다시 목록 전체
    */
   onResultsChange?: (items: PlaceSearchItem[] | null) => void;
-  /** 카드 오른쪽 버튼 (하트·[후보에 추가], PLC-01-03). 장소 상세에서도 장소명 오른쪽에 같은 버튼을 보여 준다 */
+  /**
+   * 카드 버튼 ([후보에 추가]·[일정에 추가], PLC-01-03). 카드에서는 장소명·주소 아래 줄 오른쪽에 둔다.
+   * 장소 상세에서는 장소명 오른쪽에 하트(renderFavorite)와 함께 보여 준다
+   */
   renderActions?: (item: PlaceSearchItem) => ReactNode;
+  /** 하트(즐겨찾기, PLC-04-01). 카드 오른쪽 위에 둔다. 넘기지 않으면 자리도 없음 */
+  renderFavorite?: (item: PlaceSearchItem) => ReactNode;
   /** 지도에서 누른 핀의 장소 키("provider:placeId"). 그 카드를 강조하고 보이게 스크롤한다 */
   highlightedKey?: string | null;
   /**
@@ -111,6 +118,7 @@ export function PlaceSearch({
   onSelectPlace,
   onResultsChange,
   renderActions,
+  renderFavorite,
   highlightedKey,
   autoFocus = false,
 }: PlaceSearchProps) {
@@ -394,7 +402,14 @@ export function PlaceSearch({
           tripId={tripId}
           place={detail.item.place}
           sessionToken={detail.sessionToken}
-          actions={renderActions?.(detail.item)}
+          actions={
+            renderFavorite || renderActions ? (
+              <>
+                {renderFavorite?.(detail.item)}
+                {renderActions?.(detail.item)}
+              </>
+            ) : undefined
+          }
           onBack={() => setDetail(null)}
         />
       )}
@@ -432,20 +447,24 @@ export function PlaceSearch({
                   }}
                   className={`place-search__card${key === highlightedKey ? ' is-highlighted' : ''}`}
                 >
-                  <button type="button" className="place-search__card-main" onClick={() => selectPlace(item)}>
-                    {/* 대표 사진이 없으면 카테고리 표시 (기능정의서) */}
-                    <span className="place-search__thumb" aria-hidden="true">
-                      {category}
-                    </span>
-                    <span className="place-search__card-body">
-                      <span className="place-search__name">{item.place.placeName}</span>
-                      <span className="place-search__meta">
-                        {category} · {formatDistance(item.distanceMeters)}
+                  <div className="place-search__card-top">
+                    <button type="button" className="place-search__card-main" onClick={() => selectPlace(item)}>
+                      {/* 대표 사진이 없으면 카테고리 표시 (기능정의서) */}
+                      <span className="place-search__thumb" aria-hidden="true">
+                        {category}
                       </span>
-                      {item.place.address && <span className="place-search__address">{item.place.address}</span>}
-                      {item.farFromCenter && <span className="place-search__warning">{MSG_FAR}</span>}
-                    </span>
-                  </button>
+                      <span className="place-search__card-body">
+                        <span className="place-search__name">{item.place.placeName}</span>
+                        <span className="place-search__meta">
+                          {category} · {formatDistance(item.distanceMeters)}
+                        </span>
+                        {item.place.address && <span className="place-search__address">{item.place.address}</span>}
+                        {item.farFromCenter && <span className="place-search__warning">{MSG_FAR}</span>}
+                      </span>
+                    </button>
+                    {renderFavorite && <div className="place-search__favorite">{renderFavorite(item)}</div>}
+                  </div>
+                  {/* 버튼은 장소명·주소 아래 줄 오른쪽 (와이어프레임 C-02) */}
                   {renderActions && <div className="place-search__actions">{renderActions(item)}</div>}
                 </li>
               );

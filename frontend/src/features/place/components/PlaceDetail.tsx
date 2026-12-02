@@ -13,6 +13,10 @@
  * - 실패: "장소 정보를 불러오지 못했어요." [다시 시도] (이름·주소는 계속 표시) / 사라진 장소: "더 이상 확인되지 않는 장소예요."
  * - 권장 체류시간 "권장 체류 90분"(숙소·교통은 표시 안 함), 출처 "정보 출처: Google"(조회 날짜는 표시하지 않음)
  * - 열 때마다 서버를 부른다(저장·캐시 없음)
+ *
+ * 모양은 와이어프레임(C 장소 상세)을 따른다: 카드 바깥 위 [← 이전], 테두리 있는 카드 안에 장소명(오른쪽 버튼),
+ * 그 아래 "카테고리 · 주소" 한 줄, 항목 표. 대표 사진은 넣지 않는다(정의서: 사진 요청 안 함, 11/05 결정).
+ * 와이어프레임에 없는 전화번호·휴무일은 정의서대로 두고, 항목 순서는 영업시간 · 휴무일 · 전화번호 · 권장 체류 · 링크(확정 필요)
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -109,6 +113,10 @@ export function PlaceDetail({ tripId, place, sessionToken = null, actions, onBac
   const name = shown.placeName ?? place.placeName;
   const category = shown.category ?? place.category;
   const address = shown.address ?? place.address;
+  // 장소명 아래 한 줄: "관광명소 · 주소" (카테고리를 모르면 주소만, 주소가 없으면 "정보 없음")
+  const summary = [category ? PLACE_CATEGORY_LABEL[category] : null, address ?? NO_INFO]
+    .filter((part) => part !== null)
+    .join(' · ');
   const isKakao = (detail?.source ?? place.provider) === 'KAKAO';
   // 국내 영업시간·휴무일 "정보 없음" 뒤에 붙이는 링크
   const kakaoCheck =
@@ -123,29 +131,19 @@ export function PlaceDetail({ tripId, place, sessionToken = null, actions, onBac
     <section className="place-detail" aria-label="장소 상세" aria-busy={state.status === 'loading'}>
       <div className="place-detail__top">
         <Button ref={backRef} type="button" variant="text" onClick={onBack}>
-          이전
+          ← 이전
         </Button>
       </div>
 
-      <div className="place-detail__head">
-        <div className="place-detail__title">
+      <div className="place-detail__card">
+        <div className="place-detail__head">
           <h3 className="place-detail__name">{name ?? NO_INFO}</h3>
-          {category && <span className="place-detail__category">{PLACE_CATEGORY_LABEL[category]}</span>}
+          {actions && !gone && <div className="place-detail__actions">{actions}</div>}
         </div>
-        {actions && !gone && <div className="place-detail__actions">{actions}</div>}
-      </div>
+        <p className="place-detail__summary">{summary}</p>
 
-      <dl className="place-detail__rows">
-        <div className="place-detail__row">
-          <dt>주소</dt>
-          <dd>{address ?? NO_INFO}</dd>
-        </div>
         {detail && !gone && (
-          <>
-            <div className="place-detail__row">
-              <dt>전화번호</dt>
-              <dd>{detail.phone ?? NO_INFO}</dd>
-            </div>
+          <dl className="place-detail__rows">
             <div className="place-detail__row">
               <dt>영업시간</dt>
               <dd>
@@ -166,6 +164,16 @@ export function PlaceDetail({ tripId, place, sessionToken = null, actions, onBac
               </dd>
             </div>
             <div className="place-detail__row">
+              <dt>전화번호</dt>
+              <dd>{detail.phone ?? NO_INFO}</dd>
+            </div>
+            {detail.recommendedStayMinutes !== null && (
+              <div className="place-detail__row">
+                <dt>권장 체류</dt>
+                <dd>권장 체류 {detail.recommendedStayMinutes}분</dd>
+              </div>
+            )}
+            <div className="place-detail__row">
               <dt>링크</dt>
               <dd>
                 {isKakao && detail.providerUrl ? (
@@ -177,35 +185,28 @@ export function PlaceDetail({ tripId, place, sessionToken = null, actions, onBac
                 )}
               </dd>
             </div>
-          </>
+          </dl>
         )}
-      </dl>
 
-      {state.status === 'loading' && <Loading variant="line" count={3} />}
+        {state.status === 'loading' && <Loading variant="line" count={3} />}
 
-      {state.status === 'error' && (
-        <EmptyState
-          message={state.message}
-          action={
-            state.retryable ? (
-              <Button type="button" variant="secondary" onClick={retry}>
-                다시 시도
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
+        {state.status === 'error' && (
+          <EmptyState
+            message={state.message}
+            action={
+              state.retryable ? (
+                <Button type="button" variant="secondary" onClick={retry}>
+                  다시 시도
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
 
-      {gone && <EmptyState message={MSG_GONE} />}
+        {gone && <EmptyState message={MSG_GONE} />}
 
-      {detail && !gone && (
-        <>
-          {detail.recommendedStayMinutes !== null && (
-            <p className="place-detail__stay">권장 체류 {detail.recommendedStayMinutes}분</p>
-          )}
-          <p className="place-detail__source">정보 출처: {PLACE_SOURCE_LABEL[detail.source]}</p>
-        </>
-      )}
+        {detail && !gone && <p className="place-detail__source">정보 출처: {PLACE_SOURCE_LABEL[detail.source]}</p>}
+      </div>
     </section>
   );
 }
