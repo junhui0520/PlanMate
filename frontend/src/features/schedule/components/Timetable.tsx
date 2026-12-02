@@ -3,7 +3,8 @@
  * - 목록 순서 = 순서 번호 = 지도 핀 번호 (서버가 방문시간 -> 추가된 순서로 정렬해서 준다)
  * - 빈 날짜: "이 날은 아직 일정이 없어요. 후보에서 장소를 골라 일정에 넣어 보세요." + [후보에서 장소 추가하기]
  *   (소유자·편집 참여자만 버튼, 누르면 후보 탭 검색창에 바로 커서. 11/30 A·C와 정함, v35 반영 요청)
- * - [...] > [삭제]: 메모가 있으면 "메모도 함께 삭제돼요. 삭제할까요?" 확인 후, 없으면 바로 저장(SCH-02-01)
+ * - [...] > [삭제]: 항상 확인 창 후 저장(SCH-02-01). 메모가 있으면 "메모도 함께 삭제돼요. 삭제할까요?",
+ *   없으면 "일정에서 삭제할까요?" (12/02 B 결정: 메모가 없어도 잘못 눌러 지우지 않게, 정의서 v35 반영 요청)
  * - 카드 사이: 다음 장소까지 이동 정보(C SegmentInfo, RTE-02-02). "대중교통 25분(예상) · 3.2km" / "경로 확인 중..."
  *   / "이동시간 미확인" + [다시 조회](소유자·편집 참여자만)
  * - 목록 맨 아래: 정보 출처 "경로 정보: 카카오맵"(확인된 구간이 있을 때만, routeSourceText)
@@ -30,6 +31,7 @@ import './Timetable.css';
 // 안내 문구 (기능정의서 SCH-01-01·SCH-02-01 그대로)
 const MSG_EMPTY_DAY = '이 날은 아직 일정이 없어요. 후보에서 장소를 골라 일정에 넣어 보세요.';
 const MSG_DELETE_WITH_MEMO = '메모도 함께 삭제돼요. 삭제할까요?';
+const MSG_DELETE_VISIT = '일정에서 삭제할까요?';
 const MSG_UNPIN = '고정을 해제할까요?'; // SCH-04-02
 const MSG_DRAG_MIDNIGHT = '이 위치로 옮기면 자정을 넘겨요. 시간을 먼저 조정해 주세요.'; // SCH-03-01
 const MSG_DISCARD_MEMO = '작성 중인 메모를 버릴까요?'; // SCH-05-01
@@ -194,7 +196,7 @@ export function Timetable({
                 onSelect={() => onSelect(visit.visitId)}
                 onEdit={() => onEdit(visit)}
                 onUnpin={() => setUnpinTarget(visit)}
-                onDelete={() => (visit.memo ? setConfirmTarget(visit) : void remove(visit))}
+                onDelete={() => setConfirmTarget(visit)}
                 dragging={dragId === visit.visitId}
                 dropLine={
                   dragId === null || dropIndex === null
@@ -243,7 +245,7 @@ export function Timetable({
 
       <ConfirmDialog
         open={confirmTarget !== null}
-        message={MSG_DELETE_WITH_MEMO}
+        message={confirmTarget?.memo ? MSG_DELETE_WITH_MEMO : MSG_DELETE_VISIT}
         confirmLabel="삭제"
         confirmLoading={confirmTarget !== null && deletingId === confirmTarget.visitId}
         confirmLoadingText="삭제 중..."
