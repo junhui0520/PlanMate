@@ -266,4 +266,19 @@ class AiPlannerTest {
 
         assertThat(first).isEqualTo(second);
     }
+
+    @Test
+    void 날마다_첫_시간표를_만든_뒤_이동시간_확인_끝을_한_번_알린다() {
+        // AIT-07-01 생성 중 단계 "이동시간 확인 중 -> 시간표 만드는 중"
+        List<Place> places = List.of(place(1, 0, -30_000, false), place(4, 0, 30_000, false),
+                place(2, 500, -30_000, false), place(5, 500, 30_000, false));
+        List<Integer> preparedDaysAtSignal = new ArrayList<>();
+
+        Result withSignal = AiPlanner.plan(condition(Density.NORMAL), days(2), places, List.of(), lookup,
+                () -> preparedDaysAtSignal.add(lookup.prepareCalls.size()));
+        Result without = AiPlanner.plan(condition(Density.NORMAL), days(2), places, List.of(), new FakeLookup(Mode.CAR));
+
+        assertThat(preparedDaysAtSignal).containsExactly(2); // 이틀 모두 이동시간 표를 준비한 뒤 한 번
+        assertThat(withSignal).isEqualTo(without); // 알림은 계산 결과를 바꾸지 않는다
+    }
 }

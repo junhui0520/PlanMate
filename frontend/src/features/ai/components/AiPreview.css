@@ -326,6 +326,12 @@
   text-align: center;
 }
 
+/* AIT-07-01 현재 단계 강조 */
+.ai-status__step.is-current {
+  color: var(--color-primary);
+  font-weight: var(--font-weight-bold);
+}
+
 .ai-status__error {
   margin: 0;
   color: var(--color-danger);

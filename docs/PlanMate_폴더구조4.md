@@ -270,6 +270,8 @@ PlanMate/
 │   │   │   │   └── AiClient.java                     # AI 서비스 호출
 │   │   │   └── dto/
 │   │   │       ├── AiConditionRequest.java           # 추천 조건 입력값
+│   │   │       ├── AiRecommendRequest.java           # 추천 요청 = 요청 식별값 + 조건 (AIT-07)
+│   │   │       ├── AiProgressResponse.java           # 생성 중 지금 단계 (AIT-07)
 │   │   │       ├── AiPlanResponse.java               # 추천안 (결과 상태·일차별 시간표·경고·추천 이유)
 │   │   │       ├── AiItemRetryRequest.java           # 화면이 들고 있는 추천안 + 다시 추천할 항목
 │   │   │       └── AiApplyRequest.java               # 적용할 추천안 + 생성 기준 상태
@@ -586,7 +588,7 @@ PlanMate/
 │       │   │   │   ├── aiApi.ts                      # AI 추천 서버 호출·문구·도우미
 │       │   │   │   └── aiMock.ts                     # 가짜 데이터(USE_MOCK)일 때 추천·적용 흉내
 │       │   │   └── hooks/
-│       │   │       └── useAiRequest.ts               # 추천 요청·상태 (생성 중에 닫으면 요청을 버림)
+│       │   │       └── useAiRequest.ts               # 추천 요청·생성 중 단계·1분 간격 (생성 중에 닫으면 요청을 버림)
 │       │   ├── route/                                # [C]
 │       │   │   ├── components/
 │       │   │   │   ├── TransportModeSelect.tsx       # 기본 이동수단 선택

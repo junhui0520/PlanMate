@@ -13,6 +13,7 @@
  * - 오류는 해당 칸 아래. 모순된 조건이면 추천을 요청하지 않는다
  * - 조회 참여자: 모든 칸 읽기 전용, [이 조건으로 추천받기] 없음
  * - [이 조건으로 추천받기]는 공동 후보가 1곳 이상일 때만 누를 수 있다(AIT-02-01)
+ * - 1분이 지나지 않았으면(AIT-07-01) [이 조건으로 추천받기] 비활성 + 버튼 아래 "n초 뒤에 다시 추천받을 수 있어요"(1초마다 줄어듦)
  *
  * 확정 필요(정의서에 없는 문구): 창 제목 "AI 추천 조건", 칸 이름, 여행 정보 한 줄 형식,
  *   요약을 불러오지 못했을 때 "후보 정보를 불러오지 못했어요." [다시 시도], 당일치기 도착·출발 오류 문구
@@ -33,6 +34,7 @@ import {
   canRequestAi,
   defaultAiCondition,
   validateAiCondition,
+  waitText,
 } from '../api/aiApi';
 import type { AiCondition, AiConditionErrors } from '../api/aiApi';
 import { PlacePicker } from './PlacePicker';
@@ -46,6 +48,8 @@ export interface AiConditionModalProps {
   onSubmit: (condition: AiCondition) => void;
   /** 처음 값. 없으면 기본값(밀도 보통, 09:00~22:00, 여행 이동수단) */
   initialCondition?: AiCondition | null;
+  /** AIT-07-01 다시 추천받을 수 있을 때까지 남은 초 (0이면 누를 수 있음) */
+  waitSeconds?: number;
 }
 
 // 확정 필요 문구
@@ -61,7 +65,7 @@ interface Summary {
 
 type SummaryState = { status: 'loading' } | { status: 'done'; summary: Summary } | { status: 'error' };
 
-export function AiConditionModal({ trip, onClose, onSubmit, initialCondition }: AiConditionModalProps) {
+export function AiConditionModal({ trip, onClose, onSubmit, initialCondition, waitSeconds = 0 }: AiConditionModalProps) {
   const idBase = useId();
   const canEdit = canRequestAi(trip.myRole);
   const dayCount = trip.days.length;
@@ -104,6 +108,7 @@ export function AiConditionModal({ trip, onClose, onSubmit, initialCondition }: 
   const density = AI_DENSITY_OPTIONS.find((option) => option.value === condition.density);
 
   const submit = () => {
+    if (waitSeconds > 0) return;
     setTried(true);
     if (Object.keys(validateAiCondition(condition, dayCount)).length > 0) return;
     onSubmit(condition);
@@ -123,16 +128,23 @@ export function AiConditionModal({ trip, onClose, onSubmit, initialCondition }: 
       title={TITLE}
       size="lg"
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            {canEdit ? '취소' : '닫기'}
-          </Button>
-          {canEdit && (
-            <Button onClick={submit} disabled={!hasCandidates}>
-              이 조건으로 추천받기
+        <div className="ai-condition__footer">
+          <div className="ai-condition__buttons">
+            <Button variant="secondary" onClick={onClose}>
+              {canEdit ? '취소' : '닫기'}
             </Button>
+            {canEdit && (
+              <Button onClick={submit} disabled={!hasCandidates || waitSeconds > 0}>
+                이 조건으로 추천받기
+              </Button>
+            )}
+          </div>
+          {canEdit && waitSeconds > 0 && (
+            <p className="ai-condition__wait" role="status">
+              {waitText(waitSeconds)}
+            </p>
           )}
-        </>
+        </div>
       }
     >
       <div className="ai-condition">

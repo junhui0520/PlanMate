@@ -2,6 +2,7 @@
  * AI 일정 추천 (AIT-01~07) 서버 호출과 화면 도우미. 약속: contracts/ai.yaml
  * - 추천 조건(AIT-01-01): 모양·기본값·검사. 조건은 저장하지 않는다(다른 참여자와 공유하지 않음)
  * - 추천 요청(AIT-02): 서버가 추천안을 만들어 돌려준다(저장하지 않음, 화면이 들고 있음)
+ * - 생성 상태(AIT-07-01): 같은 회원 1분 간격, 같은 요청 식별값 한 번만, 생성 중 지금 단계(progress)
  * - 미리보기(AIT-05-01) 문구·도우미, 적용(AIT-06-01): 받은 추천안을 그대로 다시 보낸다
  * 서버도 같은 규칙으로 다시 검사한다. 여기 검사는 칸 아래 오류 문구·버튼 상태를 바로 보여 주기 위한 것이다.
  * 가짜 데이터(USE_MOCK)일 때는 aiMock.ts가 흉내 낸다.
@@ -14,7 +15,7 @@ import { ACTIVITY_END, ACTIVITY_START } from '../../schedule/api/scheduleApi';
 import type { PinType, PlaceNameLoad, TimetableDay, TimetableResponse } from '../../schedule/api/scheduleApi';
 import { USE_MOCK } from '../../trip/api/tripApi';
 import type { TravelMode } from '../../trip/api/tripApi';
-import { mockApplyAiPlan, mockRequestAiPlan } from './aiMock';
+import { mockApplyAiPlan, mockGetAiProgress, mockRequestAiPlan } from './aiMock';
 
 // ===== 추천 조건 (AIT-01-01) =====
 
@@ -209,6 +210,7 @@ export interface AiPlanResponse {
   requiredMissing: number;
   travelTotal: { defaultOrderMinutes: number; recommendedOrderMinutes: number };
   baseline: { visitId: number; version: number }[]; // 생성 기준 상태 (적용 때 그대로 보냄)
+  repeatVisitsRemoved: number; // 같은 장소를 여러 번 넣은 방문 중 추천안에서 빠진 수 (적용하면 일정에서 삭제)
 }
 
 /** 추천 적용 입력값. 추천안은 받은 그대로 다시 보낸다 */
@@ -220,11 +222,38 @@ export interface AiApplyRequest {
 
 /**
  * AIT-01-01 [이 조건으로 추천받기] -> AIT-02 추천안. 화면을 닫으면 signal로 요청을 버린다(AIT-07-01, 결과를 저장하지 않음).
- * 실패 code: INVALID_INPUT(400, fieldErrors) · EDIT_PERMISSION_DENIED(403) · AI_NO_CANDIDATES(409) · AI_PREPARE_FAILED(500)
+ * requestKey는 요청마다 새로 만든다([다시 시도]도 새 값). 같은 값은 서버가 한 번만 처리하고, 생성 중 단계 물음에도 쓴다.
+ * 실패 code: INVALID_INPUT(400, fieldErrors) · EDIT_PERMISSION_DENIED(403) · AI_NO_CANDIDATES · DUPLICATE_REQUEST(409) ·
+ *           AI_REQUEST_TOO_SOON(429, retryAfterSeconds) · AI_PREPARE_FAILED · AI_RECOMMEND_FAILED(500)
  */
-export function requestAiPlan(tripId: number, condition: AiCondition, signal?: AbortSignal): Promise<AiPlanResponse> {
-  if (USE_MOCK) return mockRequestAiPlan(tripId, condition, signal);
-  return api.post<AiPlanResponse>(`/api/trips/${tripId}/ai/recommendations`, condition, signal);
+export function requestAiPlan(
+  tripId: number,
+  requestKey: string,
+  condition: AiCondition,
+  signal?: AbortSignal,
+): Promise<AiPlanResponse> {
+  if (USE_MOCK) return mockRequestAiPlan(tripId, requestKey, condition, signal);
+  return api.post<AiPlanResponse>(`/api/trips/${tripId}/ai/recommendations`, { requestKey, condition }, signal);
+}
+
+/** AIT-07-01 생성 중 단계: 후보 장소 확인 중 -> 이동시간 확인 중 -> 시간표 만드는 중 */
+export type AiProgressStep = 'CANDIDATES' | 'TRAVEL' | 'SCHEDULE';
+
+/**
+ * AIT-07-01 생성 중 지금 단계. 추천 요청을 기다리는 동안 1초마다 묻는다.
+ * 내 요청이 처리 중이 아니면(끝났거나 아직 시작 전) step = null
+ */
+export function getAiProgress(
+  tripId: number,
+  requestKey: string,
+  signal?: AbortSignal,
+): Promise<{ step: AiProgressStep | null }> {
+  if (USE_MOCK) return mockGetAiProgress(tripId, requestKey);
+  return api.get<{ step: AiProgressStep | null }>(
+    `/api/trips/${tripId}/ai/recommendations/progress`,
+    { requestKey },
+    signal,
+  );
 }
 
 /**
@@ -245,8 +274,25 @@ export const AI_STATUS_LABEL: Record<AiPlanStatus, string> = {
   NEEDS_REVIEW: '검토 필요',
 };
 
-/** AIT-07-01 생성 중 진행 문구 (지금은 단계를 알 수 없어 세 단계를 함께 보인다. 현재 단계 강조는 4단계) */
-export const AI_PROGRESS_STEPS = ['후보 장소 확인 중', '이동시간 확인 중', '시간표 만드는 중'] as const;
+/** AIT-07-01 생성 중 진행 문구 "후보 장소 확인 중 -> 이동시간 확인 중 -> 시간표 만드는 중" (현재 단계 강조) */
+export const AI_PROGRESS_STEPS: readonly { step: AiProgressStep; label: string }[] = [
+  { step: 'CANDIDATES', label: '후보 장소 확인 중' },
+  { step: 'TRAVEL', label: '이동시간 확인 중' },
+  { step: 'SCHEDULE', label: '시간표 만드는 중' },
+];
+
+/** AIT-07-01 같은 회원의 재요청 간격(초). 서버도 같은 값으로 다시 검사한다 */
+export const AI_REQUEST_INTERVAL_SECONDS = 60;
+
+/** AIT-07-01 1분 안에 다시 요청(서버가 막음): "1분에 한 번만 추천받을 수 있어요. n초 뒤에 다시 시도해 주세요." */
+export function tooSoonText(seconds: number): string {
+  return `1분에 한 번만 추천받을 수 있어요. ${seconds}초 뒤에 다시 시도해 주세요.`;
+}
+
+/** AIT-07-01 1분이 지나지 않았을 때 [이 조건으로 추천받기] 아래 (1초마다 줄어듦): "n초 뒤에 다시 추천받을 수 있어요" */
+export function waitText(seconds: number): string {
+  return `${seconds}초 뒤에 다시 추천받을 수 있어요`;
+}
 
 export const AI_TEXT = {
   failed: '추천을 만들지 못했어요. 기존 일정은 그대로예요.', // AIT-07-01 알 수 없는 오류
@@ -269,6 +315,14 @@ export const AI_TEXT = {
   compareAfter: 'AI 추천 일정',
   emptyDay: '이 날은 일정이 없어요.',
 } as const;
+
+/**
+ * 같은 장소를 여러 번 넣은 방문이 추천안에서 빠질 때 미리보기 위쪽 안내 (적용하면 일정에서 삭제되므로 미리 알림).
+ * 정의서에 없는 문구(B 하영 제안, 확정 필요)
+ */
+export function repeatRemovedText(count: number): string {
+  return `같은 장소를 여러 번 넣은 방문 ${count}개는 빠져요.`;
+}
 
 /** "필수 방문 n곳이 빠져 있어 적용할 수 없어요." */
 export function reviewRequiredText(count: number): string {

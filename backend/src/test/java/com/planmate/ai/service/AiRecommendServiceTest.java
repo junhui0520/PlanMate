@@ -205,6 +205,24 @@ class AiRecommendServiceTest {
     }
 
     @Test
+    void 같은_장소를_여러_번_넣은_방문은_하나만_쓰고_빠지는_수를_알려_준다() {
+        // 후보 1: 고정 안 된 방문 2개 -> 앞의 501만 다시 씀 / 후보 2: 시간 고정 502 + 고정 안 된 504 -> 504는 빠짐
+        given(candidateService.getCandidates(TRIP_ID, MEMBER_ID)).willReturn(List.of(
+                candidate(1, 0, Category.ATTRACTION, false),
+                candidate(2, 1, Category.FOOD, false)));
+        VisitItem first = new VisitItem(501L, 1L, "10:00", 45, Visit.PinType.NONE, 1, null, null);
+        VisitItem again = new VisitItem(503L, 1L, "16:00", 45, Visit.PinType.NONE, 1, null, null);
+        VisitItem pinned = new VisitItem(502L, 2L, "14:00", 60, Visit.PinType.TIME, 1, null, null);
+        VisitItem besidePin = new VisitItem(504L, 2L, "18:00", 60, Visit.PinType.NONE, 1, null, null);
+        given(scheduleService.readStored(TRIP_ID)).willReturn(timetable(List.of(first, again), List.of(pinned, besidePin)));
+
+        AiPlanResponse plan = service.recommend(TRIP_ID, MEMBER_ID, condition(lodging()));
+
+        assertThat(allVisits(plan)).extracting(PlannedVisit::visitId).containsExactlyInAnyOrder(501L, 502L);
+        assertThat(plan.repeatVisitsRemoved()).isEqualTo(2);
+    }
+
+    @Test
     void 위치를_모르는_필수_장소는_일정에_넣지_못한_장소이고_검토_필요() {
         CandidateResponse unknownPlace = new CandidateResponse(9L, Provider.KAKAO, "K9", "위치 모름", null,
                 null, null, Category.ETC, true, MEMBER_ID, false);

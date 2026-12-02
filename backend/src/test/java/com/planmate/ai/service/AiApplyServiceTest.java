@@ -108,7 +108,7 @@ class AiApplyServiceTest {
                         new AiPlanResponse.Day(2, DAY2, List.of(
                                 planned(504L, 4, "10:00", 60, PinType.DATE, true),
                                 planned(502L, 2, "14:00", 120, PinType.TIME, true)))),
-                List.of(), warnings, 0, new AiPlanResponse.TravelTotal(60, 48), base);
+                List.of(), warnings, 0, new AiPlanResponse.TravelTotal(60, 48), base, 0);
     }
 
     private AiPlanResponse donePlan() {
@@ -228,13 +228,13 @@ class AiApplyServiceTest {
                                 planned(503L, 3, "15:00", 60, PinType.NONE, true))),
                         new AiPlanResponse.Day(2, DAY2, List.of(planned(504L, 4, "11:00", 60, PinType.DATE, true),
                                 planned(502L, 2, "15:00", 120, PinType.TIME, true)))),
-                List.of(), List.of(), 0, new AiPlanResponse.TravelTotal(0, 0), baseline);
+                List.of(), List.of(), 0, new AiPlanResponse.TravelTotal(0, 0), baseline, 0);
         assertThat(codeOf(new AiApplyRequest(KEY, false, movedTimePin))).isEqualTo(ErrorCode.INVALID_INPUT);
 
         AiPlanResponse droppedPin = new AiPlanResponse(AiPlanResponse.Status.DONE, Trip.TravelMode.TRANSIT_WALK,
                 List.of(new AiPlanResponse.Day(1, DAY1, List.of(planned(501L, 1, "09:15", 45, PinType.NONE, true))),
                         new AiPlanResponse.Day(2, DAY2, List.of(planned(502L, 2, "14:00", 120, PinType.TIME, true)))),
-                List.of(), List.of(), 0, new AiPlanResponse.TravelTotal(0, 0), baseline);
+                List.of(), List.of(), 0, new AiPlanResponse.TravelTotal(0, 0), baseline, 0);
         assertThat(codeOf(new AiApplyRequest(KEY, false, droppedPin))).isEqualTo(ErrorCode.INVALID_INPUT);
         verify(scheduleSaveService, never()).save(any(), any(), any());
     }
@@ -247,8 +247,9 @@ class AiApplyServiceTest {
         failSaveWith(new BusinessException(ErrorCode.SCHEDULE_EDIT_PERMISSION_CHANGED));
         assertThat(codeOf(new AiApplyRequest(KEY, false, donePlan()))).isEqualTo(ErrorCode.AI_EDIT_PERMISSION_CHANGED);
 
+        // 그사이 들어온 일정 때문에 형식 오류(하루 25개 초과 등) -> 추천 이후 일정이 바뀜
         failSaveWith(new BusinessException(ErrorCode.SCHEDULE_INVALID, List.of()));
-        assertThat(codeOf(new AiApplyRequest(KEY, false, donePlan()))).isEqualTo(ErrorCode.AI_APPLY_FAILED);
+        assertThat(codeOf(new AiApplyRequest(KEY, false, donePlan()))).isEqualTo(ErrorCode.AI_PLAN_OUTDATED);
 
         failSaveWith(new IllegalStateException("DB 오류"));
         assertThat(codeOf(new AiApplyRequest(KEY, false, donePlan()))).isEqualTo(ErrorCode.AI_APPLY_FAILED);

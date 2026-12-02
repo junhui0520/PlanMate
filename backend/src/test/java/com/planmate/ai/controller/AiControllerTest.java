@@ -3,8 +3,10 @@ package com.planmate.ai.controller;
 import com.planmate.ai.dto.AiApplyRequest;
 import com.planmate.ai.dto.AiConditionRequest;
 import com.planmate.ai.dto.AiPlanResponse;
+import com.planmate.ai.dto.AiProgressResponse;
+import com.planmate.ai.dto.AiRecommendRequest;
 import com.planmate.ai.service.AiApplyService;
-import com.planmate.ai.service.AiRecommendService;
+import com.planmate.ai.service.AiRequestService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.response.ApiResponse.FieldErrorData;
@@ -24,6 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -33,11 +36,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** AIT-01-01·AIT-02 추천 요청, AIT-06-01 추천 적용 API 확인 (contracts/ai.yaml). 응답 모양·오류 변환만 본다. 규칙은 서비스 시험 */
+/** AIT-01-01·AIT-02 추천 요청, AIT-07-01 간격·생성 중 단계, AIT-06-01 추천 적용 API 확인 (contracts/ai.yaml). 응답 모양·오류 변환만 본다. 규칙은 서비스 시험 */
 @WebMvcTest(AiController.class)
 class AiControllerTest {
 
@@ -47,7 +52,7 @@ class AiControllerTest {
     private MockMvc mockMvc;
 
     @MockitoBean
-    private AiRecommendService aiRecommendService;
+    private AiRequestService aiRequestService;
 
     @MockitoBean
     private AiApplyService aiApplyService;
@@ -66,23 +71,25 @@ class AiControllerTest {
             List.of(new AiPlanResponse.Warning(AiPlanResponse.WarningType.OPENING_HOURS_UNKNOWN, 1, 301L, null)),
             0,
             new AiPlanResponse.TravelTotal(40, 32),
-            List.of(new AiPlanResponse.BaseVisit(501L, 3)));
+            List.of(new AiPlanResponse.BaseVisit(501L, 3)),
+            2);
 
     @Test
     @WithMockUser
     void 조건을_받아_추천안을_돌려준다() throws Exception {
         given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
-        given(aiRecommendService.recommend(eq(12L), eq(MEMBER_ID), any(AiConditionRequest.class))).willReturn(plan);
+        given(aiRequestService.recommend(eq(12L), eq(MEMBER_ID), any(AiRecommendRequest.class))).willReturn(plan);
 
         mockMvc.perform(post("/api/trips/12/ai/recommendations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"travelMode":"TRANSIT_WALK","density":"NORMAL",
-                                 "activityStart":"09:00","activityEnd":"22:00",
-                                 "arrivalPlace":null,"arrivalTime":"10:30",
-                                 "departurePlace":null,"departureTime":null,
-                                 "lodgingPlace":{"provider":"KAKAO","placeId":"hotel-1","placeName":"숙소","address":null,
-                                                 "lat":37.566,"lng":126.978,"category":"LODGING"}}
+                                {"requestKey":"rec-1",
+                                 "condition":{"travelMode":"TRANSIT_WALK","density":"NORMAL",
+                                   "activityStart":"09:00","activityEnd":"22:00",
+                                   "arrivalPlace":null,"arrivalTime":"10:30",
+                                   "departurePlace":null,"departureTime":null,
+                                   "lodgingPlace":{"provider":"KAKAO","placeId":"hotel-1","placeName":"숙소","address":null,
+                                                   "lat":37.566,"lng":126.978,"category":"LODGING"}}}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
@@ -95,28 +102,32 @@ class AiControllerTest {
                 .andExpect(jsonPath("$.data.warnings[0].type").value("OPENING_HOURS_UNKNOWN"))
                 .andExpect(jsonPath("$.data.travelTotal.recommendedOrderMinutes").value(32))
                 .andExpect(jsonPath("$.data.baseline[0].visitId").value(501))
-                .andExpect(jsonPath("$.data.baseline[0].version").value(3));
+                .andExpect(jsonPath("$.data.baseline[0].version").value(3))
+                .andExpect(jsonPath("$.data.repeatVisitsRemoved").value(2));
 
-        ArgumentCaptor<AiConditionRequest> captor = ArgumentCaptor.forClass(AiConditionRequest.class);
-        then(aiRecommendService).should().recommend(eq(12L), eq(MEMBER_ID), captor.capture());
-        assertThat(captor.getValue().density()).isEqualTo(AiConditionRequest.Density.NORMAL);
-        assertThat(captor.getValue().arrivalTime()).isEqualTo("10:30");
-        assertThat(captor.getValue().lodgingPlace().placeId()).isEqualTo("hotel-1");
-        assertThat(captor.getValue().lodgingPlace().category()).isEqualTo(Category.LODGING);
+        ArgumentCaptor<AiRecommendRequest> captor = ArgumentCaptor.forClass(AiRecommendRequest.class);
+        then(aiRequestService).should().recommend(eq(12L), eq(MEMBER_ID), captor.capture());
+        assertThat(captor.getValue().requestKey()).isEqualTo("rec-1");
+        AiConditionRequest condition = captor.getValue().condition();
+        assertThat(condition.density()).isEqualTo(AiConditionRequest.Density.NORMAL);
+        assertThat(condition.arrivalTime()).isEqualTo("10:30");
+        assertThat(condition.lodgingPlace().placeId()).isEqualTo("hotel-1");
+        assertThat(condition.lodgingPlace().category()).isEqualTo(Category.LODGING);
     }
 
     @Test
     @WithMockUser
     void 조건_오류는_칸별_문구와_함께_400() throws Exception {
         given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
-        given(aiRecommendService.recommend(eq(12L), eq(MEMBER_ID), any(AiConditionRequest.class)))
+        given(aiRequestService.recommend(eq(12L), eq(MEMBER_ID), any(AiRecommendRequest.class)))
                 .willThrow(new BusinessException(ErrorCode.INVALID_INPUT,
                         List.of(new FieldErrorData("activityEnd", "활동 종료 시각은 시작 시각보다 늦어야 해요."))));
 
         mockMvc.perform(post("/api/trips/12/ai/recommendations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"travelMode":"CAR","density":"RELAXED","activityStart":"22:00","activityEnd":"09:00"}
+                                {"requestKey":"rec-2",
+                                 "condition":{"travelMode":"CAR","density":"RELAXED","activityStart":"22:00","activityEnd":"09:00"}}
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"))
@@ -128,13 +139,14 @@ class AiControllerTest {
     @WithMockUser
     void 공동_후보가_없으면_409와_안내_문구() throws Exception {
         given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
-        given(aiRecommendService.recommend(eq(12L), eq(MEMBER_ID), any(AiConditionRequest.class)))
+        given(aiRequestService.recommend(eq(12L), eq(MEMBER_ID), any(AiRecommendRequest.class)))
                 .willThrow(new BusinessException(ErrorCode.AI_NO_CANDIDATES));
 
         mockMvc.perform(post("/api/trips/12/ai/recommendations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"travelMode":"TRANSIT_WALK","density":"NORMAL","activityStart":"09:00","activityEnd":"22:00"}
+                                {"requestKey":"rec-3",
+                                 "condition":{"travelMode":"TRANSIT_WALK","density":"NORMAL","activityStart":"09:00","activityEnd":"22:00"}}
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.data.code").value("AI_NO_CANDIDATES"))
@@ -149,10 +161,43 @@ class AiControllerTest {
         mockMvc.perform(post("/api/trips/12/ai/recommendations").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"travelMode":"TRANSIT_WALK","density":"VERY_PACKED","activityStart":"09:00","activityEnd":"22:00"}
+                                {"requestKey":"rec-4",
+                                 "condition":{"travelMode":"TRANSIT_WALK","density":"VERY_PACKED","activityStart":"09:00","activityEnd":"22:00"}}
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    @WithMockUser
+    void 같은_회원이_1분_안에_다시_요청하면_429와_남은_초() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(aiRequestService.recommend(eq(12L), eq(MEMBER_ID), any(AiRecommendRequest.class)))
+                .willThrow(new BusinessException(ErrorCode.AI_REQUEST_TOO_SOON, Duration.ofMillis(29_200)));
+
+        mockMvc.perform(post("/api/trips/12/ai/recommendations").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"requestKey":"rec-5",
+                                 "condition":{"travelMode":"CAR","density":"NORMAL","activityStart":"09:00","activityEnd":"22:00"}}
+                                """))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "30"))
+                .andExpect(jsonPath("$.data.code").value("AI_REQUEST_TOO_SOON"))
+                .andExpect(jsonPath("$.message").value("1분에 한 번만 추천받을 수 있어요. n초 뒤에 다시 시도해 주세요."));
+    }
+
+    @Test
+    @WithMockUser
+    void 생성_중_지금_단계를_돌려준다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(aiRequestService.progress(12L, MEMBER_ID, "rec-6"))
+                .willReturn(new AiProgressResponse(AiProgressResponse.Step.TRAVEL));
+
+        mockMvc.perform(get("/api/trips/12/ai/recommendations/progress").param("requestKey", "rec-6"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.step").value("TRAVEL"));
     }
 
     @Test
@@ -176,7 +221,8 @@ class AiControllerTest {
                                    "warnings":[{"type":"OPENING_HOURS_UNKNOWN","dayNo":1,"candidateId":301,"visitId":null}],
                                    "requiredMissing":0,
                                    "travelTotal":{"defaultOrderMinutes":40,"recommendedOrderMinutes":32},
-                                   "baseline":[{"visitId":501,"version":3}]}}
+                                   "baseline":[{"visitId":501,"version":3}],
+                                   "repeatVisitsRemoved":0}}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.tripId").value(12))
@@ -203,7 +249,7 @@ class AiControllerTest {
                                 {"requestKey":"apply-2","confirmed":false,
                                  "plan":{"status":"DONE","travelMode":"CAR","days":[],"unplacedPlaces":[],"warnings":[],
                                    "requiredMissing":0,"travelTotal":{"defaultOrderMinutes":0,"recommendedOrderMinutes":0},
-                                   "baseline":[]}}
+                                   "baseline":[],"repeatVisitsRemoved":0}}
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.data.code").value("AI_PLAN_OUTDATED"))
