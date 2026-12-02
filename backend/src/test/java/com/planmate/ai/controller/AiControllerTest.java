@@ -1,7 +1,9 @@
 package com.planmate.ai.controller;
 
+import com.planmate.ai.dto.AiApplyRequest;
 import com.planmate.ai.dto.AiConditionRequest;
 import com.planmate.ai.dto.AiPlanResponse;
+import com.planmate.ai.service.AiApplyService;
 import com.planmate.ai.service.AiRecommendService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
@@ -9,6 +11,7 @@ import com.planmate.common.response.ApiResponse.FieldErrorData;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.place.dto.PlaceResponse.Category;
 import com.planmate.place.dto.PlaceResponse.Provider;
+import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.entity.Visit.PinType;
 import com.planmate.trip.entity.Trip;
 import org.junit.jupiter.api.Test;
@@ -34,7 +37,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** AIT-01-01·AIT-02 추천 요청 API 확인 (contracts/ai.yaml). 응답 모양·오류 변환만 본다. 규칙은 서비스 시험 */
+/** AIT-01-01·AIT-02 추천 요청, AIT-06-01 추천 적용 API 확인 (contracts/ai.yaml). 응답 모양·오류 변환만 본다. 규칙은 서비스 시험 */
 @WebMvcTest(AiController.class)
 class AiControllerTest {
 
@@ -45,6 +48,9 @@ class AiControllerTest {
 
     @MockitoBean
     private AiRecommendService aiRecommendService;
+
+    @MockitoBean
+    private AiApplyService aiApplyService;
 
     @MockitoBean
     private AccountStatusChecker accountStatusChecker;
@@ -147,5 +153,60 @@ class AiControllerTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    @WithMockUser
+    void 받은_추천안을_다시_보내_적용하고_최신_시간표를_돌려준다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(aiApplyService.apply(eq(12L), eq(MEMBER_ID), any(AiApplyRequest.class)))
+                .willReturn(new TimetableResponse(12L, List.of(new TimetableResponse.Day(1, LocalDate.of(2026, 12, 21), List.of()))));
+
+        mockMvc.perform(post("/api/trips/12/ai/apply").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"requestKey":"apply-1","confirmed":true,
+                                 "plan":{"status":"NEEDS_CONFIRM","travelMode":"TRANSIT_WALK",
+                                   "days":[{"dayNo":1,"date":"2026-12-21","visits":[
+                                     {"visitId":null,"startTime":"10:00","stayMinutes":180,"pinType":"NONE","travelMinutes":12,
+                                      "travelConfirmed":true,
+                                      "place":{"candidateId":301,"provider":"KAKAO","placeId":"kakao-1","placeName":"경복궁",
+                                               "address":"서울 종로구","lat":37.5796,"lng":126.977,"category":"ATTRACTION","required":true}}]}],
+                                   "unplacedPlaces":[],
+                                   "warnings":[{"type":"OPENING_HOURS_UNKNOWN","dayNo":1,"candidateId":301,"visitId":null}],
+                                   "requiredMissing":0,
+                                   "travelTotal":{"defaultOrderMinutes":40,"recommendedOrderMinutes":32},
+                                   "baseline":[{"visitId":501,"version":3}]}}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.tripId").value(12))
+                .andExpect(jsonPath("$.data.days[0].dayNo").value(1));
+
+        ArgumentCaptor<AiApplyRequest> captor = ArgumentCaptor.forClass(AiApplyRequest.class);
+        then(aiApplyService).should().apply(eq(12L), eq(MEMBER_ID), captor.capture());
+        assertThat(captor.getValue().requestKey()).isEqualTo("apply-1");
+        assertThat(captor.getValue().confirmed()).isTrue();
+        assertThat(captor.getValue().plan().days().getFirst().visits().getFirst().place().candidateId()).isEqualTo(301L);
+        assertThat(captor.getValue().plan().baseline()).containsExactly(new AiPlanResponse.BaseVisit(501L, 3));
+    }
+
+    @Test
+    @WithMockUser
+    void 오래된_추천은_409와_다시_추천_안내() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(aiApplyService.apply(eq(12L), eq(MEMBER_ID), any(AiApplyRequest.class)))
+                .willThrow(new BusinessException(ErrorCode.AI_PLAN_OUTDATED));
+
+        mockMvc.perform(post("/api/trips/12/ai/apply").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"requestKey":"apply-2","confirmed":false,
+                                 "plan":{"status":"DONE","travelMode":"CAR","days":[],"unplacedPlaces":[],"warnings":[],
+                                   "requiredMissing":0,"travelTotal":{"defaultOrderMinutes":0,"recommendedOrderMinutes":0},
+                                   "baseline":[]}}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.data.code").value("AI_PLAN_OUTDATED"))
+                .andExpect(jsonPath("$.message").value("추천 이후 일정이 바뀌었어요. 다시 추천받아 주세요."));
     }
 }

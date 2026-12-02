@@ -1,7 +1,8 @@
 /*
  * AI 추천 조건 설정 창 (AIT-01-01). 여행 화면 AI 추천 아이콘(동그라미 안 'AI')을 누르면 화면 가운데 크게 연다.
  * 부르는 쪽이 열 때만 그린다: {open && <AiConditionModal trip={trip} onClose={...} onSubmit={...} />}
- * (열 때마다 새로 그려져서 조건이 기본값으로 시작한다. 조건은 저장하지 않고 다른 참여자와 공유하지 않는다)
+ * (열 때마다 새로 그려져서 조건이 기본값으로 시작한다. 조건은 저장하지 않고 다른 참여자와 공유하지 않는다.
+ *  같은 추천 흐름에서 [다시 추천]으로 다시 열 때만 방금 쓴 조건(initialCondition)으로 시작한다)
  *
  * 기능정의서 v34 그대로
  * - 여행 정보(도시·기간·인원)는 읽기 전용, 위쪽 요약 "후보 12곳 · 필수 3곳 · 고정 2건"
@@ -15,7 +16,7 @@
  *
  * 확정 필요(정의서에 없는 문구): 창 제목 "AI 추천 조건", 칸 이름, 여행 정보 한 줄 형식,
  *   요약을 불러오지 못했을 때 "후보 정보를 불러오지 못했어요." [다시 시도], 당일치기 도착·출발 오류 문구
- * TODO(2단계): onSubmit으로 받은 조건으로 서버 추천 요청(AIT-02). 그 전까지는 B가 여행 화면에 붙이지 않는다
+ * 추천 요청·미리보기·적용 흐름은 AiRecommend.tsx가 이 창을 열어 이어 간다
  */
 import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -43,6 +44,8 @@ export interface AiConditionModalProps {
   onClose: () => void;
   /** [이 조건으로 추천받기]: 검사를 통과한 조건 (저장하지 않음) */
   onSubmit: (condition: AiCondition) => void;
+  /** 처음 값. 없으면 기본값(밀도 보통, 09:00~22:00, 여행 이동수단) */
+  initialCondition?: AiCondition | null;
 }
 
 // 확정 필요 문구
@@ -58,11 +61,11 @@ interface Summary {
 
 type SummaryState = { status: 'loading' } | { status: 'done'; summary: Summary } | { status: 'error' };
 
-export function AiConditionModal({ trip, onClose, onSubmit }: AiConditionModalProps) {
+export function AiConditionModal({ trip, onClose, onSubmit, initialCondition }: AiConditionModalProps) {
   const idBase = useId();
   const canEdit = canRequestAi(trip.myRole);
   const dayCount = trip.days.length;
-  const [condition, setCondition] = useState<AiCondition>(() => defaultAiCondition(trip.travelMode));
+  const [condition, setCondition] = useState<AiCondition>(() => initialCondition ?? defaultAiCondition(trip.travelMode));
   const [tried, setTried] = useState(false); // [이 조건으로 추천받기]를 한 번 누른 뒤부터 오류를 바로 보여 준다
   const [summaryState, setSummaryState] = useState<SummaryState>({ status: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);

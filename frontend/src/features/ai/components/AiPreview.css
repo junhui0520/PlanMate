@@ -1,0 +1,332 @@
+/* AIT-05-01 추천안 미리보기·비교 (전체 창), AIT-07-01 생성 중·실패. 값은 shared/styles/variables.css */
+
+/* 일정 화면 위 전체 창. 비교 화면(--top)은 미리보기 위에 한 겹 더 */
+.ai-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  background: var(--color-bg);
+  outline: none;
+}
+
+.ai-overlay--top {
+  z-index: calc(var(--z-modal) + 1);
+}
+
+.ai-preview {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: var(--layout-min-width);
+  height: 100%;
+}
+
+/* 위: 제목 + 결과 상태 배지, 사용한 조건, 이동시간 변화 */
+.ai-preview__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.ai-preview__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ai-preview__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+.ai-preview__condition {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.ai-preview__travel {
+  margin: 0;
+  font-weight: var(--font-weight-bold);
+}
+
+/* 결과 상태 배지: 추천 완료(채움) / 확인 필요(테두리) / 검토 필요(빨강 테두리) */
+.ai-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.ai-badge--done {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.ai-badge--needs_review {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+/* 안내: 다른 참여자 변경·적용 실패·검토 필요 사유·확인 필요 경고와 체크 */
+.ai-preview__notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-6);
+}
+
+.ai-preview__notices:not(:empty) {
+  padding-top: var(--space-3);
+}
+
+.ai-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sub);
+  font-size: var(--font-size-sm);
+}
+
+.ai-notice p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.ai-notice--error {
+  border-color: var(--color-danger);
+}
+
+.ai-notice--error p {
+  color: var(--color-danger);
+}
+
+.ai-notice__check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+}
+
+/* 왼쪽 시간표 40% + 오른쪽 지도 60% (B 일정 화면과 같은 비율) */
+.ai-preview__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-3) var(--space-6);
+  gap: var(--space-4);
+}
+
+.ai-preview__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  flex: 0 0 40%;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.ai-preview__map {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.ai-preview__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--color-border);
+}
+
+/* ===== 시간표 카드 (읽기 전용, B 시간표 카드 모양을 따름) ===== */
+
+.ai-visits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-visits__empty {
+  margin: 0;
+  padding: var(--space-6) 0;
+  color: var(--color-text-sub);
+  text-align: center;
+}
+
+.ai-visits__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* 앞 장소에서 오는 이동 */
+.ai-visits__travel {
+  margin: 0;
+  padding-left: var(--space-7);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+.ai-visits__travel--unknown {
+  color: var(--color-danger);
+}
+
+.ai-visits__card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 선택한 항목(지도 핀과 연결): 테두리 강조 */
+.ai-visits__card.is-highlighted {
+  border-color: var(--color-border-strong);
+}
+
+.ai-visits__number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.ai-visits__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ai-visits__time,
+.ai-visits__name,
+.ai-visits__sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ai-visits__time {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+.ai-visits__name {
+  font-weight: var(--font-weight-bold);
+}
+
+/* 구글 장소 이름을 받는 중: 회색 빈 줄 (스피너 없음) */
+.ai-visits__name--loading {
+  display: inline-block;
+  width: 120px;
+  height: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sub);
+}
+
+.ai-visits__sub {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.ai-visits__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.ai-visits__tag {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+.ai-visits__tag--pin {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+/* ===== 비교 화면: 같은 일차를 나란히 ===== */
+
+.ai-compare__tabs {
+  padding: var(--space-3) var(--space-6) 0;
+}
+
+.ai-compare__body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  min-height: 0;
+  padding: var(--space-3) var(--space-6);
+}
+
+.ai-compare__column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.ai-compare__heading {
+  margin: 0;
+  font-size: var(--font-size-lg);
+}
+
+/* ===== 생성 중·실패 (공통 Modal 안) ===== */
+
+.ai-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+}
+
+.ai-status__steps {
+  margin: 0;
+  color: var(--color-text-sub);
+  text-align: center;
+}
+
+.ai-status__error {
+  margin: 0;
+  color: var(--color-danger);
+}

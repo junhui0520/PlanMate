@@ -1,13 +1,20 @@
 /*
- * AI 일정 추천 (AIT-01~07) 화면 쪽 약속과 도우미. 지금 있는 것: 추천 조건(AIT-01-01)의 모양·기본값·검사.
- * 추천 요청·미리보기·적용 호출 함수는 서버를 만들 때(2단계부터) 여기에 더한다.
- *
- * 조건은 저장하지 않는다(창을 열 때마다 기본값으로 시작, 다른 참여자와 공유하지 않음).
- * 서버도 같은 규칙으로 다시 검사한다(2단계). 여기 검사는 칸 아래 오류 문구를 바로 보여 주기 위한 것이다.
+ * AI 일정 추천 (AIT-01~07) 서버 호출과 화면 도우미. 약속: contracts/ai.yaml
+ * - 추천 조건(AIT-01-01): 모양·기본값·검사. 조건은 저장하지 않는다(다른 참여자와 공유하지 않음)
+ * - 추천 요청(AIT-02): 서버가 추천안을 만들어 돌려준다(저장하지 않음, 화면이 들고 있음)
+ * - 미리보기(AIT-05-01) 문구·도우미, 적용(AIT-06-01): 받은 추천안을 그대로 다시 보낸다
+ * 서버도 같은 규칙으로 다시 검사한다. 여기 검사는 칸 아래 오류 문구·버튼 상태를 바로 보여 주기 위한 것이다.
+ * 가짜 데이터(USE_MOCK)일 때는 aiMock.ts가 흉내 낸다.
  */
+import { api, ApiError } from '../../../shared/api/client';
+import { formatTime } from '../../../shared/utils/date';
 import type { PlaceCategory } from '../../place/api/placeApi';
+import { segmentLineText, TRAVEL_MODE_TEXT } from '../../route/api/routeApi';
 import { ACTIVITY_END, ACTIVITY_START } from '../../schedule/api/scheduleApi';
+import type { PinType, PlaceNameLoad, TimetableDay, TimetableResponse } from '../../schedule/api/scheduleApi';
+import { USE_MOCK } from '../../trip/api/tripApi';
 import type { TravelMode } from '../../trip/api/tripApi';
+import { mockApplyAiPlan, mockRequestAiPlan } from './aiMock';
 
 // ===== 추천 조건 (AIT-01-01) =====
 
@@ -146,4 +153,299 @@ export function fromTimeParts(parts: TimeParts): string | null {
 
 function minutesOf(hhmm: string): number {
   return Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+}
+
+// ===== 추천안 (AIT-02-02, contracts/ai.yaml AiPlanResponse) =====
+
+/** 결과 상태: 추천 완료 / 확인 필요(경고 확인 후 적용) / 검토 필요(적용 불가) */
+export type AiPlanStatus = 'DONE' | 'NEEDS_CONFIRM' | 'NEEDS_REVIEW';
+
+/** 경고: 영업시간 미확인(확인 필요) / 이동시간 미확인·고정 충돌·필수 누락(검토 필요) */
+export type AiWarningType = 'OPENING_HOURS_UNKNOWN' | 'TRAVEL_UNCONFIRMED' | 'PIN_CONFLICT' | 'REQUIRED_UNPLACED';
+
+/** 공동 후보 장소 (B 후보 목록과 같은 값). 해외(구글)는 placeName·address·category가 null -> 후보 카드처럼 채운다 */
+export interface AiPlanPlace {
+  candidateId: number;
+  provider: 'KAKAO' | 'GOOGLE';
+  placeId: string;
+  placeName: string | null;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  category: PlaceCategory | null;
+  required: boolean;
+}
+
+/** 추천 시간표의 방문 하나 (그날 시간순) */
+export interface AiPlannedVisit {
+  visitId: number | null; // 다시 쓰는 기존 방문 항목. 새로 넣는 장소면 null
+  startTime: string; // "HH:mm"
+  stayMinutes: number;
+  pinType: PinType; // 고정 항목만 '고정'으로 표시
+  travelMinutes: number | null; // 앞 장소(그날 첫 방문이면 도착 장소·숙소)에서 오는 이동시간. 앞 장소가 없으면 null
+  travelConfirmed: boolean; // false = 직선거리 추정값('이동시간 미확인', '추정')
+  place: AiPlanPlace;
+}
+
+export interface AiPlanDay {
+  dayNo: number;
+  date: string; // "2026-12-21"
+  visits: AiPlannedVisit[];
+}
+
+export interface AiPlanWarning {
+  type: AiWarningType;
+  dayNo: number | null;
+  candidateId: number | null;
+  visitId: number | null;
+}
+
+export interface AiPlanResponse {
+  status: AiPlanStatus;
+  travelMode: TravelMode; // 이번 추천에 쓴 이동수단
+  days: AiPlanDay[]; // 여행 날짜 전부
+  unplacedPlaces: AiPlanPlace[]; // 일정에 넣지 못한 장소 (미리보기에는 표시하지 않음, 후보에 그대로 남음)
+  warnings: AiPlanWarning[];
+  requiredMissing: number;
+  travelTotal: { defaultOrderMinutes: number; recommendedOrderMinutes: number };
+  baseline: { visitId: number; version: number }[]; // 생성 기준 상태 (적용 때 그대로 보냄)
+}
+
+/** 추천 적용 입력값. 추천안은 받은 그대로 다시 보낸다 */
+export interface AiApplyRequest {
+  requestKey: string; // 추천안 하나에 한 번 만든 값. [다시 시도]도 같은 값 -> 두 번 적용되지 않음
+  confirmed: boolean; // '확인 필요'의 "위 내용을 확인했어요" 체크
+  plan: AiPlanResponse;
+}
+
+/**
+ * AIT-01-01 [이 조건으로 추천받기] -> AIT-02 추천안. 화면을 닫으면 signal로 요청을 버린다(AIT-07-01, 결과를 저장하지 않음).
+ * 실패 code: INVALID_INPUT(400, fieldErrors) · EDIT_PERMISSION_DENIED(403) · AI_NO_CANDIDATES(409) · AI_PREPARE_FAILED(500)
+ */
+export function requestAiPlan(tripId: number, condition: AiCondition, signal?: AbortSignal): Promise<AiPlanResponse> {
+  if (USE_MOCK) return mockRequestAiPlan(tripId, condition, signal);
+  return api.post<AiPlanResponse>(`/api/trips/${tripId}/ai/recommendations`, condition, signal);
+}
+
+/**
+ * AIT-06-01 [일정에 적용하기]. 성공하면 적용한 뒤의 여행 전체 시간표(B 일정 저장 응답과 같음).
+ * 실패 code: AI_PLAN_OUTDATED · AI_ALREADY_APPLIED · AI_REQUIRED_MISSING(fieldErrors) · AI_TRAVEL_UNCONFIRMED ·
+ *           AI_PIN_CONFLICT (409) / AI_EDIT_PERMISSION_CHANGED(403) / AI_APPLY_FAILED(500) / RESOURCE_NOT_ACCESSIBLE(404)
+ */
+export function applyAiPlan(tripId: number, request: AiApplyRequest): Promise<TimetableResponse> {
+  if (USE_MOCK) return mockApplyAiPlan(tripId, request);
+  return api.post<TimetableResponse>(`/api/trips/${tripId}/ai/apply`, request);
+}
+
+// ===== 미리보기·적용 문구 (기능정의서 AIT-05-01·06-01·07-01 그대로, 아니면 확정 필요 표시) =====
+
+export const AI_STATUS_LABEL: Record<AiPlanStatus, string> = {
+  DONE: '추천 완료',
+  NEEDS_CONFIRM: '확인 필요',
+  NEEDS_REVIEW: '검토 필요',
+};
+
+/** AIT-07-01 생성 중 진행 문구 (지금은 단계를 알 수 없어 세 단계를 함께 보인다. 현재 단계 강조는 4단계) */
+export const AI_PROGRESS_STEPS = ['후보 장소 확인 중', '이동시간 확인 중', '시간표 만드는 중'] as const;
+
+export const AI_TEXT = {
+  failed: '추천을 만들지 못했어요. 기존 일정은 그대로예요.', // AIT-07-01 알 수 없는 오류
+  reviewTravel: '이동시간을 확인하지 못한 구간이 있어 적용할 수 없어요.',
+  reviewPin: '고정 일정과 겹쳐 적용할 수 없어요.',
+  confirmCheck: '위 내용을 확인했어요',
+  changedByOthers: '다른 참여자가 일정을 바꿨어요. 이 추천은 바뀌기 전 일정으로 만들었어요.',
+  applied: '일정에 적용 완료',
+  applying: '적용 중...',
+  applyFailed: '추천 일정을 적용하지 못했어요. 기존 일정은 그대로예요.',
+  placeFailed: '장소 정보를 불러오지 못했어요.', // PLC-05-02 구글 장소 이름을 받지 못함
+  travelUnknown: '이동시간 미확인',
+  estimated: '추정',
+  pinned: '고정',
+  hoursUnknown: '영업시간 미확인',
+  // 확정 필요(정의서에 없음): 미리보기·비교 창 제목, 비교 칸 제목, 빈 날 문구
+  previewTitle: 'AI 추천 일정',
+  compareTitle: '추천안 비교',
+  compareBefore: '원래 일정',
+  compareAfter: 'AI 추천 일정',
+  emptyDay: '이 날은 일정이 없어요.',
+} as const;
+
+/** "필수 방문 n곳이 빠져 있어 적용할 수 없어요." */
+export function reviewRequiredText(count: number): string {
+  return `필수 방문 ${count}곳이 빠져 있어 적용할 수 없어요.`;
+}
+
+/** "영업시간을 확인하지 못한 장소가 n곳 있어요. 방문 전에 직접 확인해 주세요." */
+export function hoursUnknownText(count: number): string {
+  return `영업시간을 확인하지 못한 장소가 ${count}곳 있어요. 방문 전에 직접 확인해 주세요.`;
+}
+
+/**
+ * 기본 순서 대비 총 이동시간 변화. 정의서 예시는 줄었을 때("이동시간 35분 줄었어요")뿐이라
+ * 늘었을 때·같을 때 문구는 같은 형식으로 썼다(확정 필요)
+ */
+export function travelChangeText(total: AiPlanResponse['travelTotal']): string {
+  const saved = total.defaultOrderMinutes - total.recommendedOrderMinutes;
+  if (saved > 0) return `이동시간 ${saved}분 줄었어요`;
+  if (saved < 0) return `이동시간 ${-saved}분 늘었어요`;
+  return '이동시간은 기본 순서와 같아요';
+}
+
+/** 검토 필요 사유 (적용 버튼 비활성과 함께 보임). 정의서 순서: 필수 누락 · 이동시간 미확인 · 고정 충돌 */
+export function reviewReasons(plan: AiPlanResponse): string[] {
+  const types = new Set(plan.warnings.map((warning) => warning.type));
+  const reasons: string[] = [];
+  if (types.has('REQUIRED_UNPLACED') || plan.requiredMissing > 0) {
+    const count = plan.requiredMissing > 0 ? plan.requiredMissing : plan.warnings.filter((w) => w.type === 'REQUIRED_UNPLACED').length;
+    reasons.push(reviewRequiredText(count));
+  }
+  const travelUnconfirmed = plan.days.some((day) =>
+    day.visits.some((visit) => visit.travelMinutes !== null && !visit.travelConfirmed),
+  );
+  if (types.has('TRAVEL_UNCONFIRMED') || travelUnconfirmed) reasons.push(AI_TEXT.reviewTravel);
+  if (types.has('PIN_CONFLICT')) reasons.push(AI_TEXT.reviewPin);
+  return reasons;
+}
+
+/** 영업시간 미확인 장소 수 (같은 장소는 한 번) */
+export function hoursUnknownCount(plan: AiPlanResponse): number {
+  return new Set(
+    plan.warnings.filter((warning) => warning.type === 'OPENING_HOURS_UNKNOWN').map((warning) => warning.candidateId),
+  ).size;
+}
+
+/** 영업시간 미확인 경고가 있는 후보 (카드에 '영업시간 미확인' 표시) */
+export function hoursUnknownCandidates(plan: AiPlanResponse): Set<number> {
+  const ids = new Set<number>();
+  plan.warnings.forEach((warning) => {
+    if (warning.type === 'OPENING_HOURS_UNKNOWN' && warning.candidateId !== null) ids.add(warning.candidateId);
+  });
+  return ids;
+}
+
+/**
+ * [일정에 적용하기]를 누를 수 있는지 (AIT-05-01 결과 상태별 버튼).
+ * 추천 완료: 활성 / 확인 필요: 체크하면 활성 / 검토 필요: 비활성. 다른 참여자가 일정을 바꿨으면 비활성
+ */
+export function canApplyPlan(plan: AiPlanResponse, confirmed: boolean, changedByOthers: boolean): boolean {
+  if (changedByOthers || plan.status === 'NEEDS_REVIEW' || reviewReasons(plan).length > 0) return false;
+  return plan.status === 'DONE' && plan.warnings.length === 0 ? true : confirmed;
+}
+
+/** 확인 체크가 필요한 추천안인지 (확인 필요, 또는 완료여도 영업시간 경고가 있으면) */
+export function needsConfirm(plan: AiPlanResponse): boolean {
+  return plan.status === 'NEEDS_CONFIRM' || hoursUnknownCount(plan) > 0;
+}
+
+/** 위쪽 '사용한 조건 요약' 한 줄. 형식은 정의서에 없어 확정 필요. 예: "대중교통+도보 · 보통 · 오전 09:00~오후 10:00 · 숙소 OO호텔" */
+export function conditionSummary(condition: AiCondition): string {
+  const mode = TRAVEL_MODE_TEXT.options.find((option) => option.mode === condition.travelMode)?.label ?? '';
+  const density = AI_DENSITY_OPTIONS.find((option) => option.value === condition.density)?.label ?? '';
+  const parts = [mode, density, `${formatTime(condition.activityStart)}~${formatTime(condition.activityEnd)}`];
+  if (condition.lodgingPlace) parts.push(`숙소 ${condition.lodgingPlace.placeName}`);
+  return parts.filter(Boolean).join(' · ');
+}
+
+// ===== 적용 실패 안내 (AIT-06-01 '실패: 미리보기 위쪽에 안내, 기존 일정은 그대로') =====
+
+/**
+ * 적용 실패를 미리보기 위쪽 안내로.
+ * action: 'recommend' = [다시 추천](조건 창) / 'retry' = [다시 시도](같은 요청 식별값) / null = 버튼 없음
+ * blocked: 이 추천안으로는 다시 적용할 수 없음([일정에 적용하기] 비활성)
+ */
+export interface AiApplyFailure {
+  message: string;
+  action: 'recommend' | 'retry' | null;
+  blocked: boolean;
+}
+
+export function applyFailure(error: unknown): AiApplyFailure {
+  if (!(error instanceof ApiError) || error.status === 0 || error.code === null) {
+    return { message: AI_TEXT.applyFailed, action: 'retry', blocked: false };
+  }
+  switch (error.code) {
+    case 'AI_PLAN_OUTDATED':
+      return { message: error.message, action: 'recommend', blocked: true };
+    case 'AI_REQUIRED_MISSING':
+      // 서버 문구의 n은 문제 항목(fieldErrors) 수로 바꾼다
+      return { message: reviewRequiredText(Math.max(error.fieldErrors.length, 1)), action: 'recommend', blocked: true };
+    case 'AI_APPLY_FAILED':
+    case 'INTERNAL_SERVER_ERROR':
+      return { message: AI_TEXT.applyFailed, action: 'retry', blocked: false };
+    default:
+      // 이미 적용함·권한 바뀜·이동시간 미확인·고정 충돌·여행에 들어갈 수 없음: 서버 문구 그대로
+      return { message: error.message || AI_TEXT.applyFailed, action: null, blocked: true };
+  }
+}
+
+// ===== 미리보기·비교 카드 한 줄 =====
+
+/** 시간표 카드 한 장 (미리보기 추천 일정·비교의 원래 일정이 같은 모양으로 쓴다) */
+export interface AiVisitRow {
+  key: string;
+  order: number; // 그날 순서 번호 = 지도 핀 번호
+  startTime: string;
+  stayMinutes: number;
+  placeName: string | null; // 구글 장소 이름을 받는 중이거나 받지 못했으면 null
+  placeFailed: boolean;
+  category: PlaceCategory | null;
+  pinned: boolean; // '고정' 표시
+  hoursUnknown: boolean; // '영업시간 미확인' 표시
+  travelText: string | null; // 앞 장소에서 오는 이동 (없으면 null)
+  travelUnknown: boolean; // 이동시간 미확인(추정)
+}
+
+/** 구글 장소처럼 이름이 없는 장소: 받아 온 이름·카테고리 */
+export function loadedPlace(
+  place: { candidateId: number; placeName: string | null; category: PlaceCategory | null },
+  names: Map<number, PlaceNameLoad>,
+): { placeName: string | null; placeFailed: boolean; category: PlaceCategory | null } {
+  if (place.placeName) return { placeName: place.placeName, placeFailed: false, category: place.category };
+  const load = names.get(place.candidateId);
+  if (load?.status === 'loaded') return { placeName: load.placeName, placeFailed: false, category: load.category };
+  return { placeName: null, placeFailed: load?.status === 'failed', category: place.category };
+}
+
+/**
+ * 추천 일정 하루 -> 카드 목록. 이동은 "이동 12분", 추정값이면 "이동시간 미확인 · 추정 15분"
+ * (이동수단 이름 없이 '이동'으로 쓴 것과 '추정' 위치는 확정 필요)
+ */
+export function planRows(day: AiPlanDay, names: Map<number, PlaceNameLoad>, hoursUnknown: Set<number>): AiVisitRow[] {
+  return day.visits.map((visit, index) => {
+    let travelText: string | null = null;
+    if (visit.travelMinutes !== null) {
+      travelText = visit.travelConfirmed
+        ? `이동 ${visit.travelMinutes}분`
+        : `${AI_TEXT.travelUnknown} · ${AI_TEXT.estimated} ${visit.travelMinutes}분`;
+    }
+    return {
+      key: `${day.dayNo}-${index}`,
+      order: index + 1,
+      startTime: visit.startTime,
+      stayMinutes: visit.stayMinutes,
+      ...loadedPlace(visit.place, names),
+      pinned: visit.pinType !== 'NONE',
+      hoursUnknown: hoursUnknown.has(visit.place.candidateId),
+      travelText,
+      travelUnknown: visit.travelMinutes !== null && !visit.travelConfirmed,
+    };
+  });
+}
+
+/** 지금 일정 하루 -> 카드 목록 (비교의 원래 일정). 이동은 구간 한 줄 그대로(RTE-02-02) */
+export function timetableRows(day: TimetableDay, names: Map<number, PlaceNameLoad>): AiVisitRow[] {
+  return day.visits.map((visit, index) => {
+    const segment = index > 0 ? (day.segments[index - 1] ?? null) : null;
+    return {
+      key: String(visit.visitId),
+      order: index + 1,
+      startTime: visit.startTime,
+      stayMinutes: visit.stayMinutes,
+      ...loadedPlace({ candidateId: visit.candidateId, placeName: visit.place.placeName, category: visit.place.category }, names),
+      pinned: visit.pinType !== 'NONE',
+      hoursUnknown: false,
+      travelText: segment ? segmentLineText(segment) : null,
+      travelUnknown: segment !== null && segment.status !== 'CONFIRMED',
+    };
+  });
 }
