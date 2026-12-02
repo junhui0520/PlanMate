@@ -55,3 +55,16 @@
   color: var(--color-text-sub);
   font-size: var(--font-size-xs);
 }
+
+/* RTE-03-01 일차 교통비 요약 (FareInfo, 시간표 목록 맨 아래) */
+.fare-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fare-info__line {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
