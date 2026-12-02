@@ -3,6 +3,7 @@ package com.planmate.community.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +37,7 @@ import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.AdminAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.community.dto.AdminCommentDeletedResponse;
+import com.planmate.community.dto.CommentNotice;
 import com.planmate.community.dto.CommentRequest;
 import com.planmate.community.dto.CommentResponse;
 import com.planmate.community.entity.PostComment;
@@ -434,5 +437,99 @@ class PostCommentServiceTest {
         when(nicknames.nameOf(ME)).thenReturn("나그네");
 
         assertEquals("나그네", service.write(POST, new CommentRequest("안녕하세요")).authorNickname());
+    }
+
+    // ---- PUB-08-05 알림함용 댓글 정보 (A가 부름) ----
+
+    private PostComment commentWith(long commentId, Long postId, Long authorId, String content) {
+        PostComment c = PostComment.write(postId, authorId, content);
+        ReflectionTestUtils.setField(c, "commentId", commentId);
+        return c;
+    }
+
+    @Test
+    void 알림_정보는_게시물_ID_공개용_제목_앞_30자() {
+        ReflectionTestUtils.setField(post, "postTitle", "도쿄 1박 2일 코스");
+        String longText = "가".repeat(29) + "😀" + "넘치는 글자"; // 30자째가 이모지
+        when(comments.findAllById(List.of(1L, 2L))).thenReturn(List.of(
+                commentWith(1L, POST, OTHER, "짧은 댓글"), commentWith(2L, POST, OTHER, longText)));
+        when(posts.findAllById(List.of(POST))).thenReturn(List.of(post));
+
+        Map<Long, CommentNotice> r = service.findCommentNotices(List.of(1L, 2L));
+
+        assertEquals(new CommentNotice(POST, "도쿄 1박 2일 코스", "짧은 댓글", false), r.get(1L));
+        assertEquals("가".repeat(29) + "😀", r.get(2L).preview()); // 이모지를 1글자로 세고 반쪽으로 자르지 않음
+        assertTrue(r.get(2L).truncated());
+        verify(comments, times(1)).findAllById(any()); // 댓글마다 따로 읽지 않음
+        verify(posts, times(1)).findAllById(any());
+        verify(query, times(1)).isVisible(post); // 같은 게시물은 한 번만 판단
+    }
+
+    @Test
+    void 지워진_댓글은_결과에_없다() {
+        when(comments.findAllById(List.of(1L, 99L))).thenReturn(List.of(commentWith(1L, POST, OTHER, "남은 댓글")));
+        when(posts.findAllById(List.of(POST))).thenReturn(List.of(post));
+
+        Map<Long, CommentNotice> r = service.findCommentNotices(List.of(1L, 99L));
+
+        assertTrue(r.containsKey(1L));
+        assertFalse(r.containsKey(99L)); // A가 "삭제된 글이에요"
+    }
+
+    @Test
+    void 볼_수_없는_게시물이면_제목과_미리보기가_null() {
+        when(query.isVisible(post)).thenReturn(false); // 비공개·관리자 비공개·원래 여행 휴지통
+        when(comments.findAllById(List.of(1L))).thenReturn(List.of(commentWith(1L, POST, OTHER, "댓글")));
+        when(posts.findAllById(List.of(POST))).thenReturn(List.of(post));
+
+        CommentNotice n = service.findCommentNotices(List.of(1L)).get(1L);
+
+        assertEquals(POST, n.postId());
+        assertNull(n.publicTitle());
+        assertNull(n.preview());
+        assertFalse(n.truncated());
+    }
+
+    @Test
+    void 탈퇴_처리_중_회원_댓글은_미리보기만_null() {
+        when(nicknames.withdrawnIdsForQuery()).thenReturn(Set.of(OTHER));
+        ReflectionTestUtils.setField(post, "postTitle", "제목");
+        when(comments.findAllById(List.of(1L))).thenReturn(List.of(commentWith(1L, POST, OTHER, "숨길 댓글")));
+        when(posts.findAllById(List.of(POST))).thenReturn(List.of(post));
+
+        CommentNotice n = service.findCommentNotices(List.of(1L)).get(1L);
+
+        assertEquals("제목", n.publicTitle());
+        assertNull(n.preview());
+    }
+
+    @Test
+    void 빈_목록이면_DB를_부르지_않는다() {
+        assertTrue(service.findCommentNotices(List.of()).isEmpty());
+        assertTrue(service.findCommentNotices(null).isEmpty());
+        verify(comments, never()).findAllById(any());
+    }
+
+    @Test
+    void 미리보기_30자_경계() {
+        assertEquals("가".repeat(30), PostCommentService.preview("가".repeat(30)));
+        assertEquals("가".repeat(30), PostCommentService.preview("가".repeat(31)));
+    }
+
+    @Test
+    void 관리자가_신고_처리로_지운_댓글은_결과에_없다_숨김_상태는_없음() {
+        // PUB-09-02: 신고된 댓글은 숨기지 않고 관리자가 바로 행을 지운다 → 알림함에는 키가 없음(A가 "삭제된 글이에요")
+        PostComment reported = commentWith(2L, POST, OTHER, "신고된 댓글");
+        when(comments.findById(2L)).thenReturn(Optional.of(reported));
+        service.deleteByAdmin(2L);
+        verify(comments).delete(reported);
+
+        when(comments.findAllById(List.of(1L, 2L))).thenReturn(List.of(commentWith(1L, POST, OTHER, "남은 댓글")));
+        when(posts.findAllById(List.of(POST))).thenReturn(List.of(post));
+
+        Map<Long, CommentNotice> r = service.findCommentNotices(List.of(1L, 2L));
+
+        assertFalse(r.containsKey(2L));
+        assertEquals("남은 댓글", r.get(1L).preview());
     }
 }

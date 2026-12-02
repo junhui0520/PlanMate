@@ -2,7 +2,10 @@ package com.planmate.community.service;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.Map;
@@ -18,6 +21,7 @@ import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.AdminAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.community.dto.AdminCommentDeletedResponse;
+import com.planmate.community.dto.CommentNotice;
 import com.planmate.community.dto.CommentRequest;
 import com.planmate.community.dto.CommentResponse;
 import com.planmate.community.entity.PostComment;
@@ -41,6 +45,7 @@ public class PostCommentService {
     static final int CONTENT_MAX = 500; // PUB-08-01 1~500자
     static final int PAGE_SIZE = 20; // PUB-08-02 20개씩
     static final Duration WRITE_INTERVAL = Duration.ofSeconds(10); // PUB-08-01 같은 회원 10초에 1개
+    static final int NOTICE_PREVIEW_MAX = 30; // PUB-08-05 알림 미리보기 앞 30자
 
     private final PostCommentRepository postCommentRepository;
     private final PublicPostRepository publicPostRepository;
@@ -177,6 +182,57 @@ public class PostCommentService {
      */
     private void notifyNewComment(PublicPost post, PostComment comment) {
         notificationService.notifyPostComment(post.getAuthorId(), comment.getAuthorId(), comment.getCommentId());
+    }
+
+    /**
+     * PUB-08-05 알림함용(A가 부름): 댓글 ID들 → 그 댓글의 게시물 ID·공개용 제목·앞 30자 미리보기.
+     * - 지워진 댓글(없는 ID)은 결과에 넣지 않는다 → A가 "삭제된 글이에요"를 보여 준다.
+     * - 게시물이 지금 볼 수 없으면(비공개·관리자 비공개·원래 여행 휴지통) 제목·미리보기 모두 null.
+     * - 탈퇴 처리 중(2주 보관) 회원의 댓글은 다른 사람에게 보이지 않으므로(ACC-06-03) 미리보기만 null.
+     * - 미리보기는 원문 앞 30자(이모지 1글자), 넘으면 truncated = true.
+     * 권한 검사 없음(A가 따로 함). 댓글·게시물은 한 번에 읽고, 휴지통 여부는 공개 중인 게시물마다 한 번만 묻는다.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, CommentNotice> findCommentNotices(Collection<Long> commentIds) {
+        if (commentIds == null || commentIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = commentIds.stream().filter(Objects::nonNull).distinct().toList();
+        List<PostComment> comments = ids.isEmpty() ? List.of() : postCommentRepository.findAllById(ids);
+        if (comments.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, PublicPost> posts = new HashMap<>();
+        publicPostRepository.findAllById(comments.stream().map(PostComment::getPostId).distinct().toList())
+                .forEach(post -> posts.put(post.getPostId(), post));
+        Map<Long, Boolean> visible = new HashMap<>(); // 게시물마다 한 번만 판단
+        Set<Long> hidden = communityNicknames.withdrawnIdsForQuery(); // 탈퇴 처리 중 회원 (없으면 -1 하나)
+
+        Map<Long, CommentNotice> result = new HashMap<>();
+        for (PostComment comment : comments) {
+            PublicPost post = posts.get(comment.getPostId());
+            boolean shown = post != null
+                    && visible.computeIfAbsent(post.getPostId(), id -> publicPostQueryService.isVisible(post));
+            if (!shown) {
+                result.put(comment.getCommentId(), new CommentNotice(comment.getPostId(), null, null, false));
+                continue;
+            }
+            boolean authorHidden = comment.getAuthorId() != null && hidden.contains(comment.getAuthorId());
+            String preview = authorHidden ? null : preview(comment.getContent());
+            boolean truncated = preview != null && preview.length() < comment.getContent().length();
+            result.put(comment.getCommentId(), new CommentNotice(post.getPostId(), post.getPostTitle(), preview, truncated));
+        }
+        return Map.copyOf(result);
+    }
+
+    // PUB-08-05 댓글 원문 앞 30자 (이모지 1글자, 줄바꿈 포함 원문 그대로)
+    static String preview(String content) {
+        if (content == null) {
+            return null;
+        }
+        int count = content.codePointCount(0, content.length());
+        return count <= NOTICE_PREVIEW_MAX ? content
+                : content.substring(0, content.offsetByCodePoints(0, NOTICE_PREVIEW_MAX));
     }
 
     private PostComment findComment(Long commentId) {
