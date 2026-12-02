@@ -1,17 +1,18 @@
 package com.planmate.trip.service;
 
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
-import com.planmate.trip.dto.TrashListResponse;
-import com.planmate.trip.entity.City;
-import com.planmate.trip.entity.Trip;
-import com.planmate.trip.entity.PurgeLog;
-import com.planmate.trip.repository.PurgeLogRepository;
-import com.planmate.trip.repository.TripRepository;
+import com.planmate.notification.service.NotificationService;
 import com.planmate.participant.entity.TripMember.Role;
 import com.planmate.participant.service.ParticipantService;
-import com.planmate.collab.service.SyncService;
+import com.planmate.trip.dto.TrashListResponse;
+import com.planmate.trip.entity.City;
+import com.planmate.trip.entity.PurgeLog;
+import com.planmate.trip.entity.Trip;
+import com.planmate.trip.repository.PurgeLogRepository;
+import com.planmate.trip.repository.TripRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -69,6 +70,8 @@ class TrashServiceTest {
 
     @Mock
     private SyncService syncService;
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private TrashService trashService;
@@ -91,6 +94,8 @@ class TrashServiceTest {
         assertThat(trip.getUpdatedBy()).isEqualTo(OWNER_ID);
         // 열어 둔 참여자 화면에 접근 종료를 보낸다 (지운 소유자 화면은 빼고)
         then(syncService).should().endTripAccess(TRIP_ID, OWNER_ID);
+        // 소유자를 뺀 참여자에게 삭제 알림 (SUP-03-02, 받는 사람은 A가 정함)
+        then(notificationService).should().notifyTripDeleted(TRIP_ID, OWNER_ID);
     }
 
     @Test
@@ -261,6 +266,18 @@ class TrashServiceTest {
         assertThat(failed.getFailReason()).isEqualTo("DataIntegrityViolationException"); // 오류 종류만, 여행 데이터 없음
         assertThat(failed.getRetryCount()).isEqualTo(2);
         assertThat(captor.getAllValues().get(1).getResult()).isEqualTo(PurgeLog.Result.SUCCESS);
+    }
+
+    @Test
+    void 영구_삭제할_때_여행을_지우기_전에_그_여행_알림을_먼저_지운다() {
+        given(tripRepository.deleteByTripIdAndStatus(TRIP_ID, Trip.Status.TRASHED)).willReturn(1);
+
+        assertThat(trashService.purgeOne(TRIP_ID)).isTrue();
+
+        // 여행 행을 지우면 DB가 알림의 TRIP_ID를 비워서 그 뒤엔 찾을 수 없다
+        InOrder order = inOrder(notificationService, tripRepository);
+        order.verify(notificationService).deleteByTripId(TRIP_ID);
+        order.verify(tripRepository).deleteByTripIdAndStatus(TRIP_ID, Trip.Status.TRASHED);
     }
 
     @Test

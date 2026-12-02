@@ -38,7 +38,7 @@ import type { PlaceNameLoad, ScheduleChange, TimetableResponse, VisitItem } from
 import { DayTabs } from '../components/DayTabs';
 import { Timetable } from '../components/Timetable';
 import { VisitEditModal } from '../components/VisitEditModal';
-import { useReloadOnPeriodChange, useSchedule, useScheduleSave } from '../hooks/useSchedule';
+import { useChangedMarks, useReloadOnPeriodChange, useSchedule, useScheduleSave } from '../hooks/useSchedule';
 import './TripDetailPage.css';
 
 /** 하위 탭 화면이 받는 값: useOutletContext<TripDetailOutletContext>() */
@@ -382,6 +382,7 @@ function ScheduleTab({
     handledAiApplied.current = aiAppliedTimetable;
     onSaved(aiAppliedTimetable); // 일정 저장 성공과 같게 (해외면 보고 있는 일차 이동시간을 다시 받음)
   }, [aiAppliedTimetable, onSaved]);
+  const changedMarks = useChangedMarks(tripId); // 바뀐 항목 점 (COL-06-01)
   const [editing, setEditing] = useState<VisitItem | null>(null); // [수정] 창 대상 (SCH-04-01)
 
   // RTE-01-01 내가 방금 바꾼 이동수단: 여행 정보를 다시 받을 때까지 이 값으로 보여 준다
@@ -588,6 +589,7 @@ function ScheduleTab({
               placeNames={placeNames}
               canEdit={canEdit}
               highlightedId={highlightedId}
+              changedVisitIds={changedMarks.visitIds}
               onSelect={openDetail}
               onDelete={deleteVisit}
               onEdit={setEditing}

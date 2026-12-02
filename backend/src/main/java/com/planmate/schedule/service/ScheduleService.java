@@ -5,11 +5,14 @@ import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.member.service.MemberService;
+import com.planmate.notification.entity.Notification;
+import com.planmate.notification.service.NotificationService;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.route.dto.RouteSegmentResponse;
 import com.planmate.route.service.RouteService;
 import com.planmate.route.service.RouteService.SegmentPlace;
 import com.planmate.route.service.RouteService.SegmentRequest;
+import com.planmate.schedule.dto.ChangedMarksResponse;
 import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.entity.TripCandidate;
 import com.planmate.schedule.entity.Visit;
@@ -59,8 +62,29 @@ public class ScheduleService {
     private final TripRepository tripRepository;
     private final CityRepository cityRepository;
     private final TripAccessChecker tripAccessChecker;
+    private final NotificationService notificationService; // 바뀐 항목 점 (A, COL-06-01)
     private final RouteService routeService;
     private final MemberService memberService; // 메모 수정자 닉네임 (A, ACC-05-01)
+
+    /**
+     * COL-06-01 바뀐 항목 점: 내가 아직 읽지 않은 일정 변경 알림의 대상 (여행 참여자 모두).
+     * 다른 참여자가 일정·메모를 바꾸면 그 방문, 후보를 추가하거나 필수 방문을 바꾸면 그 후보 (A NotificationService가 30일 보관)
+     */
+    public ChangedMarksResponse getChangedMarks(Long tripId, Long memberId) {
+        tripAccessChecker.requireParticipant(tripId, memberId);
+        List<Long> visitIds = new ArrayList<>();
+        List<Long> candidateIds = new ArrayList<>();
+        List<NotificationService.UnreadTarget> unread = notificationService.findUnreadScheduleChanges(memberId, tripId);
+        for (NotificationService.UnreadTarget target : unread) {
+            if (target.targetType() == Notification.TargetType.VISIT) {
+                visitIds.add(target.targetId());
+            } else if (target.targetType() == Notification.TargetType.CANDIDATE) {
+                candidateIds.add(target.targetId());
+            }
+        }
+        return new ChangedMarksResponse(visitIds.stream().distinct().toList(),
+                candidateIds.stream().distinct().toList());
+    }
 
     /**
      * SCH-01-01 시간표 + 구간 이동시간 (여행 참여자 모두, 조회 참여자 포함).

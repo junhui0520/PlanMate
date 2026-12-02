@@ -38,6 +38,7 @@
 
 /* ===== 방문 일정 카드 (VisitItem) ===== */
 .visit-item {
+  position: relative; /* 바뀐 항목 점 자리 */
   display: flex;
   flex-wrap: wrap; /* 메모 영역은 카드 아래 한 줄 전체 */
   align-items: flex-start;
@@ -428,4 +429,15 @@ button.visit-item__pin {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   background: var(--color-bg-sub);
+}
+
+/* COL-06-01 바뀐 항목 점: 카드 오른쪽 위 모서리에 걸치게 (B 화면 기준값), 파란 점(와이어프레임) */
+.visit-item > .changed-dot {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #2f6fed; /* 파란 점. 공통 색 이름(variables.css)이 없어 임시값, 디자인 확정 때 맞춤 */
 }

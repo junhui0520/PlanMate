@@ -281,3 +281,14 @@ span.candidate-item__star {
   color: var(--color-text-sub);
   font-size: var(--font-size-sm);
 }
+
+/* COL-06-01 바뀐 항목 점: 카드 오른쪽 위 모서리에 걸치게 (B 화면 기준값), 파란 점(와이어프레임) */
+.candidate-item > .changed-dot {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #2f6fed; /* 파란 점. 공통 색 이름(variables.css)이 없어 임시값, 디자인 확정 때 맞춤 */
+}

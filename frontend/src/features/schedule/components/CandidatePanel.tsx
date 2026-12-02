@@ -51,7 +51,7 @@ import {
   setCandidateRequired,
 } from '../api/scheduleApi';
 import type { CandidateResponse, TimetableDay } from '../api/scheduleApi';
-import { useReloadOnPeriodChange, useScheduleSave } from '../hooks/useSchedule';
+import { useChangedMarks, useReloadOnPeriodChange, useScheduleSave } from '../hooks/useSchedule';
 import type { TripDetailOutletContext } from '../pages/TripDetailPage';
 import { CandidateItem } from './CandidateItem';
 import type { PlaceLoad } from './CandidateItem';
@@ -138,6 +138,7 @@ export function CandidatePanel() {
     handledAiCount.current = aiAppliedCount;
     reload();
   }, [aiAppliedCount, reload]);
+  const changedMarks = useChangedMarks(tripId); // 바뀐 항목 점 (COL-06-01)
 
   const items = useMemo(() => (state.status === 'done' ? state.items : []), [state]);
 
@@ -552,6 +553,7 @@ export function CandidatePanel() {
                     placeLoad={placeLoads.get(candidate.candidateId)}
                     canEdit={canEdit}
                     highlighted={highlightedId === candidate.candidateId}
+                    changed={changedMarks.candidateIds.has(candidate.candidateId)}
                     onSelect={() => openDetail(candidate.candidateId)}
                     onVisible={() => requestPlaces([candidate.candidateId])}
                     onRetry={() => requestPlaces([candidate.candidateId])}

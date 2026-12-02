@@ -9,15 +9,17 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.response.ApiResponse.FieldErrorData;
 import com.planmate.common.security.TripAccessChecker;
-import com.planmate.place.dto.PlaceResponse;
+import com.planmate.notification.entity.Notification;
+import com.planmate.notification.service.NotificationService;
 import com.planmate.place.dto.PlaceResponse.Category;
+import com.planmate.place.dto.PlaceResponse;
 import com.planmate.place.service.PlaceDetailService;
 import com.planmate.schedule.dto.ScheduleSaveRequest.Change.Type;
-import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.dto.ScheduleSaveRequest;
+import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.entity.TripCandidate;
-import com.planmate.schedule.entity.Visit;
 import com.planmate.schedule.entity.Visit.PinType;
+import com.planmate.schedule.entity.Visit;
 import com.planmate.schedule.entity.VisitMemo;
 import com.planmate.schedule.repository.TripCandidateRepository;
 import com.planmate.schedule.repository.VisitMemoRepository;
@@ -90,6 +92,8 @@ class ScheduleSaveServiceTest {
     private PlaceDetailService placeDetailService;
     @Mock
     private SyncService syncService;
+    @Mock
+    private NotificationService notificationService;
     @Mock
     private ScheduleService scheduleService;
     @Mock
@@ -474,6 +478,27 @@ class ScheduleSaveServiceTest {
                     assertThat(be.getFieldErrors()).containsExactlyElementsOf(expected);
                 });
         then(visitRepository).should(never()).saveAll(anyList());
+    }
+
+    // ===== COL-06-01 바뀐 항목 점 =====
+
+    @Test
+    void 추가_메모_삭제한_방문을_모두_일정_변경_알림으로_남긴다() {
+        givenVisits(visit(11L, 302L, 1, "10:00", 60), visit(12L, 302L, 1, "12:00", 60));
+
+        save(add(303L, 2), memo(12L, "표 미리 사기"),
+                new ScheduleSaveRequest.Change(Type.DELETE, 11L, null, null, null, null, null, null, null));
+
+        // 새 방문 901 + 메모를 고친 12 + 지운 11 (지운 방문은 점 없이 알림함에만). 바꾼 사람(나)은 A가 받는 사람에서 뺀다
+        then(notificationService).should().notifyScheduleChanged(TRIP_ID, MEMBER_ID, Notification.TargetType.VISIT,
+                List.of(901L, 12L, 11L));
+    }
+
+    @Test
+    void 저장하지_못하면_일정_변경_알림도_남기지_않는다() {
+        assertThatThrownBy(() -> save(add(999L, 1))).isInstanceOf(BusinessException.class); // 없는 후보
+
+        then(notificationService).shouldHaveNoInteractions();
     }
 
     private static ScheduleSaveRequest.Change add(Long candidateId, int dayNo) {

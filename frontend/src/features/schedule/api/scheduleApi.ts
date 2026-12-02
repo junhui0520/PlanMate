@@ -176,6 +176,18 @@ export function newRequestKey(): string {
   return crypto.randomUUID();
 }
 
+/** COL-06-01 바뀐 항목 점: 내가 아직 읽지 않은 일정 변경 알림의 방문·후보 ID */
+export interface ChangedMarksResponse {
+  visitIds: number[];
+  candidateIds: number[];
+}
+
+/** COL-06-01 바뀐 항목 점 (참여자 모두). 가짜 데이터에는 알림이 없어 빈 목록 */
+export function getChangedMarks(tripId: number): Promise<ChangedMarksResponse> {
+  if (USE_MOCK) return Promise.resolve({ visitIds: [], candidateIds: [] });
+  return api.get<ChangedMarksResponse>(`/api/trips/${tripId}/schedule/changes`);
+}
+
 /**
  * SCH-01-01 여행 전체 시간표 (참여자 모두).
  * viewDayNo = 보고 있는 일차. 해외 여행만 넘긴다: 그 일차 구간만 서버가 구글 이동시간을 그때 받아 넣는다(저장 안 됨)

@@ -4,11 +4,14 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.member.service.MemberService;
+import com.planmate.notification.entity.Notification;
+import com.planmate.notification.service.NotificationService;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.route.dto.RouteSegmentResponse;
 import com.planmate.route.entity.RouteSegment;
-import com.planmate.route.service.RouteService;
 import com.planmate.route.service.RouteService.SegmentRequest;
+import com.planmate.route.service.RouteService;
+import com.planmate.schedule.dto.ChangedMarksResponse;
 import com.planmate.schedule.dto.TimetableResponse;
 import com.planmate.schedule.entity.TripCandidate;
 import com.planmate.schedule.entity.Visit;
@@ -79,6 +82,8 @@ class ScheduleServiceTest {
     private RouteService routeService;
     @Mock
     private MemberService memberService;
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private ScheduleService scheduleService;
@@ -296,6 +301,20 @@ class ScheduleServiceTest {
 
         assertThat(res.days().get(0).visits()).extracting(v -> v.memo().updatedByNickname())
                 .containsExactly("지은", null); // null -> 화면 "탈퇴한 회원"
+    }
+
+    @Test
+    void 안_읽은_일정_변경_알림을_방문과_후보로_나눠_점_찍을_ID를_준다() {
+        given(notificationService.findUnreadScheduleChanges(MEMBER_ID, TRIP_ID)).willReturn(List.of(
+                new NotificationService.UnreadTarget(Notification.TargetType.VISIT, 502L),
+                new NotificationService.UnreadTarget(Notification.TargetType.CANDIDATE, 301L),
+                new NotificationService.UnreadTarget(Notification.TargetType.VISIT, 502L))); // 같은 방문 알림 2개
+
+        ChangedMarksResponse res = scheduleService.getChangedMarks(TRIP_ID, MEMBER_ID);
+
+        assertThat(res.visitIds()).containsExactly(502L);
+        assertThat(res.candidateIds()).containsExactly(301L);
+        then(tripAccessChecker).should().requireParticipant(TRIP_ID, MEMBER_ID);
     }
 
     // ===== 도우미 =====
