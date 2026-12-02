@@ -112,6 +112,10 @@ public enum ErrorCode {
     PLACE_SEARCH_UNSUPPORTED_CITY(HttpStatus.BAD_REQUEST, "이 도시는 장소 검색을 지원하지 않아요."),
     ROUTE_LINK_FAILED(HttpStatus.BAD_GATEWAY, "지도 서비스를 열지 못했어요. 잠시 후 다시 시도해 주세요."),
     PERSONAL_TRANSFER_SAVE_FAILED(HttpStatus.CONFLICT, "저장하지 못했어요. 다시 시도해 주세요."),
+    // AIT-02-01 공동 후보로 일정 짜기: 공동 후보가 하나도 없음 (기능정의서 문구 그대로)
+    AI_NO_CANDIDATES(HttpStatus.CONFLICT, "추천할 후보 장소를 먼저 추가해 주세요."),
+    // AIT-01-02 추천 데이터 구성 실패: 여행·후보·일정을 읽거나 계산 재료를 만들지 못함 (기능정의서 문구 그대로)
+    AI_PREPARE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "추천 준비 중 문제가 생겼어요. 다시 시도해 주세요."),
 
     // ===== D 파트 (community·budget) =====
     // BUD-01-02 경비 항목 추가 (기능정의서 '예외·오류 안내 문구' 그대로)
