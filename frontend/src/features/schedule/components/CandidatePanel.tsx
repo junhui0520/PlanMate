@@ -62,7 +62,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 type ListState = { status: 'loading' } | { status: 'error' } | { status: 'done'; items: CandidateResponse[] };
 
 export function CandidatePanel() {
-  const { trip, refreshTrip } = useOutletContext<TripDetailOutletContext>();
+  const { trip, refreshTrip, aiAppliedCount } = useOutletContext<TripDetailOutletContext>();
   const tripId = trip.tripId;
   const canEdit = trip.myRole === 'OWNER' || trip.myRole === 'EDITOR';
   const toast = useToast();
@@ -109,6 +109,13 @@ export function CandidatePanel() {
   );
   useTripRejoined(tripId, reload, syncEnabled);
   useReloadOnPeriodChange(trip.startDate, trip.endDate, reload); // 기간을 바꾸면 카드가 바로 '일정 없음'으로
+  // AI 추천을 적용하면 배치 상태가 바뀐다(내 저장은 나한테 전파가 안 옴). 처음 그릴 때는 건너뜀
+  const handledAiCount = useRef(aiAppliedCount);
+  useEffect(() => {
+    if (handledAiCount.current === aiAppliedCount) return;
+    handledAiCount.current = aiAppliedCount;
+    reload();
+  }, [aiAppliedCount, reload]);
 
   const items = useMemo(() => (state.status === 'done' ? state.items : []), [state]);
 
