@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,6 +29,7 @@ import com.planmate.budget.dto.BudgetItemRequest;
 import com.planmate.budget.dto.BudgetItemResponse;
 import com.planmate.budget.dto.BudgetListResponse;
 import com.planmate.budget.dto.ExchangeRateResponse;
+import com.planmate.budget.dto.RouteFareItemRequest;
 import com.planmate.budget.entity.BudgetItem;
 import com.planmate.budget.entity.BudgetItem.AmountSource;
 import com.planmate.budget.entity.BudgetItem.CalcType;
@@ -43,6 +45,7 @@ import com.planmate.common.security.TripAccessChecker;
 import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
 import com.planmate.participant.service.ParticipantService;
+import com.planmate.route.entity.RouteSegment;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.service.TripService;
 
@@ -745,5 +748,112 @@ class BudgetServiceTest {
 		vietnamTrip();
 
 		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("마사지", "500", "THB")));
+	}
+
+	// ---- BUD-02-02 교통비 반영 받기 (C의 FareService가 부름) ----
+
+	private static RouteFareItemRequest fare(String amount, String currency, CalcType calcType, RouteSegment.FareBasis basis) {
+		return new RouteFareItemRequest(TRIP, ME, "1일차 교통비", amount == null ? null : new BigDecimal(amount), currency,
+				calcType, RouteSegment.Source.KAKAO, LocalDateTime.of(LocalDate.now().getYear(), 10, 28, 9, 0), basis);
+	}
+
+	@Test
+	void 교통비는_공통_교통_경비로_만들고_계산_설명에_출처_시각_기준을_남긴다() {
+		Long id = service.createRouteFareItem(fare("1500", "JPY", CalcType.PER_PERSON, RouteSegment.FareBasis.PER_PERSON));
+
+		assertEquals(14L, id);
+		ArgumentCaptor<BudgetItem> saved = ArgumentCaptor.forClass(BudgetItem.class);
+		verify(repository).save(saved.capture());
+		BudgetItem item = saved.getValue();
+		assertEquals(Scope.COMMON, item.getScope());
+		assertEquals(Category.TRANSPORT, item.getCategory());
+		assertEquals(AmountSource.ROUTE_FARE, item.getAmountSource());
+		assertEquals(CalcType.PER_PERSON, item.getCalcType()); // 대중교통 = 1인당
+		assertEquals(new BigDecimal("1500"), item.getAmount());
+		assertEquals(ME, item.getCreatedBy());
+		assertEquals("출처: 카카오맵 · 10.28 기준 · 성인 1인 교통카드 기준", item.getCalcNote());
+		assertNull(item.getEstimateBasis());
+		verify(syncService).publishTripChange(TRIP, ChangeType.BUDGET_ITEM, List.of(14L), ME); // 경비 화면 실시간 반영
+	}
+
+	@Test
+	void 통행료는_전체_금액과_차량_기준() {
+		service.createRouteFareItem(fare("3000", "JPY", CalcType.TOTAL, RouteSegment.FareBasis.PER_VEHICLE));
+
+		ArgumentCaptor<BudgetItem> saved = ArgumentCaptor.forClass(BudgetItem.class);
+		verify(repository).save(saved.capture());
+		assertEquals(CalcType.TOTAL, saved.getValue().getCalcType());
+		assertEquals("출처: 카카오맵 · 10.28 기준 · 차량 1대 기준", saved.getValue().getCalcNote());
+	}
+
+	@Test
+	void 계산_설명_글자_출처별_작년_시각_없음() {
+		assertEquals("출처: Google · 2020.10.28 기준", BudgetService.routeFareNote(RouteSegment.Source.GOOGLE,
+				LocalDateTime.of(2020, 10, 28, 9, 0), null));
+		assertEquals("출처: 카카오모빌리티 · 차량 1대 기준", BudgetService.routeFareNote(RouteSegment.Source.KAKAO_MOBILITY,
+				null, RouteSegment.FareBasis.PER_VEHICLE));
+	}
+
+	@Test
+	void 교통비_만들기도_경비_규칙_그대로_권한_200개_1억_통화_금액필수() {
+		// 금액 없음(미확인 구간은 반영하지 않음)·통화·계산 방식 없음
+		assertError(ErrorCode.BUDGET_AMOUNT_REQUIRED, () -> service.createRouteFareItem(fare(null, "JPY", CalcType.PER_PERSON, null)));
+		assertError(ErrorCode.INVALID_INPUT, () -> service.createRouteFareItem(fare("1000", "THB", CalcType.PER_PERSON, null)));
+		assertError(ErrorCode.INVALID_INPUT, () -> service.createRouteFareItem(fare("1000", "JPY", null, null)));
+		// 1억(원화 기준): 1엔 = 9.1원이라 2천만 엔은 1억 넘음
+		assertError(ErrorCode.INVALID_INPUT, () -> service.createRouteFareItem(fare("20000000", "JPY", CalcType.TOTAL, null)));
+		// 공통 경비 200개
+		when(repository.countByTripIdAndScope(TRIP, Scope.COMMON)).thenReturn(200L);
+		assertError(ErrorCode.BUDGET_COMMON_LIMIT, () -> service.createRouteFareItem(fare("1000", "JPY", CalcType.PER_PERSON, null)));
+		verify(repository, never()).save(any());
+	}
+
+	@Test
+	void 조회_참여자는_교통비를_반영할_수_없다() {
+		asViewer();
+
+		assertError(ErrorCode.BUDGET_COMMON_EDIT_FORBIDDEN,
+				() -> service.createRouteFareItem(fare("1000", "JPY", CalcType.PER_PERSON, null)));
+		verify(repository, never()).save(any());
+	}
+
+	@Test
+	void 다시_반영하면_새_항목_없이_금액과_계산_설명만_바꾼다() {
+		BudgetItem item = existing(1L, Scope.COMMON, TRIP, OTHER, AmountSource.ROUTE_FARE);
+		item.recordBasis("출처: 카카오맵 · 10.28 기준 · 성인 1인 교통카드 기준", null);
+
+		service.changeRouteFareAmount(TRIP, 1L, ME, new BigDecimal("42000"), RouteSegment.Source.KAKAO,
+				LocalDateTime.of(LocalDate.now().getYear(), 11, 3, 9, 0), RouteSegment.FareBasis.PER_PERSON);
+
+		assertEquals(new BigDecimal("42000"), item.getAmount());
+		assertEquals("출처: 카카오맵 · 11.03 기준 · 성인 1인 교통카드 기준", item.getCalcNote()); // 새 조회 시각으로
+		assertEquals("저녁 식사", item.getName()); // 이름·계산 방식·통화는 그대로
+		assertEquals(CalcType.PER_PERSON, item.getCalcType());
+		assertEquals("KRW", item.getCurrency());
+		verify(repository, never()).save(any());
+		verify(syncService).publishTripChange(TRIP, ChangeType.BUDGET_ITEM, List.of(1L), ME);
+	}
+
+	@Test
+	void 교통비_항목이_아니면_금액_바꾸기를_거절한다() {
+		existing(3L, Scope.COMMON, TRIP, ME, AmountSource.MANUAL);
+
+		assertError(ErrorCode.INVALID_INPUT, () -> service.changeRouteFareAmount(TRIP, 3L, ME, new BigDecimal("1000"), RouteSegment.Source.KAKAO, null, null));
+	}
+
+	@Test
+	void 금액_바꾸기도_1억_금액필수_삭제됨_권한_규칙() {
+		existing(1L, Scope.COMMON, TRIP, ME, AmountSource.ROUTE_FARE); // 원화 항목
+
+		assertError(ErrorCode.INVALID_INPUT, () -> change(1L, "100000001"));
+		assertError(ErrorCode.BUDGET_AMOUNT_REQUIRED, () -> change(1L, null));
+		assertError(ErrorCode.BUDGET_ITEM_NOT_FOUND, () -> change(99L, "1000"));
+		asViewer();
+		assertError(ErrorCode.BUDGET_EDIT_FORBIDDEN, () -> change(1L, "1000"));
+	}
+
+	private void change(Long itemId, String amount) {
+		service.changeRouteFareAmount(TRIP, itemId, ME, amount == null ? null : new BigDecimal(amount),
+				RouteSegment.Source.KAKAO, null, RouteSegment.FareBasis.PER_PERSON);
 	}
 }

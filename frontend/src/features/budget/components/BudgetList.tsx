@@ -162,7 +162,7 @@ function BasisPanel({
       <dl className="budget-basis__rows">
         <dt>금액 입력 방식</dt>
         <dd>{SOURCE_LABEL[item.amountSource]}</dd>
-        {/* TODO(C에 요청): 교통비 항목의 출처·확인 시점("출처: 카카오맵 · 10.28 기준")은 FareService에서 받는다 */}
+        {/* 교통비 항목의 출처·확인 시점("출처: 카카오맵 · 10.28 기준 · …")은 서버가 반영할 때 금액 계산 설명(calcNote)에 넣는다 */}
         {item.calcNote && (
           <>
             <dt>금액 계산 설명</dt>

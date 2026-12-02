@@ -130,6 +130,15 @@ public class BudgetItem {
 		this.estimateBasis = estimateBasis;
 	}
 
+	/**
+	 * BUD-02-02 같은 일차·구간 교통비를 다시 반영: 새 항목 없이 금액과 금액 계산 설명(출처·조회 시각·요금 기준)만 바꾼다
+	 * (C의 FareService가 부름). 분류·이름·계산 방식·통화·메모는 그대로.
+	 */
+	public void changeRouteFareAmount(BigDecimal amount, String calcNote) {
+		this.amount = amount;
+		this.calcNote = calcNote;
+	}
+
 	/** BUD-02-03 펼친 칸에서 메모만 작성·수정·삭제(null이면 삭제). 나중에 저장한 값으로 덮어쓴다 */
 	public void updateMemo(String memo) {
 		this.memo = memo;

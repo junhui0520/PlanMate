@@ -12,12 +12,27 @@ info:
       (참여자 아님·휴지통 여행이면 RESOURCE_NOT_ACCESSIBLE 404).
     - POST·PUT·PATCH·DELETE는 CSRF 헤더가 필요하다(common.yaml, 화면은 shared/api/client.ts가 붙임).
     - 동시 수정은 나중에 저장한 값으로 덮어쓴다(버전 칸 없음).
-    - 교통비 항목의 출처·확인 시점은 C 파트(FareService) 데이터라 아직 응답에 없다. TODO(C와 응답 모양 맞추기)
+    - 교통비 항목(amountSource = ROUTE_FARE)의 출처·조회 시각·요금 기준은 항목을 만들 때 금액 계산 설명(calcNote)에 문장으로 저장된다
+      (예: "출처: 카카오맵 · 10.28 기준 · 성인 1인 교통카드 기준", BUD-02-03 펼친 칸에 그대로 보임). 아래 "C가 부르는 교통비 함수".
     - 경비 목록은 경비 탭이 쓰는 여행 정보를 함께 준다(BudgetListResponse): 여행 통화·인원·일수(B의 TripService.findBasicInfo),
       내 회원 ID·내 역할(A의 TripAccessChecker). 여행 통화는 여행 도시의 나라 코드를 D가 통화로 바꾼다
       (자바 나라별 통화, 은행 표기와 다른 중국은 CNH, 알 수 없으면 KRW).
       참여자 닉네임(participants)은 A의 참여자 목록(ParticipantService.findParticipants, 정상 회원만, 소유자 -> 편집 -> 조회 순)으로 채운다.
       목록에 없는 개인 경비 주인은 탈퇴 처리 중 회원이라 화면이 "탈퇴한 회원"으로 보여 준다.
+
+    ## C가 부르는 교통비 함수 (BUD-02-02 교통비 반영 받기 ← RTE-03-02 교통비 반영 미리보기)
+    HTTP 주소가 아니라 C의 FareService가 서버 안에서 부르는 D 서비스 함수다(이름은 C와 맞추기 전 제안).
+    반영은 RTE-03-02 미리보기에서만. 같은 일차·구간이 이미 반영됐는지와 연결 기록(FARE_EXPENSE_LINK)은 C가 확인·저장하고, D는 경비 항목만 다룬다.
+
+    | 함수 | 하는 일 | 돌려주는 값 | 거절 |
+    |---|---|---|---|
+    | `BudgetService.createRouteFareItem(RouteFareItemRequest)` | 공통 경비 만들기: 분류 TRANSPORT, amountSource ROUTE_FARE, 계산 방식은 받은 값(대중교통 PER_PERSON / 통행료 TOTAL), 만든 사람 = memberId. calcNote = "출처: {카카오맵·카카오모빌리티·Google} · {MM.dd} 기준 · {성인 1인 교통카드 / 차량 1대} 기준" | 만든 경비 항목 ID(Long) | 조회 참여자·휴지통 BUDGET_COMMON_EDIT_FORBIDDEN 등, 공통 경비 200개 BUDGET_COMMON_LIMIT, 금액 없음 BUDGET_AMOUNT_REQUIRED, 1억 초과·통화·이름·계산 방식 INVALID_INPUT |
+    | `BudgetService.changeRouteFareAmount(Long tripId, Long itemId, Long memberId, BigDecimal amount, RouteSegment.Source source, LocalDateTime fetchedAt, RouteSegment.FareBasis fareBasis)` | 다시 반영: 새 항목 없이 금액을 바꾸고 calcNote를 새 출처·조회 시각·요금 기준으로 다시 씀(이름·계산 방식·통화·메모 그대로) | 없음 | 교통비 항목 아님 INVALID_INPUT, 지워진 항목 BUDGET_ITEM_NOT_FOUND, 권한 BUDGET_EDIT_FORBIDDEN, 금액 규칙은 만들기와 같음 |
+
+    - `RouteFareItemRequest { tripId, memberId, name(1~50자), amount, currency, calcType, source(RouteSegment.Source), fetchedAt, fareBasis(RouteSegment.FareBasis) }`
+    - 규칙은 경비 추가·수정과 같다: 권한은 저장 직전에 다시 확인(소유자·편집 참여자), 200개 제한은 만들 때만, 원화 기준 1억, 통화는 원화·오늘 환율 통화·이 여행 도시 통화.
+    - 저장 뒤 같은 여행 다른 참여자 경비 화면에 BUDGET_ITEM 변경을 알린다(커밋 뒤, B SyncService). 실패하면 예외가 그대로 나가 C가 "경비에 반영하지 못했어요. 다시 시도해 주세요."를 보여 준다.
+    - 정한 내용(12/02): 통행료 요금 기준 글자 "차량 1대 기준"은 정의서에 없어 D가 정했다. 다시 반영하면 calcNote도 새 조회 시각 등으로 다시 쓴다.
 
     ## A가 부르는 정리 함수 (COL-04-01 나가기, COL-04-02 내보내기, ACC-06-03 탈퇴)
     HTTP 주소가 아니라 A의 처리가 같은 트랜잭션 안에서 부르는 D 서비스 함수다(이름은 A와 맞추기 전 제안). D는 권한을 검사하지 않는다.
