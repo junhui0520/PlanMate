@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
@@ -60,6 +61,7 @@ public class PublicPostService {
     private final PostCommentRepository postCommentRepository;
     private final AdminAccessChecker adminAccessChecker; // A: 관리자 다시 확인
     private final PublicScheduleReader publicScheduleReader; // 원래 여행의 현재 일정 중 공개 허용 값 (B 시간표)
+    private final CommunityNicknames communityNicknames; // A: 작성자 닉네임·탈퇴 처리 중 회원
 
     /**
      * 여행의 게시 상태 (권한 검사 없음). PUB-02-03 내 여행 카드 표시용으로 B가 부른다.
@@ -88,17 +90,17 @@ public class PublicPostService {
      * PUB-01-02 공개 미리보기: 원래 여행에서 공개 허용 값만. 열기만 해서는 아무것도 저장하지 않는다.
      * 시간표에 방문 일정이 하나도 없으면 미리보기를 만들지 않고 "일정을 추가한 뒤 공유할 수 있어요."
      * 도시 이름·지도 제공자·일수는 B의 여행 기본 정보(findBasicInfo)에서 읽는다.
-     * TODO(A에 요청): 작성자 닉네임(MemberService)은 아직 null.
+     * 작성자 닉네임은 게시할 사람(지금 로그인한 소유자)의 닉네임(A MemberService).
      */
     @Transactional(readOnly = true)
     public PostPreviewResponse getPreview(Long tripId) {
-        checkCanPublish(tripId);
+        Long memberId = checkCanPublish(tripId);
         TripBasicInfo trip = tripService.findBasicInfo(tripId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
         TimetableResponse timetable = publicScheduleReader.readTimetable(tripId);
         requireVisits(timetable);
-        return new PostPreviewResponse(trip.cityName(), trip.mapProvider(), PublicPostQueryService.daysOf(trip), null,
-                publicScheduleReader.toPublic(timetable));
+        return new PostPreviewResponse(trip.cityName(), trip.mapProvider(), PublicPostQueryService.daysOf(trip),
+                communityNicknames.nameOf(memberId), publicScheduleReader.toPublic(timetable));
     }
 
     /**
@@ -180,8 +182,8 @@ public class PublicPostService {
      * 이미 숨김이면 그대로 성공하고 지금 상태를 돌려준다. 원래 여행이 휴지통이어도 할 수 있다.
      * 없는 게시물이면 RESOURCE_NOT_ACCESSIBLE → A는 '대상 없음으로 종료(TARGET_GONE)'로 처리한다.
      * 관리자 검사: A가 부르기 전에 확인하지만, 화면을 거치지 않은 호출 대비로 여기서도 다시 확인한다(본인 재확인은 A 몫).
-     * TODO(A와 확인): "관리자에 의해 비공개 처리되었습니다." 알림은 ADM-02-03(처리 후 A가 결과 알림)대로 A가 보낸다고 보고
-     *                 D는 보내지 않는다(AGENTS_D는 D가 보낸다고 적혀 있어 문서끼리 다름, 두 번 가지 않게 한 곳만).
+     * "관리자에 의해 비공개 처리되었습니다." 알림은 A가 보낸다(ADM-02-03 처리 뒤 결과 알림, 팀 결정). D는 보내지 않는다.
+     *   A가 받는 사람으로 쓰도록 돌려주는 값에 게시물 작성자(authorId)를 담는다.
      */
     @Transactional
     public AdminPostStateResponse hideByAdmin(Long postId) {
@@ -274,10 +276,11 @@ public class PublicPostService {
         }
         boolean hasNext = picked.size() > MY_POSTS_PAGE_SIZE;
         boolean writable = publicPostQueryService.isCommunityWritable(memberId);
+        Set<Long> hidden = communityNicknames.withdrawnIdsForQuery(); // ACC-06-03 탈퇴 처리 중 회원 댓글은 수에서 뺌
         List<MyPostResponse> content = picked.stream().limit(MY_POSTS_PAGE_SIZE)
                 .map(post -> new MyPostResponse(post.getPostId(), post.getTripId(), post.getPostTitle(),
                         statusOf(post).status(), post.getPublishedAt(), post.getUpdatedAt(), post.getLikeCount(),
-                        postCommentRepository.countByPostId(post.getPostId()), writable))
+                        postCommentRepository.countShown(post.getPostId(), hidden), writable))
                 .toList();
 
         long total = publicPostRepository.findTripIdsByAuthorId(memberId).stream()

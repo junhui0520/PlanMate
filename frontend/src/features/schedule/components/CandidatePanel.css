@@ -67,14 +67,6 @@
   vertical-align: -2px;
 }
 
-.candidate-tab__in-list {
-  display: inline-flex;
-  align-items: center;
-  color: var(--color-text-sub);
-  font-size: var(--font-size-sm);
-  white-space: nowrap;
-}
-
 /* ===== 후보 카드 (CandidateItem) ===== */
 .candidate-item {
   position: relative;

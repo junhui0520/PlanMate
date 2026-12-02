@@ -40,7 +40,9 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.TripAccessChecker;
+import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
+import com.planmate.participant.service.ParticipantService;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.service.TripService;
 
@@ -58,6 +60,7 @@ class BudgetServiceTest {
 	private TripService tripService;
 	private SyncService syncService;
 	private BudgetService service;
+	private ParticipantService participantService;
 
 	@BeforeEach
 	void setUp() {
@@ -81,7 +84,11 @@ class BudgetServiceTest {
 				new TripBasicInfo(4, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 23), "JP")));
 		// 가짜 B 실시간 전파: 실제로 보내지 않고 불렸는지만 확인 (COL-06-01)
 		syncService = mock(SyncService.class);
-		service = new BudgetService(repository, rates, account, tripAccess, tripService, syncService);
+		// 가짜 A 참여자 목록 (정상 회원만, 소유자 -> 편집 -> 조회)
+		participantService = mock(ParticipantService.class);
+		when(participantService.findParticipants(TRIP)).thenReturn(List.of(
+				new ParticipantResponse(ME, "나그네", TripMember.Role.EDITOR)));
+		service = new BudgetService(repository, rates, account, tripAccess, tripService, syncService, participantService);
 	}
 
 	// 나를 조회 참여자로: requireEditor가 넘겨받은 기능별 문구로 거부한다 (진짜 TripAccessChecker와 같은 동작)
@@ -262,7 +269,7 @@ class BudgetServiceTest {
 
 	@Test
 	void 환율이_없는_통화나_잘못된_통화_코드는_거절한다() {
-		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("마사지", "500", "THB"))); // 오늘 환율 없음
+		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("마사지", "500", "THB"))); // 오늘 환율 없음, 여행 도시(일본) 통화도 아님
 		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("라멘", "500", "jpy")));
 		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("라멘", "500", null)));
 	}
@@ -593,7 +600,7 @@ class BudgetServiceTest {
 		assertEquals(4, r.tripDays()); // 11/20~11/23
 		assertEquals(ME, r.myMemberId());
 		assertEquals(TripMember.Role.EDITOR, r.myRole());
-		assertEquals(List.of(), r.participants()); // TODO(A) 닉네임
+		assertEquals(List.of(new BudgetListResponse.Participant(ME, "나그네")), r.participants()); // A 참여자 목록
 	}
 
 	@Test
@@ -691,5 +698,52 @@ class BudgetServiceTest {
 
 		verify(repository, never()).deleteAll(any());
 		verifyNoInteractions(syncService);
+	}
+
+	// ---- 환율 없는 나라 여행 (12/02 결정: 기본값 USD, 현지 통화도 저장 가능) ----
+
+	// 베트남 2명 2일 (VND는 오늘 환율 없음)
+	private void vietnamTrip() {
+		when(tripService.findBasicInfo(TRIP)).thenReturn(Optional.of(
+				new TripBasicInfo(2, LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 11), "VN")));
+		when(tripAccess.requireParticipant(TRIP, ME)).thenReturn(TripMember.Role.OWNER);
+		when(repository.findByTripIdOrderByItemIdAsc(TRIP)).thenReturn(List.of());
+	}
+
+	@Test
+	void 환율이_있는_나라는_기본값이_여행_도시_통화() {
+		when(tripAccess.requireParticipant(TRIP, ME)).thenReturn(TripMember.Role.OWNER);
+		when(repository.findByTripIdOrderByItemIdAsc(TRIP)).thenReturn(List.of());
+
+		BudgetListResponse r = service.getBudgetList(TRIP);
+
+		assertEquals("JPY", r.tripCurrency());
+		assertEquals("JPY", r.defaultCurrency());
+	}
+
+	@Test
+	void 환율이_없는_나라는_기본값_USD_여행_도시_통화는_그대로_알려_준다() {
+		vietnamTrip();
+
+		BudgetListResponse r = service.getBudgetList(TRIP);
+
+		assertEquals("VND", r.tripCurrency()); // 통화 목록에 넣을 현지 통화
+		assertEquals("USD", r.defaultCurrency()); // 추가 창 기본값·환율 위젯
+	}
+
+	@Test
+	void 환율이_없어도_그_여행_도시_통화로는_저장된다_1억_검사는_건너뜀() {
+		vietnamTrip();
+
+		BudgetItemResponse r = add(personal("쌀국수", "5000000000", "VND")); // 원화로 바꿀 수 없어 1억 검사 안 함
+
+		assertEquals("VND", r.currency());
+	}
+
+	@Test
+	void 환율이_없는데_여행_도시_통화도_아니면_거절() {
+		vietnamTrip();
+
+		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("마사지", "500", "THB")));
 	}
 }

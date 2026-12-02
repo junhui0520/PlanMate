@@ -103,9 +103,10 @@ export default function BudgetPage() {
     }
   }
 
-  // BUD-04-03 환율 위젯: 경비 탭에만, 국내 여행(원화)은 표시하지 않음
+  // BUD-04-03 환율 위젯: 경비 탭에만, 국내 여행(원화)은 표시하지 않음.
+  // 통화는 추가 창 기본값과 같음(여행 도시 통화에 은행 환율이 없으면 USD, 12/02 결정)
   const widgetCurrency =
-    state.status === 'done' && state.data.tripCurrency !== 'KRW' ? state.data.tripCurrency : null
+    state.status === 'done' && state.data.defaultCurrency !== 'KRW' ? state.data.defaultCurrency : null
 
   return (
     <main className={widgetCurrency ? 'budget-page budget-page--with-aside' : 'budget-page'}>
@@ -172,6 +173,7 @@ export default function BudgetPage() {
           scope={form.scope}
           editing={form.item}
           tripCurrency={state.data.tripCurrency}
+          defaultCurrency={state.data.defaultCurrency}
           memberCount={state.data.memberCount}
           tripDays={state.data.tripDays}
           onClose={() => setForm(null)}

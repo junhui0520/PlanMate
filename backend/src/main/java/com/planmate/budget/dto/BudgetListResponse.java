@@ -10,7 +10,8 @@ import com.planmate.participant.entity.TripMember;
  */
 public record BudgetListResponse(
 		Long tripId,
-		String tripCurrency, // 여행 도시 통화 (나라 코드 → 통화, KRW면 국내 여행이라 환율 위젯 숨김)
+		String tripCurrency, // 여행 도시 통화 (나라 코드 → 통화, KRW면 국내 여행). 통화 선택 목록에 항상 넣음
+		String defaultCurrency, // 추가 창 통화 기본값·환율 위젯 통화: 여행 도시 통화에 은행 환율이 없으면 USD (KRW면 위젯 숨김)
 		int memberCount, // 여행 인원 (TRIP.PEOPLE_COUNT, 참여자 수와 별개)
 		int tripDays, // 여행 일수 (시작일~종료일)
 		Long myMemberId, // 내 개인 경비 구분

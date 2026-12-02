@@ -38,8 +38,8 @@ public record PersonalTransferResponse(
     }
 
     /**
-     * 집 주소 (ACC-05-02와 같은 형식). 우편번호·기본 주소는 카카오 우편번호 서비스 값, 나머지 주소는 직접 입력.
-     * TODO(A에 요청): HomeAddressService로 채운다. 그 전까지 항상 null
+     * 집 주소 (ACC-05-02와 같은 형식). 우편번호·기본 주소는 카카오 우편번호 서비스 값, 나머지 주소는 직접 입력(없으면 null).
+     * PersonalTransferService가 A의 HomeAddressService.find로 채운다
      */
     public record HomeAddress(String zipCode, String address, String addressDetail) {
     }

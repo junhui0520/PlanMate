@@ -16,7 +16,8 @@ info:
     - 경비 목록은 경비 탭이 쓰는 여행 정보를 함께 준다(BudgetListResponse): 여행 통화·인원·일수(B의 TripService.findBasicInfo),
       내 회원 ID·내 역할(A의 TripAccessChecker). 여행 통화는 여행 도시의 나라 코드를 D가 통화로 바꾼다
       (자바 나라별 통화, 은행 표기와 다른 중국은 CNH, 알 수 없으면 KRW).
-      참여자 닉네임(participants)은 A의 ParticipantService·MemberService가 생기면 채운다(지금은 빈 배열).
+      참여자 닉네임(participants)은 A의 참여자 목록(ParticipantService.findParticipants, 정상 회원만, 소유자 -> 편집 -> 조회 순)으로 채운다.
+      목록에 없는 개인 경비 주인은 탈퇴 처리 중 회원이라 화면이 "탈퇴한 회원"으로 보여 준다.
 
     ## A가 부르는 정리 함수 (COL-04-01 나가기, COL-04-02 내보내기, ACC-06-03 탈퇴)
     HTTP 주소가 아니라 A의 처리가 같은 트랜잭션 안에서 부르는 D 서비스 함수다(이름은 A와 맞추기 전 제안). D는 권한을 검사하지 않는다.
@@ -297,14 +298,21 @@ components:
     BudgetListResponse:
       type: object
       description: "BUD-01-01 경비 탭 목록. 경비 항목과 화면이 쓰는 여행 정보"
-      required: [tripId, tripCurrency, memberCount, tripDays, myMemberId, myRole, participants, items]
+      required: [tripId, tripCurrency, defaultCurrency, memberCount, tripDays, myMemberId, myRole, participants, items]
       properties:
         tripId:
           $ref: './common.yaml#/components/schemas/Id'
         tripCurrency:
           type: string
-          description: "여행 도시 통화 (BUD-01-02 통화 기본값). KRW면 국내 여행이라 환율 위젯을 숨긴다"
+          description: "여행 도시 통화 (나라 코드 → 통화). 통화 선택 목록에 항상 넣는다. 기본값·환율 위젯은 defaultCurrency"
           example: "JPY"
+        defaultCurrency:
+          type: string
+          example: USD
+          description: |
+            추가 창 통화 기본값·환율 위젯 통화 (12/02 결정, 서버가 정해 화면이 그대로 씀).
+            여행 도시 통화(tripCurrency)가 원화이거나 오늘 환율이 있으면 그 통화, 은행 환율 표에 없으면(예: 베트남 VND) USD.
+            KRW면 국내 여행이라 환율 위젯을 숨긴다.
         memberCount:
           type: integer
           minimum: 1
@@ -322,7 +330,7 @@ components:
           description: "내 여행 역할. VIEWER면 공통·개인 모두 입력 불가"
         participants:
           type: array
-          description: "참여자 닉네임 (개인 경비 카드 제목). TODO(A에 요청): 지금은 빈 배열"
+          description: "참여자 닉네임 (개인 경비 카드 제목). 정상 회원만(A findParticipants). 없는 주인은 화면이 \"탈퇴한 회원\""
           items:
             type: object
             required: [memberId, nickname]
@@ -440,7 +448,7 @@ components:
           example: false
         currency:
           type: string
-          description: "원화 또는 오늘 환율이 있는 통화 (기본값은 여행 도시 통화, 화면이 채움)"
+          description: "원화, 오늘 환율이 있는 통화, 또는 이 여행 도시 통화(환율이 없어도 저장, 원화 합계에서 \"환율 없음\"으로 빠지고 1억 검사는 건너뜀). 기본값은 목록의 defaultCurrency"
           example: KRW
         memo:
           type: [string, "null"]

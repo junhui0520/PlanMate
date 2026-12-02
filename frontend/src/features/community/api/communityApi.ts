@@ -17,7 +17,7 @@ export interface PostListItem {
   imageUrl: string | null // 대표 사진, null이면 기본 배경
   cityName: string | null // 원래 여행 도시 이름 (못 읽으면 null)
   days: number | null // 여행 일수 1~7 (못 읽으면 null)
-  authorNickname: string | null // TODO(A): 닉네임 조회가 생기기 전까지 null
+  authorNickname: string | null // 작성자 닉네임(A). 정상 회원이 아니면 서버가 "탈퇴한 회원"으로 보냄
   likeCount: number
   publishedAt: string // 처음 게시 시각
   updatedAt: string | null // 제목·소개·사진을 고친 시각, 고친 적 없으면 null
@@ -105,7 +105,7 @@ export interface PostDetail {
   cityName: string | null // 원래 여행 도시 이름 (못 읽으면 null)
   mapProvider: 'KAKAO' | 'GOOGLE' | null
   days: number | null
-  authorNickname: string | null // TODO(A)
+  authorNickname: string | null // 작성자 닉네임(A). 정상 회원이 아니면 "탈퇴한 회원"
   likeCount: number
   publishedAt: string
   updatedAt: string | null
@@ -145,7 +145,7 @@ export interface PostPreview {
   cityName: string | null // 원래 여행 도시 이름
   mapProvider: 'KAKAO' | 'GOOGLE' | null
   days: number
-  authorNickname: string | null // TODO(A)
+  authorNickname: string | null // 작성자 닉네임(A). 정상 회원이 아니면 "탈퇴한 회원"
   schedule: PublicDay[] // 원래 여행의 현재 일정 중 공개 값만 (방문이 없으면 POST_SCHEDULE_EMPTY로 거절)
 }
 
@@ -255,7 +255,7 @@ export function getMyBookmarks(after?: number, page = 0): Promise<PageResponse<M
 export interface CommentItem {
   commentId: number
   content: string
-  authorNickname: string | null // TODO(A)
+  authorNickname: string | null // 작성자 닉네임(A). 정상 회원이 아니면 "탈퇴한 회원"
   createdAt: string
   edited: boolean
   mine: boolean // 내 댓글이면 [···] [수정] [삭제]

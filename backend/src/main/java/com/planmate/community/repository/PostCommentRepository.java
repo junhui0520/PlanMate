@@ -1,6 +1,7 @@
 package com.planmate.community.repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 import org.springframework.data.domain.Limit;
@@ -17,30 +18,35 @@ import com.planmate.community.entity.PostComment;
  */
 public interface PostCommentRepository extends JpaRepository<PostComment, Long> {
 
-    // PUB-02-04 내 게시글 카드의 "댓글 3"
-    // TODO(A에 요청): ACC-06-03 탈퇴 처리 중(MEMBER.STATUS = WITHDRAWN, 2주 보관) 회원의 댓글은 다른 사람에게 보이지 않아야 한다.
-    //   A가 탈퇴 처리 중 회원 ID 목록 함수를 만들면 그 작성자를 댓글 수에서 뺀다(MEMBER 표는 A 것이라 직접 읽지 않음).
-    long countByPostId(Long postId);
+    // ACC-06-03 탈퇴 처리 중(2주 보관) 회원의 댓글은 다른 사람에게 보이지 않는다: 목록·댓글 수에서 뺀다.
+    //   hidden = A의 탈퇴 처리 중 회원 ID(CommunityNicknames.withdrawnIdsForQuery, 비어 있으면 없는 ID -1 하나).
+    //   작성자가 비어 있는 댓글(회원 행이 지워진 뒤)은 NOT IN에서 빠지지 않게 따로 남긴다.
+    //   2주 뒤 실제 삭제(deleteAllByAuthorId)와 재가입 복원은 A의 탈퇴 절차가 한다.
+
+    // PUB-02-04 내 게시글 카드의 "댓글 3"·PUB-08-02 댓글 수
+    @Query("""
+            select count(c) from PostComment c
+            where c.postId = :postId and (c.authorId is null or c.authorId not in :hidden)
+            """)
+    long countShown(@Param("postId") Long postId, @Param("hidden") Collection<Long> hidden);
 
     // PUB-08-02 댓글 첫 묶음
-    // TODO(A에 요청): 위 댓글 수와 같이, 탈퇴 처리 중 회원의 댓글은 목록(첫 묶음·이어 받기)에서도 뺀다(ACC-06-03).
-    //   2주 뒤 실제 삭제와 재가입 복원은 A의 탈퇴 절차가 한다.
     @Query("""
             select c from PostComment c
-            where c.postId = :postId
+            where c.postId = :postId and (c.authorId is null or c.authorId not in :hidden)
             order by c.createdAt asc, c.commentId asc
             """)
-    List<PostComment> findFirstPage(@Param("postId") Long postId, Limit limit);
+    List<PostComment> findFirstPage(@Param("postId") Long postId, @Param("hidden") Collection<Long> hidden, Limit limit);
 
     // PUB-08-02 댓글 이어 받기 (마지막 댓글보다 뒤)
     @Query("""
             select c from PostComment c
-            where c.postId = :postId
+            where c.postId = :postId and (c.authorId is null or c.authorId not in :hidden)
               and (c.createdAt > :createdAt or (c.createdAt = :createdAt and c.commentId > :commentId))
             order by c.createdAt asc, c.commentId asc
             """)
-    List<PostComment> findNextPage(@Param("postId") Long postId, @Param("createdAt") LocalDateTime createdAt,
-            @Param("commentId") Long commentId, Limit limit);
+    List<PostComment> findNextPage(@Param("postId") Long postId, @Param("hidden") Collection<Long> hidden,
+            @Param("createdAt") LocalDateTime createdAt, @Param("commentId") Long commentId, Limit limit);
 
     // PUB-08-01 같은 회원 10초에 1개: 내가 마지막으로 쓴 댓글의 작성 시각 (없으면 null)
     @Query("select max(c.createdAt) from PostComment c where c.authorId = :authorId")

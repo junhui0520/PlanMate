@@ -60,7 +60,7 @@ class BudgetControllerTest {
 
 	// 도쿄 4명 3박 4일, 나는 소유자
 	private static BudgetListResponse list(Long tripId, List<BudgetItemResponse> items) {
-		return new BudgetListResponse(tripId, "JPY", 4, 4, 1L, TripMember.Role.OWNER, List.of(), items);
+		return new BudgetListResponse(tripId, "JPY", "JPY", 4, 4, 1L, TripMember.Role.OWNER, List.of(), items);
 	}
 
 	@Test
