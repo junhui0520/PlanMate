@@ -19,6 +19,7 @@ import { Loading } from '../../../shared/components/Loading';
 import { Modal } from '../../../shared/components/Modal';
 import { useToast } from '../../../shared/hooks/useToast';
 import { formatPeriod, todayIn } from '../../../shared/utils/date';
+import { AiRecommend } from '../../ai/components/AiRecommend';
 import { SyncStatus } from '../../collab/components/SyncStatus';
 import { useTripSync } from '../../collab/hooks/useTripSync';
 import { MapView } from '../../place/components/MapView';
@@ -44,6 +45,8 @@ export interface TripDetailOutletContext {
   trip: TripDetailResponse;
   /** 여행 정보(내 역할 포함)를 조용히 다시 받기. 예: 일정 저장이 '편집 권한이 바뀜'으로 실패했을 때 */
   refreshTrip: () => void;
+  /** AI 추천을 적용할 때마다 +1. 후보 탭은 이걸 보고 배치 상태('일정 없음')를 다시 받는다 */
+  aiAppliedCount: number;
 }
 
 // 안내 문구 (기능정의서 TRP-02-02·SCH-01-01 그대로)
@@ -104,6 +107,10 @@ export function TripDetailPage() {
   const [state, setState] = useState<DetailState | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const key = `${tripId}|${reloadKey}`;
+  // AI 추천 (AIT, C 화면). 적용하면 C가 B 일정 저장을 불러 저장하고, 저장된 최신 시간표를 넘겨준다.
+  // 내 저장은 나한테 전파가 안 와서, 그 시간표로 일정 탭을 바로 바꾸고 후보 탭은 다시 받는다(12/02 C와 정함)
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiApplied, setAiApplied] = useState<{ timetable: TimetableResponse; count: number } | null>(null);
   const loading = state === null || state.key !== key;
 
   // 열 때마다(다른 여행으로 바뀔 때도) 서버가 권한을 다시 확인
@@ -213,7 +220,9 @@ export function TripDetailPage() {
   const noAccessMessage = !loading && state?.status === 'noAccess' ? state.message : null;
 
   // 후보·경비·체크리스트 탭 화면 (일정 탭이면 null). 하위 화면에 여행 정보를 넘긴다
-  const outletContext: TripDetailOutletContext | undefined = trip ? { trip, refreshTrip } : undefined;
+  const outletContext: TripDetailOutletContext | undefined = trip
+    ? { trip, refreshTrip, aiAppliedCount: aiApplied?.count ?? 0 }
+    : undefined;
   const outlet = useOutlet(outletContext);
 
   return (
@@ -233,8 +242,12 @@ export function TripDetailPage() {
               </p>
             </div>
             <div className="trip-detail__icons">
-              {/* TODO(C): AI 추천 (AIT-01-01). 누르면 C의 추천 화면 */}
-              <button type="button" className="trip-detail__icon trip-detail__icon--text" disabled>
+              {/* AI 추천 (AIT-01-01, C 화면). 조회 참여자도 열 수 있음(조건 창이 읽기 전용, [추천받기] 없음) */}
+              <button
+                type="button"
+                className="trip-detail__icon trip-detail__icon--text"
+                onClick={() => setAiOpen(true)}
+              >
                 AI
               </button>
               {/* 공유하기는 소유자에게만 (Figma B-13). D 화면 /trips/:tripId/share는 틀 밖에 따로 연다.
@@ -284,6 +297,7 @@ export function TripDetailPage() {
               onSelectDay={(dayNo) => setPicked({ tripId: trip.tripId, dayNo })}
               onPermissionChanged={refreshTrip}
               onTripChanged={refreshTrip}
+              aiAppliedTimetable={aiApplied?.timetable ?? null}
             />
           )}
 
@@ -294,6 +308,17 @@ export function TripDetailPage() {
             // 저장한 값으로 위쪽 제목·기간·인원과 날짜 탭을 바로 바꾼다
             onTripChange={(next) => setState({ status: 'done', key, trip: next })}
           />
+
+          {aiOpen && (
+            <AiRecommend
+              trip={trip}
+              onClose={() => setAiOpen(false)}
+              onApplied={(timetable) => {
+                setAiOpen(false); // 완료 안내 "일정에 적용 완료"는 AiRecommend가 띄운다
+                setAiApplied((prev) => ({ timetable, count: (prev?.count ?? 0) + 1 }));
+              }}
+            />
+          )}
         </>
       )}
 
@@ -314,6 +339,7 @@ interface ScheduleTabProps {
   onSelectDay: (dayNo: number) => void;
   onPermissionChanged: () => void;
   onTripChanged: () => void; // 여행 정보(이동수단 등) 다시 받기
+  aiAppliedTimetable: TimetableResponse | null; // AI 추천 적용 뒤 저장된 최신 시간표 (적용할 때마다 새 값)
 }
 
 /*
@@ -325,7 +351,14 @@ interface ScheduleTabProps {
  * - 지도 핀 id = 방문 항목 ID (C 경로선이 핀에 이어지는 기준), 핀 번호 = 시간표 순서 번호
  * - 구간 이동 정보·경로선은 시간표 응답의 segments (C RouteService). 조회가 끝나면 ROUTE_SEGMENT로 다시 받는다
  */
-function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged, onTripChanged }: ScheduleTabProps) {
+function ScheduleTab({
+  trip,
+  selectedDayNo,
+  onSelectDay,
+  onPermissionChanged,
+  onTripChanged,
+  aiAppliedTimetable,
+}: ScheduleTabProps) {
   const tripId = trip.tripId;
   const canEdit = trip.myRole === 'OWNER' || trip.myRole === 'EDITOR';
   const navigate = useNavigate();
@@ -341,6 +374,13 @@ function ScheduleTab({ trip, selectedDayNo, onSelectDay, onPermissionChanged, on
   );
   const { save, saving } = useScheduleSave(tripId, { onSaved, onReload: reload, onPermissionChanged });
   useReloadOnPeriodChange(trip.startDate, trip.endDate, reload); // 기간을 바꾸면 비워진 일정을 바로 보여 준다
+  // AI 추천 적용: 받은 시간표로 바로 바꾼다(깜빡임 없음, 지도도 이 시간표로 다시 그림). 처음 그릴 때 이미 있던 값은 건너뜀
+  const handledAiApplied = useRef(aiAppliedTimetable);
+  useEffect(() => {
+    if (aiAppliedTimetable === null || handledAiApplied.current === aiAppliedTimetable) return;
+    handledAiApplied.current = aiAppliedTimetable;
+    onSaved(aiAppliedTimetable); // 일정 저장 성공과 같게 (해외면 보고 있는 일차 이동시간을 다시 받음)
+  }, [aiAppliedTimetable, onSaved]);
   const [editing, setEditing] = useState<VisitItem | null>(null); // [수정] 창 대상 (SCH-04-01)
 
   // RTE-01-01 내가 방금 바꾼 이동수단: 여행 정보를 다시 받을 때까지 이 값으로 보여 준다
