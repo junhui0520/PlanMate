@@ -23,6 +23,7 @@ import { AiRecommend } from '../../ai/components/AiRecommend';
 import { SyncStatus } from '../../collab/components/SyncStatus';
 import { useTripSync } from '../../collab/hooks/useTripSync';
 import { MapView } from '../../place/components/MapView';
+import { PlaceDetail } from '../../place/components/PlaceDetail';
 import type { MapPin, MapSegment } from '../../place/components/MapView';
 import { formatUtcOffset, getTripDetail, getTripShareStatus, USE_MOCK } from '../../trip/api/tripApi';
 import type { TravelMode, TripDetailResponse } from '../../trip/api/tripApi';
@@ -389,6 +390,12 @@ function ScheduleTab({
   if (modeChange && trip.travelMode !== modeChange.from) setModeChange(null);
   const shownTravelMode = modeChange ? modeChange.to : trip.travelMode;
   const [highlightedId, setHighlightedId] = useState<number | null>(null);
+  // PLC-02-01 장소 상세: 일정 카드·지도 핀을 누르면 시간표 자리에 C의 PlaceDetail, [이전]으로 시간표 복귀(12/02)
+  const [detailOpen, setDetailOpen] = useState<{ visitId: number; openedAt: string } | null>(null);
+  const openDetail = (visitId: number) => {
+    setHighlightedId(visitId); // 핀·카드 강조는 그대로 (PLC-03-02)
+    setDetailOpen({ visitId, openedAt: new Date().toISOString() });
+  };
 
   const timetable = state.status === 'done' ? state.timetable : null;
   const day = timetable?.days.find((d) => d.dayNo === selectedDayNo) ?? null;
@@ -515,6 +522,11 @@ function ScheduleTab({
 
   // 지도 경로선: 확인 구간은 일차 색 실선, 미확인·확인 중은 회색 점선 (C toMapSegment)
   const segments: MapSegment[] = (timetable?.days ?? []).flatMap((d) => d.segments.map((s) => toMapSegment(s, d.dayNo)));
+  // 상세를 연 방문 (고른 일차에 있을 때만. 날짜를 바꾸거나 그 방문이 지워지면 저절로 닫힘)
+  const detailVisit = day?.visits.find((v) => v.visitId === detailOpen?.visitId) ?? null;
+  // 상세를 여는 동안 지도에는 그 장소 핀 하나만 -> 지도가 그 장소로 옮겨 간다(검색 결과 상세와 같게, 12/01 C와 정함)
+  const shownPins = detailVisit ? pins.filter((pin) => pin.id === detailVisit.visitId) : pins;
+  const shownSegments = detailVisit ? [] : segments;
 
   return (
     <div className="trip-schedule">
@@ -555,25 +567,41 @@ function ScheduleTab({
             }
           />
         )}
-        {day && (
-          <Timetable
-            day={day}
-            placeNames={placeNames}
-            canEdit={canEdit}
-            highlightedId={highlightedId}
-            onSelect={setHighlightedId}
-            onDelete={deleteVisit}
-            onEdit={setEditing}
-            onUnpin={unpinVisit}
-            onMove={moveVisit}
-            onSaveMemo={saveMemo}
-            onDeleteMemo={deleteMemo}
-            saving={saving}
-            // 후보 탭 검색창에 바로 커서 (11/30 C와 정함)
-            onAddFromCandidates={() => navigate(`/trips/${tripId}/candidates`, { state: { focusSearch: true } })}
-            onRefetchSegment={canEdit ? (segment) => void refetchSegment(segment) : undefined}
-            refetchingVisitId={refetchingVisitId}
+        {detailVisit && (
+          <PlaceDetail
+            key={detailVisit.visitId}
+            tripId={tripId}
+            place={{
+              ...detailVisit.place,
+              // 구글 장소는 이름을 저장하지 않아 화면이 받아 둔 이름을 넘긴다
+              placeName: visitPlaceName(detailVisit, placeNames),
+              fetchedAt: detailOpen?.openedAt ?? '',
+            }}
+            onBack={() => setDetailOpen(null)}
           />
+        )}
+        {/* 상세를 여는 동안 시간표는 숨기기만 한다(메모 입력 중이던 내용 유지) */}
+        {day && (
+          <div hidden={detailVisit !== null}>
+            <Timetable
+              day={day}
+              placeNames={placeNames}
+              canEdit={canEdit}
+              highlightedId={highlightedId}
+              onSelect={openDetail}
+              onDelete={deleteVisit}
+              onEdit={setEditing}
+              onUnpin={unpinVisit}
+              onMove={moveVisit}
+              onSaveMemo={saveMemo}
+              onDeleteMemo={deleteMemo}
+              saving={saving}
+              // 후보 탭 검색창에 바로 커서 (11/30 C와 정함)
+              onAddFromCandidates={() => navigate(`/trips/${tripId}/candidates`, { state: { focusSearch: true } })}
+              onRefetchSegment={canEdit ? (segment) => void refetchSegment(segment) : undefined}
+              refetchingVisitId={refetchingVisitId}
+            />
+          </div>
         )}
       </div>
       {/*
@@ -599,11 +627,11 @@ function ScheduleTab({
           provider={trip.city.mapProvider}
           mode="EDIT"
           center={{ lat: trip.city.centerLat, lng: trip.city.centerLng }}
-          pins={pins}
-          segments={segments}
+          pins={shownPins}
+          segments={shownSegments}
           selectedDay={selectedDayNo}
           highlightedId={highlightedId}
-          onPinClick={(id) => setHighlightedId(typeof id === 'number' ? id : Number(id))}
+          onPinClick={(id) => openDetail(typeof id === 'number' ? id : Number(id))}
         />
       </div>
     </div>

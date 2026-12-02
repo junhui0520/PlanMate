@@ -67,6 +67,37 @@
   vertical-align: -2px;
 }
 
+/*
+ * 검색 결과·상세의 [후보에 있음]: 눌려 있는(켜진) 버튼. 와이어프레임처럼 회색 채움 + 채운 체크.
+ * 다시 누르면 후보에서 빠지므로, 마우스를 올리거나 키보드로 고르면 테두리가 생기고 글자가 "후보에서 빼기"로 바뀐다
+ */
+.candidate-tab__in-list.pm-btn--secondary {
+  background: var(--color-bg-sub);
+  border-color: var(--color-bg-sub);
+  color: var(--color-text-sub);
+  font-weight: normal;
+}
+
+.candidate-tab__in-list.pm-btn--secondary:hover:not(:disabled),
+.candidate-tab__in-list.pm-btn--secondary:focus-visible {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.candidate-tab__in-list-hover {
+  display: none;
+}
+
+.candidate-tab__in-list:hover:not(:disabled) .candidate-tab__in-list-label,
+.candidate-tab__in-list:focus-visible .candidate-tab__in-list-label {
+  display: none;
+}
+
+.candidate-tab__in-list:hover:not(:disabled) .candidate-tab__in-list-hover,
+.candidate-tab__in-list:focus-visible .candidate-tab__in-list-hover {
+  display: inline;
+}
+
 /* ===== 후보 카드 (CandidateItem) ===== */
 .candidate-item {
   position: relative;

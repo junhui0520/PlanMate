@@ -3,8 +3,10 @@
  * 왼쪽 40%: C의 장소 검색창(PLC-01-01) + 후보 목록 / 오른쪽 60%: C의 지도(MapView)
  * - 검색창에 입력하기 전에는 후보 목록, 입력하면 C의 검색 결과, X를 누르면 다시 후보 목록
  * - 검색 결과 카드·상세의 [후보에 추가](PLC-01-03, 소유자·편집 참여자만). 이미 후보면 [후보에 있음]
- *   [후보에 있음]을 다시 누르면 후보에서 뺀다(12/02 B 결정, 정의서 v35 반영 요청). 일정에 없는 후보는 바로,
+ *   [후보에 있음]을 다시 누르면 후보에서 뺀다(12/02 B 결정, 정의서 v35·v36). 그냥 후보는 바로,
+ *   필수 방문 후보는 후보 카드와 같은 확인 창(12/02 B 결정, v36 요청),
  *   일정에 있는 후보는 "일정에서도 빠져요" 확인 창 후 그 방문들을 일정에서 지우고 후보에서 뺀다
+ *   모양: 눌려 있는(켜진) 버튼 = 회색 채움 + 채운 체크(와이어프레임 회색 칩). 마우스를 올리면 테두리 + "후보에서 빼기"
  * - 후보 카드 [...] > [후보에서 삭제]도 같은 방식: 일정에 있는 후보면 확인 창에 "일정에서도 빠져요" 한 줄을 더한다
  *   (12/02 B 결정: 전에는 시간표에 있으면 삭제 불가였음, PLC-05-01 v35 반영 요청). 고정된 방문이 있으면 빼지 않음
  * - 검색 결과 카드·상세의 [일정에 추가](PLC-01-03·SCH-02-01, 11/23 결정): 이미 후보인 장소에도 보임(반복 방문 허용).
@@ -12,6 +14,8 @@
  * - 필터 [전체] [일정 없음] [필수 방문], 일정에 없는 후보가 있으면 필터 아래 안내 문구, 그 카드에는 "일정 없음" 글씨
  * - 구글 장소(해외)는 이름을 저장하지 않아 보이는 카드만 장소 정보를 받는다(11/30 결정). 국내(카카오)는 바로 보임
  * - 다른 참여자가 후보·일정·기간을 바꾸거나 끊겼다 다시 붙으면 목록을 다시 받는다(COL-06-01)
+ * - 후보 카드·지도 핀을 누르면 목록 자리에 C의 장소 상세(PLC-02-01), [이전]으로 목록 복귀. 상세를 여는 동안 지도에는
+ *   그 장소 핀 하나만(지도가 그 장소로 옮겨 감, 검색 결과 상세와 같게). 상세의 버튼은 검색 결과와 같은 renderActions
  * - 후보 카드 [...] > [일정에 추가](SCH-02-01): 일차 선택 창 -> 그날 마지막 일정 뒤에 바로 저장(시간은 서버가 채움)
  * TODO(A·E에 요청): [내 보관함에서 불러오기](PLC-05-01, SavedPlaceService) / 검색 결과 하트(즐겨찾기, PLC-04-01)
  */
@@ -30,6 +34,7 @@ import { placeKey } from '../../place/api/placeApi';
 import type { PlaceSearchItem } from '../../place/api/placeApi';
 import { MapView } from '../../place/components/MapView';
 import type { MapPin } from '../../place/components/MapView';
+import { PlaceDetail } from '../../place/components/PlaceDetail';
 import { PlaceSearch } from '../../place/components/PlaceSearch';
 import { USE_MOCK } from '../../trip/api/tripApi';
 import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
@@ -87,6 +92,7 @@ export function CandidatePanel() {
   const [filter, setFilter] = useState<Filter>('ALL');
   const [results, setResults] = useState<PlaceSearchItem[] | null>(null); // null = 후보 목록을 보여 줌
   const [highlightedId, setHighlightedId] = useState<number | string | null>(null);
+  const [detailOpen, setDetailOpen] = useState<{ candidateId: number; openedAt: string } | null>(null); // 장소 상세 (PLC-02-01)
   const [adding, setAdding] = useState<Set<string>>(new Set()); // [후보에 추가] 처리 중인 장소 키
   const [deleteTarget, setDeleteTarget] = useState<CandidateResponse | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -248,15 +254,23 @@ export function CandidatePanel() {
     if (candidate) {
       return (
         <>
-          {/* 다시 누르면 후보에서 뺌. 일정에 있는 장소면 "일정에서도 빠져요" 확인 창 먼저 */}
+          {/* 다시 누르면 후보에서 뺌. 일정에 있거나 필수 방문이면 확인 창 먼저 (후보 카드 [후보에서 삭제]와 같은 창) */}
           <Button
             variant="secondary"
+            className="candidate-tab__in-list"
+            aria-pressed
+            aria-label="후보에 있음, 누르면 후보에서 빼기"
             loading={removing.has(key)}
             loadingText="빼는 중..."
-            onClick={() => (candidate.scheduled ? setDeleteTarget(candidate) : void removeFromSearch(candidate))}
+            onClick={() =>
+              candidate.scheduled || candidate.required
+                ? setDeleteTarget(candidate)
+                : void removeFromSearch(candidate)
+            }
           >
             <CheckIcon filled />
-            후보에 있음
+            <span className="candidate-tab__in-list-label">후보에 있음</span>
+            <span className="candidate-tab__in-list-hover">후보에서 빼기</span>
           </Button>
           {scheduleButton}
         </>
@@ -412,7 +426,31 @@ export function CandidatePanel() {
     void saveSchedule([{ type: 'ADD', candidateId, dayNo }]);
   };
 
-  // ===== 지도 핀 (검색 중이면 검색 결과, 아니면 지금 필터의 후보) =====
+  // ===== PLC-02-01 후보 카드·지도 핀 -> 장소 상세 =====
+  // 상세를 연 후보 (검색 중이면 닫힘, 그 후보가 빠지면 저절로 닫힘)
+  const detailCandidate =
+    results === null ? (items.find((c) => c.candidateId === detailOpen?.candidateId) ?? null) : null;
+  const openDetail = (candidateId: number) => {
+    setHighlightedId(candidateId); // 카드·핀 강조는 그대로
+    setDetailOpen({ candidateId, openedAt: new Date().toISOString() });
+  };
+  // 상세에 넘길 장소: 구글 후보는 이름 등을 저장하지 않아 받아 둔 값(placeLoads)을 쓴다
+  const detailPlace = (candidate: CandidateResponse): PlaceSearchItem['place'] => {
+    const load = placeLoads.get(candidate.candidateId);
+    const shown = load?.status === 'loaded' ? load.place : candidate;
+    return {
+      provider: candidate.provider,
+      placeId: candidate.placeId,
+      placeName: shown.placeName,
+      address: shown.address,
+      lat: candidate.lat,
+      lng: candidate.lng,
+      category: shown.category,
+      fetchedAt: detailOpen?.openedAt ?? '',
+    };
+  };
+
+  // ===== 지도 핀 (검색 중이면 검색 결과, 아니면 지금 필터의 후보. 상세를 열면 그 후보 하나만) =====
   const pins: MapPin[] =
     results !== null
       ? results.map((item) => {
@@ -427,7 +465,7 @@ export function CandidatePanel() {
             mark: candidate ? (candidate.required ? 'REQUIRED' : 'CANDIDATE') : 'NONE',
           };
         })
-      : shownItems.map((c) => {
+      : (detailCandidate ? [detailCandidate] : shownItems).map((c) => {
           const load = placeLoads.get(c.candidateId);
           return {
             kind: 'PLACE',
@@ -445,13 +483,31 @@ export function CandidatePanel() {
         <PlaceSearch
           tripId={tripId}
           autoFocus={focusSearch}
-          onResultsChange={setResults}
+          onResultsChange={(next) => {
+            setResults(next);
+            if (next !== null) setDetailOpen(null); // 검색을 시작하면 후보 상세는 닫는다
+          }}
           renderActions={canEdit ? renderActions : undefined}
           highlightedKey={typeof highlightedId === 'string' ? highlightedId : null}
         />
 
+        {detailCandidate && (
+          <PlaceDetail
+            key={detailCandidate.candidateId}
+            tripId={tripId}
+            place={detailPlace(detailCandidate)}
+            actions={
+              canEdit
+                ? renderActions({ place: detailPlace(detailCandidate), distanceMeters: 0, farFromCenter: false })
+                : undefined
+            }
+            onBack={() => setDetailOpen(null)}
+          />
+        )}
+
+        {/* 상세를 여는 동안 목록은 숨기기만 한다(필터·스크롤 위치 유지) */}
         {results === null && (
-          <>
+          <div hidden={detailCandidate !== null}>
             <div className="candidate-tab__filters" role="group" aria-label="후보 필터">
               {FILTERS.map((f) => (
                 <button
@@ -496,7 +552,7 @@ export function CandidatePanel() {
                     placeLoad={placeLoads.get(candidate.candidateId)}
                     canEdit={canEdit}
                     highlighted={highlightedId === candidate.candidateId}
-                    onSelect={() => setHighlightedId(candidate.candidateId)}
+                    onSelect={() => openDetail(candidate.candidateId)}
                     onVisible={() => requestPlaces([candidate.candidateId])}
                     onRetry={() => requestPlaces([candidate.candidateId])}
                     onToggleRequired={() => void toggleRequired(candidate)}
@@ -506,7 +562,7 @@ export function CandidatePanel() {
                 ))}
               </ul>
             )}
-          </>
+          </div>
         )}
       </div>
 
@@ -518,7 +574,8 @@ export function CandidatePanel() {
           pins={pins}
           selectedDay="ALL"
           highlightedId={highlightedId}
-          onPinClick={setHighlightedId}
+          // 후보 핀 -> 장소 상세 / 검색 결과 핀 -> 그 결과 카드 강조 (상세는 C 검색 화면이 엶)
+          onPinClick={(id) => (typeof id === 'number' ? openDetail(id) : setHighlightedId(id))}
         />
       </div>
 
