@@ -1,4 +1,4 @@
-/* PLC-02-01 장소 상세 패널 (검색창 아래 목록 자리). 값은 shared/styles/variables.css */
+/* PLC-02-01 장소 상세 패널 (검색창 아래 목록 자리, 와이어프레임처럼 테두리 있는 카드). 값은 shared/styles/variables.css */
 .place-detail {
   display: flex;
   flex-direction: column;
@@ -6,12 +6,23 @@
   min-width: 0;
 }
 
-/* 위쪽 [이전] */
+/* 위쪽 [← 이전] (카드 바깥) */
 .place-detail__top {
   display: flex;
 }
 
-/* 장소명·카테고리 + 오른쪽 버튼(하트·[후보에 추가]) */
+/* 상세 카드 */
+.place-detail__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+/* 장소명 + 오른쪽 버튼(하트·[후보에 추가]·[일정에 추가]) */
 .place-detail__head {
   display: flex;
   align-items: flex-start;
@@ -19,21 +30,18 @@
   gap: var(--space-2);
 }
 
-.place-detail__title {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
 .place-detail__name {
   margin: 0;
+  min-width: 0;
   overflow-wrap: anywhere;
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
 }
 
-.place-detail__category {
+/* 장소명 아래 한 줄 "관광명소 · 주소" */
+.place-detail__summary {
+  margin: 0;
+  overflow-wrap: anywhere;
   color: var(--color-text-sub);
   font-size: var(--font-size-sm);
 }
@@ -61,8 +69,8 @@
 .place-detail__row dt {
   flex-shrink: 0;
   width: 64px;
-  color: var(--color-text-sub);
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
 }
 
 .place-detail__row dd {
@@ -74,11 +82,6 @@
 .place-detail__link {
   color: inherit;
   text-decoration: underline;
-}
-
-.place-detail__stay {
-  margin: 0;
-  font-size: var(--font-size-md);
 }
 
 .place-detail__source {
