@@ -3,7 +3,8 @@
  * B 시간표·D 공개 화면은 서버에서 받은 구간을 이 모양으로 읽고, 지도에는 toMapSegment로 바꿔 MapView에 넘긴다.
  * 나의 출발 안내(RTE-04)·카카오맵 길찾기(RTE-05-01)·기본 이동수단(RTE-01-01) 서버 호출도 여기 있다. 약속: contracts/route.yaml
  *
- * 교통비 서버 호출 함수는 만들 때 여기에 더한다.
+ * 교통비(RTE-03-01)는 구간 응답의 요금 칸(fareAmount·fareCurrency·fareBasis)을 읽어 글자로 바꾼다(서버 호출 없음).
+ * 경비 반영(RTE-03-02) 서버 호출 함수는 만들 때 여기에 더한다.
  */
 import { api } from '../../../shared/api/client';
 import { formatDistance } from '../../place/api/placeApi';
@@ -115,6 +116,74 @@ export function routeSourceText(segments: RouteSegmentInfo[]): string | null {
     if (name && !names.includes(name)) names.push(name);
   }
   return names.length > 0 ? `경로 정보: ${names.join(', ')}` : null;
+}
+
+// ===== 교통비 (RTE-03-01). 구간 응답의 요금을 그대로 보여 준다(저장·환산 없음, 원화 환산은 D) =====
+
+/** 기능정의서 문구 */
+export const FARE_TEXT_UNKNOWN = '요금 미확인';
+
+/**
+ * 금액 글자 (기능정의서: 원화 "1,500원", 엔화 "¥210", 천 단위 쉼표).
+ * 그 밖의 통화는 정의서에 형식이 없어 "USD 12.5"처럼 통화 코드 + 금액으로 쓴다(확정 필요)
+ */
+export function formatFare(amount: number, currency: string): string {
+  const number = amount.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  if (currency === 'KRW') return `${number}원`;
+  if (currency === 'JPY') return `¥${number}`;
+  return `${currency} ${number}`;
+}
+
+// 도보 구간: 실제 무료라 0원 (미확인과 구분, 기능정의서 RTE-03-01)
+function isFreeWalk(segment: RouteSegmentInfo): boolean {
+  return segment.travelMode === 'WALK' && isConfirmed(segment);
+}
+
+// 요금을 아는 구간인지 (금액·통화가 있고 음수가 아님)
+function hasFare(segment: RouteSegmentInfo): segment is RouteSegmentInfo & { fareAmount: number; fareCurrency: string } {
+  return segment.fareAmount !== null && segment.fareCurrency !== null && Number(segment.fareAmount) >= 0;
+}
+
+/**
+ * 구간 옆 요금 (RTE-03-01). 이동시간이 확인된 구간에만 붙인다(미확인·확인 중 구간은 구간 글자가 이미 미확인).
+ * "1,500원" / "¥210" / 도보 "0원" / 요금 칸이 비었으면 "요금 미확인"(0원으로 바꾸지 않음)
+ */
+export function segmentFareText(segment: RouteSegmentInfo): string | null {
+  if (!isConfirmed(segment)) return null;
+  if (isFreeWalk(segment)) return '0원';
+  return hasFare(segment) ? formatFare(Number(segment.fareAmount), segment.fareCurrency) : FARE_TEXT_UNKNOWN;
+}
+
+/**
+ * 일차 교통비 요약 (RTE-03-01). 확인된 금액만 같은 통화끼리 더하고, 요금을 모르는 구간은 세어서 따로 보인다.
+ * - "교통비 3,000원 · 미확인 2건 제외" / 미확인이 없으면 "교통비 3,000원"
+ * - 통화가 섞이면 통화별로 한 줄씩. 미확인 건수는 마지막 줄 뒤에 붙인다(확정 필요)
+ * - 도보만 있는 날: "교통비 0원"
+ * - 확인된 금액이 하나도 없으면 0원을 만들지 않고 "교통비 미확인 n건"(정의서에 없는 문구, 확정 필요)
+ * - 구간이 없는 날: 빈 목록(요약을 보이지 않음)
+ * 미확인 = 이동시간 미확인·확인 중 구간 + 요금 칸이 빈 구간 (도보는 0원이라 넣지 않음)
+ */
+export function dayFareLines(segments: RouteSegmentInfo[]): string[] {
+  if (segments.length === 0) return [];
+  const totals = new Map<string, number>(); // 통화 -> 합계 (처음 나온 차례)
+  let unknown = 0;
+  let free = 0;
+  for (const segment of segments) {
+    if (isFreeWalk(segment)) {
+      free += 1;
+    } else if (isConfirmed(segment) && hasFare(segment)) {
+      totals.set(segment.fareCurrency, (totals.get(segment.fareCurrency) ?? 0) + Number(segment.fareAmount));
+    } else {
+      unknown += 1;
+    }
+  }
+  const suffix = unknown > 0 ? ` · 미확인 ${unknown}건 제외` : '';
+  if (totals.size === 0) {
+    return unknown > 0 ? [`교통비 미확인 ${unknown}건`] : free > 0 ? ['교통비 0원'] : [];
+  }
+  const lines = [...totals].map(([currency, total]) => `교통비 ${formatFare(total, currency)}`);
+  lines[lines.length - 1] += suffix;
+  return lines;
 }
 
 // ===== 나의 출발 안내 (RTE-04-01·04-02). 본인 것만 오고 다른 참여자 화면에는 없다 =====

@@ -7,6 +7,8 @@
  * - 누르면 상세 펼침: 대중교통 노선 요약(예: "버스 76 → 지하철 신분당선 · 환승 1회")
  * - 거리: 1km 이상 "3.2km", 1km 미만 "850m"
  * - 출처는 이 부품이 아니라 시간표 목록 맨 아래에 한 번만 표시(routeSourceText)
+ * - 교통비(RTE-03-01, showFare): 구간 글자 옆에 " · 1,500원" / " · ¥210" / 도보 " · 0원" / " · 요금 미확인".
+ *   이동시간이 확인된 구간에만 붙는다. 공개 화면(D)은 요금을 받지 않으므로 showFare를 넘기지 않는다(R11)
  *
  * 구글 도보 경고 (12/01 B와 정함, v35 반영 요청)
  * - 구글 Routes의 도보 경로는 베타라 인도·보행로가 빠질 수 있고, 도보 경로를 보여 줄 때 경고를 꼭 함께 보여 줘야 한다(구글 문서).
@@ -16,7 +18,7 @@
  */
 import { useId, useState } from 'react';
 import { Button } from '../../../shared/components/Button';
-import { SEGMENT_TEXT_UNKNOWN, isConfirmed, segmentLineText } from '../api/routeApi';
+import { SEGMENT_TEXT_UNKNOWN, isConfirmed, segmentFareText, segmentLineText } from '../api/routeApi';
 import type { RouteSegmentInfo } from '../api/routeApi';
 import './SegmentInfo.css';
 
@@ -38,12 +40,15 @@ export interface SegmentInfoProps {
   onRefetch?: () => void;
   /** 다시 조회 요청을 보내는 중이면 true (버튼을 잠근다) */
   refetching?: boolean;
+  /** 구간 옆에 교통비를 보일지 (RTE-03-01, B 시간표만 true). 기본 false */
+  showFare?: boolean;
 }
 
-export function SegmentInfo({ segment, onRefetch, refetching = false }: SegmentInfoProps) {
+export function SegmentInfo({ segment, onRefetch, refetching = false, showFare = false }: SegmentInfoProps) {
   const detailId = useId();
   const [open, setOpen] = useState(false);
-  const text = segmentLineText(segment);
+  const fare = showFare ? segmentFareText(segment) : null;
+  const text = fare ? `${segmentLineText(segment)} · ${fare}` : segmentLineText(segment);
   const status = segment.status === 'CHECKING' ? 'checking' : isConfirmed(segment) ? 'confirmed' : 'unknown';
   const detail = status === 'confirmed' ? segment.transitSummary : null;
 
