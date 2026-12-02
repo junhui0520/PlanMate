@@ -1,0 +1,229 @@
+/* AIT-01-01 AI 추천 조건 설정 창 (Modal size lg). 값은 shared/styles/variables.css */
+.ai-condition {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* 여행 정보(읽기 전용) + 요약 "후보 12곳 · 필수 3곳 · 고정 2건" */
+.ai-condition__trip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.ai-condition__trip-info {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.ai-condition__summary {
+  margin: 0;
+  font-weight: var(--font-weight-bold);
+}
+
+/* 칸 하나: 왼쪽 이름, 오른쪽 입력 */
+.ai-condition__field {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.ai-condition__label {
+  padding-top: var(--space-2);
+  font-weight: var(--font-weight-bold);
+}
+
+.ai-condition__control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ai-condition__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* 하나만 고르는 버튼 묶음 (이동수단·일정 밀도), 고른 쪽은 채움 */
+.ai-condition__options {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.ai-condition__option {
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.ai-condition__option + .ai-condition__option {
+  border-left: 1px solid var(--color-border-strong);
+}
+
+.ai-condition__option--selected {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.ai-condition__option:disabled {
+  cursor: default;
+}
+
+.ai-condition__option:disabled:not(.ai-condition__option--selected) {
+  color: var(--color-text-disabled);
+}
+
+.ai-condition__option:focus-visible {
+  outline: 2px solid var(--color-border-strong);
+  outline-offset: -3px;
+}
+
+/* 일정 밀도 안내 문구 (버튼 바로 아래) */
+.ai-condition__hint {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+/* 칸 아래 오류 문구 */
+.ai-condition__error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-xs);
+}
+
+/* 시각 [오전/오후] · 시 : 분 */
+.ai-time {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.ai-time__select {
+  height: 36px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.ai-time__select:focus {
+  outline: none;
+  border-color: var(--color-border-strong);
+}
+
+.ai-time__select[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.ai-time__select:disabled {
+  background: var(--color-bg-sub);
+  color: var(--color-text-disabled);
+}
+
+/* 장소 고르기 (검색 칸 + 결과 목록 / 고른 장소) */
+.ai-place {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ai-place__search {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.ai-place__search > .pm-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-place--chosen {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ai-place--empty {
+  margin: 0;
+  color: var(--color-text-disabled);
+}
+
+.ai-place__name {
+  font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.ai-place__address {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.ai-place__status {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.ai-place__results {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  list-style: none;
+  overflow-y: auto;
+}
+
+.ai-place__results li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.ai-place__result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-place__result:hover:not(:disabled),
+.ai-place__result:focus-visible {
+  background: var(--color-bg-sub);
+  outline: none;
+}
+
+.ai-place__result:disabled {
+  cursor: default;
+  color: var(--color-text-disabled);
+}
+
+.ai-place__warning {
+  color: var(--color-danger);
+  font-size: var(--font-size-xs);
+}
