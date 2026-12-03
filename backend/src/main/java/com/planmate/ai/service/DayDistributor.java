@@ -18,9 +18,13 @@ import java.util.Set;
  * 날짜 배분 (AIT-02-01 3, 서버). 직선거리로 가까운 장소끼리 묶어 일차별로 나눈다. 외부 호출 없음.
  * - 필수 방문 장소를 먼저 나누고 나머지를 나눈다
  * - 하루에 넣는 수는 일정 밀도 기준(고정 일정 포함), 하루 가용 시간 안에 들어갈 만큼(직선거리 추정 이동시간 + 체류시간)
- * - 날마다 기준점: 그날 고정 일정, 첫날 도착 장소, 마지막 날 출발 장소(숙소는 모든 날에 같아 기준점으로 쓰지 않음).
- *   기준점이 없는 날은 다른 기준점에서 가장 먼 장소로 시작한다
- * - 그 뒤로는 "아직 안 나눈 장소 x 자리가 남은 날" 중 날의 중심(기준점·이미 넣은 장소의 평균 위치)과 가장 가까운 쌍부터 넣는다
+ * - 날마다 기준점: 그날 고정 일정(숙소는 모든 날에 같아 기준점으로 쓰지 않음).
+ * - 고정 일정이 없는 날은 장소 하나로 시작한다
+ *   - 첫날 도착·마지막 날 출발 장소가 있는 날: 그 장소에서 가장 가까운 장소 (공항·역은 도시에서 멀 때가 많아
+ *     중심으로 쓰면 장소가 모두 다른 날로 가서 첫날이 비었다, 12/04 수정)
+ *   - 그 밖의 날: 이미 있는 기준점·도착·출발 장소에서 가장 먼 장소
+ * - 그 뒤로는 "아직 안 나눈 장소 x 자리가 남은 날" 중 날의 중심(고정 일정·이미 넣은 장소의 평균 위치)과 가장 가까운 쌍부터 넣는다.
+ *   도착·출발 장소는 그날에 아무것도 없을 때만 중심으로 쓴다
  * - 어느 날에도 들어가지 않는 장소는 '일정에 넣지 못한 장소'
  * 결과는 같은 입력이면 항상 같다(같은 거리면 후보 추가 순서·앞 날짜 순).
  */
@@ -35,8 +39,8 @@ final class DayDistributor {
 
     /**
      * @param frames  날짜별 틀(하루 가용 시간·출발·도착 장소)
-     * @param arrival 첫날 도착 장소(없으면 null) - 첫날 기준점
-     * @param departure 마지막 날 출발 장소(없으면 null) - 마지막 날 기준점
+     * @param arrival 첫날 도착 장소(없으면 null) - 첫날 시작 장소를 고를 때 쓴다
+     * @param departure 마지막 날 출발 장소(없으면 null) - 마지막 날 시작 장소를 고를 때 쓴다
      */
     static Assignment distribute(List<DayScheduler.Frame> frames, Density density, AiPlan.Mode mode,
                                  Node arrival, Node departure, List<Place> places, List<PinnedVisit> pins) {
@@ -70,35 +74,67 @@ final class DayDistributor {
         return new Assignment(byDay, List.copyOf(unassigned));
     }
 
-    // 기준점이 없는 날: 이미 있는 기준점(다른 날 포함)에서 가장 먼 장소 하나로 시작 (기준점이 하나도 없으면 전체 중심에서 가장 먼 장소)
+    // 고정 일정·넣은 장소가 없는 날을 장소 하나로 시작한다 (앞 날짜부터)
+    // - 도착·출발 장소가 있는 날: 그 장소에서 가장 가까운 장소
+    // - 그 밖의 날: 이미 있는 기준점·도착·출발 장소(다른 날 포함)에서 가장 먼 장소 (하나도 없으면 전체 중심에서 가장 먼 장소)
     private static void seedEmptyDays(Map<Integer, DayBin> bins, List<Place> remaining) {
         for (DayBin bin : bins.values()) {
             if (!bin.points().isEmpty() || remaining.isEmpty()) {
                 continue;
             }
-            List<Node> existing = new ArrayList<>();
-            bins.values().forEach(other -> existing.addAll(other.points()));
-            if (existing.isEmpty()) {
-                existing.add(center(remaining.stream().map(Place::node).toList()));
-            }
-            Place farthest = null;
-            double farthestDistance = -1d;
-            for (Place place : remaining) {
-                if (!bin.fits(place)) {
-                    continue;
-                }
-                double nearest = existing.stream().mapToDouble(point -> TravelEstimator.meters(point, place.node())).min()
-                        .orElse(0d);
-                if (nearest > farthestDistance) {
-                    farthest = place;
-                    farthestDistance = nearest;
-                }
-            }
-            if (farthest != null) {
-                bin.add(farthest);
-                remaining.remove(farthest);
+            Place seed = bin.endpoints.isEmpty() ? farthestFromExisting(bins, bin, remaining)
+                    : nearestTo(bin.endpoints, bin, remaining);
+            if (seed != null) {
+                bin.add(seed);
+                remaining.remove(seed);
             }
         }
+    }
+
+    // 도착·출발 장소에서 가장 가까운, 그날에 들어가는 장소 (같은 거리면 앞 순서)
+    private static Place nearestTo(List<Node> endpoints, DayBin bin, List<Place> remaining) {
+        Place nearest = null;
+        double nearestDistance = Double.MAX_VALUE;
+        for (Place place : remaining) {
+            if (!bin.fits(place)) {
+                continue;
+            }
+            double distance = minMeters(endpoints, place.node());
+            if (distance < nearestDistance) {
+                nearest = place;
+                nearestDistance = distance;
+            }
+        }
+        return nearest;
+    }
+
+    // 이미 있는 기준점·도착·출발 장소에서 가장 먼, 그날에 들어가는 장소 (같은 거리면 앞 순서)
+    private static Place farthestFromExisting(Map<Integer, DayBin> bins, DayBin bin, List<Place> remaining) {
+        List<Node> existing = new ArrayList<>();
+        bins.values().forEach(other -> {
+            existing.addAll(other.points());
+            existing.addAll(other.endpoints);
+        });
+        if (existing.isEmpty()) {
+            existing.add(center(remaining.stream().map(Place::node).toList()));
+        }
+        Place farthest = null;
+        double farthestDistance = -1d;
+        for (Place place : remaining) {
+            if (!bin.fits(place)) {
+                continue;
+            }
+            double nearest = minMeters(existing, place.node());
+            if (nearest > farthestDistance) {
+                farthest = place;
+                farthestDistance = nearest;
+            }
+        }
+        return farthest;
+    }
+
+    private static double minMeters(List<Node> points, Node node) {
+        return points.stream().mapToDouble(point -> TravelEstimator.meters(point, node)).min().orElse(0d);
     }
 
     // 그룹 안에서 (장소, 날) 쌍 중 날의 중심에 가장 가까운 것부터 넣는다. 넣은 장소는 group에서 지운다
@@ -143,7 +179,8 @@ final class DayDistributor {
     private static final class DayBin {
         private final DayScheduler.Frame frame;
         private final AiPlan.Mode mode;
-        private final List<Node> anchors = new ArrayList<>();
+        private final List<Node> anchors = new ArrayList<>(); // 그날 고정 일정 위치
+        private final List<Node> endpoints; // 첫날 도착·마지막 날 출발 장소 (중심에는 그날이 비었을 때만 씀)
         private final List<Place> assigned = new ArrayList<>();
         private final List<Node> dateStops = new ArrayList<>(); // 날짜 고정 일정 위치
         private final int dateStays; // 날짜 고정 일정 체류시간 합
@@ -151,8 +188,9 @@ final class DayDistributor {
         private final int available; // 하루 가용 시간 - 시간 고정 일정 체류시간
 
         private DayBin(DayScheduler.Frame frame, Density density, List<PinnedVisit> pins, AiPlan.Mode mode,
-                       List<Node> extraAnchors) {
+                       List<Node> endpoints) {
             this.frame = frame;
+            this.endpoints = List.copyOf(endpoints);
             this.mode = mode;
             int pinCount = 0;
             int timeStays = 0;
@@ -171,12 +209,12 @@ final class DayDistributor {
                 }
             }
             this.dateStays = dates;
-            anchors.addAll(extraAnchors); // 첫날 도착 장소·마지막 날 출발 장소
             this.maxPlaces = Math.max(0, density.maxPerDay() - pinCount);
             int end = frame.deadline() == null ? frame.windowEnd() : Math.min(frame.windowEnd(), frame.deadline());
             this.available = Math.max(0, end - frame.windowStart() - timeStays);
         }
 
+        // 고정 일정 + 넣은 장소 (도착·출발 장소는 빼고)
         private List<Node> points() {
             List<Node> points = new ArrayList<>(anchors);
             assigned.forEach(place -> points.add(place.node()));
@@ -189,6 +227,9 @@ final class DayDistributor {
 
         private double distanceTo(Node node) {
             List<Node> points = points();
+            if (points.isEmpty()) {
+                points = endpoints; // 고정 일정·넣은 장소가 없으면 도착·출발 장소를 중심으로
+            }
             if (points.isEmpty()) {
                 return Double.MAX_VALUE / 2; // 아직 아무것도 없는 날은 맨 나중에
             }

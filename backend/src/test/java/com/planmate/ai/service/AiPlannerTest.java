@@ -103,6 +103,40 @@ class AiPlannerTest {
     }
 
     @Test
+    void 도착_장소가_도시에서_멀어도_첫날이_비지_않는다() {
+        // 장소 4곳은 서로 1km 안, 공항은 50km 밖. 예전에는 첫날 중심이 공항이라 4곳이 모두 2일차로 갔다(12/04 수정)
+        Node airport = node("AIR", 0, 50_000);
+        Condition condition = new Condition(Mode.CAR, Density.NORMAL, hm(9, 0), hm(22, 0),
+                airport, hm(9, 0), null, null, null, lodging);
+        List<Place> places = List.of(place(1, 0, 0, false), place(2, 500, 0, false),
+                place(3, 0, 500, false), place(4, 500, 500, false));
+
+        Result result = AiPlanner.plan(condition, days(2), places, List.of(), lookup);
+
+        List<Long> day1 = ids(result.days().get(0));
+        List<Long> day2 = ids(result.days().get(1));
+        assertThat(day1).hasSize(2).contains(3L); // 공항에서 가장 가까운 3으로 시작
+        assertThat(day2).hasSize(2);
+        assertThat(result.unplacedCandidateIds()).isEmpty();
+    }
+
+    @Test
+    void 출발_장소가_도시에서_멀어도_마지막_날이_비지_않는다() {
+        Node airport = node("AIR", 0, 50_000);
+        Condition condition = new Condition(Mode.CAR, Density.NORMAL, hm(9, 0), hm(22, 0),
+                airport, hm(9, 0), airport, hm(21, 0), EndpointKind.AIRPORT, lodging);
+        List<Place> places = new ArrayList<>();
+        for (int i = 1; i <= 6; i++) {
+            places.add(place(i, (i % 2) * 500, (i / 2) * 500, false));
+        }
+
+        Result result = AiPlanner.plan(condition, days(3), places, List.of(), lookup);
+
+        assertThat(result.days()).allSatisfy(day -> assertThat(ids(day)).isNotEmpty());
+        assertThat(result.unplacedCandidateIds()).isEmpty();
+    }
+
+    @Test
     void 밀도를_넘는_장소는_필수_먼저_넣고_나머지는_일정에_넣지_못한_장소() {
         // 여유(하루 3곳), 하루 여행에 5곳. 필수 4·5는 후보 추가가 늦어도 먼저 들어간다
         List<Place> places = List.of(place(1, 0, 1_000, false), place(2, 0, 2_000, false), place(3, 0, 3_000, false),
