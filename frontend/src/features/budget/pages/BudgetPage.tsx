@@ -73,8 +73,9 @@ export default function BudgetPage() {
   }
 
   // COL-06-01 다른 참여자가 경비 항목(메모 포함)을 추가·수정·삭제함: 경비 화면 전체(목록·합계)를 다시 불러옴
+  // TRP-03-01 여행 정보(인원 등)가 바뀜(TRIP_INFO): 1인당 금액 x 새 인원·내 1인 경비를 다시 보여 주려고 다시 불러옴
   useTripChanges(Number.isFinite(tripId) ? tripId : null, (message) => {
-    if (message.changeType === 'BUDGET_ITEM') refresh()
+    if (message.changeType === 'BUDGET_ITEM' || message.changeType === 'TRIP_INFO') refresh()
   })
 
   // COL-06-01 실시간 연결이 끊겼다 다시 붙음: 끊긴 동안 놓친 변경이 있을 수 있어 경비 목록·합계를 다시 불러옴

@@ -250,6 +250,49 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
 
+  /api/trips/{tripId}/budget/people-change-count:
+    get:
+      summary: "TRP-03-01 인원 변경 안내용: 새 인원으로 금액이 다시 계산되는 경비 항목 수"
+      description: |
+        B의 여행 정보 수정 화면이 저장 전에 "1인 기준 경비 항목 n개의 금액이 다시 계산돼요."의 n으로 쓴다.
+        n = 공통 경비 중 1인당(PER_PERSON) 항목(가격 확인 전 포함)
+          + 예산 기준 계산(BUD-02-01)에서 [여행 인원 곱하기]를 고른 '전체 금액' 항목 중 새 인원 기준 총액이 원화 1억 이하인 것.
+        - 1인당 항목은 1인 금액만 저장하고 총액은 볼 때 여행 인원으로 계산한다(저장된 금액은 안 바뀜).
+        - 인원 곱하기 항목은 인원 저장 뒤 서버가 기준값(ESTIMATE_BASIS)으로 총액·금액 계산 설명을 다시 만든다(일수·횟수 그대로).
+          새 총액이 1억을 넘으면 그 항목만 옛 금액 그대로(인원 저장은 막지 않음). 예산 기준으로 넣은 뒤 금액을 손으로 고친 항목은 그대로.
+        - 그 밖의 '전체 금액' 항목과 개인 경비는 세지 않는다.
+        권한: 로그인 + 이 여행의 참여자 + 휴지통 아님. 새 인원이 1~20 정수가 아니면 INVALID_INPUT.
+      tags: [budget]
+      parameters:
+        - $ref: '#/components/parameters/TripId'
+        - name: peopleCount
+          in: query
+          required: true
+          description: "바꾸려는 새 여행 인원 1~20"
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            example: 5
+      responses:
+        '200':
+          description: "다시 계산되는 항목 수"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PeopleChangeCountResponse'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
   /api/trips/{tripId}/exchange-rates/{currency}:
     get:
       summary: "BUD-04-03 그 통화의 오늘 환율 (환율 위젯·BUD-01-02 1억 확인)"
@@ -491,6 +534,17 @@ components:
                 times:
                   type: [integer, "null"]
                   description: "x 횟수 1~99 (안 곱하면 null)"
+
+    # ---- TRP-03-01 인원 변경 안내 ----
+    PeopleChangeCountResponse:
+      type: object
+      description: "새 인원으로 금액이 다시 계산되는 공통 경비 항목 수 (1인당 + 1억 이하 인원 곱하기)"
+      required: [count]
+      properties:
+        count:
+          type: integer
+          minimum: 0
+          example: 3
 
     # ---- BUD-03 경비 합계 (계산은 서버에서만) ----
     BudgetSummaryResponse:

@@ -5,9 +5,14 @@ import java.text.DecimalFormat;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +21,7 @@ import com.planmate.budget.dto.BudgetItemRequest;
 import com.planmate.budget.dto.BudgetListResponse;
 import com.planmate.budget.dto.BudgetItemResponse;
 import com.planmate.budget.dto.ExchangeRateResponse;
+import com.planmate.budget.dto.PeopleChangeCountResponse;
 import com.planmate.budget.dto.RouteFareItemRequest;
 import com.planmate.budget.entity.BudgetItem;
 import com.planmate.budget.entity.BudgetItem.Scope;
@@ -148,7 +154,7 @@ public class BudgetService {
 	/**
 	 * BUD-02-01 예산 기준 계산: 기준 금액 x 선택한 값들(여행 인원 / 일수 / 횟수).
 	 * 공통 경비만, 계산 방식은 '전체 금액', 금액 칸은 비워서 보내야 한다(서버가 계산). 금액 규칙은 BUD-01-02와 같다.
-	 * TODO(B에 요청): 여행 인원을 곱한 항목은 인원이 바뀌면 다시 계산 (ESTIMATE_BASIS의 people로 찾음, BUD-03-04)
+	 * 여행 인원을 곱한 항목은 인원이 바뀌면 B가 부르는 onPeopleCountChanged가 ESTIMATE_BASIS로 다시 계산한다(TRP-03-01, 12/04 결정).
 	 */
 	private RuleResult applyBudgetRule(BudgetItemRequest req, boolean common, String currency, int peopleCount) {
 		BudgetItemRequest.BudgetRule rule = req.budgetRule();
@@ -168,27 +174,36 @@ public class BudgetService {
 			throw new BusinessException(ErrorCode.INVALID_INPUT);
 		}
 
-		BigDecimal total = rule.baseAmount();
-		StringBuilder note = new StringBuilder(formatMoney(rule.baseAmount(), currency));
-		if (rule.multiplyPeople()) {
-			total = total.multiply(BigDecimal.valueOf(peopleCount));
-			note.append(" × ").append(peopleCount).append("명");
+		RuleResult result = computeRule(rule.baseAmount(), currency, rule.multiplyPeople() ? peopleCount : null,
+				rule.days(), rule.times());
+		checkAmount(result.total(), false, currency); // 결과도 금액 규칙(1억 이하 등)을 지킨다
+		return result;
+	}
+
+	/**
+	 * BUD-02-01 산식: 기준 금액 x 여행 인원 x 일수 x 횟수 (null이면 안 곱함). 인원 변경 때 다시 계산(TRP-03-01)에도 쓴다.
+	 * 금액 계산 설명 예: "30,000원 × 4명 × 3일 = 360,000원"
+	 */
+	static RuleResult computeRule(BigDecimal baseAmount, String currency, Integer people, Integer days, Integer times) {
+		BigDecimal total = baseAmount;
+		StringBuilder note = new StringBuilder(formatMoney(baseAmount, currency));
+		if (people != null) {
+			total = total.multiply(BigDecimal.valueOf(people));
+			note.append(" × ").append(people).append("명");
 		}
-		if (rule.days() != null) {
-			total = total.multiply(BigDecimal.valueOf(rule.days()));
-			note.append(" × ").append(rule.days()).append("일");
+		if (days != null) {
+			total = total.multiply(BigDecimal.valueOf(days));
+			note.append(" × ").append(days).append("일");
 		}
-		if (rule.times() != null) {
-			total = total.multiply(BigDecimal.valueOf(rule.times()));
-			note.append(" × ").append(rule.times()).append("회");
+		if (times != null) {
+			total = total.multiply(BigDecimal.valueOf(times));
+			note.append(" × ").append(times).append("회");
 		}
-		checkAmount(total, false, currency); // 결과도 금액 규칙(1억 이하 등)을 지킨다
-		note.append(" = ").append(formatMoney(total, currency)); // 예: "30,000원 × 4명 × 3일 = 360,000원"
+		note.append(" = ").append(formatMoney(total, currency));
 
 		// 정한 내용(11/26): 기준값은 인원이 바뀌면 다시 계산할 수 있게 값을 정리한 형태로 저장
 		String basis = "{\"baseAmount\":%s,\"currency\":\"%s\",\"people\":%s,\"days\":%s,\"times\":%s}".formatted(
-				rule.baseAmount().stripTrailingZeros().toPlainString(), currency,
-				rule.multiplyPeople() ? peopleCount : "null", rule.days(), rule.times());
+				baseAmount.stripTrailingZeros().toPlainString(), currency, people, days, times);
 		return new RuleResult(total, note.toString(), basis);
 	}
 
@@ -359,6 +374,150 @@ public class BudgetService {
 		syncService.publishTripChange(tripId, ChangeType.BUDGET_ITEM,
 				items.stream().map(BudgetItem::getItemId).toList(), memberId);
 		return items.size();
+	}
+
+	// ===== TRP-03-01 여행 인원 변경: B의 TripService가 부른다 =====
+	// 1) 1인당(PER_PERSON) 항목: AMOUNT에 1인 금액만 저장하고 총액(1인 금액 x 여행 인원)은 볼 때마다 B의 여행 인원으로 계산한다.
+	//    그래서 저장된 금액은 바꾸지 않는다(1억 규칙은 입력한 1인 금액 기준이라 인원 변경으로 어기지 않음).
+	// 2) 예산 기준 계산(BUD-02-01)에서 [여행 인원 곱하기]를 고른 공통 경비: 저장된 기준값(ESTIMATE_BASIS)으로
+	//    새 인원 기준 총액·금액 계산 설명(CALC_NOTE)을 다시 만든다(일수·횟수는 그대로, 12/04 팀 결정).
+	//    새 총액이 원화 기준 1억을 넘으면 그 항목만 옛 금액 그대로 두고, 인원 저장은 막지 않는다.
+	// 그 밖의 '전체 금액' 항목과 개인 경비는 바꾸지 않는다(TRP-03-01).
+
+	/** 새 인원으로 다시 계산할 인원 곱하기 항목과 그 결과 */
+	record RuleRecalc(BudgetItem item, RuleResult result) {
+	}
+
+	/** 인원 변경 영향: 1인당 항목 + 다시 계산할(1억 이하) 인원 곱하기 항목 */
+	record PeopleChange(List<BudgetItem> perPersonItems, List<RuleRecalc> ruleRecalcs) {
+		int size() {
+			return perPersonItems.size() + ruleRecalcs.size();
+		}
+	}
+
+	/**
+	 * TRP-03-01 "1인 기준 경비 항목 n개의 금액이 다시 계산돼요."의 n (화면 주소용, 저장 전에 새 인원으로 미리 셈).
+	 * 권한: 로그인한 이 여행의 참여자, 휴지통 여행은 막음. 새 인원은 1~20(TRP-03-01), 아니면 INVALID_INPUT.
+	 */
+	@Transactional(readOnly = true)
+	public PeopleChangeCountResponse getPeopleChangeCount(Long tripId, Integer peopleCount) {
+		Long memberId = accountStatusChecker.requireLoginMemberId();
+		tripAccessChecker.requireParticipant(tripId, memberId);
+		return new PeopleChangeCountResponse(countPeopleChangeItems(tripId, peopleCount));
+	}
+
+	/**
+	 * TRP-03-01 B가 서버 안에서 바로 부르는 개수 (권한 검사 없음, B가 검사한 뒤 부른다).
+	 * 1인당 항목 + 새 인원으로 다시 계산되는 인원 곱하기 항목(새 총액이 1억을 넘는 항목은 뺌).
+	 */
+	@Transactional(readOnly = true)
+	public long countPeopleChangeItems(Long tripId, Integer peopleCount) {
+		return planPeopleChange(tripId, checkPeopleCount(peopleCount)).size();
+	}
+
+	/**
+	 * TRP-03-01·BUD-03 여행 인원이 바뀐 뒤 B가 부른다 (B가 인원을 저장한 같은 트랜잭션 안에서, 새 인원을 넘김).
+	 * 인원 곱하기 항목은 새 총액·금액 계산 설명·기준값을 다시 저장하고(1억 넘는 항목은 그대로),
+	 * 바뀐 항목(1인당 항목 포함)의 ID로 경비 변경을 알려 다른 참여자의 경비 탭이 다시 불러오게 한다(COL-06-01, 전송은 커밋 뒤).
+	 * 돌려주는 값: 금액이 새 인원 기준으로 바뀐 항목 수
+	 */
+	@Transactional
+	public int onPeopleCountChanged(Long tripId, Integer peopleCount, Long memberId) {
+		PeopleChange change = planPeopleChange(tripId, checkPeopleCount(peopleCount));
+		for (RuleRecalc r : change.ruleRecalcs()) {
+			r.item().applyBudgetRule(r.result().total(), r.result().calcNote(), r.result().estimateBasis());
+		}
+		List<Long> ids = Stream.concat(change.perPersonItems().stream(),
+				change.ruleRecalcs().stream().map(RuleRecalc::item))
+				.map(BudgetItem::getItemId)
+				.sorted()
+				.toList();
+		if (!ids.isEmpty()) {
+			syncService.publishTripChange(tripId, ChangeType.BUDGET_ITEM, ids, memberId);
+		}
+		return ids.size();
+	}
+
+	// TRP-03-01 여행 인원 정수 1~20
+	private static int checkPeopleCount(Integer peopleCount) {
+		if (peopleCount == null || peopleCount < 1 || peopleCount > 20) {
+			throw new BusinessException(ErrorCode.INVALID_INPUT);
+		}
+		return peopleCount;
+	}
+
+	private PeopleChange planPeopleChange(Long tripId, int peopleCount) {
+		List<BudgetItem> perPerson = new ArrayList<>();
+		List<RuleRecalc> recalcs = new ArrayList<>();
+		Map<String, BigDecimal> rates = null;
+		for (BudgetItem item : budgetItemRepository.findByTripIdOrderByItemIdAsc(tripId)) {
+			if (item.getScope() != Scope.COMMON) continue;
+			if (item.getCalcType() == BudgetItem.CalcType.PER_PERSON) {
+				perPerson.add(item);
+				continue;
+			}
+			RuleResult result = recalcPeopleRule(item, peopleCount);
+			if (result == null) continue;
+			if (rates == null) rates = todayKrwPerOne();
+			if (exceedsMax(result.total(), item.getCurrency().trim(), rates)) continue; // 1억 초과: 옛 금액 그대로
+			recalcs.add(new RuleRecalc(item, result));
+		}
+		return new PeopleChange(perPerson, recalcs);
+	}
+
+	/**
+	 * 인원 곱하기 항목이면 새 인원으로 다시 계산한 결과, 아니면 null.
+	 * 대상: 공통·전체 금액·예산 기준(BUDGET_RULE)이고 기준값에 인원이 있는 항목.
+	 * 예산 기준으로 넣은 뒤 금액·통화를 손으로 고친 항목(저장된 금액이 기준값 계산과 다름)은 사람이 정한 값이라 건드리지 않는다.
+	 */
+	static RuleResult recalcPeopleRule(BudgetItem item, int peopleCount) {
+		if (item.getCalcType() != BudgetItem.CalcType.TOTAL
+				|| item.getAmountSource() != BudgetItem.AmountSource.BUDGET_RULE || item.getAmount() == null) {
+			return null;
+		}
+		RuleBasis basis = RuleBasis.parse(item.getEstimateBasis());
+		String currency = item.getCurrency().trim();
+		if (basis == null || basis.people() == null || !currency.equals(basis.currency())) {
+			return null;
+		}
+		RuleResult before = computeRule(basis.baseAmount(), currency, basis.people(), basis.days(), basis.times());
+		if (before.total().compareTo(item.getAmount()) != 0) {
+			return null; // 손으로 고친 금액
+		}
+		return computeRule(basis.baseAmount(), currency, peopleCount, basis.days(), basis.times());
+	}
+
+	// 원화 기준 1억 초과인지 (환율이 없는 통화는 원화로 바꿀 수 없어 검사하지 않음, checkAmount와 같음)
+	private static boolean exceedsMax(BigDecimal amount, String currency, Map<String, BigDecimal> krwPerOne) {
+		BigDecimal perOne = KRW.equals(currency) ? BigDecimal.ONE : krwPerOne.get(currency);
+		return perOne != null && amount.multiply(perOne).compareTo(MAX_AMOUNT_KRW) > 0;
+	}
+
+	/** BUD-02-01 저장된 기준값(ESTIMATE_BASIS). 형식은 applyBudgetRule이 쓰는 {"baseAmount":..,"currency":"..","people":..,"days":..,"times":..} */
+	record RuleBasis(BigDecimal baseAmount, String currency, Integer people, Integer days, Integer times) {
+		private static final Pattern FIELD =
+				Pattern.compile("\"(\\w+)\"\\s*:\\s*(\"([^\"]*)\"|[^,}\\s]+)");
+
+		static RuleBasis parse(String json) {
+			if (json == null || json.isBlank()) return null;
+			Map<String, String> values = new HashMap<>();
+			Matcher m = FIELD.matcher(json);
+			while (m.find()) {
+				values.put(m.group(1), m.group(3) != null ? m.group(3) : m.group(2));
+			}
+			try {
+				String base = values.get("baseAmount");
+				if (base == null || "null".equals(base)) return null;
+				return new RuleBasis(new BigDecimal(base), values.get("currency"),
+						intOrNull(values.get("people")), intOrNull(values.get("days")), intOrNull(values.get("times")));
+			} catch (NumberFormatException e) {
+				return null; // 기준값이 깨졌으면 다시 계산하지 않음 (금액은 그대로)
+			}
+		}
+
+		private static Integer intOrNull(String v) {
+			return v == null || "null".equals(v) ? null : Integer.valueOf(v);
+		}
 	}
 
 	// COL-06-01 경비 항목이 바뀌었다고 같은 여행에 들어와 있는 다른 참여자 화면에 알린다.
