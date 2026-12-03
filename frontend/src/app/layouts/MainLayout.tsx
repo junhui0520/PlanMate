@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, Outlet, useLocation, useMatches } from 'react-router';
 import { Button } from '../../shared/components/Button';
 import { useAuth, useLogoutButton, useUnauthorizedRedirect } from '../../features/auth/hooks/useAuth';
+import { NotificationBell } from '../../features/notification/components/NotificationBell';
 
 /** 경로 묶음의 handle에 달아서 좌측 메뉴를 붙인다. 예: { path: 'mypage', handle: { sideMenu: 'mypage' } } */
 export type MainLayoutHandle = { sideMenu?: 'mypage' | 'cs' };
@@ -128,7 +129,8 @@ export function MainLayout() {
           <div className="pm-gnb__right">
             {loading ? null : member ? (
               <>
-                {/* TODO(SUP-03-01): features/notification/components/NotificationBell */}
+                {/* SUP-03-01 알림 종·배지·알림함 (회원 GNB에만) */}
+                <NotificationBell />
                 {/* ACC-07-03 일반 회원에게 관리자 메뉴 숨김. 실제 판정은 서버(AdminAccessChecker) */}
                 {isAdmin && (
                   <GnbLink to="/admin" activePrefix="/admin">

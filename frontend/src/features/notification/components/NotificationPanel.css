@@ -1,0 +1,149 @@
+/*
+ * SUP-03-01 GNB 종·배지, 알림함 (Figma GNB/회원, A-16).
+ * 크기·간격은 Figma, 색·글자 크기는 variables.css 토큰(가장 가까운 값)을 쓴다.
+ */
+
+/* ===== GNB 종 + 안 읽은 수 배지 (아이콘 오른쪽에 2px 띄워 붙음) ===== */
+.pm-notification-bell {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.pm-notification-bell svg {
+  display: block;
+  flex: none;
+}
+
+.pm-notification-bell__badge {
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* ===== 알림함: GNB 아래 오른쪽 420px 세로 패널, 나머지 화면은 어둡게 ===== */
+.pm-notification-backdrop {
+  position: fixed;
+  top: var(--gnb-height);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--z-modal);
+  background: var(--color-overlay);
+}
+
+.pm-notification-panel {
+  position: fixed;
+  top: var(--gnb-height);
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-bg);
+  outline: none;
+}
+
+.pm-notification-panel__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.pm-notification-panel__title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+.pm-notification-panel__read-all {
+  padding: var(--space-1);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-md);
+}
+
+/* 목록만 안에서 스크롤 */
+.pm-notification-panel__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pm-notification-panel__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pm-notification-panel__sentinel {
+  height: 1px;
+}
+
+/* ===== 알림 한 줄: 점 · 문구 · 시각, 줄 사이 1px 구분선 ===== */
+.pm-notification-item + .pm-notification-item {
+  border-top: 1px solid var(--color-border);
+}
+
+.pm-notification-item__button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: var(--space-3) var(--space-1);
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pm-notification-item__button:hover {
+  background: var(--color-bg-sub);
+}
+
+/* 읽음: 연회색 테두리 빈 원 / 안 읽음: 검정 채운 원 */
+.pm-notification-item__dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+}
+
+.pm-notification-item__dot--unread {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.pm-notification-item__message {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.pm-notification-item__time {
+  flex: none;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
