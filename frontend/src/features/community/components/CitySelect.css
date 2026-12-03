@@ -1,0 +1,53 @@
+/* PUB-03-02 [도시 ▼] 목록 상자 (검색 영역의 다른 선택 칸과 같은 폭·모양) */
+.city-select {
+  position: relative;
+  width: 200px;
+  flex: none;
+}
+
+.city-select__button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: var(--space-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.city-select__label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.city-select__list {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: var(--z-gnb);
+  width: 100%;
+  max-height: 280px;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  outline: none;
+}
+
+.city-select__option {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-md);
+  cursor: pointer;
+}
+
+.city-select__option[aria-selected='true'] {
+  font-weight: var(--font-weight-bold);
+}
+
+.city-select__option--active {
+  background: var(--color-bg-sub);
+}

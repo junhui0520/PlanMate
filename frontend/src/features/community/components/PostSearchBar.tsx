@@ -4,7 +4,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '../../../shared/components/Button'
 import { Input } from '../../../shared/components/Input'
+import { useAuth } from '../../auth/hooks/useAuth'
 import { getCityOptions, SEARCH_DAYS_MAX, SEARCH_KEYWORD_MAX, type CityOption } from '../api/communityApi.ts'
+import CitySelect from './CitySelect.tsx'
 
 export interface SearchConditions {
   q: string // 제목 검색어 (비어 있으면 조건 없음)
@@ -28,9 +30,13 @@ export default function PostSearchBar({
   const [cityId, setCityId] = useState(applied.cityId)
   const [days, setDays] = useState(applied.days)
 
-  // 도시 선택 목록: 처음엔 "전체 도시"만, 불러오면 등록된 모든 도시 (못 불러와도 검색은 됨)
+  // 도시 선택 목록: 처음엔 "전체 도시"만, 불러오면 지금 공개 중인 게시물의 도시 (못 불러와도 검색은 됨)
+  // TODO(A에 요청): 도시 목록 주소의 비회원 허용 전까지는 로그인했을 때만 부른다(비회원은 "전체 도시"만)
+  const { member } = useAuth()
+  const loggedIn = member != null
   const [cities, setCities] = useState<CityOption[]>([])
   useEffect(() => {
+    if (!loggedIn) return
     let ignore = false
     getCityOptions()
       .then((list) => {
@@ -40,7 +46,7 @@ export default function PostSearchBar({
     return () => {
       ignore = true
     }
-  }, [])
+  }, [loggedIn])
 
   const submit = (e: FormEvent) => {
     e.preventDefault() // [검색] 또는 Enter
@@ -49,21 +55,7 @@ export default function PostSearchBar({
 
   return (
     <form className="post-search" onSubmit={submit} role="search">
-      <select
-        className="pm-field__input post-search__select"
-        aria-label="도시"
-        value={cityId ?? ''}
-        onChange={(e) => setCityId(e.target.value === '' ? null : Number(e.target.value))}
-      >
-        <option value="">전체 도시</option>
-        {/* 주소에 있던 도시가 아직 목록에 없으면(불러오는 중) 선택이 풀리지 않게 자리만 둠 */}
-        {cityId !== null && !cities.some((c) => c.cityId === cityId) && <option value={cityId}>선택한 도시</option>}
-        {cities.map((c) => (
-          <option key={c.cityId} value={c.cityId}>
-            {c.name}
-          </option>
-        ))}
-      </select>
+      <CitySelect value={cityId} options={cities} onChange={setCityId} />
       <select
         className="pm-field__input post-search__select"
         aria-label="일수"

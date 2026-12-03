@@ -1,7 +1,10 @@
 package com.planmate.community.service;
 
+import java.text.Collator;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -18,6 +21,7 @@ import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.TripStatusReader;
 import com.planmate.common.security.TripStatusReader.TripStatus;
+import com.planmate.community.dto.CityOptionResponse;
 import com.planmate.community.dto.PostDetailResponse;
 import com.planmate.community.dto.PostListResponse;
 import com.planmate.community.dto.PostSearchRequest;
@@ -105,6 +109,27 @@ public class PublicPostQueryService {
                 .count();
         int totalPages = (int) ((total + PAGE_SIZE - 1) / PAGE_SIZE);
         return new PageResponse<>(content, page, PAGE_SIZE, total, totalPages, hasNext);
+    }
+
+    /**
+     * PUB-03-02 [도시 ▼] 목록: 지금 공개 중인 게시물(공개·관리자 숨김 아님·원래 여행 휴지통 아님)의 원래 여행 도시만, 가나다순.
+     * 도시 이름은 B의 여행 기본 정보(findBasicInfo().cityName). 같은 도시는 한 번만. 원래 여행을 못 읽으면 뺀다.
+     * 가나다순은 한국어 정렬(Collator, 같은 이름이면 도시 ID 순). 영어 이름은 한글보다 앞에 온다.
+     */
+    @Transactional(readOnly = true)
+    public List<CityOptionResponse> getCityOptions() {
+        Map<Long, String> cities = new LinkedHashMap<>();
+        for (Long tripId : publicPostRepository.findOpenTripIds("%")) {
+            if (isTrashed(tripId)) continue;
+            tripService.findBasicInfo(tripId)
+                    .filter(t -> t.cityId() != null && t.cityName() != null && !t.cityName().isBlank())
+                    .ifPresent(t -> cities.putIfAbsent(t.cityId(), t.cityName()));
+        }
+        Collator korean = Collator.getInstance(Locale.KOREAN);
+        return cities.entrySet().stream()
+                .map(e -> new CityOptionResponse(e.getKey(), e.getValue()))
+                .sorted(Comparator.comparing(CityOptionResponse::name, korean).thenComparing(CityOptionResponse::cityId))
+                .toList();
     }
 
     /**

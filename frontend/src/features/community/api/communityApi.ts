@@ -58,12 +58,13 @@ export interface CityOption {
 }
 
 /**
- * PUB-03-02 도시 선택 목록: 서비스에 등록된 모든 도시.
- * TODO(B에 요청): 등록된 모든 도시를 돌려주는 API(CITY 전체 목록)가 아직 없다. 생기면 그 API를 부른다.
- *                 그 전까지는 빈 목록이라 도시 선택에는 "전체 도시"만 보인다.
+ * PUB-03-02 [도시 ▼] 목록: GET /api/community/cities
+ * 지금 공개 중인 게시물의 여행에 쓰인 도시만, 가나다순(서버가 정렬, 도시 이름은 B 여행 정보).
+ * TODO(A에 요청): 비회원 허용(SecurityConfig) 전까지는 로그인이 필요하다. 그 전에는 화면이 로그인했을 때만 부른다
+ *                 (비회원이 부르면 401이라 client.ts가 로그인 화면으로 보내기 때문).
  */
 export function getCityOptions(): Promise<CityOption[]> {
-  return Promise.resolve([])
+  return api.get<CityOption[]>('/api/community/cities')
 }
 
 // ---- PUB-04-01 공개 여행 상세 (contracts PostDetailResponse). 공개 허용 값만 들어 있다 ----

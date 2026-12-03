@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.response.PageResponse;
+import com.planmate.community.dto.CityOptionResponse;
 import com.planmate.community.dto.MyPostResponse;
 import com.planmate.community.dto.PostCreateRequest;
 import com.planmate.community.dto.PostCreateResponse;
@@ -192,5 +193,18 @@ class PublicPostControllerTest {
                         .content("{\"requestKey\":\"k-1\",\"title\":\"도쿄\"}"))
                 .andExpect(status().isForbidden());
         verify(postService, never()).publish(any(), any());
+    }
+
+    @Test
+    @WithMockUser
+    void 도시_목록은_가나다순_그대로_준다() throws Exception {
+        given(queryService.getCityOptions()).willReturn(List.of(new CityOptionResponse(3L, "강릉"), new CityOptionResponse(4L, "경주")));
+
+        mockMvc.perform(get("/api/community/cities"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data[0].cityId").value(3))
+                .andExpect(jsonPath("$.data[0].name").value("강릉"))
+                .andExpect(jsonPath("$.data[1].name").value("경주"));
     }
 }
