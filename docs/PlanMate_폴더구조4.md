@@ -511,7 +511,8 @@ PlanMate/
 │       │   │   ├── components/
 │       │   │   │   ├── NotificationBell.tsx          # 상단 알림 아이콘·안 읽은 개수 배지
 │       │   │   │   ├── NotificationItem.tsx          # 알림 한 개 (누르면 대상으로 이동)
-│       │   │   │   └── NotificationPanel.tsx         # 알림함 (A-16, 지금 화면 위에 덮어서 열림, SUP-03-01)
+│       │   │   │   ├── NotificationPanel.tsx         # 알림함 (A-16, 지금 화면 위에 덮어서 열림, SUP-03-01)
+│       │   │   │   └── NotificationPanel.css         # 종·배지·알림함 모양 (A-16, SUP-03-01)
 │       │   │   ├── api/
 │       │   │   │   └── notificationApi.ts            # 알림 서버 호출
 │       │   │   └── hooks/
