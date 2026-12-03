@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../shared/api/client';
 import { useToast } from '../../../shared/hooks/useToast';
-import { useTripChanges, useTripRejoined } from '../../collab/hooks/useTripSync';
+import { useTripChanges, useTripRejoined, useUnreadCountPush } from '../../collab/hooks/useTripSync';
 import { USE_MOCK } from '../../trip/api/tripApi';
 import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
 import { getChangedMarks, getTimetable, newRequestKey, saveSchedule } from '../api/scheduleApi';
@@ -170,7 +170,7 @@ export function useReloadOnPeriodChange(startDate: string, endDate: string, relo
 
 /**
  * COL-06-01 바뀐 항목 점: 안 읽은 일정 변경 알림이 있는 방문·후보 ID.
- * 다른 참여자가 일정·메모·후보를 바꾸거나 다시 연결되면 다시 받는다. 알림을 읽으면(A 알림함) 다음에 받을 때 빠진다.
+ * 읽지 않은 알림 수(UNREAD_COUNT)가 오거나 다시 연결되면 다시 받는다. 알림함(A)에서 읽으면 UNREAD_COUNT가 와서 점이 바로 빠진다.
  * 실패해도 점만 안 보일 뿐이라 안내 없이 빈 목록으로 둔다
  */
 export function useChangedMarks(tripId: number) {
@@ -195,14 +195,11 @@ export function useChangedMarks(tripId: number) {
     };
   }, [tripId, reloadKey]);
 
+  // 다시 받기: TRIP_CHANGED가 아니라 UNREAD_COUNT를 받을 때 (12/03 A).
+  // 알림은 일정 저장이 커밋된 뒤 새 트랜잭션에서 저장돼서, TRIP_CHANGED 직후에 부르면 새 점을 놓칠 수 있다.
+  // UNREAD_COUNT는 알림 저장 뒤에 오고, 알림함에서 읽었을 때도 와서 읽은 점이 바로 사라진다
   const syncEnabled = !USE_MOCK || MOCK_SYNC_PREVIEW;
-  useTripChanges(
-    tripId,
-    (message) => {
-      if (['VISIT', 'MEMO', 'CANDIDATE'].includes(message.changeType)) reload();
-    },
-    syncEnabled,
-  );
+  useUnreadCountPush(reload, syncEnabled);
   useTripRejoined(tripId, reload, syncEnabled);
 
   return marks;
