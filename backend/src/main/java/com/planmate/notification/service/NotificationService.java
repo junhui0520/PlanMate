@@ -1,6 +1,8 @@
 package com.planmate.notification.service;
 
 import com.planmate.collab.service.SyncService;
+import com.planmate.common.exception.BusinessException;
+import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
@@ -14,6 +16,9 @@ import com.planmate.participant.repository.TripMemberRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -25,12 +30,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
- * 알림 저장·받을 사람 판정 (SUP-03-02·03).
+ * 알림 저장·받을 사람 판정 (SUP-03-02·03), 알림함 목록·안 읽은 수·읽음 (SUP-03-01).
  * - 다른 파트는 NOTIFICATION을 직접 쓰지 않고 이 서비스를 부른다 (AGENTS §6).
+ * - 문구·이동 판정은 NotificationMessageMaker가 한다. 이 서비스는 그 클래스를 부르지 않는다
+ *   (MessageMaker가 ParticipantService 등 다른 서비스를 쓰므로, 나중에 그쪽이 이 서비스를 불러도 순환이 생기지 않게).
  * - 본문 사본은 저장하지 않는다 (문구는 2단계 NotificationMessageMaker가 보여 줄 때 만든다).
  * - 받는 사람은 부를 때(부른 쪽 트랜잭션 안) 정하고, 저장은 부른 쪽 트랜잭션이 커밋된 뒤 새 트랜잭션에서 한다.
  *   업무가 롤백되면 알림도 없다.
@@ -50,12 +62,36 @@ public class NotificationService {
     private final SyncService syncService; // 안 읽은 수 배지 전송 (B, SUP-03-01)
     private final PlatformTransactionManager transactionManager; // 커밋 뒤 저장은 새 트랜잭션
 
+    /** SUP-03-01 알림함 한 페이지 줄 수 */
+    public static final int PAGE_SIZE = 20;
+
+    // 만든 시각 최신, 같으면 ID 큰 것 먼저 (SUP-03-01 목록 순서·묶음 대표)
+    private static final Comparator<Notification> LATEST_FIRST = Comparator
+            .comparing(Notification::getCreatedAt, Comparator.reverseOrder())
+            .thenComparing(Notification::getNotificationId, Comparator.reverseOrder());
+
     /** COL-06-01 바뀐 항목 점: 안 읽은 일정 변경 알림의 대상 */
     public record UnreadTarget(TargetType targetType, Long targetId) {
     }
 
+    /**
+     * SUP-03-01 알림함 한 줄 (groupLines가 묶은 결과).
+     * notificationId는 대표 행 ID(누르면 이 ID로 읽음), createdAt은 대표 시각, count는 묶인 행 수(2-2 문구용).
+     */
+    public record NotificationItem(Long notificationId, Type type, TargetType targetType, Long targetId, Long tripId,
+                                   boolean read, LocalDateTime createdAt, int count) {
+    }
+
+    /** SUP-03-01 누른 알림의 대상 (이동 판정은 NotificationMessageMaker.resolve) */
+    public record ReadTarget(Type type, TargetType targetType, Long targetId, Long tripId) {
+    }
+
     // 저장할 알림 한 건 (받는 사람마다·대상마다)
     private record Draft(Long receiverId, Type type, TargetType targetType, Long targetId, Long tripId) {
+    }
+
+    // 알림함 줄을 나누는 값: 일정 변경은 (종류, 여행 ID, 읽음 여부), 다른 종류는 (종류, 알림 ID)
+    private record LineKey(Type type, Long tripId, Boolean read, Long notificationId) {
     }
 
     // ===== 다른 파트가 부르는 것 =====
@@ -159,13 +195,113 @@ public class NotificationService {
             return List.of();
         }
         return notificationRepository
-                .findUnreadInTripSince(memberId, tripId, Type.SCHEDULE_CHANGED, retentionStart(DateTimeUtil.now()))
+                .findInTripByReadSince(memberId, tripId, Type.SCHEDULE_CHANGED, false, retentionStart(DateTimeUtil.now()))
                 .stream()
                 .map(n -> new UnreadTarget(n.getTargetType(), n.getTargetId()))
                 .toList();
     }
 
+    // ===== SUP-03-01 알림함 (NotificationController가 부름) =====
+
+    /**
+     * SUP-03-01 알림함 목록: 보관 기간(30일) 안 알림을 묶은 뒤 줄의 시각 최신순(같으면 대표 ID 큰 순) 20줄씩.
+     * page는 0부터. 범위를 넘는 page는 빈 목록(오류 아님). 묶는 규칙은 groupLines.
+     */
+    @Transactional(readOnly = true)
+    public Page<NotificationItem> findItems(Long memberId, int page) {
+        if (page < 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        List<NotificationItem> lines = groupLines(
+                notificationRepository.findAllSince(memberId, retentionStart(DateTimeUtil.now())));
+        PageRequest pageable = PageRequest.of(page, PAGE_SIZE);
+        long from = pageable.getOffset(); // page × 20을 long으로 계산해 큰 page도 넘치지 않게
+        List<NotificationItem> content = from >= lines.size()
+                ? List.of()
+                : lines.subList((int) from, (int) Math.min(from + PAGE_SIZE, lines.size()));
+        return new PageImpl<>(content, pageable, lines.size());
+    }
+
+    /** SUP-03-01 안 읽은 수(배지): 보관 기간 안 안 읽은 알림을 묶은 줄 수. 99+ 표시는 화면이 한다 */
+    @Transactional(readOnly = true)
+    public long countUnread(Long memberId) {
+        return countUnreadLines(memberId, retentionStart(DateTimeUtil.now()));
+    }
+
+    /**
+     * SUP-03-01 알림 누름 = 읽음. 본인 알림이고 보관 기간 안일 때만(남의 알림·없는 ID·30일 지남 → RESOURCE_NOT_ACCESSIBLE).
+     * - 누른 행이 안 읽음이면: 일정 변경은 같은 여행의 안 읽은 일정 변경 중 만든 시각 <= 지금인 것을 모두 읽음
+     *   (여행 ID가 없으면 그 행만), 다른 종류는 그 행만. 그 뒤 묶음 기준 안 읽은 수를 배지로 보낸다(B가 커밋 뒤 전송).
+     * - 누른 행이 이미 읽음이면 아무것도 바꾸지 않고 성공(12/2 결정).
+     * 이동할 곳은 NotificationMessageMaker.resolve가 돌려준 값으로 정한다(읽음은 이동 가능 여부와 상관없이 유지).
+     */
+    @Transactional
+    public ReadTarget read(Long memberId, Long notificationId) {
+        LocalDateTime now = DateTimeUtil.now();
+        LocalDateTime since = retentionStart(now);
+        Notification notification = Optional.ofNullable(notificationId)
+                .flatMap(notificationRepository::findById)
+                .filter(n -> n.getReceiverId().equals(memberId) && n.getCreatedAt().isAfter(since))
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+        // 벌크 수정이 영속성 컨텍스트를 비우므로 먼저 값을 꺼내 둔다
+        ReadTarget target = new ReadTarget(notification.getType(), notification.getTargetType(),
+                notification.getTargetId(), notification.getTripId());
+        if (Boolean.TRUE.equals(notification.getIsRead())) {
+            return target;
+        }
+        if (target.type() == Type.SCHEDULE_CHANGED && target.tripId() != null) {
+            notificationRepository.updateReadInTripBetween(memberId, target.tripId(), Type.SCHEDULE_CHANGED, true, since, now);
+        } else {
+            notificationRepository.updateReadById(memberId, notificationId, true);
+        }
+        syncService.sendUnreadCount(memberId, countUnreadLines(memberId, since));
+        return target;
+    }
+
+    /** SUP-03-01 모두 읽음: 요청 시각까지 도착한 본인 알림을 모두 읽음 → 배지 전송. 읽은 뒤 안 읽은 수(묶음 기준)를 돌려준다 */
+    @Transactional
+    public long readAll(Long memberId) {
+        LocalDateTime now = DateTimeUtil.now();
+        notificationRepository.updateReadUntil(memberId, true, now);
+        long unread = countUnreadLines(memberId, retentionStart(now));
+        syncService.sendUnreadCount(memberId, unread);
+        return unread;
+    }
+
+    /**
+     * 알림함 줄 묶기 (SUP-03-01, 12/2 결정). 목록·안 읽은 수·저장 뒤 배지가 모두 이 규칙을 쓴다.
+     * - 일정 변경(SCHEDULE_CHANGED)은 (여행 ID, 읽음 여부)가 같으면 한 줄(VISIT·CANDIDATE 구분 없음, 여행 ID null끼리 한 묶음).
+     * - 다른 종류는 행마다 한 줄.
+     * - 대표 = 묶음 안 가장 최근 행(만든 시각 최신, 같으면 ID 큰 것). 줄의 시각 = 대표 시각, count = 묶인 행 수.
+     * - 줄 순서: 줄의 시각 최신순, 같으면 대표 ID 큰 순.
+     */
+    static List<NotificationItem> groupLines(List<Notification> rows) {
+        List<Notification> sorted = rows.stream().sorted(LATEST_FIRST).toList();
+        // 최신 행부터 보므로 묶음에 처음 들어오는 행이 대표이고, 넣은 순서가 곧 줄 순서다
+        Map<LineKey, Notification> representatives = new LinkedHashMap<>();
+        Map<LineKey, Integer> counts = new HashMap<>();
+        for (Notification row : sorted) {
+            LineKey key = row.getType() == Type.SCHEDULE_CHANGED
+                    ? new LineKey(row.getType(), row.getTripId(), row.getIsRead(), null)
+                    : new LineKey(row.getType(), null, null, row.getNotificationId());
+            representatives.putIfAbsent(key, row);
+            counts.merge(key, 1, Integer::sum);
+        }
+        return representatives.entrySet().stream()
+                .map(e -> {
+                    Notification n = e.getValue();
+                    return new NotificationItem(n.getNotificationId(), n.getType(), n.getTargetType(), n.getTargetId(),
+                            n.getTripId(), Boolean.TRUE.equals(n.getIsRead()), n.getCreatedAt(), counts.get(e.getKey()));
+                })
+                .toList();
+    }
+
     // ===== 내부 =====
+
+    // 묶음 기준 안 읽은 줄 수 (안 읽은 행만 묶으면 안 읽은 줄만 남는다)
+    private long countUnreadLines(Long memberId, LocalDateTime since) {
+        return groupLines(notificationRepository.findByReadSince(memberId, false, since)).size();
+    }
 
     // 탈퇴 처리 중 회원은 빼고 (SUP-03-03)
     private List<ParticipantResponse> activeParticipants(Long tripId) {
@@ -216,9 +352,10 @@ public class NotificationService {
                         .ifPresentOrElse(Notification::renew, () -> notificationRepository.save(
                                 Notification.create(d.receiverId(), d.type(), d.targetType(), d.targetId(), d.tripId())));
             }
+            // 배지 수는 알림함과 같은 묶음 기준 (SUP-03-01)
             LocalDateTime since = retentionStart(DateTimeUtil.now());
             drafts.stream().map(Draft::receiverId).distinct().forEach(receiverId ->
-                    syncService.sendUnreadCount(receiverId, notificationRepository.countUnreadSince(receiverId, since)));
+                    syncService.sendUnreadCount(receiverId, countUnreadLines(receiverId, since)));
         });
     }
 
