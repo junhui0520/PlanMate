@@ -37,6 +37,7 @@ import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.TripStatusReader;
 import com.planmate.common.security.TripStatusReader.TripStatus;
+import com.planmate.community.dto.CityOptionResponse;
 import com.planmate.community.dto.PostDetailResponse;
 import com.planmate.community.dto.PostListResponse;
 import com.planmate.community.dto.PostSearchRequest;
@@ -525,5 +526,36 @@ class PublicPostQueryServiceTest {
         assertEquals("여행자", cards.get(0).authorNickname());
         assertEquals("탈퇴한 회원", cards.get(1).authorNickname());
         verify(nicknames).namesOf(List.of(77L, 88L)); // 카드마다 따로 읽지 않음
+    }
+
+    // ---- PUB-03-02 [도시 ▼] 목록 ----
+
+    private static TripBasicInfo city(Long cityId, String name) {
+        return new TripBasicInfo(2, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2), "KR", cityId, name, "KAKAO", "CAR");
+    }
+
+    @Test
+    void 도시_목록은_공개_중인_게시물의_도시만_한_번씩_가나다순() {
+        when(repository.findOpenTripIds("%")).thenReturn(List.of(11L, 12L, 13L, 14L, 15L, 16L, 17L));
+        when(tripService.findBasicInfo(11L)).thenReturn(Optional.of(city(5L, "광주")));
+        when(tripService.findBasicInfo(12L)).thenReturn(Optional.of(city(3L, "강릉")));
+        when(tripService.findBasicInfo(13L)).thenReturn(Optional.of(city(5L, "광주"))); // 같은 도시는 한 번만
+        when(tripService.findBasicInfo(14L)).thenReturn(Optional.of(city(4L, "경주")));
+        when(tripService.findBasicInfo(15L)).thenReturn(Optional.of(city(9L, "Osaka")));
+        when(tripService.findBasicInfo(16L)).thenReturn(Optional.empty()); // 원래 여행을 못 읽으면 뺌
+        when(tripService.findBasicInfo(17L)).thenReturn(Optional.of(city(7L, "제주")));
+        trashedTrips.add(17L); // 휴지통 여행의 도시는 뺌
+
+        List<CityOptionResponse> r = service.getCityOptions();
+
+        assertEquals(List.of(new CityOptionResponse(9L, "Osaka"), new CityOptionResponse(3L, "강릉"),
+                new CityOptionResponse(4L, "경주"), new CityOptionResponse(5L, "광주")), r);
+    }
+
+    @Test
+    void 공개_중인_게시물이_없으면_빈_목록() {
+        when(repository.findOpenTripIds("%")).thenReturn(List.of());
+
+        assertTrue(service.getCityOptions().isEmpty());
     }
 }

@@ -1,5 +1,7 @@
 package com.planmate.community.controller;
 
+import java.util.List;
+
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.planmate.common.response.ApiResponse;
 import com.planmate.common.response.PageResponse;
 import com.planmate.community.dto.MyPostResponse;
+import com.planmate.community.dto.CityOptionResponse;
 import com.planmate.community.dto.PostCreateRequest;
 import com.planmate.community.dto.PostCreateResponse;
 import com.planmate.community.dto.PostDetailResponse;
@@ -48,6 +51,13 @@ public class PublicPostController {
             @RequestParam(required = false) Long after,
             @RequestParam(required = false) Integer page) {
         return ApiResponse.ok(publicPostQueryService.getPublicPosts(new PostSearchRequest(sort, q, cityId, days, after, page)));
+    }
+
+    // PUB-03-02 [도시 ▼] 목록: 지금 공개 중인 게시물의 도시만, 가나다순
+    // TODO(A에 요청): 비회원도 봐야 한다(SecurityConfig에 GET /api/community/cities 허용). 그 전에는 로그인 필요
+    @GetMapping("/api/community/cities")
+    public ApiResponse<List<CityOptionResponse>> getCityOptions() {
+        return ApiResponse.ok(publicPostQueryService.getCityOptions());
     }
 
     // PUB-04-01·03 공개 여행 상세

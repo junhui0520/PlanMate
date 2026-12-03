@@ -77,7 +77,6 @@ class TripCloneControllerTest {
     @Test
     @WithMockUser
     void B_도시_ID가_없어_복제를_못_하면_500이_아니라_503과_기능정의서_문구() throws Exception {
-        // TODO(B): 원래 여행 도시 ID를 읽을 함수가 생기면 이 경우는 생기지 않는다
         given(cloneService.cloneToMyTrip(eq(100L), any(CloneRequest.class)))
                 .willThrow(new BusinessException(ErrorCode.CLONE_FAILED));
 
