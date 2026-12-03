@@ -7,6 +7,7 @@ import com.planmate.auth.dto.SocialSignupRequest;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.util.DateTimeUtil;
+import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.member.entity.Member;
 import com.planmate.member.entity.Member.Provider;
 import com.planmate.member.repository.MemberRepository;
@@ -142,6 +143,9 @@ public class OAuthService {
         }
 
         Member member = Member.createSocialMember(pending.provider(), pending.providerUserId(), request.nickname());
+        // 집 주소(필수, ACC-05-02)는 새로 만드는 회원에만 넣는다. 이미 있는 회원(재처리·동시 가입)의 주소는 바꾸지 않는다
+        HomeAddressRequest home = request.homeAddress();
+        member.changeHomeAddress(home.zipCode(), home.address(), home.addressDetail());
         try {
             memberRepository.saveAndFlush(member);
         } catch (DataIntegrityViolationException e) {

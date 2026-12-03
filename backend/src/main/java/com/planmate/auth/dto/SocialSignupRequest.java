@@ -1,5 +1,7 @@
 package com.planmate.auth.dto;
 
+import com.planmate.member.dto.HomeAddressRequest;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -10,7 +12,7 @@ import java.util.Locale;
 /**
  * 소셜 최초 가입 입력값 (ACC-03-02). 닉네임 규칙은 이메일 가입과 같다(A-F02, SignupRequest 상수 사용).
  * 서비스 비밀번호·이메일은 받지 않는다. 필수 확인은 따로 저장하지 않는다.
- * TODO(ACC-05-02): 집 주소(선택) 받기 — ACC-03-02 입력값, 11/23 결정
+ * 집 주소는 필수(팀 회의 결정, ACC-05-02 규칙과 같음). 필드 오류 이름: homeAddress, homeAddress.zipCode 등
  */
 public record SocialSignupRequest(
         // 빈 값이면 "사용할 닉네임을 입력해 주세요." 하나만 나오게, 형식 검사는 빈 값을 통과시킨다
@@ -20,7 +22,12 @@ public record SocialSignupRequest(
 
         @NotNull(message = SignupRequest.INVALID_INPUT_MESSAGE)
         @AssertTrue(message = SignupRequest.INVALID_INPUT_MESSAGE)
-        Boolean requiredAgreed
+        Boolean requiredAgreed,
+
+        // ACC-05-02 집 주소 (우편번호·기본 주소 필수, 나머지 주소 선택)
+        @NotNull(message = HomeAddressRequest.HOME_ADDRESS_REQUIRED_MESSAGE)
+        @Valid
+        HomeAddressRequest homeAddress
 ) {
 
     /** ACC-03-02 예외 문구 */

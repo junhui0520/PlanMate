@@ -14,6 +14,7 @@ import com.planmate.auth.service.PasswordService;
 import com.planmate.auth.service.SignupService;
 import com.planmate.common.response.ApiResponse;
 import com.planmate.member.entity.Member;
+import com.planmate.member.service.HomeAddressLocator;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -39,6 +40,7 @@ public class AuthController {
     private final SignupService signupService;
     private final LoginService loginService;
     private final PasswordService passwordService;
+    private final HomeAddressLocator homeAddressLocator; // 가입 집 주소 위치 확인 (ACC-05-02)
 
     /** 이메일 로그인 (ACC-02-01). 인증(트랜잭션) 뒤 세션을 새로 만든다. X-Forwarded-For는 믿지 않는다 */
     @PostMapping("/login")
@@ -89,9 +91,13 @@ public class AuthController {
         return ApiResponse.ok(signupService.confirmCode(request.requestId(), request.code()));
     }
 
-    /** 이메일 가입 완료 (ACC-01-04). 자동 로그인 없음 */
+    /**
+     * 이메일 가입 완료 (ACC-01-04). 자동 로그인 없음.
+     * 집 주소 위치 확인(ACC-05-02)은 가입 트랜잭션 밖에서 먼저 한다. 실패하면 회원을 만들지 않는다.
+     */
     @PostMapping("/signup")
     public ApiResponse<Void> signup(@Valid @RequestBody SignupRequest request) {
+        homeAddressLocator.requireLocated(request.homeAddress());
         signupService.signup(request);
         return ApiResponse.ok();
     }

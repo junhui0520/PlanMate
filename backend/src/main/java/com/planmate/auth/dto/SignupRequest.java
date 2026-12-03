@@ -1,5 +1,7 @@
 package com.planmate.auth.dto;
 
+import com.planmate.member.dto.HomeAddressRequest;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -12,7 +14,7 @@ import java.util.Set;
 /**
  * 가입 입력값 (ACC-01-04). 화면 검사와 같은 규칙을 서버에서 다시 검사한다(ACC-01-01 J).
  * 정규식·문구 상수는 다른 DTO(VerificationSendRequest)와 ACC-04·05에서도 다시 쓴다.
- * TODO(ACC-05-02): 집 주소(선택) 받기 — ACC-01-04 입력값, 11/23 결정
+ * 집 주소는 필수(팀 회의 결정, ACC-05-02 규칙과 같음). 필드 오류 이름: homeAddress, homeAddress.zipCode 등
  */
 public record SignupRequest(
         @NotBlank(message = EMAIL_MESSAGE)
@@ -37,7 +39,12 @@ public record SignupRequest(
 
         @NotNull(message = INVALID_INPUT_MESSAGE)
         @AssertTrue(message = INVALID_INPUT_MESSAGE)
-        Boolean requiredAgreed
+        Boolean requiredAgreed,
+
+        // ACC-05-02 집 주소 (우편번호·기본 주소 필수, 나머지 주소 선택)
+        @NotNull(message = HomeAddressRequest.HOME_ADDRESS_REQUIRED_MESSAGE)
+        @Valid
+        HomeAddressRequest homeAddress
 ) {
 
     /** 이메일 최대 길이 (A-P03) */
@@ -84,10 +91,10 @@ public record SignupRequest(
         return nickname == null || !RESERVED_NICKNAMES.contains(nickname.toLowerCase(Locale.ROOT));
     }
 
-    // 비밀번호·확인값을 로그에 남기지 않는다
+    // 비밀번호·확인값·집 주소를 로그에 남기지 않는다
     @Override
     public String toString() {
         return "SignupRequest[email=" + email + ", nickname=" + nickname + ", requiredAgreed=" + requiredAgreed
-                + ", confirmToken=***, password=***, passwordConfirm=***]";
+                + ", confirmToken=***, password=***, passwordConfirm=***, homeAddress=***]";
     }
 }

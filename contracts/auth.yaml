@@ -58,6 +58,8 @@ info:
     | RESET_EXPIRED | 400 | 인증 시간이 지났어요. 처음부터 다시 진행해 주세요. | ACC-04-03 (입력 횟수 초과·확인값 만료·재사용 포함) |
     | PASSWORD_CHANGE_FAILED | 409 | 비밀번호를 변경하지 못했어요. 다시 시도해 주세요. | ACC-04-03 |
     | RESET_MAIL_UNAVAILABLE | 503 | 현재 인증 메일을 보내기 어려워요. 잠시 후 다시 시도해 주세요. | ACC-04-02 |
+    | HOME_ADDRESS_NOT_LOCATED | 400 | 주소의 위치를 찾지 못했어요. 다시 입력해 주세요. | ACC-05-02 (가입 ACC-01-04·ACC-03-02의 집 주소) |
+    | HOME_ADDRESS_SAVE_FAILED | 502 | 저장하지 못했어요. 다시 시도해 주세요. | ACC-05-02 (위치 확인 호출 실패·키 없음·한도 초과. 가입 화면은 "가입을 완료하지 못했어요. 다시 시도해 주세요.") |
 
     탈퇴 계정 로그인은 공통 ACCOUNT_UNAVAILABLE(비밀번호가 맞을 때만).
     탈퇴한 소셜 회원의 소셜 로그인·최초 가입도 공통 ACCOUNT_UNAVAILABLE.
@@ -75,6 +77,10 @@ info:
     | requestId | 입력값을 확인해 주세요. | (화면이 들고 있는 값, 칸 없음) |
     | confirmToken | 입력값을 확인해 주세요. | (화면이 들고 있는 값, 칸 없음) |
     | requiredAgreed | 입력값을 확인해 주세요. | 필수 확인 체크 |
+    | homeAddress | 집 주소를 입력해 주세요. (homeAddress 자체가 없음) | 집 주소 (가입·소셜 가입) |
+    | homeAddress.zipCode | 집 주소를 입력해 주세요. (비었음) / 입력값을 확인해 주세요. (5자리 숫자가 아님) | 우편번호 (가입·소셜 가입) |
+    | homeAddress.address | 집 주소를 입력해 주세요. (비었음) / 입력값을 확인해 주세요. (300자 초과) | 기본 주소 (가입·소셜 가입) |
+    | homeAddress.addressDetail | 입력값을 확인해 주세요. (200자 초과) | 나머지 주소 (가입·소셜 가입) |
     | passwordConfirmed | 비밀번호가 일치하지 않아요. | 비밀번호 확인 |
     | nicknameAllowed | 사용할 수 없는 닉네임이에요. | 닉네임 |
     | currentPassword | 입력값을 확인해 주세요. (비었거나 64자 초과) | 현재 비밀번호 (변경) |
@@ -293,7 +299,12 @@ paths:
         - 확인값 소비와 회원 저장은 한 번에 처리된다(일부만 저장되지 않음). 같은 확인값으로 다시 가입하면 VERIFICATION_EXPIRED.
         - 이메일 중복은 DB 유일 조건까지 검사한다(동시 가입도 409).
         - 가입 직후 자동 로그인하지 않는다. 화면은 로그인 화면으로 보낸다.
-        - 집 주소(선택)는 이번에 받지 않는다(ACC-05-02에서 추가).
+        - 집 주소는 필수(팀 회의 결정, ACC-05-02 규칙과 같음): 우편번호·기본 주소 필수, 나머지 주소 선택.
+          - 입력 검사 → 집 주소 위치 확인 → 회원 저장 순서다. 위치 확인은 회원 저장 전에 하고, 실패하면 회원이 만들어지지 않는다(확인값도 그대로).
+          - 위치를 못 찾으면 400 HOME_ADDRESS_NOT_LOCATED, 위치 확인 호출 실패(키 없음·한도 초과 포함)는 502 HOME_ADDRESS_SAVE_FAILED.
+            화면은 502를 다른 5xx와 같이 "가입을 완료하지 못했어요. 다시 시도해 주세요."로 보여 준다.
+          - 집 주소 필드 오류 이름: `homeAddress`(통째로 없음) · `homeAddress.zipCode` · `homeAddress.address` · `homeAddress.addressDetail`
+          - 지금은 C 주소 위치 확인 함수가 연결되기 전이라 위치 확인 없이 통과한다(연결되면 위 오류가 난다).
       requestBody:
         required: true
         content:
@@ -307,6 +318,10 @@ paths:
               passwordConfirm: "…"
               nickname: "여행자_1"
               requiredAgreed: true
+              homeAddress:
+                zipCode: "04524"
+                address: "서울 중구 세종대로 110"
+                addressDetail: null
       responses:
         '200':
           description: "가입 완료. data는 null. 화면은 \"가입이 완료됐어요. 로그인해 주세요.\" 뒤 로그인 화면으로 보낸다"
@@ -326,7 +341,7 @@ paths:
                     data: null
                     message: null
         '400':
-          description: "입력값 오류(필드 오류 포함) 또는 확인값 만료·사용됨"
+          description: "입력값 오류(필드 오류 포함), 확인값 만료·사용됨, 집 주소 위치를 못 찾음(HOME_ADDRESS_NOT_LOCATED)"
           content:
             application/json:
               schema:
@@ -343,6 +358,28 @@ paths:
                         - field: "nicknameAllowed"
                           message: "사용할 수 없는 닉네임이에요."
                     message: "입력값을 확인해 주세요."
+                HOME_ADDRESS_REQUIRED:
+                  value:
+                    success: false
+                    data:
+                      code: "INVALID_INPUT"
+                      fieldErrors:
+                        - field: "homeAddress"
+                          message: "집 주소를 입력해 주세요."
+                    message: "입력값을 확인해 주세요."
+                HOME_ADDRESS_FIELD:
+                  value:
+                    success: false
+                    data:
+                      code: "INVALID_INPUT"
+                      fieldErrors:
+                        - field: "homeAddress.zipCode"
+                          message: "집 주소를 입력해 주세요."
+                        - field: "homeAddress.address"
+                          message: "집 주소를 입력해 주세요."
+                    message: "입력값을 확인해 주세요."
+                HOME_ADDRESS_NOT_LOCATED:
+                  $ref: './member.yaml#/components/examples/HomeAddressNotLocated'
                 VERIFICATION_EXPIRED:
                   value:
                     success: false
@@ -354,6 +391,8 @@ paths:
           $ref: '#/components/responses/CsrfTokenInvalid'
         '409':
           $ref: '#/components/responses/EmailAlreadyRegistered'
+        '502':
+          $ref: './member.yaml#/components/responses/HomeAddressSaveFailed'
         '500':
           description: "서버 오류 (INTERNAL_SERVER_ERROR). 화면은 \"가입을 완료하지 못했어요. 다시 시도해 주세요.\"를 보여 준다"
           content:
@@ -810,7 +849,13 @@ paths:
         - 가입 대기가 없거나 10분이 지났으면 SOCIAL_SIGNUP_EXPIRED. 가입 대기는 한 번만 쓴다.
         - 같은 소셜 회원이 이미 있으면(같은 콜백 재처리·동시 가입) 새로 만들지 않고 그 회원으로 로그인한다.
         - 기존 세션을 폐기하고 새 세션을 만들며 CSRF 토큰도 새로 바뀐다.
-        - 서비스 비밀번호·이메일은 받지 않는다. 집 주소(선택)는 이번에 받지 않는다(ACC-05-02에서 추가).
+        - 서비스 비밀번호·이메일은 받지 않는다.
+        - 집 주소는 필수(팀 회의 결정, ACC-05-02 규칙과 같음): 우편번호·기본 주소 필수, 나머지 주소 선택.
+          - 입력 검사 → 집 주소 위치 확인 → 가입 대기 확인 → 회원 저장 순서다. 위치 확인은 회원 저장 전에 하고, 실패하면 회원이 만들어지지 않는다(가입 대기도 그대로).
+          - 위치를 못 찾으면 400 HOME_ADDRESS_NOT_LOCATED, 위치 확인 호출 실패(키 없음·한도 초과 포함)는 502 HOME_ADDRESS_SAVE_FAILED.
+          - 이미 있는 소셜 회원으로 로그인하는 경우(재처리·동시 가입)는 그 회원의 집 주소를 바꾸지 않는다.
+          - 집 주소 필드 오류 이름: `homeAddress`(통째로 없음) · `homeAddress.zipCode` · `homeAddress.address` · `homeAddress.addressDetail`
+          - 지금은 C 주소 위치 확인 함수가 연결되기 전이라 위치 확인 없이 통과한다(연결되면 위 오류가 난다).
       requestBody:
         required: true
         content:
@@ -820,6 +865,10 @@ paths:
             example:
               nickname: "여행자_1"
               requiredAgreed: true
+              homeAddress:
+                zipCode: "04524"
+                address: "서울 중구 세종대로 110"
+                addressDetail: "101동 202호"
       responses:
         '200':
           description: "가입·로그인 완료 (result는 항상 LOGGED_IN)"
@@ -851,7 +900,7 @@ paths:
                       returnTo: "/trips"
                     message: null
         '400':
-          description: "가입 대기 없음·만료(SOCIAL_SIGNUP_EXPIRED) 또는 입력값 오류(INVALID_INPUT: nickname·nicknameAllowed·requiredAgreed)"
+          description: "가입 대기 없음·만료(SOCIAL_SIGNUP_EXPIRED), 입력값 오류(INVALID_INPUT: nickname·nicknameAllowed·requiredAgreed·homeAddress·homeAddress.*), 집 주소 위치를 못 찾음(HOME_ADDRESS_NOT_LOCATED)"
           content:
             application/json:
               schema:
@@ -879,8 +928,21 @@ paths:
                         - field: "requiredAgreed"
                           message: "입력값을 확인해 주세요."
                     message: "입력값을 확인해 주세요."
+                HOME_ADDRESS_REQUIRED:
+                  value:
+                    success: false
+                    data:
+                      code: "INVALID_INPUT"
+                      fieldErrors:
+                        - field: "homeAddress"
+                          message: "집 주소를 입력해 주세요."
+                    message: "입력값을 확인해 주세요."
+                HOME_ADDRESS_NOT_LOCATED:
+                  $ref: './member.yaml#/components/examples/HomeAddressNotLocated'
         '403':
           $ref: '#/components/responses/AccountUnavailableOrCsrf'
+        '502':
+          $ref: './member.yaml#/components/responses/HomeAddressSaveFailed'
         '500':
           $ref: './common.yaml#/components/responses/InternalServerError'
 
@@ -1214,7 +1276,7 @@ components:
     SignupRequest:
       type: object
       description: "ACC-01-01·04 가입 입력. 화면 검사와 같은 규칙을 서버에서 다시 검사한다"
-      required: [email, confirmToken, password, nickname, requiredAgreed]
+      required: [email, confirmToken, password, nickname, requiredAgreed, homeAddress]
       properties:
         email:
           type: string
@@ -1246,6 +1308,9 @@ components:
           type: boolean
           const: true
           description: "필수 확인 체크. true가 아니면 오류 \"입력값을 확인해 주세요.\""
+        homeAddress:
+          $ref: './member.yaml#/components/schemas/HomeAddressRequest'
+          description: "ACC-05-02 집 주소(필수). 없으면 homeAddress 필드 오류 \"집 주소를 입력해 주세요.\", 칸 오류는 homeAddress.zipCode 등"
 
     LoginRequest:
       type: object
@@ -1356,7 +1421,7 @@ components:
     SocialSignupRequest:
       type: object
       description: "ACC-03-02 소셜 최초 가입 입력. 서비스 비밀번호·이메일은 받지 않는다"
-      required: [nickname, requiredAgreed]
+      required: [nickname, requiredAgreed, homeAddress]
       properties:
         nickname:
           type: string
@@ -1369,6 +1434,9 @@ components:
           type: boolean
           const: true
           description: "필수 확인 체크. true가 아니면 오류 \"입력값을 확인해 주세요.\""
+        homeAddress:
+          $ref: './member.yaml#/components/schemas/HomeAddressRequest'
+          description: "ACC-05-02 집 주소(필수). 없으면 homeAddress 필드 오류 \"집 주소를 입력해 주세요.\", 칸 오류는 homeAddress.zipCode 등"
 
     PasswordResetRequest:
       type: object

@@ -99,7 +99,7 @@ public class Member {
     /**
      * 이메일 회원 생성 (ACC-01-04). PROVIDER=EMAIL, SYSTEM_ROLE=USER, STATUS=ACTIVE.
      * 관리자 역할은 가입 입력에서 받지 않는다. 비밀번호는 해시만 받는다(A-P02).
-     * PASSWORD_CHANGED_AT·집 주소는 비워 둔다(집 주소는 ACC-05-02).
+     * PASSWORD_CHANGED_AT는 비워 둔다. 집 주소는 가입 서비스가 changeHomeAddress로 넣는다(ACC-05-02).
      */
     public static Member createEmailMember(String nickname, String emailNormalized, String passwordHash) {
         Member member = new Member();
@@ -115,7 +115,7 @@ public class Member {
     /**
      * 소셜 회원 생성 (ACC-03-02). SYSTEM_ROLE=USER, STATUS=ACTIVE.
      * 서비스 비밀번호·이메일은 없다(EMAIL_NORMALIZED·PASSWORD_HASH 비움). 관리자 권한은 제공자 프로필에서 가져오지 않는다.
-     * 집 주소는 비워 둔다(TODO(ACC-05-02)).
+     * 집 주소는 가입 서비스가 changeHomeAddress로 넣는다(ACC-05-02).
      */
     public static Member createSocialMember(Provider provider, String providerUserId, String nickname) {
         if (provider == null || provider == Provider.EMAIL) {
@@ -140,6 +140,16 @@ public class Member {
         }
         this.passwordHash = passwordHash;
         this.passwordChangedAt = now;
+    }
+
+    /**
+     * 집 주소 등록·수정 (ACC-05-02, 가입 ACC-01-04·ACC-03-02도 같이 씀). 값은 그대로 넣는다(검사는 HomeAddressRequest가 한다).
+     * 삭제는 없다(팀 회의에서 필수로 결정).
+     */
+    public void changeHomeAddress(String zipCode, String address, String addressDetail) {
+        this.zipCode = zipCode;
+        this.address = address;
+        this.addressDetail = addressDetail;
     }
 
     /** 정상 계정인지 (ACC-07-01) */
