@@ -72,10 +72,14 @@ public record RouteSegmentResponse(
     public record LatLng(BigDecimal lat, BigDecimal lng) {
     }
 
-    /** D 공개 화면용: 요금 칸을 뺀다 (R11) */
+    /**
+     * D 공개 화면용: 요금 칸을 뺀다 (R11).
+     * 미확인 이유는 경로 없음만 넘긴다. 공개 화면에는 [다시 조회]가 없어 보는 사람이 할 수 있는 게 없으므로
+     * 한도 초과·조회 실패는 이유 없음(null) = "이동시간 미확인"으로 보인다 (12/03 D 요청)
+     */
     public RouteSegmentResponse forPublic() {
         return new RouteSegmentResponse(fromVisitId, toVisitId, provider, fromPlaceId, toPlaceId, travelMode, status,
                 durationMin, distanceM, path, transitSummary, null, null, null, source, fetchedAt, departTimeApplied,
-                unknownReason);
+                unknownReason == UnknownReason.NO_ROUTE ? UnknownReason.NO_ROUTE : null);
     }
 }

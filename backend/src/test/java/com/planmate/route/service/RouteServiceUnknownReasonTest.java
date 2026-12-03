@@ -99,10 +99,12 @@ class RouteServiceUnknownReasonTest {
 
         assertThat(found.status()).isEqualTo(Status.UNKNOWN);
         assertThat(found.unknownReason()).isEqualTo(UnknownReason.RATE_LIMITED);
-        // 시간표(getSegments)·공개 화면(forPublic)도 실패 기억으로 같은 이유를 받는다
+        // 시간표(getSegments)도 실패 기억으로 같은 이유를 받는다
         RouteSegmentResponse shown = routeService.getSegments(MODE, List.of(seoul())).getFirst();
         assertThat(shown.unknownReason()).isEqualTo(UnknownReason.RATE_LIMITED);
-        assertThat(shown.forPublic().unknownReason()).isEqualTo(UnknownReason.RATE_LIMITED);
+        // 공개 화면(forPublic)에는 [다시 조회]가 없어 한도 초과 이유를 빼고 "이동시간 미확인"으로 보인다 (12/03 D 요청)
+        assertThat(shown.forPublic().status()).isEqualTo(Status.UNKNOWN);
+        assertThat(shown.forPublic().unknownReason()).isNull();
         verify(routeApiClient, times(1)).findRoute(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
@@ -113,8 +115,9 @@ class RouteServiceUnknownReasonTest {
 
         assertThat(routeService.lookupAndWait(MODE, List.of(seoul()), WAIT).getFirst().unknownReason())
                 .isEqualTo(UnknownReason.FAILED);
-        assertThat(routeService.getSegments(MODE, List.of(seoul())).getFirst().unknownReason())
-                .isEqualTo(UnknownReason.FAILED);
+        RouteSegmentResponse shown = routeService.getSegments(MODE, List.of(seoul())).getFirst();
+        assertThat(shown.unknownReason()).isEqualTo(UnknownReason.FAILED);
+        assertThat(shown.forPublic().unknownReason()).isNull();
     }
 
     @Test
@@ -128,8 +131,10 @@ class RouteServiceUnknownReasonTest {
         assertThat(found.durationMin()).isNull();
         assertThat(found.unknownReason()).isEqualTo(UnknownReason.NO_ROUTE);
         verify(routeSegmentRepository, times(1)).save(any(RouteSegment.class));
-        assertThat(routeService.getSegments(MODE, List.of(seoul())).getFirst().unknownReason())
-                .isEqualTo(UnknownReason.NO_ROUTE);
+        RouteSegmentResponse shown = routeService.getSegments(MODE, List.of(seoul())).getFirst();
+        assertThat(shown.unknownReason()).isEqualTo(UnknownReason.NO_ROUTE);
+        // 경로 없음은 공개 화면에도 그대로 넘긴다
+        assertThat(shown.forPublic().unknownReason()).isEqualTo(UnknownReason.NO_ROUTE);
     }
 
     @Test
