@@ -134,6 +134,7 @@ export interface ShareStatus {
   postId: number | null
   title: string | null // PRIVATE이면 예전 공개용 제목 (입력 칸에 넣음)
   intro: string | null
+  imageUrl: string | null // PRIVATE이면 예전 대표 사진 주소 (사진 칸에 넣음)
 }
 
 /** PUB-01-01 공유하기 상태: GET /api/trips/{tripId}/post */
@@ -158,6 +159,7 @@ export function getPostPreview(tripId: number): Promise<PostPreview> {
 export interface PostInfoRequest {
   title: string // 1~40자
   intro: string | null // 0~100자
+  imageUrl: string | null // 대표 사진 주소 (shared/api/imageApi.ts uploadImage로 받은 값), 없으면 null. 수정은 고친 뒤 전체 값
 }
 
 export interface PublishRequest extends PostInfoRequest {

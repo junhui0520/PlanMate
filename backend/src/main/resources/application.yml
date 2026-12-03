@@ -11,6 +11,10 @@ spring:
     hibernate:
       ddl-auto: none              # 테이블은 schema.sql로만 만든다 (AGENTS §6)
     open-in-view: false
+  servlet:
+    multipart:                    # 사진 올리기 (common/file, 12/04 팀 결정: 1장 5MB). 넘으면 IMAGE_TOO_LARGE
+      max-file-size: 5MB
+      max-request-size: 6MB
   sql:
     init:
       mode: never                 # schema.sql 자동 실행 방지
@@ -41,9 +45,13 @@ server:
         http-only: true
         secure: ${COOKIE_SECURE:false}   # 로컬 HTTP 테스트는 false, 운영 배포 시 true
         same-site: lax
+  tomcat:
+    max-swallow-size: 20MB        # 5MB 넘는 사진도 연결을 끊지 않고 IMAGE_TOO_LARGE 응답을 보내게
 
 planmate:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  upload:
+    dir: ${UPLOAD_DIR:./uploads}  # 사진 저장 폴더 (common/file LocalImageStorage). git에 올리지 않음
   auth:
     email-verification-hmac-secret: ${EMAIL_VERIFICATION_HMAC_SECRET}   # 인증번호 HMAC 비밀키 (A-P09). 기본값 없음, 없으면 시작 실패
   oauth:                          # 소셜 로그인 (ACC-03-01). 비어 있으면 그 제공자만 실패 문구, 앱은 정상 시작

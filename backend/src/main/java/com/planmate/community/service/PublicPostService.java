@@ -15,6 +15,8 @@ import com.planmate.common.duplicate.DuplicateRequestChecker;
 import com.planmate.common.duplicate.RequestLog;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.file.ImageCategory;
+import com.planmate.common.file.ImageStorage;
 import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.AdminAccessChecker;
@@ -42,6 +44,8 @@ import lombok.RequiredArgsConstructor;
  * 공유하기·미리보기·게시·비공개 전환·제목·소개 수정 (PUB-01, PUB-02).
  * 권한: 요청 시점의 여행 소유자, 이용 제한 회원 불가, 여행이 휴지통이 아님.
  * 공개 일정은 따로 복사하지 않고 원래 여행의 현재 일정을 그대로 보여 준다(PUB-01-03).
+ * 대표 사진(12/04): 화면이 common/file로 먼저 올린 주소를 받아 저장한다. 바꾸거나 지우면 옛 파일은 저장 성공 뒤 지운다.
+ * TODO(D): 게시글 삭제(#139) 병합 뒤 삭제할 때도 사진 파일을 지운다(imageStorage.deleteAfterCommit).
  */
 @Service
 @RequiredArgsConstructor
@@ -62,6 +66,7 @@ public class PublicPostService {
     private final AdminAccessChecker adminAccessChecker; // A: 관리자 다시 확인
     private final PublicScheduleReader publicScheduleReader; // 원래 여행의 현재 일정 중 공개 허용 값 (B 시간표)
     private final CommunityNicknames communityNicknames; // A: 작성자 닉네임·탈퇴 처리 중 회원
+    private final ImageStorage imageStorage; // 공통: 대표 사진 확인·옛 파일 지우기
 
     /**
      * 여행의 게시 상태 (권한 검사 없음). PUB-02-03 내 여행 카드 표시용으로 B가 부른다.
@@ -121,6 +126,7 @@ public class PublicPostService {
         }
         String title = checkTitle(req.title());
         String intro = checkIntro(req.intro());
+        String imageUrl = checkImage(req.imageUrl());
         requireVisits(publicScheduleReader.readTimetable(tripId));
 
         Optional<PublicPost> existing = publicPostRepository.findByTripId(tripId);
@@ -133,10 +139,12 @@ public class PublicPostService {
             if (Boolean.TRUE.equals(post.getIsPublic())) {
                 throw new BusinessException(ErrorCode.POST_ALREADY_PUBLIC);
             }
-            post.republish(memberId, title, intro);
+            String oldImage = post.getPostImageUrl();
+            post.republish(memberId, title, intro, imageUrl);
+            dropOldImage(oldImage, imageUrl);
         } else {
             try {
-                post = publicPostRepository.saveAndFlush(PublicPost.publish(tripId, memberId, title, intro));
+                post = publicPostRepository.saveAndFlush(PublicPost.publish(tripId, memberId, title, intro, imageUrl));
             } catch (DataIntegrityViolationException e) {
                 // 같은 여행을 동시에 게시하면 UQ_PUBLIC_POST_01 위반 (AGENTS §6: 맞는 ErrorCode로 바꿈)
                 throw new BusinessException(ErrorCode.POST_ALREADY_PUBLIC);
@@ -159,7 +167,10 @@ public class PublicPostService {
                 .filter(PublicPost::isOpen)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PUBLIC_POST_NOT_VISIBLE));
         tripAccessChecker.requireOwner(post.getTripId(), memberId, ErrorCode.EDIT_PERMISSION_DENIED);
-        post.updateInfo(checkTitle(req.title()), checkIntro(req.intro()));
+        String oldImage = post.getPostImageUrl();
+        String imageUrl = checkImage(req.imageUrl());
+        post.updateInfo(checkTitle(req.title()), checkIntro(req.intro()), imageUrl);
+        dropOldImage(oldImage, imageUrl);
         return publicPostQueryService.getPublicPostDetail(postId);
     }
 
@@ -308,6 +319,26 @@ public class PublicPostService {
         return memberId;
     }
 
+    /**
+     * PUB-01-01·02-05 대표 사진 주소: 비면 사진 없음(null). 우리 저장소의 게시글 사진(post 폴더)이고 파일이 있어야 한다.
+     * 다른 주소(외부 주소·프로필 사진·없는 파일)는 INVALID_INPUT. 형식·크기는 올릴 때(common/file) 이미 검사했다.
+     */
+    private String checkImage(String imageUrl) {
+        if (imageUrl == null || imageUrl.isBlank()) return null;
+        String url = imageUrl.trim();
+        if (!imageStorage.exists(ImageCategory.POST, url)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        return url;
+    }
+
+    // 사진을 바꾸거나 지웠으면 옛 파일은 저장이 성공한 뒤 지운다(실패해 되돌려지면 옛 사진이 남아야 함)
+    private void dropOldImage(String oldImage, String newImage) {
+        if (oldImage != null && !oldImage.equals(newImage)) {
+            imageStorage.deleteAfterCommit(oldImage);
+        }
+    }
+
     // PUB-01-02·03 방문 일정이 하나도 없으면 공유할 수 없음
     private static void requireVisits(TimetableResponse timetable) {
         if (!PublicScheduleReader.hasVisits(timetable)) {
@@ -321,7 +352,8 @@ public class PublicPostService {
                 : Boolean.TRUE.equals(post.getIsPublic())
                         ? PostShareStatusResponse.Status.PUBLIC
                         : PostShareStatusResponse.Status.PRIVATE;
-        return new PostShareStatusResponse(status, post.getPostId(), post.getPostTitle(), post.getPostIntro());
+        return new PostShareStatusResponse(status, post.getPostId(), post.getPostTitle(), post.getPostIntro(),
+                post.getPostImageUrl());
     }
 
     /**

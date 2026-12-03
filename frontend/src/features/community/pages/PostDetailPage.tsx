@@ -55,15 +55,16 @@ function PostEditModal({
   onClose: () => void
 }) {
   const toast = useToast()
-  const initial: PostInfo = { title: post.title, intro: post.intro ?? '' }
+  const initial: PostInfo = { title: post.title, intro: post.intro ?? '', imageUrl: post.imageUrl }
   const [info, setInfo] = useState(initial)
   const [saving, setSaving] = useState(false)
   const [titleError, setTitleError] = useState<string>()
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [imageBusy, setImageBusy] = useState(false) // 사진 올리는 중이면 [저장] 막음
   const changed = isPostInfoChanged(initial, info)
 
   const save = async () => {
-    if (saving || !changed || !hasPostTitle(info)) return
+    if (saving || imageBusy || !changed || !hasPostTitle(info)) return
     setSaving(true)
     try {
       const updated = await updatePostInfo(post.postId, toPostInfoRequest(info))
@@ -91,7 +92,7 @@ function PostEditModal({
             <Button variant="secondary" onClick={cancel} disabled={saving}>
               취소
             </Button>
-            <Button onClick={save} disabled={!changed || !hasPostTitle(info)} loading={saving} loadingText="저장 중...">
+            <Button onClick={save} disabled={!changed || !hasPostTitle(info) || imageBusy} loading={saving} loadingText="저장 중...">
               저장
             </Button>
           </>
@@ -104,6 +105,7 @@ function PostEditModal({
             setTitleError(undefined)
           }}
           titleError={titleError}
+          onBusyChange={setImageBusy}
         />
       </Modal>
       <ConfirmDialog
