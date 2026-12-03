@@ -2,6 +2,8 @@ package com.planmate.notification.service;
 
 import com.planmate.common.security.TripStatusReader;
 import com.planmate.common.security.TripStatusReader.TripStatus;
+import com.planmate.community.dto.CommentNotice;
+import com.planmate.community.service.PostCommentService;
 import com.planmate.notification.dto.NotificationReadResponse;
 import com.planmate.notification.dto.NotificationResponse;
 import com.planmate.notification.entity.Notification.TargetType;
@@ -10,6 +12,7 @@ import com.planmate.notification.service.NotificationService.NotificationItem;
 import com.planmate.notification.service.NotificationService.ReadTarget;
 import com.planmate.participant.entity.TripMember.Role;
 import com.planmate.participant.service.ParticipantService;
+import com.planmate.trip.service.TripService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -18,100 +21,287 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.times;
 
-/** SUP-03-01·03 알림 문구(2-1 일반 문구)·눌렀을 때 이동 판정 확인 */
+/** SUP-03-01·03 알림 문구(여행 제목·댓글 미리보기)·눌렀을 때 이동 판정 확인 */
 @ExtendWith(MockitoExtension.class)
 class NotificationMessageMakerTest {
 
     private static final Long MEMBER_ID = 7L;
-    private static final Long TRIP_ID = 12L;
+    private static final Long TRIP_ID = 14L;
+    private static final Long OTHER_TRIP_ID = 15L;
+    private static final Long COMMENT_ID = 55L;
+    private static final Long POST_ID = 9L;
+    private static final LocalDateTime T = LocalDateTime.of(2026, 12, 3, 9, 0);
     private static final String NOT_ACCESSIBLE = "이미 삭제되었거나 볼 수 없는 내용이에요.";
 
     @Mock
     private ParticipantService participantService;
     @Mock
     private TripStatusReader tripStatusReader;
+    @Mock
+    private TripService tripService;
+    @Mock
+    private PostCommentService postCommentService;
 
     @InjectMocks
     private NotificationMessageMaker messageMaker;
 
-    @Test
-    void 종류별_일반_문구로_응답을_만든다() {
-        LocalDateTime t = LocalDateTime.of(2026, 12, 2, 9, 0);
-        List<NotificationItem> items = List.of(
-                new NotificationItem(3L, Type.SCHEDULE_CHANGED, TargetType.VISIT, 301L, TRIP_ID, false, t, 3),
-                new NotificationItem(2L, Type.TRIP_DELETED, TargetType.TRIP, TRIP_ID, TRIP_ID, true, t.minusHours(1), 1),
-                new NotificationItem(1L, Type.POST_COMMENT, TargetType.COMMENT, 55L, null, false, t.minusDays(1), 1));
+    // ===== 목록 문구: 일정 변경 (COL-06-01) =====
 
-        List<NotificationResponse> responses = messageMaker.toResponses(MEMBER_ID, items);
+    @Test
+    void 일정_변경은_참여_중이고_활성_여행이면_제목_문구이고_한_곳이면_괄호가_없다() {
+        givenOpenable(TRIP_ID);
+        given(tripService.findTitles(Set.of(TRIP_ID))).willReturn(Map.of(TRIP_ID, "알림 시험"));
+
+        assertThat(messages(scheduleChanged(1L, TRIP_ID, 1))).containsExactly("'알림 시험' 일정이 바뀌었어요.");
+    }
+
+    @Test
+    void 일정_변경이_세_곳이면_뒤에_곳_수를_붙인다() {
+        givenOpenable(TRIP_ID);
+        given(tripService.findTitles(Set.of(TRIP_ID))).willReturn(Map.of(TRIP_ID, "알림 시험"));
+
+        assertThat(messages(scheduleChanged(1L, TRIP_ID, 3))).containsExactly("'알림 시험' 일정이 바뀌었어요. (3곳)");
+    }
+
+    @Test
+    void 일정_변경인데_참여가_끝났으면_제목을_읽지_않고_일반_문구() {
+        given(participantService.findRole(TRIP_ID, MEMBER_ID)).willReturn(Optional.empty());
+
+        assertThat(messages(scheduleChanged(1L, TRIP_ID, 3))).containsExactly("참여하던 여행의 일정이 바뀌었어요.");
+        then(tripService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 일정_변경인데_여행이_휴지통이면_일반_문구() {
+        given(participantService.findRole(TRIP_ID, MEMBER_ID)).willReturn(Optional.of(Role.EDITOR));
+        given(tripStatusReader.findStatus(TRIP_ID)).willReturn(Optional.of(TripStatus.TRASHED));
+
+        assertThat(messages(scheduleChanged(1L, TRIP_ID, 1))).containsExactly("참여하던 여행의 일정이 바뀌었어요.");
+        then(tripService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 일정_변경인데_제목이_없으면_일반_문구() {
+        givenOpenable(TRIP_ID);
+        given(tripService.findTitles(Set.of(TRIP_ID))).willReturn(Map.of());
+
+        assertThat(messages(scheduleChanged(1L, TRIP_ID, 2))).containsExactly("참여하던 여행의 일정이 바뀌었어요.");
+    }
+
+    // ===== 목록 문구: 여행 삭제 (TRP-05-01) =====
+
+    @Test
+    void 여행_삭제는_제목이_있으면_TRP_05_01_문구이고_참여_여부는_보지_않는다() {
+        given(tripService.findTitles(Set.of(TRIP_ID))).willReturn(Map.of(TRIP_ID, "알림 시험"));
+
+        assertThat(messages(tripDeleted(2L, TRIP_ID)))
+                .containsExactly("'알림 시험' 여행이 삭제됐어요. 소유자가 복원해도 다시 초대받아야 참여할 수 있어요.");
+        then(participantService).shouldHaveNoInteractions();
+        then(tripStatusReader).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 여행_삭제인데_제목이_없으면_일반_문구() {
+        given(tripService.findTitles(Set.of(TRIP_ID))).willReturn(Map.of());
+
+        assertThat(messages(tripDeleted(2L, TRIP_ID))).containsExactly("참여하던 여행이 삭제됐어요.");
+    }
+
+    // ===== 목록 문구: 새 댓글 (PUB-08-05) =====
+
+    @Test
+    void 새_댓글은_제목과_미리보기를_붙이고_잘렸을_때만_말줄임표() {
+        given(postCommentService.findCommentNotices(Set.of(COMMENT_ID, 56L))).willReturn(Map.of(
+                COMMENT_ID, new CommentNotice(POST_ID, "부산 2박 3일", "좋은 코스네요", false),
+                56L, new CommentNotice(POST_ID, "부산 2박 3일", "가".repeat(30), true)));
+
+        assertThat(messages(postComment(3L, COMMENT_ID), postComment(4L, 56L))).containsExactly(
+                "'부산 2박 3일'에 새 댓글: 좋은 코스네요",
+                "'부산 2박 3일'에 새 댓글: " + "가".repeat(30) + "...");
+    }
+
+    @Test
+    void 새_댓글이_지워졌거나_게시물을_볼_수_없으면_일반_문구() {
+        given(postCommentService.findCommentNotices(Set.of(COMMENT_ID, 56L))).willReturn(Map.of(
+                56L, new CommentNotice(POST_ID, null, null, false))); // 55는 지워진 댓글(키 없음)
+
+        assertThat(messages(postComment(3L, COMMENT_ID), postComment(4L, 56L)))
+                .containsExactly("내 게시물에 새 댓글이 달렸어요.", "내 게시물에 새 댓글이 달렸어요.");
+    }
+
+    @Test
+    void 새_댓글_미리보기를_보여_줄_수_없으면_제목만_마침표_없이() {
+        given(postCommentService.findCommentNotices(Set.of(COMMENT_ID))).willReturn(Map.of(
+                COMMENT_ID, new CommentNotice(POST_ID, "부산 2박 3일", null, false)));
+
+        assertThat(messages(postComment(3L, COMMENT_ID))).containsExactly("'부산 2박 3일'에 새 댓글이 달렸어요");
+    }
+
+    // ===== 목록 조회 횟수 =====
+
+    @Test
+    void 제목과_댓글_정보는_목록당_한_번씩만_읽고_같은_여행은_참여_확인도_한_번() {
+        givenOpenable(TRIP_ID);
+        given(participantService.findRole(OTHER_TRIP_ID, MEMBER_ID)).willReturn(Optional.empty());
+        given(tripService.findTitles(Set.of(TRIP_ID, OTHER_TRIP_ID)))
+                .willReturn(Map.of(TRIP_ID, "알림 시험", OTHER_TRIP_ID, "끝난 여행"));
+        given(postCommentService.findCommentNotices(Set.of(COMMENT_ID))).willReturn(Map.of(
+                COMMENT_ID, new CommentNotice(POST_ID, "부산 2박 3일", "좋아요", false)));
+
+        List<String> messages = messages(
+                scheduleChanged(1L, TRIP_ID, 3),
+                scheduleChanged(2L, TRIP_ID, 1),       // 읽음 묶음 (같은 여행)
+                scheduleChanged(3L, OTHER_TRIP_ID, 1), // 참여 끝남 → 제목 대상 아님
+                tripDeleted(4L, OTHER_TRIP_ID),        // 여행 삭제는 참여와 상관없이 제목 대상
+                postComment(5L, COMMENT_ID));
+
+        assertThat(messages).containsExactly(
+                "'알림 시험' 일정이 바뀌었어요. (3곳)",
+                "'알림 시험' 일정이 바뀌었어요.",
+                "참여하던 여행의 일정이 바뀌었어요.",
+                "'끝난 여행' 여행이 삭제됐어요. 소유자가 복원해도 다시 초대받아야 참여할 수 있어요.",
+                "'부산 2박 3일'에 새 댓글: 좋아요");
+        then(tripService).should(times(1)).findTitles(any());
+        then(postCommentService).should(times(1)).findCommentNotices(any());
+        then(participantService).should(times(1)).findRole(TRIP_ID, MEMBER_ID);
+        then(tripStatusReader).should(times(1)).findStatus(TRIP_ID);
+    }
+
+    @Test
+    void 해당_줄이_없으면_다른_파트_함수를_부르지_않는다() {
+        assertThat(messages()).isEmpty();
+        assertThat(messages(scheduleChanged(1L, null, 1))).containsExactly("참여하던 여행의 일정이 바뀌었어요.");
+
+        then(tripService).shouldHaveNoInteractions();
+        then(postCommentService).shouldHaveNoInteractions();
+        then(participantService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 응답에는_대표_ID_종류_읽음_시각이_그대로_들어간다() {
+        given(tripService.findTitles(Set.of(TRIP_ID))).willReturn(Map.of());
+
+        List<NotificationResponse> responses = messageMaker.toResponses(MEMBER_ID,
+                List.of(new NotificationItem(2L, Type.TRIP_DELETED, TargetType.TRIP, TRIP_ID, TRIP_ID, true, T, 1)));
 
         assertThat(responses).containsExactly(
-                new NotificationResponse(3L, "SCHEDULE_CHANGED", "참여하던 여행의 일정이 바뀌었어요.", false, t),
-                new NotificationResponse(2L, "TRIP_DELETED", "참여하던 여행이 삭제됐어요.", true, t.minusHours(1)),
-                new NotificationResponse(1L, "POST_COMMENT", "내 게시물에 새 댓글이 달렸어요.", false, t.minusDays(1)));
+                new NotificationResponse(2L, "TRIP_DELETED", "참여하던 여행이 삭제됐어요.", true, T));
     }
+
+    // ===== 누른 뒤 이동: 일정 변경·여행 삭제 =====
 
     @Test
     void 일정_변경은_참여_중이고_활성_여행이면_여행_화면으로_간다() {
-        given(participantService.findRole(TRIP_ID, MEMBER_ID)).willReturn(Optional.of(Role.VIEWER));
-        given(tripStatusReader.findStatus(TRIP_ID)).willReturn(Optional.of(TripStatus.ACTIVE));
+        givenOpenable(TRIP_ID);
 
-        NotificationReadResponse response = messageMaker.resolve(MEMBER_ID, scheduleChanged(TRIP_ID));
-
-        assertThat(response).isEqualTo(new NotificationReadResponse("TRIP", TRIP_ID, null));
+        assertThat(messageMaker.resolve(MEMBER_ID, readTarget(Type.SCHEDULE_CHANGED, TargetType.VISIT, 301L, TRIP_ID)))
+                .isEqualTo(new NotificationReadResponse("TRIP", TRIP_ID, null));
     }
 
     @Test
-    void 일정_변경인데_참여가_끝났으면_이동하지_않고_안내한다() {
+    void 일정_변경인데_참여가_끝났거나_휴지통이거나_없는_여행이면_안내한다() {
         given(participantService.findRole(TRIP_ID, MEMBER_ID)).willReturn(Optional.empty());
-
-        NotificationReadResponse response = messageMaker.resolve(MEMBER_ID, scheduleChanged(TRIP_ID));
-
-        assertThat(response).isEqualTo(new NotificationReadResponse(null, null, NOT_ACCESSIBLE));
-        then(tripStatusReader).shouldHaveNoInteractions();
-    }
-
-    @Test
-    void 일정_변경인데_여행이_휴지통이거나_없으면_이동하지_않고_안내한다() {
-        given(participantService.findRole(TRIP_ID, MEMBER_ID)).willReturn(Optional.of(Role.OWNER));
-        given(tripStatusReader.findStatus(TRIP_ID))
+        given(participantService.findRole(OTHER_TRIP_ID, MEMBER_ID)).willReturn(Optional.of(Role.OWNER));
+        given(tripStatusReader.findStatus(OTHER_TRIP_ID))
                 .willReturn(Optional.of(TripStatus.TRASHED))
                 .willReturn(Optional.empty());
+        NotificationReadResponse expected = new NotificationReadResponse(null, null, NOT_ACCESSIBLE);
 
-        NotificationReadResponse trashed = messageMaker.resolve(MEMBER_ID, scheduleChanged(TRIP_ID));
-        NotificationReadResponse missing = messageMaker.resolve(MEMBER_ID, scheduleChanged(TRIP_ID));
-
-        assertThat(trashed).isEqualTo(new NotificationReadResponse(null, null, NOT_ACCESSIBLE));
-        assertThat(missing).isEqualTo(new NotificationReadResponse(null, null, NOT_ACCESSIBLE));
+        assertThat(messageMaker.resolve(MEMBER_ID, readTarget(Type.SCHEDULE_CHANGED, TargetType.VISIT, 301L, TRIP_ID)))
+                .isEqualTo(expected);
+        assertThat(messageMaker.resolve(MEMBER_ID, readTarget(Type.SCHEDULE_CHANGED, TargetType.VISIT, 301L, OTHER_TRIP_ID)))
+                .isEqualTo(expected);
+        assertThat(messageMaker.resolve(MEMBER_ID, readTarget(Type.SCHEDULE_CHANGED, TargetType.VISIT, 301L, OTHER_TRIP_ID)))
+                .isEqualTo(expected);
+        assertThat(messageMaker.resolve(MEMBER_ID, readTarget(Type.SCHEDULE_CHANGED, TargetType.VISIT, 301L, null)))
+                .isEqualTo(expected);
     }
 
     @Test
-    void 여행_ID가_없는_일정_변경은_이동하지_않고_안내한다() {
-        NotificationReadResponse response = messageMaker.resolve(MEMBER_ID, scheduleChanged(null));
-
-        assertThat(response).isEqualTo(new NotificationReadResponse(null, null, NOT_ACCESSIBLE));
+    void 여행_삭제를_누르면_이동_없이_소유자가_삭제한_여행이라고_안내한다() {
+        assertThat(messageMaker.resolve(MEMBER_ID, readTarget(Type.TRIP_DELETED, TargetType.TRIP, TRIP_ID, TRIP_ID)))
+                .isEqualTo(new NotificationReadResponse(null, null, "소유자가 삭제한 여행이에요."));
         then(participantService).shouldHaveNoInteractions();
+        then(tripService).shouldHaveNoInteractions();
+    }
+
+    // ===== 누른 뒤 이동: 새 댓글 (PUB-08-05) =====
+
+    @Test
+    void 새_댓글이_지워졌으면_삭제된_글이라고_안내한다() {
+        given(postCommentService.findCommentNotices(List.of(COMMENT_ID))).willReturn(Map.of());
+
+        assertThat(messageMaker.resolve(MEMBER_ID, commentTarget(COMMENT_ID)))
+                .isEqualTo(new NotificationReadResponse(null, null, "삭제된 글이에요"));
     }
 
     @Test
-    void 여행_삭제와_새_댓글은_읽음만_하고_이동_안내가_없다() {
-        NotificationReadResponse tripDeleted = messageMaker.resolve(MEMBER_ID,
-                new ReadTarget(Type.TRIP_DELETED, TargetType.TRIP, TRIP_ID, TRIP_ID));
-        NotificationReadResponse postComment = messageMaker.resolve(MEMBER_ID,
-                new ReadTarget(Type.POST_COMMENT, TargetType.COMMENT, 55L, null));
+    void 새_댓글의_게시물을_지금_볼_수_없으면_볼_수_없는_내용이라고_안내한다() {
+        given(postCommentService.findCommentNotices(List.of(COMMENT_ID)))
+                .willReturn(Map.of(COMMENT_ID, new CommentNotice(POST_ID, null, null, false)));
 
-        assertThat(tripDeleted).isEqualTo(new NotificationReadResponse(null, null, null));
-        assertThat(postComment).isEqualTo(new NotificationReadResponse(null, null, null));
-        then(participantService).shouldHaveNoInteractions();
-        then(tripStatusReader).shouldHaveNoInteractions();
+        assertThat(messageMaker.resolve(MEMBER_ID, commentTarget(COMMENT_ID)))
+                .isEqualTo(new NotificationReadResponse(null, null, NOT_ACCESSIBLE));
     }
 
-    private static ReadTarget scheduleChanged(Long tripId) {
-        return new ReadTarget(Type.SCHEDULE_CHANGED, TargetType.VISIT, 301L, tripId);
+    @Test
+    void 새_댓글은_미리보기가_없어도_게시물로_간다() {
+        given(postCommentService.findCommentNotices(List.of(COMMENT_ID)))
+                .willReturn(Map.of(COMMENT_ID, new CommentNotice(POST_ID, "부산 2박 3일", "좋아요", false)));
+        given(postCommentService.findCommentNotices(List.of(56L)))
+                .willReturn(Map.of(56L, new CommentNotice(POST_ID, "부산 2박 3일", null, false))); // 탈퇴 처리 중 작성자
+
+        assertThat(messageMaker.resolve(MEMBER_ID, commentTarget(COMMENT_ID)))
+                .isEqualTo(new NotificationReadResponse("POST", POST_ID, null));
+        assertThat(messageMaker.resolve(MEMBER_ID, commentTarget(56L)))
+                .isEqualTo(new NotificationReadResponse("POST", POST_ID, null));
+    }
+
+    @Test
+    void 새_댓글_ID가_없으면_다른_파트를_부르지_않고_삭제된_글이라고_안내한다() {
+        assertThat(messageMaker.resolve(MEMBER_ID, commentTarget(null)))
+                .isEqualTo(new NotificationReadResponse(null, null, "삭제된 글이에요"));
+        then(postCommentService).shouldHaveNoInteractions();
+    }
+
+    // ===== 도우미 =====
+
+    private void givenOpenable(Long tripId) {
+        given(participantService.findRole(tripId, MEMBER_ID)).willReturn(Optional.of(Role.VIEWER));
+        given(tripStatusReader.findStatus(tripId)).willReturn(Optional.of(TripStatus.ACTIVE));
+    }
+
+    private List<String> messages(NotificationItem... items) {
+        return messageMaker.toResponses(MEMBER_ID, List.of(items)).stream().map(NotificationResponse::message).toList();
+    }
+
+    private static NotificationItem scheduleChanged(Long id, Long tripId, int count) {
+        return new NotificationItem(id, Type.SCHEDULE_CHANGED, TargetType.VISIT, 301L, tripId, false, T, count);
+    }
+
+    private static NotificationItem tripDeleted(Long id, Long tripId) {
+        return new NotificationItem(id, Type.TRIP_DELETED, TargetType.TRIP, tripId, tripId, false, T, 1);
+    }
+
+    private static NotificationItem postComment(Long id, Long commentId) {
+        return new NotificationItem(id, Type.POST_COMMENT, TargetType.COMMENT, commentId, null, false, T, 1);
+    }
+
+    private static ReadTarget readTarget(Type type, TargetType targetType, Long targetId, Long tripId) {
+        return new ReadTarget(type, targetType, targetId, tripId);
+    }
+
+    private static ReadTarget commentTarget(Long commentId) {
+        return readTarget(Type.POST_COMMENT, TargetType.COMMENT, commentId, null);
     }
 }
