@@ -178,6 +178,26 @@ public class PublicPostService {
     }
 
     /**
+     * 게시글 삭제 (정의서 v34에 없는 새 기능, 12/04 팀 합의. v35에 추가 요청). 되돌릴 수 없음.
+     * - 작성자 본인만(AUTHOR_ID). 남의 글이면 비공개 전환·제목 수정과 같은 "편집 권한이 없어요."
+     * - 이용 제한 회원 불가(댓글 삭제와 같음). 공개·비공개·관리자 비공개 모두 작성자는 지울 수 있음.
+     * - 게시물 행만 지운다. 댓글·좋아요·북마크는 DB가 함께 지우고(ON DELETE CASCADE),
+     *   신고·조치 기록의 게시물 칸은 DB가 비운다(ON DELETE SET NULL). 원래 여행은 그대로.
+     * - 이미 지워진 글이면 RESOURCE_NOT_ACCESSIBLE. 같은 여행을 다시 공유하면 새 게시물로 올라간다.
+     */
+    @Transactional
+    public void delete(Long postId) {
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        accountStatusChecker.requireCommunityWritable(memberId, ErrorCode.COMMUNITY_FEATURE_RESTRICTED);
+        PublicPost post = publicPostRepository.findById(postId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+        if (!memberId.equals(post.getAuthorId())) {
+            throw new BusinessException(ErrorCode.EDIT_PERMISSION_DENIED);
+        }
+        publicPostRepository.delete(post);
+    }
+
+    /**
      * PUB-09-02 관리자 비공개 (A의 ADM-02-03 신고 처리 HIDE가 부른다). ADMIN_HIDDEN = Y, 공개 여부는 그대로.
      * 이미 숨김이면 그대로 성공하고 지금 상태를 돌려준다. 원래 여행이 휴지통이어도 할 수 있다.
      * 없는 게시물이면 RESOURCE_NOT_ACCESSIBLE → A는 '대상 없음으로 종료(TARGET_GONE)'로 처리한다.

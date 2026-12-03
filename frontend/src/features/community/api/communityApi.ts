@@ -181,6 +181,11 @@ export async function makePostPrivate(postId: number): Promise<void> {
   await api.patch<null>(`/api/community/posts/${postId}/private`)
 }
 
+/** 게시글 삭제 (정의서에 없는 새 기능, 12/04 팀 합의): DELETE /api/community/posts/{postId}. 작성자 본인만, 되돌릴 수 없음 */
+export async function deletePost(postId: number): Promise<void> {
+  await api.delete<null>(`/api/community/posts/${postId}`)
+}
+
 // PUB-02-04 내 게시글 카드 한 개. 상태: PUBLIC "공개" / PRIVATE "비공개" / ADMIN_HIDDEN "관리자 비공개"
 export interface MyPostItem {
   postId: number

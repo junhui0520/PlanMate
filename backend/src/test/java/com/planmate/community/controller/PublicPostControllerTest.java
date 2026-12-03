@@ -182,6 +182,19 @@ class PublicPostControllerTest {
     }
 
     @Test
+    @WithMockUser
+    void 게시글_삭제는_data_없음_CSRF_없으면_막힘() throws Exception {
+        mockMvc.perform(delete("/api/community/posts/100").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").isEmpty());
+        verify(postService).delete(100L);
+
+        mockMvc.perform(delete("/api/community/posts/101")).andExpect(status().isForbidden());
+        verify(postService, never()).delete(101L);
+    }
+
+    @Test
     void 로그인하지_않으면_막힌다_A가_비회원_GET을_열기_전() throws Exception {
         mockMvc.perform(get("/api/community/posts")).andExpect(status().isUnauthorized());
     }

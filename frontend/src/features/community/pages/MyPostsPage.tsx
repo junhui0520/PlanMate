@@ -2,6 +2,7 @@
 // 게시·수정 시각 최신순 10개 → 아래 끝에서 다음 10개.
 // 카드: 제목 + "공개" / "비공개" / "관리자 비공개", "게시 10.20 · 수정 10.28 · 좋아요 12 · 댓글 3"
 // 버튼: 공개 → [비공개 전환](PUB-02-02), 비공개 → [공개 전환](공유하기 흐름 PUB-01-01), 관리자 비공개 → 버튼 없음
+// 모든 카드에 [삭제] (정의서에 없는 새 기능, 12/04 팀 합의): 확인 창 → 목록에서 빠짐 + "삭제 완료"
 // 공개 중인 카드를 누르면 내 게시물 상세(PUB-04-01·03). 이용 제한 회원은 목록만 보고 버튼은 비활성.
 // 비회원이 이 주소로 오면 내 게시글 API가 401 LOGIN_REQUIRED를 보내고, client.ts가 로그인 화면으로 보낸다(로그인 뒤 이 주소로 돌아옴).
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -13,7 +14,7 @@ import { EmptyState } from '../../../shared/components/EmptyState'
 import { Loading } from '../../../shared/components/Loading'
 import { useToast } from '../../../shared/hooks/useToast'
 import { formatRecordedAt } from '../../../shared/utils/date'
-import { failMessage, getMyPosts, makePostPrivate, type MyPostItem } from '../api/communityApi.ts'
+import { deletePost, failMessage, getMyPosts, makePostPrivate, type MyPostItem } from '../api/communityApi.ts'
 import './MyPostsPage.css'
 
 type ListState =
@@ -34,10 +35,12 @@ function MyPostCard({
   item,
   onPrivate,
   onPublic,
+  onDelete,
 }: {
   item: MyPostItem
   onPrivate: () => void
   onPublic: () => void
+  onDelete: () => void
 }) {
   const meta = [
     `게시 ${formatRecordedAt(item.publishedAt)}`,
@@ -66,16 +69,22 @@ function MyPostCard({
       ) : (
         <div className="my-post__body">{body}</div>
       )}
-      {item.status === 'PUBLIC' && (
-        <Button variant="secondary" disabled={!item.communityWritable} onClick={onPrivate}>
-          비공개 전환
+      <div className="my-post__actions">
+        {item.status === 'PUBLIC' && (
+          <Button variant="secondary" disabled={!item.communityWritable} onClick={onPrivate}>
+            비공개 전환
+          </Button>
+        )}
+        {item.status === 'PRIVATE' && (
+          <Button variant="secondary" disabled={!item.communityWritable} onClick={onPublic}>
+            공개 전환
+          </Button>
+        )}
+        {/* 게시글 삭제: 공개·비공개·관리자 비공개 모두 */}
+        <Button variant="secondary" disabled={!item.communityWritable} onClick={onDelete}>
+          삭제
         </Button>
-      )}
-      {item.status === 'PRIVATE' && (
-        <Button variant="secondary" disabled={!item.communityWritable} onClick={onPublic}>
-          공개 전환
-        </Button>
-      )}
+      </div>
     </div>
   )
 }
@@ -89,6 +98,8 @@ export default function MyPostsPage() {
   const [moreFailed, setMoreFailed] = useState(false)
   const [privateTarget, setPrivateTarget] = useState<MyPostItem | null>(null) // PUB-02-02 확인 창
   const [privating, setPrivating] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<MyPostItem | null>(null) // 게시글 삭제 확인 창
+  const [deleting, setDeleting] = useState(false)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
   // 첫 10개
@@ -172,6 +183,30 @@ export default function MyPostsPage() {
     }
   }
 
+  // 게시글 삭제: 확인 창 → "삭제 중..." → 목록에서 빠짐 + "삭제 완료"
+  const goDelete = async () => {
+    const target = deleteTarget
+    if (!target || deleting) return
+    setDeleting(true)
+    try {
+      await deletePost(target.postId)
+      setState((prev) =>
+        prev.status === 'done' ? { ...prev, items: prev.items.filter((i) => i.postId !== target.postId) } : prev,
+      )
+      setDeleteTarget(null)
+      toast.show({ message: '삭제 완료' })
+    } catch (e) {
+      setDeleteTarget(null)
+      toast.show({
+        message: failMessage(e, '삭제하지 못했어요. 다시 시도해 주세요.'),
+        type: 'error',
+        action: e instanceof ApiError && e.code ? undefined : { label: '다시 시도', onClick: () => setDeleteTarget(target) },
+      })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   return (
     <main className="my-posts-page">
       <h1 className="my-posts-page__title">내 게시글</h1>
@@ -205,6 +240,7 @@ export default function MyPostsPage() {
                   item={item}
                   onPrivate={() => setPrivateTarget(item)}
                   onPublic={() => navigate(`/trips/${item.tripId}/share`)} // 공유하기 흐름 (예전 제목·소개가 들어 있음)
+                  onDelete={() => setDeleteTarget(item)}
                 />
               </li>
             ))}
@@ -227,6 +263,16 @@ export default function MyPostsPage() {
         confirmLoadingText="비공개 전환 중..."
         onConfirm={goPrivate}
         onCancel={() => setPrivateTarget(null)}
+      />
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        message="삭제하면 되돌릴 수 없어요. 댓글·좋아요도 함께 사라져요."
+        confirmLabel="삭제"
+        cancelLabel="취소"
+        confirmLoading={deleting}
+        confirmLoadingText="삭제 중..."
+        onConfirm={goDelete}
+        onCancel={() => setDeleteTarget(null)}
       />
     </main>
   )
