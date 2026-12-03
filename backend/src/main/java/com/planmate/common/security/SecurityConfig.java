@@ -44,6 +44,8 @@ public class SecurityConfig {
                         // 로그인했으면 서비스가 accountStatusChecker.findLoginMemberId()로 회원 ID를 얻는다
                         .requestMatchers(HttpMethod.GET, "/api/community/posts", "/api/community/posts/{postId}",
                                 "/api/community/posts/{postId}/comments", "/api/community/cities").permitAll()
+                        // 사진 보기 (common/file, 12/04 D 요청): 비회원 목록 카드의 게시글 사진·프로필 사진. 올리기(POST)는 로그인 필요
+                        .requestMatchers(HttpMethod.GET, "/api/images/*/*").permitAll()
                         // 관리자는 두 겹으로 막는다: 여기서는 세션의 권한으로 빠르게 거르고,
                         // 실제 조치 전에는 AdminAccessChecker.requireAdmin()이 DB의 SYSTEM_ROLE을 다시 확인한다
                         // (로그인 뒤 관리자 권한이 빠져도 세션 권한은 다시 로그인할 때까지 남기 때문, ACC-07-03)

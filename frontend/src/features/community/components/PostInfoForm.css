@@ -33,3 +33,35 @@
   font-size: var(--font-size-xs);
 }
 
+
+/* 대표 사진 미리보기 (카드 사진 칸과 같은 비율 355:150) + 오른쪽 위 X */
+.post-info-form__photo {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 355 / 150;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--color-bg-sub);
+}
+
+.post-info-form__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.post-info-form__photo-remove {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: var(--color-overlay);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-md);
+  line-height: 1;
+  cursor: pointer;
+}

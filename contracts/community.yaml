@@ -14,7 +14,8 @@ info:
     - 관리자 신고 목록·처리(ADM-02)는 A의 주소다(같은 REPORT 표를 읽음).
     - PUB-09-02 관리자 비공개·해제·신고 댓글 삭제는 HTTP 주소가 아니라 A의 관리자 서비스가 부르는 D 서비스 함수다.
       관리자 주소는 A가 만든다(아래 "A가 부르는 관리자 함수").
-    - 게시물 사진(POST_IMAGE_URL)은 형식·크기·저장 위치가 정해지지 않아 아직 받지 않는다(항상 null → 기본 배경).
+    - 게시물 대표 사진(POST_IMAGE_URL, 12/04): 화면이 `POST /api/images`(category=post, contracts/image.yaml)로 먼저 올리고 받은 주소를
+      게시·수정 요청의 `imageUrl`에 넣는다. 목록 카드에만 보이고 상세·미리보기에는 없다(정의서). 바꾸거나 지우면 옛 파일은 서버가 지운다.
 
     ## 로그인 없이 쓰는 API (A 파트 SecurityConfig에서 허용, #100)
     아래 주소는 비회원도 부른다(PUB-03-01·04-01·08-02 "로그인 없이 가능"). 각 주소에 `security: []`로 표시했다.
@@ -390,6 +391,7 @@ paths:
         - 공개·비공개·관리자 비공개(ADMIN_HIDDEN = Y) 모두 작성자는 지울 수 있다.
         - 게시물 행만 지운다. 댓글·좋아요·북마크는 DB가 함께 지우고(ON DELETE CASCADE),
           신고(REPORT)·조치 기록(REPORT_ACTION)의 게시물 칸은 DB가 비운다(ON DELETE SET NULL). 원래 여행은 그대로.
+        - 대표 사진이 있으면 사진 파일도 삭제가 성공한 뒤 서버가 지운다(common/file).
         - 이미 지워진(없는) 게시물이면 RESOURCE_NOT_ACCESSIBLE 404.
         - 같은 여행을 다시 공유하면 새 게시물(새 postId)로 올라간다(좋아요·댓글 0).
         화면: 내 게시글 카드·내 게시물 상세의 [삭제] → 확인 창 "삭제하면 되돌릴 수 없어요. 댓글·좋아요도 함께 사라져요." [취소][삭제]
@@ -1437,7 +1439,7 @@ components:
     PostShareStatusResponse:
       type: object
       description: "PUB-01-01 공유하기 상태. PUB-02-03 내 여행 카드는 PUBLIC만 \"공개\", 나머지는 \"비공개\""
-      required: [status, postId, title, intro]
+      required: [status, postId, title, intro, imageUrl]
       properties:
         status:
           type: string
@@ -1451,11 +1453,14 @@ components:
           description: "게시물이 있으면 공개용 제목 (PRIVATE이면 다시 공유할 때 입력 칸에 넣음)"
         intro:
           type: [string, 'null']
+        imageUrl:
+          type: [string, 'null']
+          description: "게시물이 있으면 대표 사진 주소 (PRIVATE이면 다시 공유할 때 사진 칸에 넣음, 12/04)"
 
     PostCreateRequest:
       type: object
       description: |
-        PUB-01-03 게시 입력값. 사진은 아직 받지 않는다.
+        PUB-01-03 게시 입력값.
         - title: 필수 1~40자. 앞뒤 공백 제거, 제어문자는 공백 1칸으로. 비면 POST_TITLE_REQUIRED "공개용 제목을 입력해 주세요."
         - intro: 0~100자, 줄바꿈만 허용(다른 제어문자는 공백 1칸), 비면 null
         - 글자 수는 이모지도 1글자. 넘으면 INVALID_INPUT(화면에서 막는 값)
@@ -1470,10 +1475,19 @@ components:
         intro:
           type: [string, 'null']
           maxLength: 100
+        imageUrl:
+          type: [string, 'null']
+          description: |
+            대표 사진(선택, 최대 1장). `POST /api/images`(category=post)가 돌려준 주소 그대로. 없으면 null.
+            우리 저장소의 게시글 사진이 아니거나(외부 주소·프로필 사진·없는 파일) INVALID_INPUT.
+          example: "/api/images/post/3f2b6c1e-8a4d-4f7e-9c1a-2b5d7e9f0a12.jpg"
 
     PostUpdateRequest:
       type: object
-      description: "PUB-02-05 공개용 제목·소개 수정값. 규칙은 PostCreateRequest의 title·intro와 같다"
+      description: |
+        PUB-02-05 공개용 제목·소개·사진 수정값. 규칙은 PostCreateRequest와 같다.
+        imageUrl은 고친 뒤의 전체 값: 그대로면 지금 주소, 바꾸면 새로 올린 주소, 지우면 null.
+        사진을 바꾸거나 지우면 옛 사진 파일은 저장이 성공한 뒤 서버가 지운다.
       required: [title]
       properties:
         title:
@@ -1482,6 +1496,9 @@ components:
         intro:
           type: [string, 'null']
           maxLength: 100
+        imageUrl:
+          type: [string, 'null']
+          description: "대표 사진 주소, 없으면 null (PostCreateRequest.imageUrl과 같은 규칙)"
 
     PostPreviewResponse:
       type: object

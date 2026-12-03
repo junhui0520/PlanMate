@@ -19,6 +19,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.Duration;
@@ -96,6 +99,19 @@ public class GlobalExceptionHandler {
     })
     public ResponseEntity<ApiResponse<ErrorData>> handleBadRequest(Exception e) {
         log.debug("잘못된 요청 형식: {}", e.getClass().getSimpleName());
+        return toResponse(ErrorCode.INVALID_INPUT);
+    }
+
+    /** 사진이 업로드 크기 제한(application.yml multipart 5MB)을 넘음 (common/file, 12/04) */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<ErrorData>> handleMaxUploadSize(MaxUploadSizeExceededException e) {
+        return toResponse(ErrorCode.IMAGE_TOO_LARGE);
+    }
+
+    /** 파일 칸이 없거나 multipart 요청이 아님 */
+    @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
+    public ResponseEntity<ApiResponse<ErrorData>> handleMultipart(Exception e) {
+        log.debug("잘못된 파일 요청: {}", e.getClass().getSimpleName());
         return toResponse(ErrorCode.INVALID_INPUT);
     }
 

@@ -4,6 +4,9 @@
 application-local.yml
 CLAUDE.local.md
 
+# 올린 사진 (common/file LocalImageStorage 기본 폴더)
+uploads/
+
 # 빌드·패키지·IDE
 build/
 .gradle/

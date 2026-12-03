@@ -23,6 +23,9 @@ public enum ErrorCode {
     EDIT_PERMISSION_DENIED(HttpStatus.FORBIDDEN, "편집 권한이 없어요."),
     // CSRF 토큰이 없거나 맞지 않음 (사용자 확정 11/26)
     CSRF_TOKEN_INVALID(HttpStatus.FORBIDDEN, "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."),
+    // 사진 올리기 (common/file, 12/04 팀 결정: jpg·png·webp, 1장 5MB. 게시글 사진·프로필 사진 공통)
+    IMAGE_INVALID_TYPE(HttpStatus.BAD_REQUEST, "jpg·png·webp 사진만 올릴 수 있어요."),
+    IMAGE_TOO_LARGE(HttpStatus.BAD_REQUEST, "사진은 5MB까지 올릴 수 있어요."),
 
     // ===== 공통 접근 제어 (ACC-07) — 판정은 common/security 체커 =====
     // ACC-07-01 로그인·계정 상태

@@ -195,7 +195,10 @@ async function send(
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (csrfToken) headers[CSRF_HEADER] = csrfToken;
   const init: RequestInit = { method, headers, credentials: 'include', signal };
-  if (body !== undefined) {
+  if (body instanceof FormData) {
+    // 파일 올리기 (common/file 사진, 12/04): Content-Type은 브라우저가 경계값과 함께 붙인다
+    init.body = body;
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
   }
@@ -254,6 +257,16 @@ async function request<T>(method: HttpMethod, path: string, options: RequestOpti
   }
 
   return parsed.data as T;
+}
+
+/**
+ * 서버가 준 사진 주소("/api/images/post/...")를 <img src>에 쓸 수 있게 서버 주소를 붙인다 (common/file, 12/04).
+ * 이미 http(s)로 시작하면 그대로, 비었으면 null.
+ */
+export function toImageSrc(imageUrl: string | null | undefined): string | null {
+  if (!imageUrl) return null;
+  if (/^https?:\/\//.test(imageUrl)) return imageUrl;
+  return buildUrl(imageUrl);
 }
 
 /**

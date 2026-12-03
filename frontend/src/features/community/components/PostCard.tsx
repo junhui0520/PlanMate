@@ -1,6 +1,7 @@
 // PUB-03-01 공개 여행 카드 한 개 (와이어프레임 D-01)
 // 위: 대표 사진(없으면 기본 배경) / 제목(최대 2줄) / "도쿄 · 3일" / "여행자 · 좋아요 12 · 수정 10.28"
 import { Link } from 'react-router'
+import { toImageSrc } from '../../../shared/api/client'
 import { formatRecordedAt } from '../../../shared/utils/date'
 import type { PostListItem } from '../api/communityApi.ts'
 
@@ -19,7 +20,7 @@ export default function PostCard({ post }: { post: PostListItem }) {
     // 카드를 누르면 공개 상세(PUB-04-01). 내 게시물이면 상세에서 작성자 버튼으로 보임(PUB-04-03)
     <Link to={`/community/${post.postId}`} className="post-card">
       {post.imageUrl ? (
-        <img className="post-card__image" src={post.imageUrl} alt="" />
+        <img className="post-card__image" src={toImageSrc(post.imageUrl) ?? undefined} alt="" />
       ) : (
         <div className="post-card__image post-card__image--default" aria-hidden="true" />
       )}
