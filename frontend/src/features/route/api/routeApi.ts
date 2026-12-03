@@ -93,9 +93,13 @@ export const SEGMENT_TEXT_RATE_LIMITED = '경로 조회 요청이 많아요. 잠
 /** 기능정의서 RTE-02-01 오류 문구: 경로 없음(미지원·운행 종료) */
 export const SEGMENT_TEXT_NO_ROUTE = '이 구간은 경로 정보가 없어요.';
 
-/** 미확인 구간 글자 (RTE-02-01). 한도 초과·경로 없음은 정의서 문구, 조회 실패·이유 모름은 "이동시간 미확인" */
-export function unknownSegmentText(segment: RouteSegmentInfo): string {
-  if (segment.unknownReason === 'RATE_LIMITED') return SEGMENT_TEXT_RATE_LIMITED;
+/**
+ * 미확인 구간 글자 (RTE-02-01). 한도 초과·경로 없음은 정의서 문구, 조회 실패·이유 모름은 "이동시간 미확인".
+ * canRefetch = false([다시 조회] 버튼이 없는 화면: 조회 참여자·공개 화면)면 경로 없음만 문구를 바꾸고,
+ * 한도 초과는 보는 사람이 할 수 있는 게 없어 "이동시간 미확인" (12/03 준희님 확정, v35 반영 예정)
+ */
+export function unknownSegmentText(segment: RouteSegmentInfo, canRefetch = true): string {
+  if (segment.unknownReason === 'RATE_LIMITED' && canRefetch) return SEGMENT_TEXT_RATE_LIMITED;
   if (segment.unknownReason === 'NO_ROUTE') return SEGMENT_TEXT_NO_ROUTE;
   return SEGMENT_TEXT_UNKNOWN;
 }
@@ -114,10 +118,11 @@ export function isExpected(segment: RouteSegmentInfo): boolean {
  * 구간 한 줄 (RTE-02-02 화면 표시).
  * "대중교통 25분(예상) · 3.2km" / "자동차 15분 · 6.0km" / "도보 8분 · 650m" / "경로 확인 중..." / "이동시간 미확인"
  * 미확인 이유가 있으면 RTE-02-01 문구: "경로 조회 요청이 많아요. 잠시 후 다시 조회해 주세요." / "이 구간은 경로 정보가 없어요."
+ * canRefetch = false([다시 조회]가 없는 화면)면 한도 초과도 "이동시간 미확인" (unknownSegmentText)
  */
-export function segmentLineText(segment: RouteSegmentInfo): string {
+export function segmentLineText(segment: RouteSegmentInfo, canRefetch = true): string {
   if (segment.status === 'CHECKING') return SEGMENT_TEXT_CHECKING;
-  if (!isConfirmed(segment)) return unknownSegmentText(segment); // 0분으로 표시하지 않음
+  if (!isConfirmed(segment)) return unknownSegmentText(segment, canRefetch); // 0분으로 표시하지 않음
   const mode = segment.travelMode ? TRAVEL_MODE_LABEL[segment.travelMode] : '';
   const time = `${mode} ${segment.durationMin}분${isExpected(segment) ? '(예상)' : ''}`.trim();
   return segment.distanceM !== null && segment.distanceM >= 0 ? `${time} · ${formatDistance(segment.distanceM)}` : time;
