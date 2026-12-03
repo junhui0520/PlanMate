@@ -25,6 +25,7 @@ import { PasswordFindPage } from '../features/auth/pages/PasswordFindPage';
 import { PasswordResetPage } from '../features/auth/pages/PasswordResetPage';
 import { SignupPage } from '../features/auth/pages/SignupPage';
 import { SocialSignupPage } from '../features/auth/pages/SocialSignupPage';
+import { MyPage } from '../features/member/pages/MyPage';
 import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
 import { TripListPage } from '../features/trip/pages/TripListPage';
 import { MainPage } from '../features/trip/pages/MainPage';
@@ -80,7 +81,7 @@ const router = createBrowserRouter([
         path: 'mypage',
         handle: { sideMenu: 'mypage' } satisfies MainLayoutHandle,
         children: [
-          { index: true, element: <RoutePlaceholder screen="A-06·07" title="내 정보" pageFile="member/pages/MyPage.tsx" part="A" /> },
+          { index: true, element: <MyPage /> },
           { path: 'password', element: <PasswordChangePage /> },
           { path: 'withdrawal', element: <RoutePlaceholder screen="A-09" title="회원 탈퇴" pageFile="member/pages/WithdrawalPage.tsx" part="A" /> },
           { path: 'saved-places', element: <RoutePlaceholder screen="E-01" title="내 보관함" pageFile="savedplace/pages/SavedPlacePage.tsx" part="A(원래 E)" /> },

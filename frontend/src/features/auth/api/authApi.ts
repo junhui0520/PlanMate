@@ -3,6 +3,7 @@
  */
 import { api } from '../../../shared/api/client';
 import { formatTime } from '../../../shared/utils/date';
+import type { HomeAddressRequest } from '../../member/api/memberApi';
 
 /** 가입 방식 (MEMBER.PROVIDER 이름) */
 export type MemberProvider = 'EMAIL' | 'KAKAO' | 'NAVER' | 'GOOGLE';
@@ -68,6 +69,7 @@ export interface SignupRequest {
   passwordConfirm: string;
   nickname: string;
   requiredAgreed: true;
+  homeAddress: HomeAddressRequest; // ACC-05-02 집 주소(필수)
 }
 
 /** ACC-01-02 가입 인증번호 받기·다시 받기 */
@@ -139,6 +141,7 @@ export interface SocialSignupInfo {
 export interface SocialSignupRequest {
   nickname: string;
   requiredAgreed: true;
+  homeAddress: HomeAddressRequest; // ACC-05-02 집 주소(필수)
 }
 
 /** ACC-03-01 소셜 인증 시작. returnTo는 로그인 화면 주소의 원문(서버가 허용 규칙으로 거른다) */
