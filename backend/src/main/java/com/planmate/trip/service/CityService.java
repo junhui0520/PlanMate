@@ -41,6 +41,8 @@ public class CityService {
     /**
      * TRP-01-02 도시 검색 (최대 3개, 결과 없으면 빈 목록 -> "일치하는 도시가 없어요.").
      * - 한국어 이름 전부 + 영어 이름에서 검색어로 시작하는 이름을 찾는다(공백·대소문자 무시). 같은 이름이면 큰 도시가 먼저
+     * - 도시 이름으로 3개가 안 차면 나라 이름(한국어)으로도 찾아 큰 도시부터 채운다 (도시와 국가를 함께 검색, 12/03)
+     *   예) "일본" -> 도쿄 · 일본 / 요코하마 시 · 일본 / 오사카 시 · 일본
      * - 보여 줄 이름은 CITY.NAME_KO. 검색어가 다른 한국어 이름에 맞았으면 괄호로 같이: "냐짱(나트랑)"
      * - DB 조회가 실패하면 CITY_SEARCH_FAILED ("도시를 검색하지 못했어요. 다시 시도해 주세요.")
      */
@@ -66,9 +68,26 @@ public class CityService {
                     results.add(new CitySearchResponse(cityId, displayName(city, matched.get(cityId)), city.getCountryNameKo()));
                 }
             }
+            if (results.size() < MAX_RESULTS) {
+                addCountryMatches(prefix, results);
+            }
             return results;
         } catch (DataAccessException e) {
             throw new BusinessException(ErrorCode.CITY_SEARCH_FAILED);
+        }
+    }
+
+    // 나라 이름이 검색어로 시작하는 큰 도시로 남은 자리 채우기 (이미 들어간 도시는 빼고, 보여 줄 이름은 NAME_KO 그대로)
+    private void addCountryMatches(String prefix, List<CitySearchResponse> results) {
+        List<City> byCountry = cityRepository.findByCountryPrefix(prefix, PageRequest.of(0, MAX_RESULTS * 2));
+        for (City city : byCountry) {
+            if (results.size() >= MAX_RESULTS) {
+                return;
+            }
+            boolean already = results.stream().anyMatch(r -> r.cityId().equals(city.getCityId()));
+            if (!already) {
+                results.add(new CitySearchResponse(city.getCityId(), city.getNameKo(), city.getCountryNameKo()));
+            }
         }
     }
 

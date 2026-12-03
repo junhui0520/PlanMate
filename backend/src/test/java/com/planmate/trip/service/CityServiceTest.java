@@ -87,6 +87,46 @@ class CityServiceTest {
     }
 
     @Test
+    void 나라_이름으로_검색하면_그_나라의_큰_도시를_채운다() {
+        City tokyo = city(11L, 1850147L, "도쿄", "Tokyo", "JP", "일본", "Asia/Tokyo");
+        City yokohama = city(12L, 1848354L, "요코하마", "Yokohama", "JP", "일본", "Asia/Tokyo");
+        City osaka = city(13L, 1853909L, "오사카 시", "Osaka", "JP", "일본", "Asia/Tokyo");
+        given(cityNameRepository.findByPrefix(eq("일본"), any(Pageable.class))).willReturn(List.of());
+        given(cityRepository.findAllById(List.of())).willReturn(List.of());
+        given(cityRepository.findByCountryPrefix(eq("일본"), any(Pageable.class)))
+                .willReturn(List.of(tokyo, yokohama, osaka, city(14L, 1, "나고야", "Nagoya", "JP", "일본", "Asia/Tokyo")));
+
+        List<CitySearchResponse> res = cityService.search("일본");
+
+        assertThat(res).containsExactly(new CitySearchResponse(11L, "도쿄", "일본"),
+                new CitySearchResponse(12L, "요코하마", "일본"), new CitySearchResponse(13L, "오사카 시", "일본"));
+    }
+
+    @Test
+    void 도시_이름으로_맞은_도시가_먼저고_나라로_찾은_같은_도시는_한_번만() {
+        City hanoi = city(21L, 1581130L, "하노이", "Hanoi", "VN", "베트남", "Asia/Bangkok");
+        given(cityNameRepository.findByPrefix(eq("베"), any(Pageable.class))).willReturn(List.of(name(2L, "냐짱")));
+        given(cityRepository.findAllById(List.of(2L))).willReturn(List.of(nhaTrang));
+        given(cityRepository.findByCountryPrefix(eq("베"), any(Pageable.class))).willReturn(List.of(hanoi, nhaTrang));
+
+        List<CitySearchResponse> res = cityService.search("베");
+
+        assertThat(res).extracting(CitySearchResponse::cityId).containsExactly(2L, 21L);
+    }
+
+    @Test
+    void 도시_이름으로_3개가_차면_나라_이름은_찾지_않는다() {
+        given(cityNameRepository.findByPrefix(eq("서"), any(Pageable.class))).willReturn(List.of(
+                name(1L, "서울"), name(3L, "서산"), name(4L, "서귀포")));
+        given(cityRepository.findAllById(List.of(1L, 3L, 4L))).willReturn(List.of(seoul, seosan,
+                city(4L, 1, "서귀포", "Seogwipo", "KR", "대한민국", "Asia/Seoul")));
+
+        cityService.search("서");
+
+        then(cityRepository).should(never()).findByCountryPrefix(any(), any());
+    }
+
+    @Test
     void 퍼센트_밑줄만_있으면_찾지_않는다() {
         assertThat(cityService.search("%_")).isEmpty();
         then(cityNameRepository).should(never()).findByPrefix(anyString(), any());
