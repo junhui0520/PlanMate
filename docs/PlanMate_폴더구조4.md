@@ -135,6 +135,7 @@ PlanMate/
 │   │   │   │   └── NotificationRepository.java       # NOTIFICATION (알림) 넣기·꺼내기
 │   │   │   ├── dto/
 │   │   │   │   ├── NotificationResponse.java         # 알림 한 개 정보
+│   │   │   │   ├── NotificationReadResponse.java     # 알림을 눌렀을 때 이동할 곳·안내 (SUP-03-01)
 │   │   │   │   └── UnreadCountResponse.java          # 안 읽은 알림 개수 (배지용)
 │   │   │   └── entity/
 │   │   │       └── Notification.java                 # NOTIFICATION 테이블과 연결된 클래스

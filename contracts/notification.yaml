@@ -1,0 +1,328 @@
+openapi: 3.1.0
+
+info:
+  title: "PlanMate 알림 API 약속 (A 파트)"
+  version: "0.1.0"
+  description: |
+    알림함 목록·안 읽은 수(배지)·알림 누름(읽음 + 이동할 곳)·모두 읽음 API 약속.
+    - 기준: 세부기능정의서 v34 SUP-03-01~03, DB설계서 v8 NOTIFICATION. 응답·에러·날짜·CSRF는 `contracts/common.yaml`을 따른다.
+    - 로그인 회원 본인만 쓴다. 이용 제한 회원도 쓸 수 있다(커뮤니티 제한과 상관없음). 회원은 로그인 세션으로만 정한다.
+    - POST는 CSRF 헤더(`X-XSRF-TOKEN`)가 필요하다(client.ts가 자동으로 붙임).
+    - 알림 저장은 API가 없다. 다른 파트 서비스가 A의 NotificationService를 부른다(SUP-03-02).
+    - 본문 사본은 저장하지 않고 보여 줄 때 종류별 문구를 만든다(SUP-03-03). 지금은 일반 문구만 나온다.
+      여행 제목·댓글 미리보기는 다음 단계에서 붙인다(대상에 접근할 수 있을 때만).
+
+    ## 보관 기간 (SUP-03-01·02)
+    - 만든 시각이 지금으로부터 30일 안인 알림만 목록·안 읽은 수·읽음에 쓴다. 하루 1번 지우는 작업이 늦어도 같다.
+
+    ## 한 줄로 묶기 (12/2 결정)
+    - 저장은 대상마다 1행이다(받는 회원 + 종류 + 대상 종류 + 대상 ID).
+    - 목록·안 읽은 수에서는 일정 변경(SCHEDULE_CHANGED)을 (여행, 읽음 여부)가 같으면 한 줄로 묶는다(방문·후보 구분 없음).
+      다른 종류는 알림마다 한 줄이다.
+    - 묶은 줄의 `notificationId`·`createdAt`은 묶음 안에서 가장 최근 알림(만든 시각 최신, 같으면 ID 큰 것)의 값이다.
+    - 목록 순서: 줄의 `createdAt` 최신순, 같으면 `notificationId` 큰 순. 20줄씩, `page`는 0부터, `size` 파라미터는 없다.
+    - 안 읽은 수 = 묶은 뒤 안 읽은 줄 수. 100 이상이면 화면이 "99+"로 보여 준다.
+
+    ## 실시간 배지 (B WebSocket, contracts/collab.yaml)
+    - 새 알림이 저장되거나 읽음·모두 읽음을 하면 서버가 그 회원의 열린 연결에 `UNREAD_COUNT`(`unreadCount`)를 보낸다.
+      값은 위 안 읽은 수와 같다. 저장·읽음이 커밋된 뒤에 보낸다.
+    - 일정 변경 알림을 읽으면 여행 화면의 바뀐 항목 점(B, GET `/api/trips/{tripId}/schedule/changes`)에서 그 항목이 빠진다(COL-06-01).
+
+    ## 이 파일에서 쓰는 에러 코드 (모두 공통 코드)
+    | 상수 | HTTP 상태 | 문구 | 언제 |
+    |---|---|---|---|
+    | LOGIN_REQUIRED | 401 | 로그인이 필요해요. | 로그인 안 됨 (ACC-07-01) |
+    | ACCOUNT_UNAVAILABLE | 403 | 이용할 수 없는 계정이에요. | 탈퇴 처리 중 회원 (ACC-07-01) |
+    | CSRF_TOKEN_INVALID | 403 | 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요. | POST에 CSRF 헤더가 없거나 맞지 않음 |
+    | INVALID_INPUT | 400 | 입력값을 확인해 주세요. | `page`가 음수·숫자가 아님, `notificationId`가 숫자가 아님 |
+    | RESOURCE_NOT_ACCESSIBLE | 404 | 이미 삭제되었거나 볼 수 없는 내용이에요. | 남의 알림·없는 알림·30일 지난 알림을 누름 (SUP-03-01) |
+
+    ## 화면 전용 문구 (ErrorCode 없음, SUP-03-01)
+    - 알림이 없을 때: "받은 알림이 없어요."
+    - 목록을 못 받았을 때(500·네트워크 오류): "알림을 불러오지 못했어요." [다시 시도]
+
+servers:
+  - url: http://localhost:8080
+    description: "로컬 개발 (VITE_API_BASE_URL과 같은 값)"
+
+tags:
+  - name: notification
+    description: "알림함 (SUP-03)"
+
+security:
+  - sessionCookie: []
+
+paths:
+  /api/notifications:
+    get:
+      tags: [notification]
+      operationId: getNotifications
+      summary: "SUP-03-01 알림함 목록"
+      description: |
+        보관 기간(30일) 안의 내 알림을 위 '한 줄로 묶기' 규칙으로 묶어 20줄씩 돌려준다.
+        - `page`를 넘기지 않으면 0. 범위를 넘는 `page`는 오류 없이 빈 `content`를 돌려준다.
+        - 음수 `page`는 400 INVALID_INPUT(fieldErrors의 field는 `page`).
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: "페이지 번호 (0부터, 20줄씩)"
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: "알림함 한 페이지"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/NotificationPage'
+              examples:
+                목록:
+                  value:
+                    success: true
+                    data:
+                      content:
+                        - notificationId: 31
+                          type: "SCHEDULE_CHANGED"
+                          message: "참여하던 여행의 일정이 바뀌었어요."
+                          read: false
+                          createdAt: "2026-12-02T09:15:30"
+                        - notificationId: 27
+                          type: "POST_COMMENT"
+                          message: "내 게시물에 새 댓글이 달렸어요."
+                          read: false
+                          createdAt: "2026-12-01T21:03:12"
+                        - notificationId: 20
+                          type: "TRIP_DELETED"
+                          message: "참여하던 여행이 삭제됐어요."
+                          read: true
+                          createdAt: "2026-11-30T10:00:00"
+                      page: 0
+                      size: 20
+                      totalElements: 3
+                      totalPages: 1
+                      hasNext: false
+                    message: null
+                알림_없음:
+                  value:
+                    success: true
+                    data:
+                      content: []
+                      page: 0
+                      size: 20
+                      totalElements: 0
+                      totalPages: 0
+                      hasNext: false
+                    message: null
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /api/notifications/unread-count:
+    get:
+      tags: [notification]
+      operationId: getUnreadNotificationCount
+      summary: "SUP-03-01 안 읽은 알림 수 (배지)"
+      description: |
+        보관 기간(30일) 안의 안 읽은 알림을 묶은 줄 수. 화면을 열 때 한 번 받고, 그 뒤에는 WebSocket `UNREAD_COUNT`로 갱신한다.
+      responses:
+        '200':
+          description: "안 읽은 줄 수"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UnreadCountResponse'
+              examples:
+                배지:
+                  value:
+                    success: true
+                    data:
+                      unreadCount: 2
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /api/notifications/{notificationId}/read:
+    parameters:
+      - name: notificationId
+        in: path
+        required: true
+        description: "누른 줄의 notificationId (묶은 줄이면 대표 알림 ID)"
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    post:
+      tags: [notification]
+      operationId: readNotification
+      summary: "SUP-03-01 알림 누름 (읽음 + 이동할 곳)"
+      description: |
+        먼저 읽음 처리를 한 뒤 이동할 곳을 돌려준다. 이동할 수 없어도 읽음은 그대로 둔다.
+        - 내 알림이고 보관 기간(30일) 안일 때만 된다. 남의 알림·없는 알림·30일 지난 알림은 404 RESOURCE_NOT_ACCESSIBLE.
+        - 안 읽은 일정 변경을 누르면 같은 여행의 안 읽은 일정 변경 중 지금까지 온 것을 모두 읽는다(묶은 줄 전체).
+          여행 정보가 없는 일정 변경과 다른 종류는 그 알림만 읽는다. 그 뒤 `UNREAD_COUNT`를 보낸다.
+        - 이미 읽은 알림을 다시 누르면 아무것도 바꾸지 않고 이동할 곳만 돌려준다(`UNREAD_COUNT`도 보내지 않음).
+        - 이동할 곳:
+          - SCHEDULE_CHANGED: 지금 그 여행에 참여 중이고 여행이 휴지통에 없으면 `moveTo`="TRIP", `moveId`=여행 ID.
+            아니면(참여 끝남·휴지통·없는 여행) `moveTo`=null, `notice`="이미 삭제되었거나 볼 수 없는 내용이에요."
+          - TRIP_DELETED: 읽음만(`moveTo`·`notice` 모두 null).
+          - POST_COMMENT: 지금은 읽음만(`moveTo`·`notice` 모두 null). 다음 단계에서 게시물 이동("POST")과
+            지워진 게시물·댓글 안내를 더한다.
+        - 화면은 `notice`가 있으면 안내를 보여 주고, `moveTo`가 있으면 그 화면으로 간다.
+      responses:
+        '200':
+          description: "읽음 처리 완료와 이동할 곳"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/NotificationReadResponse'
+              examples:
+                여행으로_이동:
+                  value:
+                    success: true
+                    data:
+                      moveTo: "TRIP"
+                      moveId: 12
+                      notice: null
+                    message: null
+                볼_수_없는_여행:
+                  value:
+                    success: true
+                    data:
+                      moveTo: null
+                      moveId: null
+                      notice: "이미 삭제되었거나 볼 수 없는 내용이에요."
+                    message: null
+                읽음만:
+                  value:
+                    success: true
+                    data:
+                      moveTo: null
+                      moveId: null
+                      notice: null
+                    message: null
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/notifications/read-all:
+    post:
+      tags: [notification]
+      operationId: readAllNotifications
+      summary: "SUP-03-01 모두 읽음"
+      description: |
+        요청 시각까지 온 내 알림을 모두 읽음으로 바꾸고, 읽은 뒤의 안 읽은 수(보통 0)를 돌려준다.
+        요청 뒤에 새로 온 알림은 안 읽음으로 남는다. 그 뒤 `UNREAD_COUNT`를 보낸다.
+      responses:
+        '200':
+          description: "읽은 뒤 안 읽은 줄 수"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UnreadCountResponse'
+              examples:
+                모두_읽음:
+                  value:
+                    success: true
+                    data:
+                      unreadCount: 0
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+components:
+  securitySchemes:
+    sessionCookie:
+      $ref: './common.yaml#/components/securitySchemes/sessionCookie'
+
+  schemas:
+    NotificationPage:
+      description: "알림함 한 페이지 (PageResponse, 20줄씩)"
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageResponse'
+        - type: object
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/NotificationResponse'
+
+    NotificationResponse:
+      type: object
+      description: "알림함 한 줄 (NotificationResponse.java). 일정 변경은 같은 여행·같은 읽음 여부끼리 묶인 한 줄."
+      required: [notificationId, type, message, read, createdAt]
+      properties:
+        notificationId:
+          $ref: './common.yaml#/components/schemas/Id'
+        type:
+          type: string
+          enum: [SCHEDULE_CHANGED, TRIP_DELETED, POST_COMMENT]
+          description: "알림 종류. 참여·역할 변경·내보내기·이용 제한·신고 결과·문의 답변 등은 그 기능을 만들 때 늘어난다."
+        message:
+          type: string
+          description: "보여 줄 문구 (보여 줄 때 서버가 만든 것)"
+          example: "참여하던 여행의 일정이 바뀌었어요."
+        read:
+          type: boolean
+          description: "읽음 여부. false면 화면이 점 표시"
+        createdAt:
+          $ref: './common.yaml#/components/schemas/LocalDateTime'
+
+    UnreadCountResponse:
+      type: object
+      description: "안 읽은 알림 수 (UnreadCountResponse.java). 묶은 뒤 안 읽은 줄 수."
+      required: [unreadCount]
+      properties:
+        unreadCount:
+          type: integer
+          format: int64
+          minimum: 0
+
+    NotificationReadResponse:
+      type: object
+      description: "알림을 눌렀을 때 이동할 곳·안내 (NotificationReadResponse.java)."
+      required: [moveTo, moveId, notice]
+      properties:
+        moveTo:
+          type: [string, "null"]
+          enum: [TRIP, POST, null]
+          description: "이동할 화면. TRIP = 여행 화면(/trips/{moveId}). POST는 다음 단계에서 쓴다. null이면 이동하지 않음"
+        moveId:
+          type: [integer, "null"]
+          format: int64
+          description: "이동할 대상 ID. moveTo가 null이면 null"
+        notice:
+          type: [string, "null"]
+          description: "이동하지 못할 때 보여 줄 안내. 없으면 null"
