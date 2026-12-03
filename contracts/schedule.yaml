@@ -763,6 +763,7 @@ components:
         toPlaceId: { type: [string, 'null'] }
         travelMode: { type: [string, 'null'], enum: [TRANSIT_WALK, CAR, WALK, null] }
         status: { type: string, enum: [CONFIRMED, UNKNOWN, CHECKING] }
+        unknownReason: { type: [string, 'null'], enum: [RATE_LIMITED, NO_ROUTE, FAILED, null] } # 미확인 이유. 값마다 뜻은 route.yaml '구간 미확인 이유' (12/03 C)
         durationMin: { type: [integer, 'null'] }
         distanceM: { type: [integer, 'null'] }
         path:
