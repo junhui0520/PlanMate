@@ -549,13 +549,6 @@ class BudgetServiceTest {
 		assertError(ErrorCode.INVALID_INPUT, () -> add(withAmount)); // 금액은 서버가 계산 (화면 값을 믿지 않음)
 	}
 
-	@Test
-	void 수정에서는_예산_기준_계산을_쓰지_않는다() {
-		existing(3L, Scope.COMMON, TRIP, ME, AmountSource.MANUAL);
-
-		assertError(ErrorCode.INVALID_INPUT, () -> service.updateBudgetItem(TRIP, 3L, rule("1000", "KRW", true, null, null)));
-	}
-
 	// ---- ACC-07 공통 접근 제어 (A의 체커) ----
 
 	@Test
@@ -855,5 +848,46 @@ class BudgetServiceTest {
 	private void change(Long itemId, String amount) {
 		service.changeRouteFareAmount(TRIP, itemId, ME, amount == null ? null : new BigDecimal(amount),
 				RouteSegment.Source.KAKAO, null, RouteSegment.FareBasis.PER_PERSON);
+	}
+
+	// ---- BUD-01-04·BUD-02-01 수정 창에서도 [인원/일수로 계산] (12/03) ----
+
+	@Test
+	void 공통_경비_수정에서_예산_기준으로_다시_계산하면_금액과_근거가_바뀐다() {
+		BudgetItem item = existing(3L, Scope.COMMON, TRIP, ME, AmountSource.MANUAL); // 직접 입력 30,000원
+
+		BudgetItemResponse r = service.updateBudgetItem(TRIP, 3L, rule("30000", "KRW", true, 3, null)); // 4명 × 3일
+
+		assertEquals(0, new BigDecimal("360000").compareTo(r.amount()));
+		assertEquals(AmountSource.BUDGET_RULE, r.amountSource());
+		assertEquals("30,000원 × 4명 × 3일 = 360,000원", r.calcNote());
+		assertEquals(AmountSource.BUDGET_RULE, item.getAmountSource());
+		verify(syncService).publishTripChange(TRIP, ChangeType.BUDGET_ITEM, List.of(3L), ME);
+	}
+
+	@Test
+	void 교통비_항목은_수정에서_예산_기준_계산을_거절한다() {
+		existing(1L, Scope.COMMON, TRIP, ME, AmountSource.ROUTE_FARE);
+
+		assertError(ErrorCode.INVALID_INPUT, () -> service.updateBudgetItem(TRIP, 1L, rule("30000", "KRW", true, 3, null)));
+	}
+
+	@Test
+	void 수정에서_예산_기준_규칙은_추가와_같다_전체_금액만_기준_금액_필수() {
+		existing(3L, Scope.COMMON, TRIP, ME, AmountSource.MANUAL);
+		BudgetItemRequest perPerson = new BudgetItemRequest(Scope.COMMON, Category.FOOD, "저녁 식사", CalcType.PER_PERSON, null,
+				false, "KRW", null, new BudgetItemRequest.BudgetRule(new BigDecimal("1000"), true, null, null));
+
+		assertError(ErrorCode.INVALID_INPUT, () -> service.updateBudgetItem(TRIP, 3L, perPerson));
+		assertError(ErrorCode.BUDGET_BASE_AMOUNT_REQUIRED, () -> service.updateBudgetItem(TRIP, 3L, rule(null, "KRW", true, 3, null)));
+	}
+
+	@Test
+	void 개인_경비_수정에는_예산_기준_계산이_없다() {
+		existing(5L, Scope.PERSONAL, TRIP, ME, AmountSource.MANUAL);
+		BudgetItemRequest personalRule = new BudgetItemRequest(Scope.PERSONAL, Category.FOOD, "점심", null, null, false, "KRW",
+				null, new BudgetItemRequest.BudgetRule(new BigDecimal("1000"), true, null, null));
+
+		assertError(ErrorCode.INVALID_INPUT, () -> service.updateBudgetItem(TRIP, 5L, personalRule));
 	}
 }

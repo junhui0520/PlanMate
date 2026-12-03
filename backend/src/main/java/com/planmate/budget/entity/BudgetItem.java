@@ -124,6 +124,17 @@ public class BudgetItem {
 		this.memo = memo;
 	}
 
+	/**
+	 * BUD-01-04·BUD-02-01 수정 창에서 [인원/일수로 계산]으로 금액을 다시 정함: 금액 입력 방식을 예산 기준(BUDGET_RULE)으로 바꾸고
+	 * 근거(금액 계산 설명·자동 계산 기준값)를 새로 남긴다. 교통비 항목에는 쓰지 않는다(서비스가 막음).
+	 */
+	public void applyBudgetRule(BigDecimal amount, String calcNote, String estimateBasis) {
+		this.amount = amount;
+		this.amountSource = AmountSource.BUDGET_RULE;
+		this.calcNote = calcNote;
+		this.estimateBasis = estimateBasis;
+	}
+
 	/** BUD-02-01 예산 기준 계산으로 넣은 항목의 근거 (금액 계산 설명·자동 계산 기준값) */
 	public void recordBasis(String calcNote, String estimateBasis) {
 		this.calcNote = calcNote;

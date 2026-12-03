@@ -2,8 +2,9 @@
 // 1단계(D-07): "커뮤니티 게시글 작성" 창 — 공개용 제목·소개 → [다음]
 // 2단계(D-08): 공개 미리보기 — "실제 날짜·경비·여행 참여자·메모는 공개되지 않아요." + 일정 → [게시]
 // 정한 내용(11/27): D-07은 피그마에서 B의 여행 화면(B-03) 위에 뜨는 창이다. B의 [공유하기] 아이콘이 생기기 전까지는
-//   이 주소에서 첫 단계로 창을 띄운다. 오른쪽 위 ×는 [취소]와 같은 동작. 미리보기 버튼은 기능정의서대로 [취소][이전][게시].
-// TODO(B에 요청): 여행 화면 [공유하기] 아이콘(소유자에게만, 공개 중이면 비활성)에서 이 주소로 연결.
+//   이 주소에서 첫 단계로 창을 띄운다. 오른쪽 위 ×는 [취소]와 같은 동작. 미리보기 버튼은 [취소][수정][게시]
+//   (12/03 B 리뷰: 기능정의서의 [이전]을 [수정]으로, 하는 일은 같음 — 입력값을 유지하고 공개 정보 창으로).
+// B의 여행 화면 [공유하기] 아이콘(소유자에게만, 공개 중이면 비활성)이 이 주소로 연결돼 있다.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ApiError } from '../../../shared/api/client'
@@ -121,7 +122,7 @@ export default function PostCreatePage() {
     setStep({ name: 'preview' })
   }
 
-  // [이전]: 입력값 유지하고 공개 정보 창으로
+  // [수정](기능정의서의 [이전]): 입력값 유지하고 공개 정보 창으로
   const back = () => {
     toast.close()
     setStep({ name: 'info' })
@@ -228,7 +229,7 @@ export default function PostCreatePage() {
             취소
           </Button>
           <Button variant="secondary" onClick={back}>
-            이전
+            수정
           </Button>
           <Button onClick={() => setConfirmPublish(true)} disabled={preview.status !== 'done'}>
             게시

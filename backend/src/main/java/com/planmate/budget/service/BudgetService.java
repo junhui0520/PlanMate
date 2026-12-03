@@ -208,6 +208,8 @@ public class BudgetService {
 
 	/**
 	 * BUD-01-04 경비 항목 수정. 입력 규칙은 추가(BUD-01-02)와 같고, 개수 제한은 보지 않는다.
+	 * 공통 경비는 수정 창에서도 [인원/일수로 계산](BUD-02-01)을 쓸 수 있다(12/03 결정, 11/26 "추가 창에서만"을 바꿈).
+	 * 그러면 금액은 서버가 같은 산식으로 다시 계산하고 금액 입력 방식은 예산 기준이 된다. 경로에서 온 교통비(ROUTE_FARE)는 막는다.
 	 * 동시 수정은 나중에 저장한 값으로 덮어쓴다(COL-06-02).
 	 * 저장 후 다른 참여자 화면 반영은 B의 SyncService (COL-06-01)
 	 */
@@ -215,19 +217,28 @@ public class BudgetService {
 	public BudgetItemResponse updateBudgetItem(Long tripId, Long itemId, BudgetItemRequest req) {
 		Long memberId = accountStatusChecker.requireLoginMemberId();
 		BudgetItem item = findEditableItem(tripId, itemId, memberId);
-		// 구분(공통·개인)은 수정으로 바꿀 수 없음. 예산 기준 계산은 추가 창에서만(정한 내용 11/26)
-		if (req.scope() != item.getScope() || req.category() == null || req.budgetRule() != null) {
+		// 구분(공통·개인)은 수정으로 바꿀 수 없음
+		if (req.scope() != item.getScope() || req.category() == null) {
 			throw new BusinessException(ErrorCode.INVALID_INPUT);
 		}
 		boolean common = item.getScope() == Scope.COMMON;
+		// 예산 기준 계산은 공통 경비만, 교통비 항목(경로에서 온 금액)은 안 됨 (12/03)
+		if (req.budgetRule() != null && item.getAmountSource() == BudgetItem.AmountSource.ROUTE_FARE) {
+			throw new BusinessException(ErrorCode.INVALID_INPUT);
+		}
 
 		String name = checkName(req.name());
 		String memo = checkMemo(common, req.memo());
 		checkCalcType(common, req.calcType());
 		String currency = checkCurrency(req.currency(), tripId);
-		BigDecimal amount = checkAmount(req.amount(), req.priceUnknown(), currency);
+		RuleResult rule = req.budgetRule() == null ? null
+				: applyBudgetRule(req, common, currency, tripInfo(tripId).peopleCount()); // 개인 경비면 여기서 거절
+		BigDecimal amount = rule != null ? rule.total() : checkAmount(req.amount(), req.priceUnknown(), currency);
 
 		item.update(req.category(), name, common ? req.calcType() : null, amount, currency, memo);
+		if (rule != null) {
+			item.applyBudgetRule(rule.total(), rule.calcNote(), rule.estimateBasis());
+		}
 		publishChange(tripId, itemId, memberId);
 		return BudgetItemResponse.from(item);
 	}

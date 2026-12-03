@@ -1,7 +1,7 @@
 // PUB-03 공개 여행 목록·검색·정렬 (/community, 와이어프레임 D-01). 로그인 없이 볼 수 있음
 // - PUB-03-01: 10개씩, 아래 끝에 닿으면 마지막 카드 기준으로 다음 10개(무한 스크롤)
 // - PUB-03-02: 도시·일수·제목 검색, [초기화]
-// - PUB-03-03: [최신순] [좋아요순], 바꾸면 지금 검색 조건 그대로 첫 10개부터
+// - PUB-03-03: [정렬 ▼] 최신순(기본)·좋아요순 드롭박스(12/03 B 리뷰, 도시·일수와 같은 모양), 바꾸면 지금 검색 조건 그대로 첫 10개부터
 // 검색 조건과 정렬은 주소(?sort=LIKES&q=도쿄&cityId=1&days=3)에 남겨 뒤로가기·새로고침해도 유지한다.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -174,18 +174,18 @@ export default function CommunityListPage() {
       <div className="community-toolbar">
         {/* 결과 위 "검색 결과 n개" (정한 내용 11/26: 조건이 없어도 표시) */}
         <p className="community-toolbar__count">{done ? `검색 결과 ${done.total}개` : ''}</p>
-        <div className="community-sort" role="group" aria-label="정렬">
+        <select
+          className="pm-field__input community-sort"
+          aria-label="정렬"
+          value={query.sort}
+          onChange={(e) => changeSort(e.target.value as PostSort)}
+        >
           {SORTS.map((s) => (
-            <Button
-              key={s.value}
-              variant={query.sort === s.value ? 'primary' : 'secondary'} // 선택된 버튼 강조
-              aria-pressed={query.sort === s.value}
-              onClick={() => changeSort(s.value)}
-            >
+            <option key={s.value} value={s.value}>
               {s.label}
-            </Button>
+            </option>
           ))}
-        </div>
+        </select>
       </div>
 
       {/* 불러오는 중·검색 중·정렬 바꿈: 목록 자리에 빈 카드 3개(스켈레톤), 스피너 없음 */}

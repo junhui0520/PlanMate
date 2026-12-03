@@ -82,7 +82,8 @@ export default function BudgetItemForm({
   // BUD-02-01 [인원 / 일수로 계산]으로 채운 금액. 금액·통화·계산 방식·가격 확인 전을 직접 바꾸면 풀림(직접 입력)
   const [rule, setRule] = useState<AppliedRule | null>(null)
   const [ruleOpen, setRuleOpen] = useState(false)
-  const canUseRule = isCommon && !editing // 정한 내용(11/26): 공통 경비 추가 창에서만
+  // 공통 경비 추가·수정 창 모두 (12/03: 수정 창에도). 경로에서 온 교통비(ROUTE_FARE)는 숨김, 개인 경비 창엔 없음
+  const canUseRule = isCommon && editing?.amountSource !== 'ROUTE_FARE'
 
   const applyRule = (applied: AppliedRule) => {
     setRule(applied)
