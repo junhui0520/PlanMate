@@ -1,5 +1,5 @@
 // PUB-03-02 도시·일수·제목 검색 (와이어프레임 D-01 목록 위 검색 영역)
-// [도시 ▼] [일수 ▼] [제목으로 찾기] [검색] 초기화
+// [도시 ▼] [일수 ▼] [제목으로 찾기] [검색] [초기화]
 // 고른 값은 [검색]이나 Enter를 눌러야 목록에 적용된다.
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '../../../shared/components/Button'
@@ -80,7 +80,8 @@ export default function PostSearchBar({
         />
       </div>
       <Button type="submit">검색</Button>
-      <Button type="button" variant="text" className="post-search__reset" onClick={onReset}>
+      {/* [초기화]: 검색 버튼과 같은 크기의 보조 버튼 (12/03 B 리뷰) */}
+      <Button type="button" variant="secondary" onClick={onReset}>
         초기화
       </Button>
     </form>
