@@ -2,6 +2,7 @@ package com.planmate.community.controller;
 
 import java.util.List;
 
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -102,6 +103,13 @@ public class PublicPostController {
     @PatchMapping("/api/community/posts/{postId}/private")
     public ApiResponse<Void> makePrivate(@PathVariable Long postId) {
         publicPostService.makePrivate(postId);
+        return ApiResponse.ok();
+    }
+
+    // 게시글 삭제 (정의서에 없는 새 기능, 12/04 팀 합의). 작성자 본인만, 되돌릴 수 없음 (응답 data 없음)
+    @DeleteMapping("/api/community/posts/{postId}")
+    public ApiResponse<Void> deletePost(@PathVariable Long postId) {
+        publicPostService.delete(postId);
         return ApiResponse.ok();
     }
 }

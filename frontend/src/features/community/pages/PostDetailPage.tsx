@@ -2,7 +2,7 @@
 // 위: 제목·작성자·도시·일수·좋아요·게시(수정) 시각·소개
 // 가운데: N일차 탭 → 왼쪽 장소 목록(구간 한 줄, 누르면 상세 펼침) / 오른쪽 지도(PUB-04-02)
 // 오른쪽 버튼(PUB-04-03): [좋아요](PUB-05), 남의 게시물이면 북마크(PUB-06)·[내 여행으로 복제](PUB-07)·[신고](PUB-09-01),
-//   내 게시물이면 [제목·소개 수정](PUB-02-05)·[비공개 전환](PUB-02-02)
+//   내 게시물이면 [제목·소개 수정](PUB-02-05)·[비공개 전환](PUB-02-02)·[삭제](정의서에 없는 새 기능, 12/04 팀 합의)
 // 아래: 댓글(PUB-08, CommentList)
 // 일정 부분은 PublicSchedule (TODO(B 일정 화면 부품으로 교체)는 그 파일에)
 import { useCallback, useEffect, useState } from 'react'
@@ -20,6 +20,7 @@ import {
   failMessage,
   getPublicPostDetail,
   likePost,
+  deletePost,
   makePostPrivate,
   POST_NOT_VISIBLE,
   type PostDetail,
@@ -203,6 +204,28 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
     }
   }
 
+  // 게시글 삭제: 확인 창 → "삭제 중..." → "삭제 완료" + 내 게시글로 이동
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const goDelete = async () => {
+    if (deleting) return
+    setDeleting(true)
+    try {
+      await deletePost(post.postId)
+      toast.show({ message: '삭제 완료' })
+      navigate('/mypage/posts')
+    } catch (e) {
+      setConfirmDelete(false)
+      toast.show({
+        message: failMessage(e, '삭제하지 못했어요. 다시 시도해 주세요.'),
+        type: 'error',
+        action: e instanceof ApiError && e.code ? undefined : { label: '다시 시도', onClick: goDelete },
+      })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   // "여행자 · 도쿄 · 4일 · 좋아요 12 · 게시 10.20 · 수정 10.28" (고친 적 없으면 게시 시각만, 아직 못 받는 값은 뺌)
   const meta = [
     post.authorNickname,
@@ -222,7 +245,7 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
           <h1 className="post-detail__title">{post.title}</h1>
           <p className="post-detail__meta">{meta}</p>
         </div>
-        {/* PUB-04-03 버튼: 내 게시물이면 [좋아요]·[제목·소개 수정]·[비공개 전환]만 */}
+        {/* PUB-04-03 버튼: 내 게시물이면 [좋아요]·[제목·소개 수정]·[비공개 전환]·[삭제](12/04 추가)만 */}
         <div className="post-detail__actions">
           <LikeButton count={like.count} liked={like.liked} disabled={locked} busy={likeBusy} onClick={toggleLike} />
           {viewer.mine ? (
@@ -232,6 +255,9 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
               </Button>
               <Button variant="secondary" disabled={locked} onClick={() => setConfirmPrivate(true)}>
                 비공개 전환
+              </Button>
+              <Button variant="secondary" disabled={locked} onClick={() => setConfirmDelete(true)}>
+                삭제
               </Button>
             </>
           ) : (
@@ -276,6 +302,16 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
         confirmLoadingText="비공개 전환 중..."
         onConfirm={goPrivate}
         onCancel={() => setConfirmPrivate(false)}
+      />
+      <ConfirmDialog
+        open={confirmDelete}
+        message="삭제하면 되돌릴 수 없어요. 댓글·좋아요도 함께 사라져요."
+        confirmLabel="삭제"
+        cancelLabel="취소"
+        confirmLoading={deleting}
+        confirmLoadingText="삭제 중..."
+        onConfirm={goDelete}
+        onCancel={() => setConfirmDelete(false)}
       />
     </>
   )

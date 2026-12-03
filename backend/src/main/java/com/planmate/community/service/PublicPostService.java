@@ -45,7 +45,7 @@ import lombok.RequiredArgsConstructor;
  * 권한: 요청 시점의 여행 소유자, 이용 제한 회원 불가, 여행이 휴지통이 아님.
  * 공개 일정은 따로 복사하지 않고 원래 여행의 현재 일정을 그대로 보여 준다(PUB-01-03).
  * 대표 사진(12/04): 화면이 common/file로 먼저 올린 주소를 받아 저장한다. 바꾸거나 지우면 옛 파일은 저장 성공 뒤 지운다.
- * TODO(D): 게시글 삭제(#139) 병합 뒤 삭제할 때도 사진 파일을 지운다(imageStorage.deleteAfterCommit).
+ * 게시글을 지우면 사진 파일도 저장 성공 뒤 지운다(delete).
  */
 @Service
 @RequiredArgsConstructor
@@ -186,6 +186,28 @@ public class PublicPostService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PUBLIC_POST_NOT_VISIBLE));
         tripAccessChecker.requireOwner(post.getTripId(), memberId, ErrorCode.EDIT_PERMISSION_DENIED);
         post.makePrivate();
+    }
+
+    /**
+     * 게시글 삭제 (정의서 v34에 없는 새 기능, 12/04 팀 합의. v35에 추가 요청). 되돌릴 수 없음.
+     * - 작성자 본인만(AUTHOR_ID). 남의 글이면 비공개 전환·제목 수정과 같은 "편집 권한이 없어요."
+     * - 이용 제한 회원 불가(댓글 삭제와 같음). 공개·비공개·관리자 비공개 모두 작성자는 지울 수 있음.
+     * - 게시물 행만 지운다. 댓글·좋아요·북마크는 DB가 함께 지우고(ON DELETE CASCADE),
+     *   신고·조치 기록의 게시물 칸은 DB가 비운다(ON DELETE SET NULL). 원래 여행은 그대로.
+     * - 대표 사진 파일도 삭제가 성공한 뒤 지운다(common/file).
+ * - 이미 지워진 글이면 RESOURCE_NOT_ACCESSIBLE. 같은 여행을 다시 공유하면 새 게시물로 올라간다.
+     */
+    @Transactional
+    public void delete(Long postId) {
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        accountStatusChecker.requireCommunityWritable(memberId, ErrorCode.COMMUNITY_FEATURE_RESTRICTED);
+        PublicPost post = publicPostRepository.findById(postId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+        if (!memberId.equals(post.getAuthorId())) {
+            throw new BusinessException(ErrorCode.EDIT_PERMISSION_DENIED);
+        }
+        publicPostRepository.delete(post);
+        imageStorage.deleteAfterCommit(post.getPostImageUrl()); // 대표 사진 파일도 지움 (삭제가 성공한 뒤, 사진 없으면 아무것도 안 함)
     }
 
     /**
