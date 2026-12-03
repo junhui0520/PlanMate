@@ -8,13 +8,44 @@ import type { SocialProvider } from '../api/authApi';
 // 버튼 순서 (Figma A-01). Apple은 제외(11/29 결정, v34)
 const PROVIDERS: readonly SocialProvider[] = ['kakao', 'naver', 'google'];
 
+// 구글 공식 4색 "G" (Google 로그인 버튼 배포 SVG와 같은 path, 색·모양을 바꾸지 않음)
+function GoogleLogo() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+      />
+    </svg>
+  );
+}
+
+// 버튼 왼쪽 로고 자리. 카카오 말풍선·네이버 N은 공식 파일을 받은 뒤 넣는다
+// TODO(공식 로고: 카카오·네이버 개발자 콘솔 리소스) 다시 그리지 말고 공식 SVG path를 그대로 넣을 것
+function ProviderLogo({ provider }: { provider: SocialProvider }) {
+  return <span className="pm-auth__social-logo">{provider === 'google' ? <GoogleLogo /> : null}</span>;
+}
+
 export interface SocialLoginButtonsProps {
   returnTo: string | null; // 로그인 화면 주소의 returnTo 원문 (서버·콜백 화면이 허용 규칙으로 다시 거른다)
   disabled?: boolean; // 이메일 로그인 처리 중
 }
 
 /**
- * 소셜 로그인 버튼 3개 (Figma A-01, ACC-03-01).
+ * 소셜 로그인 버튼 3개 (Figma A-01, ACC-03-01). 문구는 정의서 그대로("…로 시작하기"),
+ * 색·로고는 각 회사 로그인 버튼 가이드(global.css pm-auth__social-btn--*). 공식 가이드 문구와 다른 점은 v35에서 정한다.
  * 누르면 세 버튼을 모두 잠그고(중복 버튼 비활성) 서버에서 인증 주소를 받아 그 제공자 화면으로 이동한다.
  * 실패하면 잠금을 풀고 로그인 화면에 머문다. 인증 주소는 이동에만 쓰고 출력·저장하지 않는다.
  * 제공자 화면에서 뒤로 가기로 돌아오면(bfcache 복원) 잠금을 푼다 — 카카오는 동의 화면에 취소 버튼이 없다.
@@ -51,11 +82,12 @@ export function SocialLoginButtons({ returnTo, disabled = false }: SocialLoginBu
         <Button
           key={provider}
           variant="secondary"
-          className="pm-auth__wide"
+          className={`pm-auth__wide pm-auth__social-btn pm-auth__social-btn--${provider}`}
           disabled={disabled || pending !== null}
           aria-busy={pending === provider || undefined}
           onClick={() => void handleStart(provider)}
         >
+          <ProviderLogo provider={provider} />
           {SOCIAL_PROVIDER_LABELS[provider]}로 시작하기
         </Button>
       ))}
