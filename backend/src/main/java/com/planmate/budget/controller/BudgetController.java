@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.planmate.budget.dto.BudgetItemRequest;
@@ -15,6 +16,7 @@ import com.planmate.budget.dto.BudgetItemResponse;
 import com.planmate.budget.dto.BudgetListResponse;
 import com.planmate.budget.dto.BudgetMemoRequest;
 import com.planmate.budget.dto.BudgetSummaryResponse;
+import com.planmate.budget.dto.PeopleChangeCountResponse;
 import com.planmate.budget.service.BudgetService;
 import com.planmate.budget.service.BudgetSummaryService;
 import com.planmate.common.response.ApiResponse;
@@ -44,6 +46,13 @@ public class BudgetController {
 	@GetMapping("/budget-summary")
 	public ApiResponse<BudgetSummaryResponse> getSummary(@PathVariable Long tripId) {
 		return ApiResponse.ok(budgetSummaryService.getSummary(tripId));
+	}
+
+	// TRP-03-01 인원 변경 안내용: 새 인원으로 금액이 다시 계산되는 공통 경비 항목 수 (1인당 + 인원 곱하기)
+	@GetMapping("/budget/people-change-count")
+	public ApiResponse<PeopleChangeCountResponse> getPeopleChangeCount(@PathVariable Long tripId,
+			@RequestParam(required = false) Integer peopleCount) {
+		return ApiResponse.ok(budgetService.getPeopleChangeCount(tripId, peopleCount));
 	}
 
 	// BUD-01-02 경비 항목 추가 (BUD-02-01 예산 기준 계산 포함)

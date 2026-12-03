@@ -890,4 +890,132 @@ class BudgetServiceTest {
 
 		assertError(ErrorCode.INVALID_INPUT, () -> service.updateBudgetItem(TRIP, 5L, personalRule));
 	}
+
+	// ==================== TRP-03-01 여행 인원 변경 (B가 부름) ====================
+
+	private BudgetItem item(long itemId, Scope scope, CalcType calcType, AmountSource source, String amount) {
+		BudgetItem item = BudgetItem.create(TRIP, scope, Category.FOOD, "항목" + itemId, calcType,
+				amount == null ? null : new BigDecimal(amount), "KRW", source, null, ME);
+		ReflectionTestUtils.setField(item, "itemId", itemId);
+		return item;
+	}
+
+	// 예산 기준 계산으로 넣은 공통 경비 (기준 금액 x 인원 x 일수, 금액은 그때 인원으로 계산한 값)
+	private BudgetItem ruleItem(long itemId, String base, int people, int days) {
+		BudgetService.RuleResult r = BudgetService.computeRule(new BigDecimal(base), "KRW", people, days, null);
+		BudgetItem item = item(itemId, Scope.COMMON, CalcType.TOTAL, AmountSource.BUDGET_RULE, r.total().toPlainString());
+		item.recordBasis(r.calcNote(), r.estimateBasis());
+		return item;
+	}
+
+	private BudgetItem perPersonItem;
+	private BudgetItem peopleRule; // 30,000원 × 4명 × 3일 = 360,000원
+	private BudgetItem bigRule; // 2,000,000원 × 4명 × 3일 = 24,000,000원 (20명이면 1억 2천만 원 → 1억 초과)
+	private BudgetItem editedRule; // 예산 기준으로 넣은 뒤 금액을 손으로 고침
+	private BudgetItem noPeopleRule; // 인원 안 곱함 (30,000원 × 3일)
+
+	private void givenPeopleChangeItems() {
+		perPersonItem = item(1L, Scope.COMMON, CalcType.PER_PERSON, AmountSource.MANUAL, "30000");
+		peopleRule = ruleItem(2L, "30000", 4, 3);
+		bigRule = ruleItem(3L, "2000000", 4, 3);
+		editedRule = ruleItem(4L, "10000", 4, 1);
+		ReflectionTestUtils.setField(editedRule, "amount", new BigDecimal("55000"));
+		BudgetService.RuleResult noPeople = BudgetService.computeRule(new BigDecimal("30000"), "KRW", null, 3, null);
+		noPeopleRule = item(5L, Scope.COMMON, CalcType.TOTAL, AmountSource.BUDGET_RULE, "90000");
+		noPeopleRule.recordBasis(noPeople.calcNote(), noPeople.estimateBasis());
+		when(repository.findByTripIdOrderByItemIdAsc(TRIP)).thenReturn(List.of(perPersonItem, peopleRule, bigRule, editedRule,
+				noPeopleRule,
+				item(6L, Scope.COMMON, CalcType.TOTAL, AmountSource.MANUAL, "50000"), // 전체 금액 직접 입력
+				item(7L, Scope.COMMON, CalcType.PER_PERSON, AmountSource.MANUAL, null), // 1인당, 가격 확인 전
+				item(8L, Scope.PERSONAL, null, AmountSource.MANUAL, "20000"))); // 개인 경비
+	}
+
+	@Test
+	void 인원이_바뀌면_인원_곱하기_항목은_새_인원으로_총액과_설명을_다시_만든다() {
+		givenPeopleChangeItems();
+
+		int changed = service.onPeopleCountChanged(TRIP, 5, OTHER);
+
+		assertEquals(new BigDecimal("450000"), peopleRule.getAmount()); // 30,000 × 5 × 3
+		assertEquals("30,000원 × 5명 × 3일 = 450,000원", peopleRule.getCalcNote());
+		assertEquals("{\"baseAmount\":30000,\"currency\":\"KRW\",\"people\":5,\"days\":3,\"times\":null}",
+				peopleRule.getEstimateBasis());
+		assertEquals(AmountSource.BUDGET_RULE, peopleRule.getAmountSource());
+		assertEquals(new BigDecimal("30000000"), bigRule.getAmount()); // 5명이면 3천만 원이라 1억 이하 → 다시 계산
+		// 바뀌지 않음: 1인당 금액(총액은 볼 때 계산), 손으로 고친 금액, 인원 안 곱한 항목
+		assertEquals(new BigDecimal("30000"), perPersonItem.getAmount());
+		assertEquals(new BigDecimal("55000"), editedRule.getAmount());
+		assertEquals(new BigDecimal("90000"), noPeopleRule.getAmount());
+		// 1인당 2개(1·7) + 다시 계산 2개(2·3)를 다른 참여자 화면에 알림
+		assertEquals(4, changed);
+		verify(syncService).publishTripChange(TRIP, ChangeType.BUDGET_ITEM, List.of(1L, 2L, 3L, 7L), OTHER);
+		verify(repository, never()).save(any(BudgetItem.class));
+	}
+
+	@Test
+	void 새_총액이_1억을_넘는_항목은_옛_금액_그대로_두고_인원_저장은_막지_않는다() {
+		givenPeopleChangeItems();
+		String oldNote = bigRule.getCalcNote();
+
+		int changed = service.onPeopleCountChanged(TRIP, 20, OTHER); // 예외 없이 끝남
+
+		assertEquals(new BigDecimal("24000000"), bigRule.getAmount()); // 2,000,000 × 20 × 3 = 1억 2천만 → 그대로
+		assertEquals(oldNote, bigRule.getCalcNote());
+		assertEquals(new BigDecimal("1800000"), peopleRule.getAmount()); // 30,000 × 20 × 3 (1억 이하)
+		assertEquals(3, changed);
+		verify(syncService).publishTripChange(TRIP, ChangeType.BUDGET_ITEM, List.of(1L, 2L, 7L), OTHER);
+	}
+
+	@Test
+	void 외화_항목은_원화로_바꿔_1억을_본다() {
+		// 1,000,000엔 × 인원 × 1일: 1엔 9.1원 → 10명이면 9,100만 원(이하), 11명이면 1억 100만 원(초과)
+		BudgetService.RuleResult r = BudgetService.computeRule(new BigDecimal("1000000"), "JPY", 4, 1, null);
+		BudgetItem yen = BudgetItem.create(TRIP, Scope.COMMON, Category.LODGING, "숙소", CalcType.TOTAL, r.total(), "JPY",
+				AmountSource.BUDGET_RULE, null, ME);
+		yen.recordBasis(r.calcNote(), r.estimateBasis());
+		ReflectionTestUtils.setField(yen, "itemId", 1L);
+		when(repository.findByTripIdOrderByItemIdAsc(TRIP)).thenReturn(List.of(yen));
+
+		assertEquals(1L, service.countPeopleChangeItems(TRIP, 10));
+		assertEquals(0L, service.countPeopleChangeItems(TRIP, 11));
+		assertEquals("¥1,000,000 × 10명 × 1일 = ¥10,000,000",
+				BudgetService.computeRule(new BigDecimal("1000000"), "JPY", 10, 1, null).calcNote());
+	}
+
+	@Test
+	void 안내_개수는_1인당_항목과_다시_계산되는_인원_곱하기_항목을_센다() {
+		givenPeopleChangeItems();
+
+		assertEquals(4L, service.getPeopleChangeCount(TRIP, 5).count()); // 1인당 2 + 인원 곱하기 2
+		assertEquals(3L, service.countPeopleChangeItems(TRIP, 20)); // 1억 넘는 항목(3)은 뺌
+		verify(tripAccess).requireParticipant(TRIP, ME);
+		verifyNoInteractions(syncService); // 세기만 하고 저장·알림 없음
+		assertEquals(new BigDecimal("360000"), peopleRule.getAmount());
+	}
+
+	@Test
+	void 새_인원이_1에서_20이_아니면_막는다() {
+		assertError(ErrorCode.INVALID_INPUT, () -> service.getPeopleChangeCount(TRIP, 0));
+		assertError(ErrorCode.INVALID_INPUT, () -> service.getPeopleChangeCount(TRIP, 21));
+		assertError(ErrorCode.INVALID_INPUT, () -> service.getPeopleChangeCount(TRIP, null));
+		assertError(ErrorCode.INVALID_INPUT, () -> service.onPeopleCountChanged(TRIP, 0, ME));
+	}
+
+	@Test
+	void 안내_개수도_참여자가_아니거나_휴지통_여행이면_막는다() {
+		doThrow(new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE)).when(tripAccess).requireParticipant(TRIP, ME);
+
+		assertError(ErrorCode.RESOURCE_NOT_ACCESSIBLE, () -> service.getPeopleChangeCount(TRIP, 5));
+		verify(repository, never()).findByTripIdOrderByItemIdAsc(anyLong());
+	}
+
+	@Test
+	void 바뀌는_항목이_없으면_인원이_바뀌어도_알리지_않는다() {
+		when(repository.findByTripIdOrderByItemIdAsc(TRIP)).thenReturn(List.of(
+				item(6L, Scope.COMMON, CalcType.TOTAL, AmountSource.MANUAL, "50000")));
+
+		assertEquals(0, service.onPeopleCountChanged(TRIP, 5, OTHER));
+
+		verifyNoInteractions(syncService);
+	}
 }
