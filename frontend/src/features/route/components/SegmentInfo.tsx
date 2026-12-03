@@ -6,6 +6,9 @@
  * - 미확인: 0분으로 표시하지 않고 "이동시간 미확인" + [다시 조회]
  * - 미확인 이유(RTE-02-01 오류 문구, 서버 unknownReason): 한도 초과 "경로 조회 요청이 많아요. 잠시 후 다시 조회해 주세요.",
  *   경로 없음 "이 구간은 경로 정보가 없어요."를 "이동시간 미확인" 자리에 보인다. [다시 조회]는 이유와 상관없이 그대로 둔다
+ *   (경로 없음도 대중교통은 출발 시각에 따라 경로가 생길 수 있어서)
+ * - [다시 조회]가 없는 화면(onRefetch 없음: 조회 참여자·공개 화면)은 경로 없음만 문구를 바꾸고
+ *   한도 초과·조회 실패는 "이동시간 미확인" (12/03 준희님 확정, v35 반영 예정)
  * - 누르면 상세 펼침: 대중교통 노선 요약(예: "버스 76 → 지하철 신분당선 · 환승 1회")
  * - 거리: 1km 이상 "3.2km", 1km 미만 "850m"
  * - 출처는 이 부품이 아니라 시간표 목록 맨 아래에 한 번만 표시(routeSourceText)
@@ -50,7 +53,8 @@ export function SegmentInfo({ segment, onRefetch, refetching = false, showFare =
   const detailId = useId();
   const [open, setOpen] = useState(false);
   const fare = showFare ? segmentFareText(segment) : null;
-  const text = fare ? `${segmentLineText(segment)} · ${fare}` : segmentLineText(segment);
+  const line = segmentLineText(segment, Boolean(onRefetch));
+  const text = fare ? `${line} · ${fare}` : line;
   const status = segment.status === 'CHECKING' ? 'checking' : isConfirmed(segment) ? 'confirmed' : 'unknown';
   const detail = status === 'confirmed' ? segment.transitSummary : null;
 
