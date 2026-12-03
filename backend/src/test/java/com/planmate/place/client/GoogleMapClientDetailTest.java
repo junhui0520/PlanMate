@@ -24,7 +24,7 @@ class GoogleMapClientDetailTest {
     private static final String PLACE_ID = "ChIJ-tokyo-tower";
     private static final String URL = "https://places.googleapis.com/v1/places/" + PLACE_ID + "?languageCode=ko";
     private static final String FIELD_MASK = "id,displayName,formattedAddress,location,types,primaryType,"
-            + "regularOpeningHours,internationalPhoneNumber,websiteUri";
+            + "regularOpeningHours,internationalPhoneNumber,websiteUri,googleMapsUri";
 
     private MockRestServiceServer server;
     private GoogleMapClient client;
@@ -52,6 +52,7 @@ class GoogleMapClientDetailTest {
                           "primaryType": "tourist_attraction",
                           "internationalPhoneNumber": "+81 3-3433-5111",
                           "websiteUri": "https://www.tokyotower.co.jp/",
+                          "googleMapsUri": "https://maps.google.com/?cid=1234567890",
                           "regularOpeningHours": {
                             "openNow": true,
                             "periods": [
@@ -72,6 +73,7 @@ class GoogleMapClientDetailTest {
         assertThat(place.latitude()).isEqualTo(35.6585805);
         assertThat(place.internationalPhoneNumber()).isEqualTo("+81 3-3433-5111");
         assertThat(place.websiteUri()).isEqualTo("https://www.tokyotower.co.jp/");
+        assertThat(place.googleMapsUri()).isEqualTo("https://maps.google.com/?cid=1234567890");
         assertThat(place.regularOpeningHours().periods()).hasSize(2);
         assertThat(place.regularOpeningHours().periods().get(1).open().day()).isEqualTo(1);
     }
@@ -89,6 +91,7 @@ class GoogleMapClientDetailTest {
         assertThat(place.regularOpeningHours()).isNull();
         assertThat(place.internationalPhoneNumber()).isNull();
         assertThat(place.websiteUri()).isNull();
+        assertThat(place.googleMapsUri()).isNull();
     }
 
     @Test

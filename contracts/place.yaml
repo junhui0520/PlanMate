@@ -224,8 +224,10 @@ paths:
         누른 장소의 주소·전화번호·영업시간 등 제공자가 실제로 준 정보와 권장 체류시간. 저장하지 않고 열 때마다 제공자에서 조회한다(장소 상세 캐시 없음).
         - 국내(KAKAO): 카카오는 장소 ID로 조회하는 API가 없어, 서버가 name·lat·lng로 키워드 검색을 다시 해서 같은 placeId의 응답을 쓴다
           (전화번호·카테고리·주소 + 카카오맵 상세 링크 providerUrl). 영업시간은 검색 응답에 없어 항상 null
-          → 화면 "정보 없음 · 카카오맵에서 확인". 다시 찾지 못하면 place = null(사라졌다고 단정하지 않음), 화면은 누른 장소 값을 그대로 보여 준다
-        - 해외(GOOGLE): Place Details (New)로 이름·주소·좌표·영업시간·전화·웹사이트(사진 제외). 검색 화면에서 열면 자동완성 세션 토큰을 같이 보낸다
+          → 화면 "정보 없음". 다시 찾지 못하면 place = null(사라졌다고 단정하지 않음), 화면은 누른 장소 값을 그대로 보여 준다
+        - 해외(GOOGLE): Place Details (New)로 이름·주소·좌표·영업시간·전화·웹사이트(사진 제외) + 구글 지도 장소 페이지 링크(googleMapsUri → providerUrl).
+          검색 화면에서 열면 자동완성 세션 토큰을 같이 보낸다
+        - providerUrl(국내 카카오맵·해외 구글 지도 장소 페이지)은 화면 정보 맨 아래 [자세히 보기] 버튼 하나로 연다(12/03 B 요청, "카카오맵에서 확인"을 통일)
         - 사라진 장소(구글 NOT_FOUND)는 오류가 아니라 200 + status GONE → 화면 "더 이상 확인되지 않는 장소예요."
         - 없는 값은 null → 화면 "정보 없음"(값을 만들어 넣지 않음). 권장 체류시간은 숙소·교통이거나 카테고리를 모르면 null(표시 안 함)
         - 실패는 검색과 같은 코드: 502 PLACE_SEARCH_FAILED, 429 PLACE_SEARCH_RATE_LIMITED.
@@ -342,7 +344,7 @@ paths:
                       openingHours: "월~일 오전 09:00~오후 11:00"
                       closedDays: []
                       websiteUrl: "https://www.tokyotower.co.jp/"
-                      providerUrl: null
+                      providerUrl: "https://maps.google.com/?cid=1234567890"
                       recommendedStayMinutes: 180
                       source: "GOOGLE"
                     message: null
@@ -509,10 +511,10 @@ components:
             쉬는 요일이 없으면(24시간 영업 포함) [] → 화면 "없음". 영업시간을 모르면 null → "정보 없음". 카카오는 항상 null
         websiteUrl:
           type: [string, "null"]
-          description: "웹사이트(구글만, http·https 주소만). [웹사이트] 새 탭"
+          description: "웹사이트(구글만, http·https 주소만). 웹사이트 칸에 주소 글자 그대로, 누르면 새 탭"
         providerUrl:
           type: [string, "null"]
-          description: "카카오맵 장소 상세 링크(카카오만). [카카오맵에서 확인] 새 탭"
+          description: "제공자 장소 페이지 링크(http·https 주소만). 카카오 = 카카오맵 장소 페이지(place_url), 구글 = 구글 지도 장소 페이지(googleMapsUri, 예시의 cid 값은 임의). 화면 정보 맨 아래 [자세히 보기] 새 탭, null이면 버튼 없음"
         recommendedStayMinutes:
           type: [integer, "null"]
           description: "권장 체류시간(분). 화면 \"권장 체류 90분\". 숙소·교통이거나 카테고리를 모르면 null(표시 안 함)"
