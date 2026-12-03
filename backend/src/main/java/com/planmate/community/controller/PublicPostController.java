@@ -54,7 +54,7 @@ public class PublicPostController {
     }
 
     // PUB-03-02 [도시 ▼] 목록: 지금 공개 중인 게시물의 도시만, 가나다순
-    // TODO(A에 요청): 비회원도 봐야 한다(SecurityConfig에 GET /api/community/cities 허용). 그 전에는 로그인 필요
+    // 비회원 가능 (SecurityConfig 허용, #137)
     @GetMapping("/api/community/cities")
     public ApiResponse<List<CityOptionResponse>> getCityOptions() {
         return ApiResponse.ok(publicPostQueryService.getCityOptions());

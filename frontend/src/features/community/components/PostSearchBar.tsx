@@ -4,7 +4,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '../../../shared/components/Button'
 import { Input } from '../../../shared/components/Input'
-import { useAuth } from '../../auth/hooks/useAuth'
 import { getCityOptions, SEARCH_DAYS_MAX, SEARCH_KEYWORD_MAX, type CityOption } from '../api/communityApi.ts'
 import CitySelect from './CitySelect.tsx'
 
@@ -31,12 +30,9 @@ export default function PostSearchBar({
   const [days, setDays] = useState(applied.days)
 
   // 도시 선택 목록: 처음엔 "전체 도시"만, 불러오면 지금 공개 중인 게시물의 도시 (못 불러와도 검색은 됨)
-  // TODO(A에 요청): 도시 목록 주소의 비회원 허용 전까지는 로그인했을 때만 부른다(비회원은 "전체 도시"만)
-  const { member } = useAuth()
-  const loggedIn = member != null
+  // PUB-03-02 비회원도 부른다 (A가 GET /api/community/cities 비회원 허용, #137)
   const [cities, setCities] = useState<CityOption[]>([])
   useEffect(() => {
-    if (!loggedIn) return
     let ignore = false
     getCityOptions()
       .then((list) => {
@@ -46,7 +42,7 @@ export default function PostSearchBar({
     return () => {
       ignore = true
     }
-  }, [loggedIn])
+  }, [])
 
   const submit = (e: FormEvent) => {
     e.preventDefault() // [검색] 또는 Enter
