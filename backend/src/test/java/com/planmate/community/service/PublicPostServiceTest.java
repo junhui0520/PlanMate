@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -431,6 +432,69 @@ class PublicPostServiceTest {
         when(posts.findById(eq(99L))).thenReturn(Optional.empty());
 
         assertError(ErrorCode.PUBLIC_POST_NOT_VISIBLE, () -> service.makePrivate(99L));
+    }
+
+    // ---- 게시글 삭제 (정의서에 없는 새 기능, 12/04) ----
+
+    @Test
+    void 작성자는_게시물을_지운다_공개_비공개_관리자_비공개_모두() {
+        PublicPost open = existing(7, true, false);
+        PublicPost closed = existing(8, false, false);
+        PublicPost hidden = existing(9, true, true);
+        when(posts.findById(7L)).thenReturn(Optional.of(open));
+        when(posts.findById(8L)).thenReturn(Optional.of(closed));
+        when(posts.findById(9L)).thenReturn(Optional.of(hidden));
+
+        service.delete(7L);
+        service.delete(8L);
+        service.delete(9L);
+
+        verify(posts).delete(open);
+        verify(posts).delete(closed);
+        verify(posts).delete(hidden);
+        // 원래 여행은 건드리지 않음 (여행 상태·소유자 검사도 부르지 않음)
+        verifyNoInteractions(tripService);
+    }
+
+    @Test
+    void 남의_게시물은_편집_권한이_없어요() {
+        PublicPost others = existing(7, true, false);
+        ReflectionTestUtils.setField(others, "authorId", 2L);
+        PublicPost withdrawn = existing(8, true, false);
+        ReflectionTestUtils.setField(withdrawn, "authorId", null); // 작성자 회원 행이 지워진 경우
+        when(posts.findById(7L)).thenReturn(Optional.of(others));
+        when(posts.findById(8L)).thenReturn(Optional.of(withdrawn));
+
+        assertError(ErrorCode.EDIT_PERMISSION_DENIED, () -> service.delete(7L));
+        assertError(ErrorCode.EDIT_PERMISSION_DENIED, () -> service.delete(8L));
+        verify(posts, never()).delete(any(PublicPost.class));
+    }
+
+    @Test
+    void 이용_제한_회원은_삭제_불가() {
+        doThrow(new BusinessException(ErrorCode.COMMUNITY_FEATURE_RESTRICTED)).when(account)
+                .requireCommunityWritable(ME, ErrorCode.COMMUNITY_FEATURE_RESTRICTED);
+
+        assertError(ErrorCode.COMMUNITY_FEATURE_RESTRICTED, () -> service.delete(7L));
+        verify(posts, never()).findById(anyLong());
+        verify(posts, never()).delete(any(PublicPost.class));
+    }
+
+    @Test
+    void 이미_지워진_게시물은_RESOURCE_NOT_ACCESSIBLE() {
+        when(posts.findById(99L)).thenReturn(Optional.empty());
+
+        assertError(ErrorCode.RESOURCE_NOT_ACCESSIBLE, () -> service.delete(99L));
+    }
+
+    @Test
+    void 지운_뒤_같은_여행을_다시_공유하면_새_게시물() {
+        // 지운 뒤에는 여행의 게시물이 없음 → 게시하면 새 행 저장
+        when(posts.findByTripId(TRIP)).thenReturn(Optional.empty());
+
+        service.publish(TRIP, create("다시 올린 제목", null));
+
+        verify(posts).saveAndFlush(any(PublicPost.class));
     }
 
     // ---- PUB-02-04 내 게시글 ----
