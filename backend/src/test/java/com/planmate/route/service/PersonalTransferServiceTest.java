@@ -182,7 +182,7 @@ class PersonalTransferServiceTest {
                 new PersonalTransferRequest.RoutePoints("  " + HOME + "  ", "GMP"));
 
         then(tripAccessChecker).should().requireParticipant(TRIP_ID, MEMBER_ID);
-        assertThat(points.origin().name()).isEqualTo(PersonalTransferService.ORIGIN_NAME); // 주소는 링크에 넣지 않음
+        assertThat(points.origin().name()).isEqualTo("집"); // 주소는 링크에 넣지 않음 (12/03 결정)
         assertThat(points.origin().lat()).isEqualByComparingTo(new BigDecimal("37.5586"));
         assertThat(points.origin().lng()).isEqualByComparingTo(new BigDecimal("126.8032"));
         assertThat(points.destination().name()).isEqualTo("김포국제공항 국내선");

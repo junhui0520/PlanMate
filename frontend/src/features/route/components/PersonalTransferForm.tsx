@@ -3,16 +3,20 @@
  * B 일정 화면 1일차 위에 넣는다: <PersonalTransferForm tripId={tripId} />
  * 본인 것만 서버에서 받는다. 다른 참여자 화면에도 이 부품이 있지만 각자 자기 정보만 보인다.
  *
- * 기능정의서 v34 그대로
- * - 카드: "나의 출발 안내" + "나에게만 보여요", "출발 장소 → 인천공항" + [외부 지도에서 길찾기] [설정]
- * - 출발 장소 = 내 정보 집 주소(A). 없으면 "출발 장소 미정"
- * - 설정 창: 출발 장소(우편번호·기본 주소 읽기 전용 + 나머지 주소, 카카오 우편번호 서비스) + 출발 공항(15곳, 가나다순)
- *   버튼 [카카오맵에서 길찾기] [저장] [취소]
- * - 출발 장소는 저장하지 않는다. 창을 닫으면 다음에 다시 집 주소(없으면 빈칸)로 시작
- * - [저장]은 출발 공항만. 저장 중: '저장 중...', 비활성 / 성공: "저장 완료" / 실패: "저장하지 못했어요. 다시 시도해 주세요."
+ * 12/03 와이어프레임(B 하영)대로
+ * - 카드: "나의 출발 안내" + "공항까지 가는 경로 확인하러 가기"(Figma 12/04) + [확인하기] -> 나의 출발 안내 창
+ * - 창: 제목 "나의 출발 안내" + 닫기(X), "나에게만 보여요"
+ *   출발 장소: 우편번호 + [주소 검색], 기본 주소(읽기 전용), 나머지 주소 (선택 입력 가능)
+ *   "입력한 주소는 저장하지 않고 카카오맵으로만 넘겨요."
+ *   출발 공항: 15곳 버튼(가나다순, "인천"처럼 짧은 이름), 하나만 고름
+ *   [길찾기] 버튼 하나. [취소]·[저장] 없음
+ * - 아무것도 저장하지 않는다(출발 장소·공항 모두). 창을 닫으면 다음에 다시 집 주소로 시작
+ * - 출발 장소 처음 값 = 내 정보 집 주소(A, 가입 때 필수). 주소가 없는 옛 회원은 기본 주소 칸에 "출발 장소 미정"(회색)
+ * - [길찾기]는 기능정의서대로 안내 창 "선택한 지도 서비스에 출발·도착 위치가 전달돼요." [열기] [취소]를 거쳐 새 탭으로 연다.
+ *   카카오맵에 보이는 출발 이름은 주소가 아니라 "집"(서버)
  *
- * 확정 필요(기능정의서에 문구 없음): 공항을 아직 안 골랐을 때 카드 글자 "출발 공항 미정", 설정 창 제목 "출발 설정",
- *   우편번호 서비스를 못 불러왔을 때 문구, 안내를 불러오지 못했을 때(서버 문구 + [다시 시도])
+ * 확정 필요(기능정의서에 문구 없음): 카드·창의 와이어프레임 문구, 우편번호 서비스를 못 불러왔을 때 문구,
+ *   안내를 불러오지 못했을 때(서버 문구 + [다시 시도])
  */
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../../shared/api/client';
@@ -20,14 +24,12 @@ import { Button } from '../../../shared/components/Button';
 import { Input } from '../../../shared/components/Input';
 import { Modal } from '../../../shared/components/Modal';
 import { useToast } from '../../../shared/hooks/useToast';
-import { PERSONAL_TRANSFER_TEXT, getPersonalTransfer, savePersonalTransfer } from '../api/routeApi';
+import { PERSONAL_TRANSFER_TEXT, airportShortName, getPersonalTransfer } from '../api/routeApi';
 import type { AirportCode, PersonalTransferInfo } from '../api/routeApi';
 import { ExternalRouteButton } from './ExternalRouteButton';
 import './PersonalTransferForm.css';
 
 // 확정 필요 문구 (기능정의서에 없음)
-const TEXT_AIRPORT_UNSET = '출발 공항 미정';
-const TEXT_DIALOG_TITLE = '출발 설정';
 const TEXT_POSTCODE_FAILED = '주소 검색을 열지 못했어요. 잠시 후 다시 시도해 주세요.';
 const TEXT_LOAD_FAILED = '나의 출발 안내를 불러오지 못했어요.';
 // 나머지 주소 최대 글자 수 (MEMBER.ADDRESS_DETAIL 200자와 같게)
@@ -44,7 +46,7 @@ export interface PersonalTransferFormProps {
 
 export function PersonalTransferForm({ tripId }: PersonalTransferFormProps) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
-  const [settingOpen, setSettingOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   // 처음 상태가 'loading'이라 여기서는 결과만 넣는다([다시 시도]는 retry가 'loading'으로 바꾼 뒤 부름)
   const load = useCallback(async () => {
@@ -79,61 +81,37 @@ export function PersonalTransferForm({ tripId }: PersonalTransferFormProps) {
     );
   }
 
-  const { info } = state;
-  const origin = info.homeAddress?.address ?? null;
-
   return (
     <section className="personal-transfer" aria-label={PERSONAL_TRANSFER_TEXT.title}>
-      <div className="personal-transfer__head">
+      <div className="personal-transfer__text">
         <h3 className="personal-transfer__title">{PERSONAL_TRANSFER_TEXT.title}</h3>
-        <span className="personal-transfer__only-me">{PERSONAL_TRANSFER_TEXT.onlyMe}</span>
+        <p className="personal-transfer__guide">{PERSONAL_TRANSFER_TEXT.cardGuide}</p>
       </div>
-      <p className="personal-transfer__route">
-        <span>{origin ?? PERSONAL_TRANSFER_TEXT.originUnset}</span>
-        <span aria-hidden="true"> → </span>
-        <span>{info.airportName ?? TEXT_AIRPORT_UNSET}</span>
-      </p>
-      <div className="personal-transfer__actions">
-        <ExternalRouteButton
-          tripId={tripId}
-          originAddress={origin}
-          airportCode={info.airportCode}
-          label={PERSONAL_TRANSFER_TEXT.openExternal}
-          onNeedSetup={() => setSettingOpen(true)}
-        />
-        <Button variant="secondary" onClick={() => setSettingOpen(true)}>
-          설정
-        </Button>
-      </div>
-      {settingOpen && (
-        <PersonalTransferDialog
-          tripId={tripId}
-          info={info}
-          onSaved={(next) => setState({ status: 'done', info: next })}
-          onClose={() => setSettingOpen(false)}
-        />
+      <Button variant="text" onClick={() => setDialogOpen(true)}>
+        {PERSONAL_TRANSFER_TEXT.open}
+      </Button>
+      {dialogOpen && (
+        <PersonalTransferDialog tripId={tripId} info={state.info} onClose={() => setDialogOpen(false)} />
       )}
     </section>
   );
 }
 
-// ===== 설정 창 =====
+// ===== 나의 출발 안내 창 =====
 
 interface PersonalTransferDialogProps {
   tripId: number;
   info: PersonalTransferInfo;
-  onSaved: (info: PersonalTransferInfo) => void;
   onClose: () => void;
 }
 
-/** 설정 창. 열 때마다 새로 만들어서 출발 장소는 항상 집 주소(없으면 빈칸)로 시작한다 */
-function PersonalTransferDialog({ tripId, info, onSaved, onClose }: PersonalTransferDialogProps) {
+/** 열 때마다 새로 만들어서 출발 장소는 항상 집 주소(없으면 "출발 장소 미정")로 시작한다. 아무것도 저장하지 않는다 */
+function PersonalTransferDialog({ tripId, info, onClose }: PersonalTransferDialogProps) {
   const toast = useToast();
   const [zipCode, setZipCode] = useState(info.homeAddress?.zipCode ?? '');
   const [address, setAddress] = useState(info.homeAddress?.address ?? '');
   const [detail, setDetail] = useState(info.homeAddress?.addressDetail ?? '');
-  const [airportCode, setAirportCode] = useState<AirportCode | ''>(info.airportCode ?? '');
-  const [saving, setSaving] = useState(false);
+  const [airportCode, setAirportCode] = useState<AirportCode | null>(info.airportCode);
 
   const searchAddress = async () => {
     try {
@@ -152,44 +130,27 @@ function PersonalTransferDialog({ tripId, info, onSaved, onClose }: PersonalTran
     }
   };
 
-  const save = async () => {
-    if (!airportCode) return;
-    setSaving(true);
-    try {
-      const next = await savePersonalTransfer(tripId, airportCode);
-      onSaved(next);
-      toast.show({ message: PERSONAL_TRANSFER_TEXT.saved });
-      onClose();
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return;
-      toast.show({ message: PERSONAL_TRANSFER_TEXT.saveFailed, type: 'error' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
     <Modal
       open
-      title={TEXT_DIALOG_TITLE}
       footer={
-        <>
-          <ExternalRouteButton
-            tripId={tripId}
-            originAddress={address || null}
-            airportCode={airportCode || null}
-            label={PERSONAL_TRANSFER_TEXT.openKakao}
-          />
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
-            취소
-          </Button>
-          <Button variant="primary" onClick={() => void save()} disabled={!airportCode} loading={saving} loadingText="저장 중...">
-            저장
-          </Button>
-        </>
+        <ExternalRouteButton
+          tripId={tripId}
+          originAddress={address || null}
+          airportCode={airportCode}
+          label={PERSONAL_TRANSFER_TEXT.route}
+          variant="primary"
+        />
       }
     >
       <div className="personal-transfer-dialog">
+        <div className="personal-transfer-dialog__head">
+          <h2 className="pm-modal__title personal-transfer-dialog__title">{PERSONAL_TRANSFER_TEXT.title}</h2>
+          <button type="button" className="personal-transfer-dialog__close" onClick={onClose} aria-label="닫기">
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+        <p className="personal-transfer-dialog__only-me">{PERSONAL_TRANSFER_TEXT.onlyMe}</p>
         <fieldset className="personal-transfer-dialog__group">
           <legend className="personal-transfer-dialog__label">출발 장소</legend>
           <div className="personal-transfer-dialog__address">
@@ -198,31 +159,42 @@ function PersonalTransferDialog({ tripId, info, onSaved, onClose }: PersonalTran
               주소 검색
             </Button>
           </div>
-          <Input value={address} onValueChange={() => undefined} readOnly placeholder="기본 주소" aria-label="기본 주소" />
+          <Input
+            value={address}
+            onValueChange={() => undefined}
+            readOnly
+            placeholder={PERSONAL_TRANSFER_TEXT.originUnset}
+            aria-label="기본 주소"
+          />
           <Input
             value={detail}
             onValueChange={setDetail}
             maxChars={DETAIL_MAX_CHARS}
-            placeholder="나머지 주소"
+            placeholder={PERSONAL_TRANSFER_TEXT.detailPlaceholder}
             aria-label="나머지 주소"
             disabled={!address}
           />
+          <p className="personal-transfer-dialog__note">{PERSONAL_TRANSFER_TEXT.noSave}</p>
         </fieldset>
-        <label className="personal-transfer-dialog__group">
-          <span className="personal-transfer-dialog__label">출발 공항</span>
-          <select
-            className="personal-transfer-dialog__select"
-            value={airportCode}
-            onChange={(event) => setAirportCode(event.target.value as AirportCode | '')}
-          >
-            <option value="">공항 선택</option>
+        <fieldset className="personal-transfer-dialog__group">
+          <legend className="personal-transfer-dialog__label">출발 공항</legend>
+          <div className="personal-transfer-dialog__airports">
             {info.airports.map((airport) => (
-              <option key={airport.code} value={airport.code}>
-                {airport.name}
-              </option>
+              <button
+                key={airport.code}
+                type="button"
+                className={`personal-transfer-dialog__airport${
+                  airportCode === airport.code ? ' personal-transfer-dialog__airport--selected' : ''
+                }`}
+                aria-pressed={airportCode === airport.code}
+                aria-label={airport.name}
+                onClick={() => setAirportCode(airport.code)}
+              >
+                {airportShortName(airport.name)}
+              </button>
             ))}
-          </select>
-        </label>
+          </div>
+        </fieldset>
       </div>
     </Modal>
   );
