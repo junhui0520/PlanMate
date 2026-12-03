@@ -3,34 +3,15 @@
  * 약속: contracts/trip.yaml
  * 화면 파일은 이 파일의 함수만 부른다(서버 주소·모양을 화면에 흩어 놓지 않기 위해).
  *
- * 지금은 USE_MOCK = true라서 가짜 데이터(../mockData.ts)를 돌려준다.
- * TODO(B): 로그인(ACC-02, A)과 도시 검색 client(C)가 생기면 USE_MOCK을 false로 바꾸고 mockData.ts를 지운다.
- *          (화면 파일은 고치지 않아도 됨)
  */
 import { api } from '../../../shared/api/client';
 import type { PageResponse } from '../../../shared/api/client';
 import { getShareStatus } from '../../community/api/communityApi';
 import type { ShareState } from '../../community/api/communityApi';
-import {
-  mockCheckTripCreatable,
-  mockCreateTrip,
-  mockGetMyTrips,
-  mockChangeTripPeriod,
-  mockDeleteTrip,
-  mockGetShareStatus,
-  mockEmptyTrash,
-  mockPurgeTrip,
-  mockGetMain,
-  mockGetTrash,
-  mockRestoreTrip,
-  mockGetTripDetail,
-  mockUpdateTripInfo,
-  mockSearchCities,
-  mockSelectCity,
-} from '../mockData';
 
-// 다른 화면(여행 화면의 실시간 연결 등)도 가짜 데이터인지 알아야 해서 export
-export const USE_MOCK = true;
+// 가짜 데이터는 껐다(12/03, 실제 서버로 연결). C 파일(aiApi.ts, routeApi.ts, AiRecommend.tsx)이 아직 이 값을 봐서 남겨 둔다.
+// TODO(B): C가 그 파일들의 가짜 데이터를 정리하면 USE_MOCK과 ../mockData.ts를 지운다
+export const USE_MOCK = false;
 
 // ===== 서버와 주고받는 모양 (contracts/trip.yaml components/schemas와 같다) =====
 
@@ -194,31 +175,26 @@ export interface MainResponse {
 
 /** TRP-01-01 생성 가능 확인. 이미 3개면 ApiError(code = 'TRIP_LIMIT_EXCEEDED', 409) */
 export function checkTripCreatable(): Promise<TripCreationCheckResponse> {
-  if (USE_MOCK) return mockCheckTripCreatable();
   return api.get<TripCreationCheckResponse>('/api/trips/creation-check');
 }
 
 /** TRP-01-02 도시 검색 (최대 3개, 없으면 빈 배열). signal로 이전 검색을 취소할 수 있다 */
 export function searchCities(keyword: string, signal?: AbortSignal): Promise<CitySearchResponse[]> {
-  if (USE_MOCK) return mockSearchCities(keyword);
   return api.get<CitySearchResponse[]>('/api/cities/search', { keyword }, signal);
 }
 
 /** TRP-01-02 도시 선택: 고른 도시의 시간대·지도 정보 (도시는 미리 들어 있어서 조회만) */
 export function selectCity(cityId: number): Promise<CityResponse> {
-  if (USE_MOCK) return mockSelectCity(cityId);
   return api.get<CityResponse>(`/api/cities/${cityId}`);
 }
 
 /** TRP-01-03 여행 생성 */
 export function createTrip(request: TripCreateRequest): Promise<TripCreateResponse> {
-  if (USE_MOCK) return mockCreateTrip(request);
   return api.post<TripCreateResponse>('/api/trips', request);
 }
 
 /** TRP-02-01 내 여행 목록·검색 (10개씩) */
 export function getMyTrips(query: TripListQuery): Promise<PageResponse<TripListResponse>> {
-  if (USE_MOCK) return mockGetMyTrips(query);
   return api.get<PageResponse<TripListResponse>>('/api/trips', { ...query });
 }
 
@@ -227,31 +203,26 @@ export function getMyTrips(query: TripListQuery): Promise<PageResponse<TripListR
  * 들어갈 수 없으면 ApiError(code = 'RESOURCE_NOT_ACCESSIBLE', 404)
  */
 export function getTripDetail(tripId: number): Promise<TripDetailResponse> {
-  if (USE_MOCK) return mockGetTripDetail(tripId);
   return api.get<TripDetailResponse>(`/api/trips/${tripId}`);
 }
 
 /** TRP-03-01 여행 정보 수정 (제목·인원 바로 저장). 바뀐 여행 정보를 돌려준다 */
 export function updateTripInfo(tripId: number, request: TripUpdateRequest): Promise<TripDetailResponse> {
-  if (USE_MOCK) return mockUpdateTripInfo(tripId, request);
   return api.patch<TripDetailResponse>(`/api/trips/${tripId}`, request);
 }
 
 /** TRP-03-03 기간 변경 확정 (일정의 방문 항목을 모두 뺌). 바뀐 여행 정보(새 일차 목록 포함)를 돌려준다 */
 export function changeTripPeriod(tripId: number, request: TripPeriodChangeRequest): Promise<TripDetailResponse> {
-  if (USE_MOCK) return mockChangeTripPeriod(tripId, request);
   return api.put<TripDetailResponse>(`/api/trips/${tripId}/period`, request);
 }
 
 /** TRP-05-01 여행 삭제 = 휴지통으로 옮기기 (소유자만). 소유자가 아니면 ApiError(code = 'TRIP_DELETE_OWNER_ONLY', 403) */
 export function deleteTrip(tripId: number): Promise<void> {
-  if (USE_MOCK) return mockDeleteTrip(tripId);
   return api.delete<void>(`/api/trips/${tripId}`);
 }
 
 /** TRP-05-02 휴지통 목록 (내가 소유한 휴지통 여행, 삭제 시각 최신순) */
 export function getTrash(): Promise<TrashListResponse[]> {
-  if (USE_MOCK) return mockGetTrash();
   return api.get<TrashListResponse[]>('/api/trips/trash');
 }
 
@@ -260,7 +231,6 @@ export function getTrash(): Promise<TrashListResponse[]> {
  * 보관 기간이 지났으면 ApiError(code = 'TRIP_RESTORE_EXPIRED', 409), 개수가 넘으면 'TRIP_RESTORE_LIMIT_EXCEEDED'(409)
  */
 export function restoreTrip(tripId: number): Promise<void> {
-  if (USE_MOCK) return mockRestoreTrip(tripId);
   return api.post<void>(`/api/trips/${tripId}/restore`);
 }
 
@@ -269,7 +239,6 @@ export function restoreTrip(tripId: number): Promise<void> {
  * 일부라도 실패하면 ApiError(code = 'TRASH_EMPTY_FAILED', 500). 지워진 여행은 그대로라 다시 시도하면 남은 것만 지운다
  */
 export function emptyTrash(): Promise<void> {
-  if (USE_MOCK) return mockEmptyTrash();
   return api.delete<void>('/api/trips/trash');
 }
 
@@ -278,21 +247,18 @@ export function emptyTrash(): Promise<void> {
  * 실패하면 ApiError(code = 'TRIP_PURGE_FAILED', 500), 그사이 이미 지워졌으면 'RESOURCE_NOT_ACCESSIBLE'(404)
  */
 export function purgeTrip(tripId: number): Promise<void> {
-  if (USE_MOCK) return mockPurgeTrip(tripId);
   return api.delete<void>(`/api/trips/trash/${tripId}`);
 }
 
 /**
  * PUB-01-01 여행 화면 [공유하기] 상태 (D GET /api/trips/{tripId}/post, 소유자만). 공개 중(PUBLIC)이면 [공유하기]를 끈다.
- * 실제 호출은 D의 communityApi.getShareStatus. 가짜 데이터일 때만 여기서 가짜 값을 준다
+ * 실제 호출은 D의 communityApi.getShareStatus
  */
 export function getTripShareStatus(tripId: number): Promise<ShareState> {
-  if (USE_MOCK) return mockGetShareStatus(tripId);
   return getShareStatus(tripId).then((res) => res.status);
 }
 
 /** TRP-02-03 회원 메인 (다가오는 여행 1개). 인기 여행은 D의 getPublicPosts({ sort: 'LIKES' })로 따로 */
 export function getMain(): Promise<MainResponse> {
-  if (USE_MOCK) return mockGetMain();
   return api.get<MainResponse>('/api/main');
 }

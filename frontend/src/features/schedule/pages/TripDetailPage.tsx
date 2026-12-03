@@ -25,10 +25,9 @@ import { useTripSync } from '../../collab/hooks/useTripSync';
 import { MapView } from '../../place/components/MapView';
 import { PlaceDetail } from '../../place/components/PlaceDetail';
 import type { MapPin, MapSegment } from '../../place/components/MapView';
-import { formatUtcOffset, getTripDetail, getTripShareStatus, USE_MOCK } from '../../trip/api/tripApi';
+import { formatUtcOffset, getTripDetail, getTripShareStatus } from '../../trip/api/tripApi';
 import type { TravelMode, TripDetailResponse } from '../../trip/api/tripApi';
 import { TripEditModal } from '../../trip/components/TripEditModal';
-import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
 import { toMapSegment } from '../../route/api/routeApi';
 import { PersonalTransferForm } from '../../route/components/PersonalTransferForm';
 import { TravelModeSelector } from '../../route/components/TravelModeSelector';
@@ -156,20 +155,16 @@ export function TripDetailPage() {
     }
   }, [failed, toast]);
 
-  // 실시간 (COL-06-01). 가짜 데이터일 때는 서버에 그 여행이 없어서 연결하지 않는다 (MOCK_SYNC_PREVIEW로 미리 보기)
+  // 실시간 (COL-06-01)
   const syncTripId = !loading && state?.status === 'done' ? state.trip.tripId : null;
-  useTripSync(
-    syncTripId,
-    {
-      onChanged: (message) => {
-        // 위쪽 제목·기간·인원과 날짜 탭에 쓰는 값이 바뀌었으면 조용히 다시 조회 (빈 카드 없이)
-        if (message.changeType === 'TRIP_INFO' || message.changeType === 'TRIP_PERIOD') refreshTrip();
-      },
-      onAccessEnded: () => recheckAccess(), // 왜 끝났는지(휴지통·나가기 등) 다시 조회해서 맞는 문구로
-      onRejoined: () => refreshTrip(), // 끊긴 동안 바뀐 것까지 다시 받기
+  useTripSync(syncTripId, {
+    onChanged: (message) => {
+      // 위쪽 제목·기간·인원과 날짜 탭에 쓰는 값이 바뀌었으면 조용히 다시 조회 (빈 카드 없이)
+      if (message.changeType === 'TRIP_INFO' || message.changeType === 'TRIP_PERIOD') refreshTrip();
     },
-    !USE_MOCK || MOCK_SYNC_PREVIEW,
-  );
+    onAccessEnded: () => recheckAccess(), // 왜 끝났는지(휴지통·나가기 등) 다시 조회해서 맞는 문구로
+    onRejoined: () => refreshTrip(), // 끊긴 동안 바뀐 것까지 다시 받기
+  });
 
   // 화면을 비우지 않고 여행 정보만 다시 받기 (실패하면 지금 화면 유지, 들어갈 수 없으면 접근 불가 창)
   const refreshTrip = () => {

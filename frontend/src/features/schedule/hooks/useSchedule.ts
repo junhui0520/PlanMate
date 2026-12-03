@@ -14,8 +14,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../shared/api/client';
 import { useToast } from '../../../shared/hooks/useToast';
 import { useTripChanges, useTripRejoined, useUnreadCountPush } from '../../collab/hooks/useTripSync';
-import { USE_MOCK } from '../../trip/api/tripApi';
-import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
 import { getChangedMarks, getTimetable, newRequestKey, saveSchedule } from '../api/scheduleApi';
 import type { ScheduleChange, TimetableResponse } from '../api/scheduleApi';
 
@@ -60,17 +58,12 @@ export function useSchedule(tripId: number, viewDayNo?: number) {
 
   // 다시 받기 (COL-06-01): 다른 참여자가 일정·메모·후보(장소 이름·별)·기간·이동수단을 바꿈,
   // C의 구간 조회가 끝남(ROUTE_SEGMENT: "경로 확인 중..." -> 이동시간), 끊겼다 다시 붙음
-  const syncEnabled = !USE_MOCK || MOCK_SYNC_PREVIEW;
-  useTripChanges(
-    tripId,
-    (message) => {
-      if (['VISIT', 'MEMO', 'CANDIDATE', 'TRIP_PERIOD', 'TRIP_INFO', 'ROUTE_SEGMENT'].includes(message.changeType)) {
-        reload();
-      }
-    },
-    syncEnabled,
-  );
-  useTripRejoined(tripId, reload, syncEnabled);
+  useTripChanges(tripId, (message) => {
+    if (['VISIT', 'MEMO', 'CANDIDATE', 'TRIP_PERIOD', 'TRIP_INFO', 'ROUTE_SEGMENT'].includes(message.changeType)) {
+      reload();
+    }
+  });
+  useTripRejoined(tripId, reload);
 
   return { state, reload, retry, replace };
 }
@@ -198,9 +191,8 @@ export function useChangedMarks(tripId: number) {
   // 다시 받기: TRIP_CHANGED가 아니라 UNREAD_COUNT를 받을 때 (12/03 A).
   // 알림은 일정 저장이 커밋된 뒤 새 트랜잭션에서 저장돼서, TRIP_CHANGED 직후에 부르면 새 점을 놓칠 수 있다.
   // UNREAD_COUNT는 알림 저장 뒤에 오고, 알림함에서 읽었을 때도 와서 읽은 점이 바로 사라진다
-  const syncEnabled = !USE_MOCK || MOCK_SYNC_PREVIEW;
-  useUnreadCountPush(reload, syncEnabled);
-  useTripRejoined(tripId, reload, syncEnabled);
+  useUnreadCountPush(reload);
+  useTripRejoined(tripId, reload);
 
   return marks;
 }

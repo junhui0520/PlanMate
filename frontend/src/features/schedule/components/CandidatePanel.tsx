@@ -36,8 +36,6 @@ import { MapView } from '../../place/components/MapView';
 import type { MapPin } from '../../place/components/MapView';
 import { PlaceDetail } from '../../place/components/PlaceDetail';
 import { PlaceSearch } from '../../place/components/PlaceSearch';
-import { USE_MOCK } from '../../trip/api/tripApi';
-import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
 import {
   addCandidate,
   deleteCandidate,
@@ -120,16 +118,11 @@ export function CandidatePanel() {
 
   // 조용히 다시 받기 (빈 카드 없이). 다른 참여자 변경·다시 연결·일부 실패 뒤
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
-  const syncEnabled = !USE_MOCK || MOCK_SYNC_PREVIEW;
-  useTripChanges(
-    tripId,
-    (message) => {
-      // 후보 추가·삭제·별, 일정 추가·삭제(배치 상태), 기간 변경(일정 비움)
-      if (message.changeType === 'CANDIDATE' || message.changeType === 'VISIT' || message.changeType === 'TRIP_PERIOD') reload();
-    },
-    syncEnabled,
-  );
-  useTripRejoined(tripId, reload, syncEnabled);
+  useTripChanges(tripId, (message) => {
+    // 후보 추가·삭제·별, 일정 추가·삭제(배치 상태), 기간 변경(일정 비움)
+    if (message.changeType === 'CANDIDATE' || message.changeType === 'VISIT' || message.changeType === 'TRIP_PERIOD') reload();
+  });
+  useTripRejoined(tripId, reload);
   useReloadOnPeriodChange(trip.startDate, trip.endDate, reload); // 기간을 바꾸면 카드가 바로 '일정 없음'으로
   // AI 추천을 적용하면 배치 상태가 바뀐다(내 저장은 나한테 전파가 안 옴). 처음 그릴 때는 건너뜀
   const handledAiCount = useRef(aiAppliedCount);

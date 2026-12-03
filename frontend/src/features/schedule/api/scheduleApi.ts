@@ -2,22 +2,10 @@
  * 일정·공동 후보·메모 서버 호출. 약속: contracts/schedule.yaml
  * - 공동 후보(PLC-05-01·02·03)
  * - 시간표 조회(SCH-01-01)·일정 저장(SCH-06-01: 추가·삭제·순서·수정·고정·메모를 모두 같은 저장으로)
- * 가짜 데이터(USE_MOCK, trip/api/tripApi.ts)일 때는 trip/mockData.ts의 가짜 후보·시간표를 쓴다.
  */
 import { api } from '../../../shared/api/client';
 import type { PlaceCategory } from '../../place/api/placeApi';
 import type { RouteSegmentInfo } from '../../route/api/routeApi';
-import { USE_MOCK } from '../../trip/api/tripApi';
-import {
-  mockAddCandidate,
-  mockDeleteCandidate,
-  mockGetCandidatePlaces,
-  mockGetCandidates,
-  mockGetTimetable,
-  mockRefreshSegment,
-  mockSaveSchedule,
-  mockSetCandidateRequired,
-} from '../../trip/mockData';
 
 /** 후보 지도 제공자 (여행 도시와 같음: 국내 KAKAO, 해외 GOOGLE) */
 export type CandidateProvider = 'KAKAO' | 'GOOGLE';
@@ -58,13 +46,11 @@ export const MAX_PLACE_LOOKUP = 100;
 
 /** PLC-05-02 후보 목록 (후보 ID 내림차순, 새 후보가 맨 위) */
 export function getCandidates(tripId: number): Promise<CandidateResponse[]> {
-  if (USE_MOCK) return mockGetCandidates(tripId);
   return api.get<CandidateResponse[]>(`/api/trips/${tripId}/candidates`);
 }
 
 /** PLC-05-02 보이는 카드의 장소 정보 (넘긴 순서대로, 최대 100개). 구글에서 못 받은 후보는 placeName이 null */
 export function getCandidatePlaces(tripId: number, candidateIds: number[]): Promise<CandidateResponse[]> {
-  if (USE_MOCK) return mockGetCandidatePlaces(tripId, candidateIds);
   return api.get<CandidateResponse[]>(`/api/trips/${tripId}/candidates/places`, { candidateIds: candidateIds.join(',') });
 }
 
@@ -73,19 +59,16 @@ export function getCandidatePlaces(tripId: number, candidateIds: number[]): Prom
  * 중복이면 ApiError(code = 'CANDIDATE_DUPLICATE', 409), 100개면 'CANDIDATE_LIMIT_EXCEEDED'(409)
  */
 export function addCandidate(tripId: number, request: CandidateAddRequest): Promise<CandidateResponse> {
-  if (USE_MOCK) return mockAddCandidate(tripId, request);
   return api.post<CandidateResponse>(`/api/trips/${tripId}/candidates`, request);
 }
 
 /** PLC-05-01 후보 삭제. 시간표에 일정이 있으면 ApiError(code = 'CANDIDATE_IN_SCHEDULE', 409) */
 export function deleteCandidate(tripId: number, candidateId: number): Promise<void> {
-  if (USE_MOCK) return mockDeleteCandidate(tripId, candidateId);
   return api.delete<void>(`/api/trips/${tripId}/candidates/${candidateId}`);
 }
 
 /** PLC-05-03 필수 방문 표시(true)·해제(false) */
 export function setCandidateRequired(tripId: number, candidateId: number, required: boolean): Promise<void> {
-  if (USE_MOCK) return mockSetCandidateRequired(tripId, candidateId, required);
   const path = `/api/trips/${tripId}/candidates/${candidateId}/required`;
   return required ? api.put<void>(path) : api.delete<void>(path);
 }
@@ -182,9 +165,8 @@ export interface ChangedMarksResponse {
   candidateIds: number[];
 }
 
-/** COL-06-01 바뀐 항목 점 (참여자 모두). 가짜 데이터에는 알림이 없어 빈 목록 */
+/** COL-06-01 바뀐 항목 점 (참여자 모두) */
 export function getChangedMarks(tripId: number): Promise<ChangedMarksResponse> {
-  if (USE_MOCK) return Promise.resolve({ visitIds: [], candidateIds: [] });
   return api.get<ChangedMarksResponse>(`/api/trips/${tripId}/schedule/changes`);
 }
 
@@ -193,7 +175,6 @@ export function getChangedMarks(tripId: number): Promise<ChangedMarksResponse> {
  * viewDayNo = 보고 있는 일차. 해외 여행만 넘긴다: 그 일차 구간만 서버가 구글 이동시간을 그때 받아 넣는다(저장 안 됨)
  */
 export function getTimetable(tripId: number, viewDayNo?: number): Promise<TimetableResponse> {
-  if (USE_MOCK) return mockGetTimetable(tripId);
   return api.get<TimetableResponse>(`/api/trips/${tripId}/schedule`, { dayNo: viewDayNo });
 }
 
@@ -203,7 +184,6 @@ export function getTimetable(tripId: number, viewDayNo?: number): Promise<Timeta
  *           · SCHEDULE_EDIT_PERMISSION_CHANGED(403) · RESOURCE_NOT_ACCESSIBLE(404)
  */
 export function saveSchedule(tripId: number, request: ScheduleSaveRequest): Promise<TimetableResponse> {
-  if (USE_MOCK) return mockSaveSchedule(tripId, request);
   return api.post<TimetableResponse>(`/api/trips/${tripId}/schedule`, request);
 }
 
@@ -212,7 +192,6 @@ export function saveSchedule(tripId: number, request: ScheduleSaveRequest): Prom
  * 그사이 그 구간이 없어졌으면 ApiError(code = 'RESOURCE_NOT_ACCESSIBLE', 404) -> 시간표를 다시 받는다
  */
 export function refreshSegment(tripId: number, fromVisitId: number): Promise<RouteSegmentInfo> {
-  if (USE_MOCK) return mockRefreshSegment(tripId, fromVisitId);
   return api.post<RouteSegmentInfo>(`/api/trips/${tripId}/schedule/segments/${fromVisitId}/refresh`);
 }
 
