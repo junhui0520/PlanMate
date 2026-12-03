@@ -41,6 +41,8 @@ export function currencyUnitName(currency: string): string {
 
 // BUD-01-02 금액 최대 1억 (원화 기준)
 export const MAX_AMOUNT_KRW = 100_000_000
+// 1억을 넘을 때 금액 칸 아래 빨간 글씨 (서버 BUDGET_AMOUNT_TOO_LARGE와 같은 문구, 12/04)
+export const AMOUNT_LIMIT_MESSAGE = '경비는 원화 기준 1억 원까지 입력할 수 있어요.'
 
 /**
  * 금액 칸 글자를 통화 자릿수에 맞게 정리하고 천 단위 쉼표를 붙인다.

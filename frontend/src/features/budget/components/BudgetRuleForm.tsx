@@ -9,6 +9,7 @@ import { getExchangeRate, type BudgetRule } from '../api/budgetApi.ts'
 import {
   currencyUnitName,
   formatAmountInput,
+  AMOUNT_LIMIT_MESSAGE,
   MAX_AMOUNT_KRW,
   parseAmountInput,
   roundToCurrency,
@@ -131,6 +132,7 @@ export default function BudgetRuleForm({
               <input
                 className="pm-field__input"
                 inputMode="decimal"
+                aria-invalid={overLimit ? true : undefined}
                 value={baseText}
                 onChange={(e) => setBaseText(formatAmountInput(e.target.value, currency))}
               />
@@ -157,6 +159,9 @@ export default function BudgetRuleForm({
             </select>
           </label>
         </div>
+
+        {/* 계산 결과가 원화 1억을 넘으면 금액 칸 아래 빨간 글씨 ([반영]은 꺼짐) */}
+        {overLimit && <p className="pm-field__error">{AMOUNT_LIMIT_MESSAGE}</p>}
 
         <div className="budget-form__field">
           <span className="pm-field__label">곱할 값</span>

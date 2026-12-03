@@ -60,8 +60,7 @@ export interface CityOption {
 /**
  * PUB-03-02 [도시 ▼] 목록: GET /api/community/cities
  * 지금 공개 중인 게시물의 여행에 쓰인 도시만, 가나다순(서버가 정렬, 도시 이름은 B 여행 정보).
- * TODO(A에 요청): 비회원 허용(SecurityConfig) 전까지는 로그인이 필요하다. 그 전에는 화면이 로그인했을 때만 부른다
- *                 (비회원이 부르면 401이라 client.ts가 로그인 화면으로 보내기 때문).
+ * 비회원도 부를 수 있다(A가 SecurityConfig에서 허용, #137).
  */
 export function getCityOptions(): Promise<CityOption[]> {
   return api.get<CityOption[]>('/api/community/cities')

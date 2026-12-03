@@ -114,7 +114,7 @@ export default function CloneModal({
     try {
       const { tripId } = await cloneToMyTrip(postId, { requestKey: requestKey.current, startDate, peopleCount: people })
       toast.show({ message: '복제 완료' })
-      // PUB-07-03 재확인 안내는 새 여행 일정 화면(B)이 이 표시를 보고 한 번만 띄운다. TODO(B에 요청)
+      // PUB-07-03 재확인 안내는 새 여행 일정 화면(B)이 이 표시를 보고 한 번만 띄운다(B 구현됨).
       navigate(`/trips/${tripId}`, { state: { cloned: true } })
     } catch (e) {
       const code = e instanceof ApiError ? e.code : null
