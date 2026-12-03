@@ -10,6 +10,26 @@ export interface ModalProps {
   size?: 'sm' | 'md' | 'lg';
 }
 
+// 열린 팝업 수. 팝업 안에서 팝업을 열었다가 둘이 한꺼번에 닫혀도(뒤로가기 등)
+// 마지막 팝업이 닫힐 때만 처음 값으로 되돌려, 화면 스크롤이 잠긴 채 남지 않게 한다.
+let openModalCount = 0;
+let overflowBeforeLock = '';
+
+function lockBodyScroll() {
+  if (openModalCount === 0) {
+    overflowBeforeLock = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  openModalCount += 1;
+}
+
+function unlockBodyScroll() {
+  openModalCount = Math.max(0, openModalCount - 1);
+  if (openModalCount === 0) {
+    document.body.style.overflow = overflowBeforeLock;
+  }
+}
+
 /**
  * 공통 팝업 창. document.body에 그리고 배경을 어둡게 한다.
  * 열려 있는 동안 body 스크롤 잠금, 열릴 때 창 안으로 포커스 이동.
@@ -21,12 +41,9 @@ export function Modal({ open, title, children, footer, size = 'md' }: ModalProps
 
   useEffect(() => {
     if (!open) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    lockBodyScroll();
     dialogRef.current?.focus();
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
+    return unlockBodyScroll;
   }, [open]);
 
   if (!open) return null;
