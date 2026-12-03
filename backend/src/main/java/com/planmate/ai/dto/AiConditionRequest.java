@@ -13,8 +13,8 @@ import java.math.BigDecimal;
  * @param density        일정 밀도
  * @param activityStart  하루 활동 시작 "HH:mm" (현지 24시간, 5분 단위)
  * @param activityEnd    하루 활동 종료 "HH:mm"
- * @param arrivalPlace   첫날 도착 장소 (선택)
- * @param arrivalTime    첫날 도착 시각 "HH:mm" (선택)
+ * @param arrivalPlace   첫날 도착 장소 (필수)
+ * @param arrivalTime    첫날 도착 시각 "HH:mm" (필수)
  * @param departurePlace 마지막 날 출발 장소 (선택)
  * @param departureTime  마지막 날 출발 시각 "HH:mm" (선택)
  * @param lodgingPlace   숙소 (선택, 날짜별 숙소는 후속)

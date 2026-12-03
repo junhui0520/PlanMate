@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  * 화면(aiApi.ts validateAiCondition)과 같은 규칙을 화면을 거치지 않은 요청에 대비해 다시 검사한다.
  * 걸리면 INVALID_INPUT(400) + fieldErrors(field = 요청 칸 이름, message = 칸 아래 문구).
  *
- * - 기본 이동수단·일정 밀도·활동 시작·종료는 필수
+ * - 기본 이동수단·일정 밀도·활동 시작·종료·첫날 도착 장소·첫날 도착 시각은 필수 (마지막 날 출발 장소·시각, 숙소는 선택)
  * - 시각은 "HH:mm"(00:00~23:55, 5분 단위)
  * - 활동 시작 < 종료 / 첫날 도착 시각 < 활동 종료 / 마지막 날 출발 시각 > 활동 시작 / 당일치기(1일): 도착 < 출발
  * - 도착·출발 장소·숙소는 장소 검색으로 고른 장소만: 여행 도시의 지도 제공자와 같은 제공자, 장소 ID·좌표가 있는 장소
@@ -64,9 +64,9 @@ public class AiConditionService {
         }
         Integer start = requiredTime("activityStart", request.activityStart(), errors);
         Integer end = requiredTime("activityEnd", request.activityEnd(), errors);
-        Integer arrivalTime = optionalTime("arrivalTime", request.arrivalTime(), errors);
+        Integer arrivalTime = requiredTime("arrivalTime", request.arrivalTime(), errors);
         Integer departureTime = optionalTime("departureTime", request.departureTime(), errors);
-        Node arrival = optionalPlace("arrivalPlace", request.arrivalPlace(), mapProvider, errors);
+        Node arrival = requiredPlace("arrivalPlace", request.arrivalPlace(), mapProvider, errors);
         Node departure = optionalPlace("departurePlace", request.departurePlace(), mapProvider, errors);
         Node lodging = optionalPlace("lodgingPlace", request.lodgingPlace(), mapProvider, errors);
 
@@ -132,6 +132,16 @@ public class AiConditionService {
             return null;
         }
         return requiredTime(field, value, errors);
+    }
+
+    // 필수 장소 칸: 비어 있으면 오류, 있으면 optionalPlace와 같은 검사
+    private static Node requiredPlace(String field, PlaceInput place, City.MapProvider mapProvider,
+                                      List<FieldErrorData> errors) {
+        if (place == null) {
+            errors.add(invalid(field));
+            return null;
+        }
+        return optionalPlace(field, place, mapProvider, errors);
     }
 
     // 장소 검색으로 고른 장소인지(여행 도시의 제공자, 장소 ID·좌표 있음). 비어 있으면 null(선택 칸)
