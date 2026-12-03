@@ -15,6 +15,12 @@ import type { TravelMode } from '../../trip/api/tripApi';
 /** 서버 구간 상태: 확인 / 미확인(0분 아님) / 경로 확인 중 */
 export type RouteSegmentStatus = 'CONFIRMED' | 'UNKNOWN' | 'CHECKING';
 
+/**
+ * 미확인 이유 (RTE-02-01 오류 문구, contracts/route.yaml '구간 미확인 이유').
+ * 한도 초과 / 경로 없음 / 조회 실패. 이유를 모르는 미확인은 null(또는 칸 없음) = "이동시간 미확인"
+ */
+export type RouteUnknownReason = 'RATE_LIMITED' | 'NO_ROUTE' | 'FAILED';
+
 /** 서버 공통 구간 형식 (RouteSegmentResponse). 미확인이면 이동시간·거리·경로·요금이 비어 있다 */
 export interface RouteSegmentInfo {
   fromVisitId: number;
@@ -34,6 +40,8 @@ export interface RouteSegmentInfo {
   source: 'KAKAO' | 'KAKAO_MOBILITY' | 'GOOGLE' | null; // 출처 표시 "경로 정보: Google" 등
   fetchedAt: string | null;
   departTimeApplied: boolean | null; // false면 '(예상)'
+  /** 미확인 이유. 확인·확인 중이거나 이유를 모르면 null. 예전 응답·목 데이터에는 칸이 없을 수 있다 */
+  unknownReason?: RouteUnknownReason | null;
 }
 
 const STATUS_FOR_MAP: Record<RouteSegmentStatus, SegmentStatus> = {
@@ -81,6 +89,17 @@ export const ROUTE_SOURCE_LABEL: Record<NonNullable<RouteSegmentInfo['source']>,
 /** 기능정의서 문구 */
 export const SEGMENT_TEXT_UNKNOWN = '이동시간 미확인';
 export const SEGMENT_TEXT_CHECKING = '경로 확인 중...';
+/** 기능정의서 RTE-02-01 오류 문구: 한도 초과 */
+export const SEGMENT_TEXT_RATE_LIMITED = '경로 조회 요청이 많아요. 잠시 후 다시 조회해 주세요.';
+/** 기능정의서 RTE-02-01 오류 문구: 경로 없음(미지원·운행 종료) */
+export const SEGMENT_TEXT_NO_ROUTE = '이 구간은 경로 정보가 없어요.';
+
+/** 미확인 구간 글자 (RTE-02-01). 한도 초과·경로 없음은 정의서 문구, 조회 실패·이유 모름은 "이동시간 미확인" */
+export function unknownSegmentText(segment: RouteSegmentInfo): string {
+  if (segment.unknownReason === 'RATE_LIMITED') return SEGMENT_TEXT_RATE_LIMITED;
+  if (segment.unknownReason === 'NO_ROUTE') return SEGMENT_TEXT_NO_ROUTE;
+  return SEGMENT_TEXT_UNKNOWN;
+}
 
 /** 이동시간이 확인된 구간인지 (이동시간 0분·음수는 확인으로 보지 않음) */
 export function isConfirmed(segment: RouteSegmentInfo): boolean {
@@ -95,10 +114,11 @@ export function isExpected(segment: RouteSegmentInfo): boolean {
 /**
  * 구간 한 줄 (RTE-02-02 화면 표시).
  * "대중교통 25분(예상) · 3.2km" / "자동차 15분 · 6.0km" / "도보 8분 · 650m" / "경로 확인 중..." / "이동시간 미확인"
+ * 미확인 이유가 있으면 RTE-02-01 문구: "경로 조회 요청이 많아요. 잠시 후 다시 조회해 주세요." / "이 구간은 경로 정보가 없어요."
  */
 export function segmentLineText(segment: RouteSegmentInfo): string {
   if (segment.status === 'CHECKING') return SEGMENT_TEXT_CHECKING;
-  if (!isConfirmed(segment)) return SEGMENT_TEXT_UNKNOWN; // 0분으로 표시하지 않음
+  if (!isConfirmed(segment)) return unknownSegmentText(segment); // 0분으로 표시하지 않음
   const mode = segment.travelMode ? TRAVEL_MODE_LABEL[segment.travelMode] : '';
   const time = `${mode} ${segment.durationMin}분${isExpected(segment) ? '(예상)' : ''}`.trim();
   return segment.distanceM !== null && segment.distanceM >= 0 ? `${time} · ${formatDistance(segment.distanceM)}` : time;

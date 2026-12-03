@@ -14,6 +14,7 @@ import com.planmate.route.client.RouteApiClient.RouteResult;
 import com.planmate.route.dto.RouteSegmentResponse;
 import com.planmate.route.dto.RouteSegmentResponse.LatLng;
 import com.planmate.route.dto.RouteSegmentResponse.Status;
+import com.planmate.route.dto.RouteSegmentResponse.UnknownReason;
 import com.planmate.route.entity.RouteSegment;
 import com.planmate.route.entity.RouteSegment.Provider;
 import com.planmate.route.entity.RouteSegment.TravelMode;
@@ -74,6 +75,11 @@ import java.util.concurrent.TimeoutException;
  * - 그래서 (1) 키가 없는 제공자(지금은 구글)는 조회 중으로 두지 않고 바로 '미확인'(알림 없음),
  *   (2) 조회에 실패한 구간은 [다시 조회] 전까지 자동으로 다시 부르지 않는다(실패 기억 FAILURE_HOLD, 서버 메모리),
  *   (3) 조회 중인 구간에 같은 여행·같은 방문으로 여러 번 붙어도 끝났을 때 알림은 한 번.
+ *
+ * 미확인 이유 (RTE-02-01 오류 문구, 12/02)
+ * - 경로 없음(NO_ROUTE): 정상 응답인데 경로가 없음. 국내는 저장된 결과(이동시간 없음)로, 해외는 실패 기억으로 안다.
+ * - 한도 초과(RATE_LIMITED): 제공자가 HTTP 429. 조회 실패(FAILED): 그 밖의 실패. 저장하지 않으므로 실패 기억으로 안다.
+ * - 실패 기억 기간(FAILURE_HOLD)이 지났거나 아직 조회 전이면 이유 없음(null) = "이동시간 미확인".
  */
 @Slf4j
 @Service
@@ -107,8 +113,8 @@ public class RouteService implements DisposableBean {
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     // 지금 조회 중인 구간. 같은 구간 동시 요청을 한 번으로 묶고, '경로 확인 중' 판단에도 쓴다
     private final Map<SegmentKey, Running> inFlight = new ConcurrentHashMap<>();
-    // 조회에 실패한 구간 -> 실패 시각. 자동 재요청을 막는다(저장하지 않는 실패라 캐시에 없음)
-    private final Map<SegmentKey, LocalDateTime> failedAt = new ConcurrentHashMap<>();
+    // 조회에 실패한 구간 -> 실패 시각·이유. 자동 재요청을 막고, 미확인 이유를 화면에 알려 준다(저장하지 않는 실패라 캐시에 없음)
+    private final Map<SegmentKey, Failure> failedAt = new ConcurrentHashMap<>();
     // 해외(구글) 구간 중 지금 구글을 부르고 있는 것. 같은 구간을 동시에 보여 달라고 하면 한 번만 부르고 그 결과를 같이 쓴다.
     // 결과는 응답에만 쓰고 끝나면 바로 지운다(구글 경로 결과는 저장하지 않음)
     private final Map<SegmentKey, CompletableFuture<RouteResult>> googleInFlight = new ConcurrentHashMap<>();
@@ -155,7 +161,8 @@ public class RouteService implements DisposableBean {
                 result.add(checking(segment, key));
             } else {
                 Optional<RouteSegment> cached = findValid(key, now);
-                result.add(cached.map(found -> toResponse(segment, found)).orElseGet(() -> unknown(segment, key)));
+                result.add(cached.map(found -> toResponse(segment, found))
+                        .orElseGet(() -> unknown(segment, key, failureReason(key, now))));
             }
         }
         return List.copyOf(result);
@@ -271,7 +278,9 @@ public class RouteService implements DisposableBean {
                 if (stored.isPresent()) {
                     result.add(toResponse(segment, stored.get()));
                 } else {
-                    result.add(inFlight.containsKey(key) ? checking(segment, key) : unknown(segment, key));
+                    result.add(inFlight.containsKey(key)
+                            ? checking(segment, key)
+                            : unknown(segment, key, failureReason(key, now)));
                 }
             }
         }
@@ -332,19 +341,15 @@ public class RouteService implements DisposableBean {
             return running;
         }
         executor.execute(() -> {
-            boolean fetched = false;
+            UnknownReason failure = UnknownReason.FAILED; // null = 저장까지 함
             try {
-                fetched = fetchAndStore(key, segment);
+                failure = fetchAndStore(key, segment);
             } catch (RuntimeException e) {
                 // 백그라운드 작업이라 화면에 돌려줄 곳이 없다. 구간은 '미확인'으로 남고 [다시 조회]할 수 있다
                 log.warn("구간 경로 조회 실패: provider={}, mode={}", key.provider(), key.travelMode(), e);
             } finally {
                 // 알림(다시 받기)보다 먼저 실패 기억·조회 중 해제를 끝낸다
-                if (fetched) {
-                    failedAt.remove(key);
-                } else {
-                    failedAt.put(key, DateTimeUtil.now());
-                }
+                remember(key, failure);
                 inFlight.remove(key, mine);
                 mine.done.complete(null);
             }
@@ -372,33 +377,57 @@ public class RouteService implements DisposableBean {
 
     // 실패 기억 기간 안인지. 지난 기억은 이때 지운다
     private boolean recentlyFailed(SegmentKey key, LocalDateTime now) {
-        LocalDateTime failed = failedAt.get(key);
+        Failure failed = failedAt.get(key);
         if (failed == null) {
             return false;
         }
-        if (failed.plus(FAILURE_HOLD).isAfter(now)) {
+        if (failed.at().plus(FAILURE_HOLD).isAfter(now)) {
             return true;
         }
         failedAt.remove(key, failed);
         return false;
     }
 
-    // 외부 호출 1번 + 결과 저장. 저장까지 했으면 true(경로 없음도 저장), 실패·한도 초과·키 없음이면 false
-    private boolean fetchAndStore(SegmentKey key, SegmentRequest segment) {
-        if (!routeApiClient.isConfigured(key.provider(), key.travelMode())) {
-            return false;
+    // 실패 기억 고치기. failure = null이면 성공(기억을 지움)
+    private void remember(SegmentKey key, UnknownReason failure) {
+        if (failure == null) {
+            failedAt.remove(key);
+        } else {
+            failedAt.put(key, new Failure(DateTimeUtil.now(), failure));
         }
-        RouteResult found = callAndRecord(key, segment);
-        if (found == null) {
-            // 조회 실패·한도 초과: 저장하지 않는다([다시 조회] 때 다시 부름)
-            return false;
-        }
-        store(key, found, DateTimeUtil.now());
-        return true;
     }
 
-    // 외부 호출 1번(동시 5개 제한) + 호출 기록(API_CALL_LOG). 조회 실패·한도 초과면 null, 경로 없음은 durationMin = null인 결과
-    private RouteResult callAndRecord(SegmentKey key, SegmentRequest segment) {
+    // 기억하고 있는 미확인 이유(한도 초과·조회 실패, 해외는 경로 없음도). 기억이 없거나 기간이 지났으면 null
+    private UnknownReason failureReason(SegmentKey key, LocalDateTime now) {
+        Failure failed = key == null ? null : failedAt.get(key);
+        return failed != null && failed.at().plus(FAILURE_HOLD).isAfter(now) ? failed.reason() : null;
+    }
+
+    // 외부 호출 1번 + 결과 저장. 저장까지 했으면 null(경로 없음도 저장), 아니면 실패 이유(한도 초과·조회 실패)
+    private UnknownReason fetchAndStore(SegmentKey key, SegmentRequest segment) {
+        if (!routeApiClient.isConfigured(key.provider(), key.travelMode())) {
+            return UnknownReason.FAILED;
+        }
+        ProviderCall<RouteResult> call = callAndRecord(key, segment);
+        if (!call.succeeded()) {
+            // 조회 실패·한도 초과: 저장하지 않는다([다시 조회] 때 다시 부름)
+            return failureOf(call);
+        }
+        store(key, call.body(), DateTimeUtil.now());
+        return null;
+    }
+
+    // 실패한 호출의 이유: 제공자가 HTTP 429면 한도 초과, 그 밖에는 조회 실패
+    private static UnknownReason failureOf(ProviderCall<RouteResult> call) {
+        return call != null && call.rateLimited() ? UnknownReason.RATE_LIMITED : UnknownReason.FAILED;
+    }
+
+    /**
+     * 외부 호출 1번(동시 5개 제한) + 호출 기록(API_CALL_LOG). null을 돌려주지 않는다.
+     * 조회 실패·한도 초과면 body 없음(한도 초과는 rateLimited = true), 경로 없음은 durationMin = null인 결과.
+     * API_CALL_LOG 결과 칸에는 한도 초과 값이 없어(OK·EMPTY·FAIL) 한도 초과도 FAIL로 남긴다.
+     */
+    private ProviderCall<RouteResult> callAndRecord(SegmentKey key, SegmentRequest segment) {
         LocalDateTime calledAt = DateTimeUtil.now();
         long startNanos = System.nanoTime();
         ProviderCall<RouteResult> call;
@@ -406,7 +435,7 @@ public class RouteService implements DisposableBean {
             callPermits.acquire();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return null;
+            return ProviderCall.failed();
         }
         try {
             call = routeApiClient.findRoute(key.provider(), key.travelMode(),
@@ -419,19 +448,19 @@ public class RouteService implements DisposableBean {
 
         if (call == null || !call.succeeded()) {
             recordCall(callLogProvider(key), ApiCallLog.Result.FAIL, responseMs, calledAt);
-            return null;
+            return call == null ? ProviderCall.failed() : call;
         }
         RouteResult found = call.body();
         recordCall(sourceOrDefault(found, key), found.durationMin() == null ? ApiCallLog.Result.EMPTY : ApiCallLog.Result.OK,
                 responseMs, calledAt);
-        return found;
+        return call;
     }
 
     /**
      * 해외 구간 하나를 구글에서 바로 받는다(저장하지 않음). 끝나면 결과, 실패하면 null로 완료된다.
      * - 구글 키가 없으면 부르지 않는다(미확인).
      * - 최근에 실패했거나 경로가 없던 구간은 FAILURE_HOLD 동안 다시 부르지 않는다(force = [다시 조회]면 무시).
-     *   기억하는 것은 '실패한 시각'뿐이고 경로 값은 기억하지 않는다.
+     *   기억하는 것은 '실패한 시각·이유(한도 초과·경로 없음·조회 실패)'뿐이고 경로 값은 기억하지 않는다.
      * - 같은 구간을 지금 부르는 중이면 그 결과를 같이 쓴다(외부 호출 한 번).
      */
     private CompletableFuture<RouteResult> fetchGoogle(SegmentKey key, SegmentRequest segment, boolean force) {
@@ -450,16 +479,19 @@ public class RouteService implements DisposableBean {
         }
         executor.execute(() -> {
             RouteResult found = null;
+            UnknownReason failure = UnknownReason.FAILED; // null = 이동시간 확인
             try {
-                found = callAndRecord(key, segment);
+                ProviderCall<RouteResult> call = callAndRecord(key, segment);
+                found = call.body();
+                if (!call.succeeded()) {
+                    failure = failureOf(call);
+                } else {
+                    failure = positiveOrNull(found.durationMin()) == null ? UnknownReason.NO_ROUTE : null;
+                }
             } catch (RuntimeException e) {
                 log.warn("구간 경로 조회 실패: provider={}, mode={}", key.provider(), key.travelMode(), e);
             } finally {
-                if (found == null || positiveOrNull(found.durationMin()) == null) {
-                    failedAt.put(key, DateTimeUtil.now());
-                } else {
-                    failedAt.remove(key);
-                }
+                remember(key, failure);
                 googleInFlight.remove(key, mine);
                 mine.complete(found);
             }
@@ -553,38 +585,50 @@ public class RouteService implements DisposableBean {
                 found.hasDuration() ? Status.CONFIRMED : Status.UNKNOWN,
                 found.getDurationMin(), found.getDistanceM(), fromPathJson(found.getPath()), found.getTransitSummary(),
                 found.getFareAmount(), found.getFareCurrency(), found.getFareBasis(), found.getSource(),
-                found.getFetchedAt(), found.getDepartTimeApplied());
+                found.getFetchedAt(), found.getDepartTimeApplied(),
+                found.hasDuration() ? null : UnknownReason.NO_ROUTE); // 저장된 결과에 이동시간이 없음 = 경로 없음
     }
 
-    // 구글에서 바로 받은 결과 -> 응답 (저장하지 않은 값). 결과가 없거나 이동시간이 없으면 미확인(0분으로 보이지 않게)
-    private static RouteSegmentResponse googleResponse(SegmentRequest segment, SegmentKey key, RouteResult found) {
+    /**
+     * 구글에서 바로 받은 결과 -> 응답 (저장하지 않은 값). 결과가 없거나 이동시간이 없으면 미확인(0분으로 보이지 않게).
+     * 미확인 이유: 결과는 왔는데 이동시간이 없으면 경로 없음, 결과가 없으면 실패 기억의 이유
+     * (키가 없거나 아직 끝나지 않아 기억이 없으면 null)
+     */
+    private RouteSegmentResponse googleResponse(SegmentRequest segment, SegmentKey key, RouteResult found) {
         Integer minutes = found == null ? null : positiveOrNull(found.durationMin());
         if (minutes == null) {
-            return unknown(segment, key);
+            return unknown(segment, key,
+                    found != null ? UnknownReason.NO_ROUTE : failureReason(key, DateTimeUtil.now()));
         }
         return new RouteSegmentResponse(segment.fromVisitId(), segment.toVisitId(), key.provider(),
                 key.fromPlaceId(), key.toPlaceId(), key.travelMode(), Status.CONFIRMED,
                 minutes, found.distanceM(), toLatLngs(found.path()), found.transitSummary(),
                 found.fareAmount(), found.fareCurrency(), found.fareBasis(), found.source(),
-                DateTimeUtil.now(), found.departTimeApplied());
+                DateTimeUtil.now(), found.departTimeApplied(), null);
     }
 
     private static RouteSegmentResponse checking(SegmentRequest segment, SegmentKey key) {
-        return empty(segment, key, Status.CHECKING);
+        return empty(segment, key, Status.CHECKING, null);
     }
 
+    // 이유를 모르는 미확인 (조회할 수 없는 구간, 해외 구간의 저장된 결과 보기 등)
     private static RouteSegmentResponse unknown(SegmentRequest segment, SegmentKey key) {
-        return empty(segment, key, Status.UNKNOWN);
+        return unknown(segment, key, null);
+    }
+
+    private static RouteSegmentResponse unknown(SegmentRequest segment, SegmentKey key, UnknownReason reason) {
+        return empty(segment, key, Status.UNKNOWN, reason);
     }
 
     // 값이 없는 구간 (미확인·조회 중). 이동시간·요금을 0으로 채우지 않는다
-    private static RouteSegmentResponse empty(SegmentRequest segment, SegmentKey key, Status status) {
+    private static RouteSegmentResponse empty(SegmentRequest segment, SegmentKey key, Status status,
+                                              UnknownReason reason) {
         return new RouteSegmentResponse(segment.fromVisitId(), segment.toVisitId(),
                 key == null ? null : key.provider(),
                 key == null ? null : key.fromPlaceId(),
                 key == null ? null : key.toPlaceId(),
                 key == null ? null : key.travelMode(),
-                status, null, null, List.of(), null, null, null, null, null, null, false);
+                status, null, null, List.of(), null, null, null, null, null, null, false, reason);
     }
 
     // ===== 경로 좌표 JSON ([[위도, 경도], ...]) =====
@@ -723,6 +767,10 @@ public class RouteService implements DisposableBean {
             Objects.requireNonNull(provider);
             Objects.requireNonNull(travelMode);
         }
+    }
+
+    /** 실패 기억 하나: 실패 시각 + 미확인 이유 (서버 메모리, FAILURE_HOLD 동안) */
+    private record Failure(LocalDateTime at, UnknownReason reason) {
     }
 
     /** 조회가 끝나면 알릴 대상: 여행 + 구간의 출발 방문 */
