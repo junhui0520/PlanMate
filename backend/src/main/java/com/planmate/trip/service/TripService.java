@@ -36,7 +36,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -156,6 +158,21 @@ public class TripService {
                             city.getMapProvider().name(), // "KAKAO" / "GOOGLE"
                             trip.getTravelMode().name()); // "TRANSIT_WALK" / "CAR"
                 });
+    }
+
+    /**
+     * 여행 제목 여러 개 (A 알림함 SUP-03-01 문구에 씀). 여행 ID -> 제목.
+     * 휴지통 여행도 넣는다(여행 삭제 알림 문구). 영구 삭제된 여행은 줄이 없어서 빠진다.
+     * 권한 검사는 부르는 쪽(A)에서 한다. 빈 목록이면 빈 Map
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, String> findTitles(Collection<Long> tripIds) {
+        if (tripIds == null || tripIds.isEmpty()) return Map.of();
+        Map<Long, String> titles = new HashMap<>();
+        for (Trip trip : tripRepository.findAllById(new HashSet<>(tripIds))) {
+            titles.put(trip.getTripId(), trip.getTitle());
+        }
+        return titles;
     }
 
     /**

@@ -5,6 +5,7 @@
  * - 여행 화면은 useTripSync로 그 여행에 들어가고(JOIN_TRIP) 나간다(LEAVE_TRIP).
  * - 다른 파트 화면은 useTripChanges로 필요한 변경만 받는다(직접 연결을 열지 않음).
  *   끊겼다 다시 붙은 것은 useTripRejoined로 받아 그 화면을 다시 조회한다(11/30 D 요청).
+ * - A 알림 배지(GNB 종)는 useUnreadCountPush로 읽지 않은 알림 수(UNREAD_COUNT)를 받는다. 여행에는 들어가지 않는다.
  * - 끊기면 1·2·4·8·16초, 이후 30초마다 다시 연결 (기준값 '재연결 간격').
  *   다시 붙으면 보고 있던 여행에 다시 들어가고, 화면은 onRejoined에서 전체 최신 상태를 다시 조회한다.
  * 화면 안내(끊김·다시 연결됨·불안정)는 components/SyncStatus.tsx가 한다.
@@ -247,6 +248,32 @@ export function useTripRejoined(tripId: number | null, onRejoined: () => void, e
       release();
     };
   }, [tripId, enabled]);
+}
+
+/**
+ * A 알림 배지용 (12/03 A 요청): 읽지 않은 알림 수(UNREAD_COUNT)를 받으면 onCount를 부른다.
+ * enabled인 동안 연결을 잡아 둔다(로그인한 동안). 여행에는 들어가지 않는다.
+ * 알림 저장이 커밋된 뒤, 그리고 알림함에서 읽었을 때 온다. 끊겼다 다시 붙은 사이의 개수는 오지 않으니 필요하면 화면이 다시 조회한다.
+ * 예) GNB 종: useUnreadCountPush((count) => setUnread(count), auth.member !== null);
+ */
+export function useUnreadCountPush(onCount: (count: number) => void, enabled = true): void {
+  const onCountRef = useRef(onCount);
+  useEffect(() => {
+    onCountRef.current = onCount;
+  });
+
+  useEffect(() => {
+    if (!enabled) return;
+    const listener = (message: ServerMessage) => {
+      if (message.type === 'UNREAD_COUNT') onCountRef.current(message.unreadCount);
+    };
+    messageListeners.add(listener);
+    acquire();
+    return () => {
+      messageListeners.delete(listener);
+      release();
+    };
+  }, [enabled]);
 }
 
 /** 지금 연결 상태 (SyncStatus 화면 안내용) */

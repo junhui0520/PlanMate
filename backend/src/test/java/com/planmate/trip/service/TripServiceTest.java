@@ -27,6 +27,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -303,6 +304,27 @@ class TripServiceTest {
         given(tripRepository.findById(99L)).willReturn(Optional.empty());
 
         assertThat(tripService.findBasicInfo(99L)).isEmpty();
+    }
+
+    @Test
+    void 여행_제목은_휴지통_여행까지_ID별로_돌려주고_없는_여행은_뺀다() {
+        Trip active = Trip.create("서울 여행", CITY_ID, LocalDate.of(2027, 1, 10), LocalDate.of(2027, 1, 12), 4, MEMBER_ID);
+        ReflectionTestUtils.setField(active, "tripId", 1L);
+        Trip trashed = Trip.create("부산 여행", CITY_ID, LocalDate.of(2027, 2, 1), LocalDate.of(2027, 2, 2), 2, MEMBER_ID);
+        ReflectionTestUtils.setField(trashed, "tripId", 2L);
+        trashed.moveToTrash(LocalDateTime.of(2026, 12, 1, 10, 0), MEMBER_ID);
+        // 3번은 영구 삭제돼서 DB에 없음
+        given(tripRepository.findAllById(Set.of(1L, 2L, 3L))).willReturn(List.of(active, trashed));
+
+        Map<Long, String> titles = tripService.findTitles(List.of(1L, 2L, 3L, 1L));
+
+        assertThat(titles).containsExactlyInAnyOrderEntriesOf(Map.of(1L, "서울 여행", 2L, "부산 여행"));
+    }
+
+    @Test
+    void 여행_ID가_없으면_조회하지_않고_빈_값() {
+        assertThat(tripService.findTitles(List.of())).isEmpty();
+        then(tripRepository).should(never()).findAllById(any());
     }
 
     // ===== 도우미 =====
