@@ -11,7 +11,7 @@
  * - 일정 탭 (SCH-01-01): 왼쪽 시간표 40% + 오른쪽 지도 60%. 시간표 항목과 지도 핀(방문 항목 ID)을 서로 강조
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { NavLink, useNavigate, useOutlet, useParams } from 'react-router';
+import { NavLink, useLocation, useNavigate, useOutlet, useParams } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
 import { Button } from '../../../shared/components/Button';
 import { EmptyState } from '../../../shared/components/EmptyState';
@@ -53,6 +53,7 @@ export interface TripDetailOutletContext {
 const MSG_NO_ACCESS = '이 여행에 더 이상 접근할 수 없어요.';
 const MSG_DELETED_BY_OWNER = '소유자가 삭제한 여행이에요.'; // 휴지통 여행의 편집·조회 참여자
 const MSG_LOAD_FAILED = '일정을 불러오지 못했어요.';
+const MSG_CLONED = '날짜가 바뀌었어요. 이동시간·영업시간·요금을 다시 확인해 주세요.'; // PUB-07-03
 
 // 탭 (11/29 정한 주소). end: 일정 탭은 /trips/:tripId에서만 강조
 const TABS = [
@@ -74,6 +75,11 @@ type DetailState =
  * - RESOURCE_NOT_ACCESSIBLE: 참여 중이 아님 -> "이 여행에 더 이상 접근할 수 없어요."
  * 그 밖의 오류면 null
  */
+// D 복제 창이 보낸 주소 state인지 (PUB-07-03)
+function isClonedState(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && (state as { cloned?: unknown }).cloned === true;
+}
+
 type Blocked = { kind: 'trash' } | { kind: 'noAccess'; message: string };
 function readBlocked(error: unknown): Blocked | null {
   if (!(error instanceof ApiError)) return null;
@@ -102,7 +108,17 @@ export function TripDetailPage() {
   const { tripId: tripIdParam } = useParams();
   const tripId = Number(tripIdParam);
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
+
+  // PUB-07-03 복제 후 재확인 안내: D 복제 창이 location.state.cloned = true로 보낸다(복제한 사람에게만).
+  // 저장하지 않는다. 읽자마자 주소의 state를 지워서 새로고침하거나 다시 들어오면 보이지 않게 한다
+  const [clonedNotice, setClonedNotice] = useState(() => isClonedState(location.state));
+  useEffect(() => {
+    if (isClonedState(location.state)) {
+      navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+    }
+  }, [location, navigate]);
 
   const [state, setState] = useState<DetailState | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -229,6 +245,14 @@ export function TripDetailPage() {
 
       {trip && (
         <>
+          {clonedNotice && (
+            <div className="trip-detail__notice" role="status">
+              <p className="trip-detail__notice-text">{MSG_CLONED}</p>
+              <Button variant="secondary" onClick={() => setClonedNotice(false)}>
+                닫기
+              </Button>
+            </div>
+          )}
           <header className="trip-detail__header">
             <div className="trip-detail__heading">
               <h1 className="trip-detail__title">{trip.title}</h1>
