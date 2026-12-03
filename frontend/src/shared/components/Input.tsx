@@ -15,6 +15,7 @@ export interface InputProps extends NativeInputProps {
   showCount?: boolean; // "현재/최대" 표시 (ACC-01-01 닉네임 0/12)
   overflow?: 'block' | 'allow';
   onOverflow?: () => void;
+  requiredMark?: boolean; // 칸 이름 옆 빨간 * (ACC-01-01 가입 필수 칸). 기본 false라 다른 화면은 그대로
 }
 
 /**
@@ -35,6 +36,7 @@ export function Input({
   showCount = false,
   overflow = 'block',
   onOverflow,
+  requiredMark = false,
   onCompositionStart,
   onCompositionEnd,
   id,
@@ -88,9 +90,16 @@ export function Input({
       {label && (
         <label className="pm-field__label" htmlFor={inputId}>
           {label}
+          {/* 화면 읽기 프로그램은 *를 읽지 않고 입력칸의 aria-required로 필수임을 안다 */}
+          {requiredMark && (
+            <span className="pm-field__required" aria-hidden="true">
+              *
+            </span>
+          )}
         </label>
       )}
       <input
+        aria-required={requiredMark || undefined}
         {...rest}
         id={inputId}
         className={['pm-field__input', className].filter(Boolean).join(' ')}
