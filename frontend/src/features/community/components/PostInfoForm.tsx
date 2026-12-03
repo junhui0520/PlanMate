@@ -3,7 +3,7 @@
 // - 소개: 여러 줄(처음 4줄, 최대 10줄까지 늘어남), "어떤 여행인지 소개해 주세요", 0/100, 아래 "개인정보는 적지 말아 주세요"
 // - 제어문자는 공백 1칸으로 바꾼다(붙여넣기 포함). 줄바꿈은 소개에서만 허용.
 // - 사진 (0/1): [사진 추가] → 고르면 형식(jpg·png·webp)·크기(5MB)를 먼저 막고 바로 올림(common/file, 12/04).
-//   올리면 미리보기와 X(삭제)가 보이고 [사진 추가]는 숨김, 아래 "이 사진이 커뮤니티 카드의 대표 사진으로 보여요."
+//   올리면 미리보기와 X(삭제)가 보이고 [사진 추가]는 비활성(피그마 11, 12/04), 아래 "이 사진이 커뮤니티 카드의 대표 사진으로 보여요."
 //   올리는 동안에는 onBusyChange(true)로 부모가 [다음]·[저장]을 막는다.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react'
 import { ApiError, toImageSrc } from '../../../shared/api/client'
@@ -110,7 +110,20 @@ export default function PostInfoForm({
       <div className="pm-field">
         <span className="pm-field__label">사진 ({value.imageUrl ? 1 : 0}/1)</span>
         <input ref={fileRef} type="file" accept={IMAGE_ACCEPT} hidden onChange={pickImage} aria-label="사진 파일" />
-        {imageSrc ? (
+        {/* 피그마 11: [사진 추가]는 늘 보이고, 1장을 넣으면 비활성 (12/04) */}
+        <div>
+          <Button
+            type="button"
+            variant="secondary"
+            loading={uploading}
+            loadingText="올리는 중..."
+            disabled={Boolean(value.imageUrl)}
+            onClick={() => fileRef.current?.click()}
+          >
+            사진 추가
+          </Button>
+        </div>
+        {imageSrc && (
           <>
             <div className="post-info-form__photo">
               <img src={imageSrc} alt="대표 사진 미리보기" />
@@ -128,18 +141,6 @@ export default function PostInfoForm({
             </div>
             <p className="pm-field__hint">이 사진이 커뮤니티 카드의 대표 사진으로 보여요.</p>
           </>
-        ) : (
-          <div>
-            <Button
-              type="button"
-              variant="secondary"
-              loading={uploading}
-              loadingText="올리는 중..."
-              onClick={() => fileRef.current?.click()}
-            >
-              사진 추가
-            </Button>
-          </div>
         )}
         {imageError && <p className="pm-field__error">{imageError}</p>}
       </div>

@@ -39,6 +39,7 @@
   position: relative;
   width: 100%;
   aspect-ratio: 355 / 150;
+  margin-top: var(--space-2); /* 위 [사진 추가] 버튼과 띄움 (피그마 11) */
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--color-bg-sub);
