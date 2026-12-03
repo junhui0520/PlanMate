@@ -34,6 +34,9 @@ function monthCells(year: number, month: number): (string | null)[] {
 //   닫기: 달력 바깥 클릭, ESC, 기간 칸 다시 누르기
 // - 정보 수정(TRP-03-01): 원래 시작일(keepStart)은 범위 밖이어도 다시 고를 수 있다
 //   (여행 중이거나 지난 여행도 시작일은 그대로 두고 종료일만 바꿀 수 있게, 기준값 '시작일 허용 범위')
+// - 일수 고정(fixedDays, D 공개 여행 복제 PUB-07-01, 12/03 D 요청): 시작일만 누르면 종료일이 시작일 + (일수 - 1)로
+//   같이 채워진다(onPeriodChange로 둘 다 돌려줌). 종료일을 따로 고르지 않는다
+//   예) 3일짜리 여행 복제: 12/10을 누르면 { start: '2026-12-10', end: '2026-12-12' }
 
 interface PeriodPickerProps {
   period: Period;
@@ -42,6 +45,8 @@ interface PeriodPickerProps {
   error?: string;
   keepStart?: string | null; // 정보 수정: 원래 시작일 (범위 밖이어도 고를 수 있음)
   readOnly?: boolean; // 조회 참여자: 칸 비활성
+  fixedDays?: number; // 일수 고정 (1~7): 시작일만 고르고 종료일은 자동. 없으면 시작일 -> 종료일 순서로 고름
+  label?: string; // 칸 이름. 기본 '여행 기간' (예: 복제 창은 '시작일')
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -50,7 +55,16 @@ function yearMonthOf(iso: string): { year: number; month: number } {
   return { year: Number(iso.slice(0, 4)), month: Number(iso.slice(5, 7)) };
 }
 
-export function PeriodPicker({ period, onPeriodChange, localToday, error, keepStart = null, readOnly = false }: PeriodPickerProps) {
+export function PeriodPicker({
+  period,
+  onPeriodChange,
+  localToday,
+  error,
+  keepStart = null,
+  readOnly = false,
+  fixedDays,
+  label = '여행 기간',
+}: PeriodPickerProps) {
   const fieldId = useId();
   const wrapperRef = useRef<HTMLDivElement>(null); // 기간 칸 + 달력 전체
   const fieldRef = useRef<HTMLButtonElement>(null);
@@ -83,7 +97,9 @@ export function PeriodPicker({ period, onPeriodChange, localToday, error, keepSt
 
   const { start, end } = period;
   const disabled = readOnly || localToday === null;
-  const choosingEnd = start !== null && end === null; // 시작일만 고른 상태 = 이제 종료일 차례
+  // 일수 고정이면 1~7일로 맞춘 일수, 아니면 null
+  const fixed = fixedDays === undefined ? null : Math.min(Math.max(Math.trunc(fixedDays), 1), MAX_TRIP_DAYS);
+  const choosingEnd = fixed === null && start !== null && end === null; // 시작일만 고른 상태 = 이제 종료일 차례
 
   // 고를 수 있는 날짜 범위
   const startMax = localToday ? addYears(localToday, 1) : null; // 1년 후 = 다음 해 같은 날짜
@@ -110,7 +126,9 @@ export function PeriodPicker({ period, onPeriodChange, localToday, error, keepSt
   };
 
   const handleDayClick = (iso: string) => {
-    if (choosingEnd) {
+    if (fixed !== null) {
+      onPeriodChange({ start: iso, end: addDays(iso, fixed - 1) }); // 일수 고정: 시작일과 종료일을 같이 (달력은 열어 둔다)
+    } else if (choosingEnd) {
       onPeriodChange({ start, end: iso }); // 기간 완성 -> 칸에 바로 반영 (달력은 열어 둔다)
     } else {
       onPeriodChange({ start: iso, end: null }); // 새 시작일 (종료일은 비움)
@@ -133,7 +151,7 @@ export function PeriodPicker({ period, onPeriodChange, localToday, error, keepSt
   return (
     <div className="trip-period" ref={wrapperRef}>
       <label className="pm-field__label" htmlFor={fieldId}>
-        여행 기간
+        {label}
       </label>
       <button
         id={fieldId}
@@ -192,10 +210,14 @@ export function PeriodPicker({ period, onPeriodChange, localToday, error, keepSt
               ),
             )}
           </div>
-          <p className="trip-period__guide">
-            시작일 → 종료일 순서로 누르면 사이 날짜가 이어서 표시되고, 입력 칸에 기간이 채워져요. 시작일은 오늘부터 1년
-            후까지, 기간은 최대 7일까지 고를 수 있어요.
-          </p>
+          {fixed === null ? (
+            <p className="trip-period__guide">
+              시작일 → 종료일 순서로 누르면 사이 날짜가 이어서 표시되고, 입력 칸에 기간이 채워져요. 시작일은 오늘부터 1년
+              후까지, 기간은 최대 7일까지 고를 수 있어요.
+            </p>
+          ) : (
+            <p className="trip-period__guide">시작일을 누르면 {fixed}일 기간이 채워져요. 시작일은 오늘부터 1년 후까지 고를 수 있어요.</p>
+          )}
         </div>
       )}
     </div>
