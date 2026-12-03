@@ -367,6 +367,44 @@ class CandidateServiceTest {
         return captor.getValue();
     }
 
+    // ===== V05 30일 지난 구글 좌표 정리 =====
+
+    @Test
+    void 받은_지_30일이_지난_구글_좌표는_다시_받으면_바꾸고_못_받으면_비운다() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 3, 4, 45);
+        TripCandidate refreshed = stored(401L, "GOOGLE");
+        TripCandidate failed = stored(402L, "GOOGLE");
+        LocalDateTime oldFetchedAt = now.minusDays(31);
+        ReflectionTestUtils.setField(refreshed, "fetchedAt", oldFetchedAt);
+        ReflectionTestUtils.setField(failed, "fetchedAt", oldFetchedAt);
+        given(tripCandidateRepository.findTop100ByProviderAndFetchedAtLessThanEqualAndLatIsNotNullOrderByCandidateIdAsc(
+                "GOOGLE", now.minusDays(30)))
+                .willReturn(List.of(refreshed, failed), List.of()); // 두 번째 조회에는 남은 것이 없음
+        PlaceResponse notFetched = new PlaceResponse(Provider.GOOGLE, "place-402", null, null, null, null, null, null);
+        given(placeDetailService.getGooglePlaces(List.of("place-401", "place-402")))
+                .willReturn(List.of(googlePlace("place-401", "센소지", now), notFetched));
+
+        int changed = candidateService.cleanUpOldGoogleLocations(now);
+
+        assertThat(changed).isEqualTo(2);
+        assertThat(refreshed.getLat()).isEqualTo(new BigDecimal("35.7147651"));
+        assertThat(refreshed.getFetchedAt()).isEqualTo(now);
+        assertThat(failed.getLat()).isNull(); // 30일을 넘겨 보관하지 않음
+        assertThat(failed.getLng()).isNull();
+        assertThat(failed.getFetchedAt()).isEqualTo(oldFetchedAt); // 화면에 보일 때 다시 받게 그대로
+        then(tripCandidateRepository).should().saveAll(List.of(refreshed, failed));
+    }
+
+    @Test
+    void 정리할_구글_좌표가_없으면_구글을_부르지_않는다() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 3, 4, 45);
+        given(tripCandidateRepository.findTop100ByProviderAndFetchedAtLessThanEqualAndLatIsNotNullOrderByCandidateIdAsc(
+                "GOOGLE", now.minusDays(30))).willReturn(List.of());
+
+        assertThat(candidateService.cleanUpOldGoogleLocations(now)).isZero();
+        then(placeDetailService).should(never()).getGooglePlaces(anyList());
+    }
+
     private CandidateAddRequest kakao(String placeId, String placeName) {
         return new CandidateAddRequest(Provider.KAKAO, placeId, placeName, "제주 서귀포시", lat, lng, Category.ATTRACTION);
     }

@@ -3,6 +3,7 @@ package com.planmate.schedule.repository;
 import com.planmate.schedule.entity.TripCandidate;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -26,4 +27,8 @@ public interface TripCandidateRepository extends JpaRepository<TripCandidate, Lo
 
     // 이 여행의 후보 여러 개 (보이는 카드의 장소 정보 받기)
     List<TripCandidate> findByTripIdAndCandidateIdIn(Long tripId, Collection<Long> candidateIds);
+
+    // V05 하루 1번 정리: 받은 지 30일이 지났고(조회 시각 <= cutoff) 좌표가 남아 있는 후보 100개 (구글 한 번 조회 최대 개수)
+    List<TripCandidate> findTop100ByProviderAndFetchedAtLessThanEqualAndLatIsNotNullOrderByCandidateIdAsc(
+            String provider, LocalDateTime cutoff);
 }
