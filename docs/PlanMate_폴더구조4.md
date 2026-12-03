@@ -210,6 +210,8 @@ PlanMate/
 │   │   │   │   ├── ScheduleService.java              # 시간표 조회 + 구간 이동시간(C RouteService 연결) (SCH-01-01)
 │   │   │   │   ├── ScheduleSaveService.java          # 일정 저장 공통 처리: 추가·삭제·순서·수정·고정·메모 (SCH-02~06, AI 적용·복제도 이걸 호출)
 │   │   │   │   └── CandidateService.java             # 공동 후보·필수 방문·배치 상태 (PLC-05)
+│   │   │   ├── job/
+│   │   │   │   └── GoogleLocationScheduler.java      # 하루 1번 받은 지 30일 지난 구글 좌표 정리 (V05)
 │   │   │   ├── repository/
 │   │   │   │   ├── VisitRepository.java              # VISIT (방문 항목) 넣기·꺼내기
 │   │   │   │   ├── VisitMemoRepository.java          # VISIT_MEMO (메모) 넣기·꺼내기

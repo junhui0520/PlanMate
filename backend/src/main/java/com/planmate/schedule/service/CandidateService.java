@@ -42,7 +42,7 @@ import java.util.stream.Collectors;
  * 구글 장소의 이름·주소는 화면에 보이는 카드만 C의 PlaceDetailService로 다시 받는다(getPlaces, 요금 때문에).
  * - 바뀐 항목 점: 후보를 추가·삭제하거나 필수 방문을 바꾸면 A NotificationService에 일정 변경 알림(TARGET_TYPE=CANDIDATE).
  *   받는 사람 = 바꾼 사람을 뺀 활성 참여자, 커밋 뒤 저장. 지운 후보는 점 없이 알림함에만
- * TODO(B): 30일이 지난 구글 좌표를 하루 1번 정리하는 작업(V05). 지금은 화면에 보일 때만 갱신한다
+ * - 구글 좌표는 받은 지 30일까지만 쓴다(V05). 화면에 보일 때(getPlaces) 갱신하고, 하루 1번 job이 남은 것을 정리한다
  */
 @Service
 @RequiredArgsConstructor
@@ -52,6 +52,8 @@ public class CandidateService {
     static final int MAX_CANDIDATES = 100;
     // 구글 장소 좌표는 받은 뒤 30일까지 쓰고, 지나면 다시 받은 좌표로 바꾼다 (11/30 C 의견, V05)
     static final int GOOGLE_LOCATION_DAYS = 30;
+    // 하루 1번 정리에서 100개씩 몇 번까지 할지 (한 번 실행에 최대 1만 곳, 끝나지 않으면 다음 날 이어서)
+    static final int MAX_CLEANUP_BATCHES = 100;
 
     private final TripCandidateRepository tripCandidateRepository;
     private final VisitRepository visitRepository;
@@ -229,6 +231,38 @@ public class CandidateService {
                 || (req.provider() == PlaceResponse.Provider.KAKAO && (req.placeName() == null || req.placeName().isBlank()))) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
+    }
+
+    /**
+     * V05 받은 지 30일이 지난 구글 좌표 정리 (GoogleLocationScheduler가 하루 1번 부름). 바꾼 후보 수.
+     * - 구글에서 다시 받으면 새 좌표·조회 시각으로 바꾼다
+     * - 받지 못하면 좌표를 비운다(30일을 넘겨 보관하지 않음). 조회 시각은 그대로라 화면에 보일 때 다시 받는다
+     * - 100개씩(구글 한 번 조회 최대) 남은 것이 없을 때까지. 바꾼 후보는 다음 조회에서 빠지므로 같은 후보를 두 번 부르지 않는다
+     * 외부 호출 중에 DB 연결을 잡고 있지 않도록 트랜잭션을 걸지 않는다(getPlaces와 같음)
+     */
+    public int cleanUpOldGoogleLocations(LocalDateTime now) {
+        LocalDateTime cutoff = now.minusDays(GOOGLE_LOCATION_DAYS);
+        int changed = 0;
+        for (int batch = 0; batch < MAX_CLEANUP_BATCHES; batch++) {
+            List<TripCandidate> olds = tripCandidateRepository
+                    .findTop100ByProviderAndFetchedAtLessThanEqualAndLatIsNotNullOrderByCandidateIdAsc("GOOGLE", cutoff);
+            if (olds.isEmpty()) {
+                break;
+            }
+            // 돌려받는 목록은 넘긴 순서·길이 그대로 (같은 장소 ID는 한 번만 조회)
+            List<PlaceResponse> places = placeDetailService.getGooglePlaces(olds.stream().map(TripCandidate::getPlaceId).toList());
+            for (int i = 0; i < olds.size(); i++) {
+                PlaceResponse place = places.get(i);
+                if (place.fetchedAt() != null && place.lat() != null && place.lng() != null) {
+                    olds.get(i).refreshLocation(place.lat(), place.lng(), place.fetchedAt());
+                } else {
+                    olds.get(i).clearLocation();
+                }
+            }
+            tripCandidateRepository.saveAll(olds);
+            changed += olds.size();
+        }
+        return changed;
     }
 
     // 받은 구글 좌표가 있고, 저장한 좌표를 받은 지 30일이 지났으면 새 좌표로 바꿔 저장

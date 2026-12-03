@@ -120,4 +120,13 @@ public class TripCandidate {
         this.lng = lng;
         this.fetchedAt = fetchedAt;
     }
+
+    /**
+     * 구글 좌표 비우기 (V05: 받은 지 30일이 지났는데 다시 받지 못했을 때). 조회 시각은 그대로 두어
+     * 화면에 보일 때(getPlaces) 다시 받으면 새 좌표로 채워진다
+     */
+    public void clearLocation() {
+        this.lat = null;
+        this.lng = null;
+    }
 }
