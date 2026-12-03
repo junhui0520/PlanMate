@@ -9,10 +9,6 @@ import type { PageResponse } from '../../../shared/api/client';
 import { getShareStatus } from '../../community/api/communityApi';
 import type { ShareState } from '../../community/api/communityApi';
 
-// 가짜 데이터는 껐다(12/03, 실제 서버로 연결). C 파일(aiApi.ts, routeApi.ts, AiRecommend.tsx)이 아직 이 값을 봐서 남겨 둔다.
-// TODO(B): C가 그 파일들의 가짜 데이터를 정리하면 USE_MOCK과 ../mockData.ts를 지운다
-export const USE_MOCK = false;
-
 // ===== 서버와 주고받는 모양 (contracts/trip.yaml components/schemas와 같다) =====
 
 /** 지도 제공자. 대한민국 = KAKAO, 그 밖 = GOOGLE */

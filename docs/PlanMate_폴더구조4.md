@@ -588,8 +588,7 @@ PlanMate/
 │       │   │   │   ├── AiVisitList.tsx               # 미리보기·비교 시간표 카드 (읽기 전용)
 │       │   │   │   └── AiOverlay.tsx                 # 미리보기·비교 전체 창
 │       │   │   ├── api/
-│       │   │   │   ├── aiApi.ts                      # AI 추천 서버 호출·문구·도우미
-│       │   │   │   └── aiMock.ts                     # 가짜 데이터(USE_MOCK)일 때 추천·적용 흉내
+│       │   │   │   └── aiApi.ts                      # AI 추천 서버 호출·문구·도우미
 │       │   │   └── hooks/
 │       │   │       └── useAiRequest.ts               # 추천 요청·생성 중 단계·1분 간격 (생성 중에 닫으면 요청을 버림)
 │       │   ├── route/                                # [C]
