@@ -13,9 +13,7 @@ import { useToast } from '../../../shared/hooks/useToast';
 import { useTripChanges } from '../../collab/hooks/useTripSync';
 import { getCandidatePlaces, MAX_PLACE_LOOKUP } from '../../schedule/api/scheduleApi';
 import type { PlaceNameLoad, TimetableResponse } from '../../schedule/api/scheduleApi';
-import { USE_MOCK } from '../../trip/api/tripApi';
 import type { TripDetailResponse } from '../../trip/api/tripApi';
-import { MOCK_SYNC_PREVIEW } from '../../trip/mockData';
 import { AI_TEXT, applyAiPlan, applyFailure } from '../api/aiApi';
 import type { AiApplyFailure, AiCondition } from '../api/aiApi';
 import { useAiRequest, useAiWaitSeconds } from '../hooks/useAiRequest';
@@ -49,13 +47,12 @@ export function AiRecommend({ trip, onClose, onApplied }: AiRecommendProps) {
   const showingPlan = plan !== null && step !== 'condition';
 
   // AIT-05-01 미리보기 중 다른 참여자가 이 여행의 일정·기간을 저장함 -> 적용 막음
-  // (가짜 데이터일 때는 서버에 그 여행이 없어 B 여행 화면처럼 연결하지 않는다)
   useTripChanges(
     trip.tripId,
     (message) => {
       if (message.changeType === 'VISIT' || message.changeType === 'TRIP_PERIOD') setChangedByOthers(true);
     },
-    showingPlan && (!USE_MOCK || MOCK_SYNC_PREVIEW),
+    showingPlan,
   );
 
   // ===== 구글 장소 이름 (B 시간표처럼 이름이 없는 장소만 후보 장소 정보로 받는다) =====

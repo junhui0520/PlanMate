@@ -5,7 +5,6 @@
  * - 생성 상태(AIT-07-01): 같은 회원 1분 간격, 같은 요청 식별값 한 번만, 생성 중 지금 단계(progress)
  * - 미리보기(AIT-05-01) 문구·도우미, 적용(AIT-06-01): 받은 추천안을 그대로 다시 보낸다
  * 서버도 같은 규칙으로 다시 검사한다. 여기 검사는 칸 아래 오류 문구·버튼 상태를 바로 보여 주기 위한 것이다.
- * 가짜 데이터(USE_MOCK)일 때는 aiMock.ts가 흉내 낸다.
  */
 import { api, ApiError } from '../../../shared/api/client';
 import { formatTime } from '../../../shared/utils/date';
@@ -13,9 +12,7 @@ import type { PlaceCategory } from '../../place/api/placeApi';
 import { segmentLineText, TRAVEL_MODE_TEXT } from '../../route/api/routeApi';
 import { ACTIVITY_END, ACTIVITY_START } from '../../schedule/api/scheduleApi';
 import type { PinType, PlaceNameLoad, TimetableDay, TimetableResponse } from '../../schedule/api/scheduleApi';
-import { USE_MOCK } from '../../trip/api/tripApi';
 import type { TravelMode } from '../../trip/api/tripApi';
-import { mockApplyAiPlan, mockGetAiProgress, mockRequestAiPlan } from './aiMock';
 
 // ===== 추천 조건 (AIT-01-01) =====
 
@@ -232,7 +229,6 @@ export function requestAiPlan(
   condition: AiCondition,
   signal?: AbortSignal,
 ): Promise<AiPlanResponse> {
-  if (USE_MOCK) return mockRequestAiPlan(tripId, requestKey, condition, signal);
   return api.post<AiPlanResponse>(`/api/trips/${tripId}/ai/recommendations`, { requestKey, condition }, signal);
 }
 
@@ -248,7 +244,6 @@ export function getAiProgress(
   requestKey: string,
   signal?: AbortSignal,
 ): Promise<{ step: AiProgressStep | null }> {
-  if (USE_MOCK) return mockGetAiProgress(tripId, requestKey);
   return api.get<{ step: AiProgressStep | null }>(
     `/api/trips/${tripId}/ai/recommendations/progress`,
     { requestKey },
@@ -262,7 +257,6 @@ export function getAiProgress(
  *           AI_PIN_CONFLICT (409) / AI_EDIT_PERMISSION_CHANGED(403) / AI_APPLY_FAILED(500) / RESOURCE_NOT_ACCESSIBLE(404)
  */
 export function applyAiPlan(tripId: number, request: AiApplyRequest): Promise<TimetableResponse> {
-  if (USE_MOCK) return mockApplyAiPlan(tripId, request);
   return api.post<TimetableResponse>(`/api/trips/${tripId}/ai/apply`, request);
 }
 

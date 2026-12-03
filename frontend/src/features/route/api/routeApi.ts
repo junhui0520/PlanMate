@@ -9,7 +9,6 @@
 import { api } from '../../../shared/api/client';
 import { formatDistance } from '../../place/api/placeApi';
 import type { MapSegment, SegmentStatus, SegmentTravelMode } from '../../place/components/MapView';
-import { USE_MOCK } from '../../trip/api/tripApi';
 import type { TravelMode } from '../../trip/api/tripApi';
 
 /** 서버 구간 상태: 확인 / 미확인(0분 아님) / 경로 확인 중 */
@@ -235,48 +234,13 @@ export const PERSONAL_TRANSFER_TEXT = {
   saved: '저장 완료',
 } as const;
 
-// 가짜 데이터 모드(USE_MOCK)에서 쓰는 값. 화면을 새로 열면 처음으로 돌아간다
-let mockAirport: AirportCode | null = null;
-
-const MOCK_AIRPORTS: PersonalTransferInfo['airports'] = [
-  { code: 'KWJ', name: '광주공항' },
-  { code: 'KUV', name: '군산공항' },
-  { code: 'GMP', name: '김포공항' },
-  { code: 'PUS', name: '김해공항' },
-  { code: 'TAE', name: '대구공항' },
-  { code: 'MWX', name: '무안공항' },
-  { code: 'HIN', name: '사천공항' },
-  { code: 'YNY', name: '양양공항' },
-  { code: 'RSU', name: '여수공항' },
-  { code: 'USN', name: '울산공항' },
-  { code: 'WJU', name: '원주공항' },
-  { code: 'ICN', name: '인천공항' },
-  { code: 'CJU', name: '제주공항' },
-  { code: 'CJJ', name: '청주공항' },
-  { code: 'KPO', name: '포항경주공항' },
-];
-
-function mockPersonalTransfer(airportCode: AirportCode | null): PersonalTransferInfo {
-  return {
-    airportCode,
-    airportName: MOCK_AIRPORTS.find((airport) => airport.code === airportCode)?.name ?? null,
-    homeAddress: null,
-    airports: MOCK_AIRPORTS,
-  };
-}
-
 /** RTE-04-02 나의 출발 안내 (본인 것만) */
 export function getPersonalTransfer(tripId: number): Promise<PersonalTransferInfo> {
-  if (USE_MOCK) return Promise.resolve(mockPersonalTransfer(mockAirport));
   return api.get<PersonalTransferInfo>(`/api/trips/${tripId}/personal-transfer`);
 }
 
 /** RTE-04-01 [저장]: 출발 공항만 저장 (출발 장소는 보내지 않음) */
 export function savePersonalTransfer(tripId: number, airportCode: AirportCode): Promise<PersonalTransferInfo> {
-  if (USE_MOCK) {
-    mockAirport = airportCode;
-    return Promise.resolve(mockPersonalTransfer(mockAirport));
-  }
   return api.put<PersonalTransferInfo>(`/api/trips/${tripId}/personal-transfer`, { airportCode });
 }
 
@@ -285,12 +249,6 @@ export function savePersonalTransfer(tripId: number, airportCode: AirportCode): 
  * 실패는 모두 ApiError(502 ROUTE_LINK_FAILED 등) -> 화면 문구 PERSONAL_TRANSFER_TEXT.openFailed
  */
 export function getRoutePoints(tripId: number, originAddress: string, airportCode: AirportCode): Promise<RoutePoints> {
-  if (USE_MOCK) {
-    return Promise.resolve({
-      origin: { name: '출발 장소', lat: 37.5586, lng: 126.8032 },
-      destination: { name: '김포국제공항 국내선', lat: 37.5587, lng: 126.8019 },
-    });
-  }
   return api.post<RoutePoints>(`/api/trips/${tripId}/personal-transfer/route-points`, { originAddress, airportCode });
 }
 
@@ -325,7 +283,6 @@ export const TRAVEL_MODE_TEXT = {
  * 권한 없음: ApiError(403 EDIT_PERMISSION_DENIED, "편집 권한이 없어요.")
  */
 export async function changeTravelMode(tripId: number, travelMode: TravelMode): Promise<TravelMode> {
-  if (USE_MOCK) return travelMode;
   const result = await api.put<{ travelMode: TravelMode }>(`/api/trips/${tripId}/travel-mode`, { travelMode });
   return result.travelMode;
 }
