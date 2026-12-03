@@ -1,0 +1,234 @@
+openapi: 3.1.0
+
+info:
+  title: "PlanMate 회원 API 약속 (A 파트)"
+  version: "0.1.0"
+  description: |
+    내 정보 API 약속. 지금은 집 주소 조회·등록·수정만 있다.
+    - 기준: 세부기능정의서 v34 ACC-05-02 + 팀 회의 결정(집 주소 필수, 삭제 없음), DB설계서 v8 MEMBER.ZIP_CODE·ADDRESS·ADDRESS_DETAIL.
+      응답·에러·날짜·CSRF는 `contracts/common.yaml`을 따른다.
+    - 로그인 회원 본인만 쓴다. 이용 제한 회원도 쓸 수 있다(이용 제한은 커뮤니티에만 적용). 회원은 로그인 세션으로만 정한다.
+    - PUT은 CSRF 헤더(`X-XSRF-TOKEN`)가 필요하다(client.ts가 자동으로 붙임).
+    - 집 주소는 본인만 볼 수 있고 관리자도 볼 수 없다. 서버는 주소를 로그에 남기지 않는다.
+
+    ## 집 주소 (ACC-05-02)
+    - 우편번호·기본 주소는 필수(화면이 주소 검색으로 채운 값), 나머지 주소는 선택. 서버는 앞뒤 공백을 지우고, 빈 나머지 주소는 null로 저장한다.
+    - 등록·수정만 있다. 삭제 API는 없다(팀 회의에서 필수로 결정).
+    - 가입 때도 같은 형식으로 받는다(`contracts/auth.yaml` SignupRequest·SocialSignupRequest의 `homeAddress`).
+    - 옛 회원(집 주소 없음)은 막지 않는다. GET은 `data` null이고, C 출발 안내는 "출발 장소 미정"으로 보여 준다.
+    - 저장 전에 기본 주소의 위치를 확인한다(C 주소 변환). 위치 확인은 저장 트랜잭션 밖에서 하고, 좌표는 저장하지 않는다.
+      지금은 C 주소 위치 확인 함수가 연결되기 전이라 위치 확인 없이 통과한다(연결되면 HOME_ADDRESS_NOT_LOCATED·HOME_ADDRESS_SAVE_FAILED가 난다).
+
+    ## 이 파일에서 쓰는 에러 코드
+    | 상수 | HTTP 상태 | 문구 | 언제 |
+    |---|---|---|---|
+    | LOGIN_REQUIRED | 401 | 로그인이 필요해요. | 로그인 안 됨 (ACC-07-01) |
+    | ACCOUNT_UNAVAILABLE | 403 | 이용할 수 없는 계정이에요. | 탈퇴 처리 중 회원 (ACC-07-01) |
+    | CSRF_TOKEN_INVALID | 403 | 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요. | PUT에 CSRF 헤더가 없거나 맞지 않음 |
+    | INVALID_INPUT | 400 | 입력값을 확인해 주세요. | 집 주소 입력 오류(아래 필드 오류), 본문을 읽을 수 없음 |
+    | HOME_ADDRESS_NOT_LOCATED | 400 | 주소의 위치를 찾지 못했어요. 다시 입력해 주세요. | 기본 주소의 위치를 못 찾음 (ACC-05-02) |
+    | HOME_ADDRESS_SAVE_FAILED | 502 | 저장하지 못했어요. 다시 시도해 주세요. | 위치 확인 호출 실패·키 없음·한도 초과 (ACC-05-02) |
+
+    ## 필드 오류 (INVALID_INPUT의 fieldErrors, PUT /api/members/me/home-address)
+    | field | 문구 | 화면 칸 |
+    |---|---|---|
+    | zipCode | 집 주소를 입력해 주세요. (비었음) / 입력값을 확인해 주세요. (5자리 숫자가 아님) | 우편번호 |
+    | address | 집 주소를 입력해 주세요. (비었음) / 입력값을 확인해 주세요. (300자 초과) | 기본 주소 |
+    | addressDetail | 입력값을 확인해 주세요. (200자 초과) | 나머지 주소 |
+
+    가입(`contracts/auth.yaml`)에서는 같은 칸이 `homeAddress.zipCode`·`homeAddress.address`·`homeAddress.addressDetail`,
+    집 주소 자체가 없으면 `homeAddress`("집 주소를 입력해 주세요.")로 나온다.
+
+    ## 화면 전용 문구 (ErrorCode 없음, Figma A-07)
+    - 저장 성공: "저장 완료" (서버 message는 null)
+
+servers:
+  - url: http://localhost:8080
+    description: "로컬 개발 (VITE_API_BASE_URL과 같은 값)"
+
+tags:
+  - name: member
+    description: "내 정보 (ACC-05)"
+
+security:
+  - sessionCookie: []
+
+paths:
+  /api/members/me/home-address:
+    get:
+      tags: [member]
+      operationId: getMyHomeAddress
+      summary: "ACC-05-02 내 집 주소"
+      description: |
+        로그인 회원 본인의 집 주소. 우편번호·기본 주소 중 하나라도 비어 있으면(옛 회원 등) `data` null.
+      responses:
+        '200':
+          description: "집 주소 (없으면 data null)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/HomeAddressResponse'
+                          - type: 'null'
+              examples:
+                집_주소_있음:
+                  value:
+                    success: true
+                    data:
+                      zipCode: "04524"
+                      address: "서울 중구 세종대로 110"
+                      addressDetail: null
+                    message: null
+                집_주소_없음:
+                  value:
+                    success: true
+                    data: null
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+    put:
+      tags: [member]
+      operationId: saveMyHomeAddress
+      summary: "ACC-05-02 집 주소 등록·수정"
+      description: |
+        집 주소를 등록하거나 바꾼다(삭제 없음). 순서: 입력 검사 → 로그인 확인 → 위치 확인(저장 트랜잭션 밖) → 저장.
+        - 입력 오류면 위치 확인도 저장도 하지 않는다.
+        - 위치를 못 찾으면 400 HOME_ADDRESS_NOT_LOCATED, 위치 확인 호출 실패는 502 HOME_ADDRESS_SAVE_FAILED. 이때 저장하지 않는다.
+        - 성공하면 저장한 값을 돌려준다. 화면은 "저장 완료"를 띄운다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HomeAddressRequest'
+            example:
+              zipCode: "04524"
+              address: "서울 중구 세종대로 110"
+              addressDetail: "101동 202호"
+      responses:
+        '200':
+          description: "저장한 집 주소"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/HomeAddressResponse'
+              examples:
+                저장:
+                  value:
+                    success: true
+                    data:
+                      zipCode: "04524"
+                      address: "서울 중구 세종대로 110"
+                      addressDetail: "101동 202호"
+                    message: null
+        '400':
+          description: "입력값 오류(INVALID_INPUT) 또는 위치를 못 찾음(HOME_ADDRESS_NOT_LOCATED)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                INVALID_INPUT:
+                  value:
+                    success: false
+                    data:
+                      code: "INVALID_INPUT"
+                      fieldErrors:
+                        - field: "zipCode"
+                          message: "집 주소를 입력해 주세요."
+                        - field: "address"
+                          message: "집 주소를 입력해 주세요."
+                    message: "입력값을 확인해 주세요."
+                HOME_ADDRESS_NOT_LOCATED:
+                  $ref: '#/components/examples/HomeAddressNotLocated'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '502':
+          $ref: '#/components/responses/HomeAddressSaveFailed'
+
+components:
+  securitySchemes:
+    sessionCookie:
+      $ref: './common.yaml#/components/securitySchemes/sessionCookie'
+
+  schemas:
+    HomeAddressRequest:
+      type: object
+      description: |
+        ACC-05-02 집 주소 입력(HomeAddressRequest.java). 내 정보 PUT과 가입(SignupRequest·SocialSignupRequest의 homeAddress)이 같이 쓴다.
+        서버는 세 값의 앞뒤 공백을 지우고, 비었거나 공백만 있는 나머지 주소는 null로 저장한다.
+      required: [zipCode, address]
+      properties:
+        zipCode:
+          type: string
+          pattern: '^[0-9]{5}$'
+          description: "우편번호 5자리 숫자(주소 검색 값). 비었으면 \"집 주소를 입력해 주세요.\" 하나만, 형식이 다르면 \"입력값을 확인해 주세요.\""
+          example: "04524"
+        address:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: "기본 주소(주소 검색 값). 비었으면 \"집 주소를 입력해 주세요.\", 300자 초과면 \"입력값을 확인해 주세요.\""
+          example: "서울 중구 세종대로 110"
+        addressDetail:
+          type: [string, "null"]
+          maxLength: 200
+          description: "나머지 주소(선택, 직접 입력). 200자 초과면 \"입력값을 확인해 주세요.\""
+          example: "101동 202호"
+
+    HomeAddressResponse:
+      type: object
+      description: "ACC-05-02 집 주소(HomeAddressResponse.java). C 나의 출발 안내(RTE-04-01)의 처음 값도 같은 값이다"
+      required: [zipCode, address, addressDetail]
+      properties:
+        zipCode:
+          type: string
+          example: "04524"
+        address:
+          type: string
+          example: "서울 중구 세종대로 110"
+        addressDetail:
+          type: [string, "null"]
+          description: "나머지 주소. 없으면 null"
+          example: null
+
+  examples:
+    HomeAddressNotLocated:
+      summary: "기본 주소의 위치를 못 찾음 (ACC-05-02)"
+      value:
+        success: false
+        data:
+          code: "HOME_ADDRESS_NOT_LOCATED"
+          fieldErrors: []
+        message: "주소의 위치를 찾지 못했어요. 다시 입력해 주세요."
+
+  responses:
+    HomeAddressSaveFailed:
+      description: "위치 확인 호출 실패·키 없음·한도 초과 (HOME_ADDRESS_SAVE_FAILED). 가입 화면은 \"가입을 완료하지 못했어요. 다시 시도해 주세요.\"를 보여 준다"
+      content:
+        application/json:
+          schema:
+            $ref: './common.yaml#/components/schemas/ErrorResponse'
+          examples:
+            HOME_ADDRESS_SAVE_FAILED:
+              value:
+                success: false
+                data:
+                  code: "HOME_ADDRESS_SAVE_FAILED"
+                  fieldErrors: []
+                message: "저장하지 못했어요. 다시 시도해 주세요."

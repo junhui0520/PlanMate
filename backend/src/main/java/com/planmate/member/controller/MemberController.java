@@ -1,0 +1,44 @@
+package com.planmate.member.controller;
+
+import com.planmate.common.response.ApiResponse;
+import com.planmate.common.security.AccountStatusChecker;
+import com.planmate.member.dto.HomeAddressRequest;
+import com.planmate.member.dto.HomeAddressResponse;
+import com.planmate.member.service.HomeAddressLocator;
+import com.planmate.member.service.HomeAddressService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 내 정보 (ACC-05). 약속: contracts/member.yaml
+ * 로그인 회원 본인만 쓴다. 이용 제한 회원도 쓸 수 있다(이용 제한은 커뮤니티에만 적용).
+ */
+@RestController
+@RequestMapping("/api/members/me")
+@RequiredArgsConstructor
+public class MemberController {
+
+    private final AccountStatusChecker accountStatusChecker;
+    private final HomeAddressService homeAddressService;
+    private final HomeAddressLocator homeAddressLocator;
+
+    // ACC-05-02 내 집 주소. 등록 전(옛 회원)이면 data null
+    @GetMapping("/home-address")
+    public ApiResponse<HomeAddressResponse> getHomeAddress() {
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        return ApiResponse.ok(homeAddressService.find(memberId).orElse(null));
+    }
+
+    // ACC-05-02 집 주소 등록·수정: 입력 검사 → 로그인 확인 → 위치 확인(트랜잭션 밖) → 저장. "저장 완료"는 화면이 띄운다
+    @PutMapping("/home-address")
+    public ApiResponse<HomeAddressResponse> saveHomeAddress(@Valid @RequestBody HomeAddressRequest request) {
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        homeAddressLocator.requireLocated(request);
+        return ApiResponse.ok(homeAddressService.save(memberId, request));
+    }
+}

@@ -1,0 +1,59 @@
+/* ACC-05-02 집 주소 입력 묶음 (Figma A-02·03·06·07). 값은 shared/styles/variables.css */
+.pm-home-address {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* 내 정보: 칸 이름 왼쪽(폭 120), 내용 오른쪽 (Figma A-06·07) */
+.pm-home-address--row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  column-gap: var(--space-6);
+}
+
+.pm-home-address--row .pm-home-address__label {
+  padding-top: var(--space-3);
+}
+
+.pm-home-address__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* 우편번호(폭 180) + [주소 검색] */
+.pm-home-address__zip-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.pm-home-address__zip-row > .pm-field {
+  flex: 0 0 180px;
+}
+
+/* 읽기 전용 칸: 회색 바탕, 테두리 없음처럼 (Figma 우편번호·기본 주소) */
+.pm-home-address .pm-home-address__readonly {
+  border-color: var(--color-bg-sub);
+  background: var(--color-bg-sub);
+  color: var(--color-text);
+}
+
+/* 키보드로 들어왔을 때는 보이게 */
+.pm-home-address .pm-home-address__readonly:focus {
+  border-color: var(--color-border-strong);
+}
+
+/* 오류: 칸 테두리를 오류 색으로 (pm-field 오류 모양과 같음). 읽기 전용 규칙보다 뒤에 둔다 */
+.pm-home-address--error .pm-field__input {
+  border-color: var(--color-danger);
+}
+
+/* 안내 문구 아래 오른쪽 끝 버튼 (Figma A-07 [취소][저장]) */
+.pm-home-address__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

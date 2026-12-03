@@ -13,6 +13,9 @@ import {
   isValidPassword,
   NICKNAME_MAX_CHARS,
 } from '../../../shared/utils/validation';
+import { EMPTY_HOME_ADDRESS, hasHomeAddress, toHomeAddressRequest } from '../../member/api/memberApi';
+import type { HomeAddressFormValue } from '../../member/api/memberApi';
+import { HomeAddressForm } from '../../member/components/HomeAddressForm';
 import { confirmSignupCode, requestLimitedMessage, sendSignupCode, signup } from '../api/authApi';
 import { EmailInput } from '../components/EmailInput';
 import { PasswordInput } from '../components/PasswordInput';
@@ -41,6 +44,10 @@ const MSG_SIGNUP_DONE = '가입이 완료됐어요. 로그인해 주세요.';
 const MSG_INVALID_INPUT = '입력값을 확인해 주세요.';
 const MSG_SIGNUP_FAILED = '가입을 완료하지 못했어요. 다시 시도해 주세요.';
 const MSG_REQUEST_FAILED = '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
+// ACC-05-02 집 주소 (필수, 12/4 결정). 안내는 Figma A-02 글자
+const MSG_HOME_ADDRESS_REQUIRED = '집 주소를 입력해 주세요.';
+const MSG_HOME_ADDRESS_NOT_LOCATED = '주소의 위치를 찾지 못했어요. 다시 입력해 주세요.'; // 서버 message가 없을 때만
+const HINT_HOME_ADDRESS = '입력한 주소는 출발 안내의 출발 장소로 자동으로 채워져요.';
 
 /*
  * 이메일 인증 진행 상태 (ACC-01-02·03). 하나로 관리한다.
@@ -52,7 +59,7 @@ type EmailFlow =
   | { step: 'sent'; requestId: number; blocked: boolean }
   | { step: 'verified'; confirmToken: string };
 
-type FieldName = 'nickname' | 'email' | 'password' | 'passwordConfirm';
+type FieldName = 'nickname' | 'email' | 'password' | 'passwordConfirm' | 'homeAddress';
 type FieldErrors = Partial<Record<FieldName, string>>;
 
 // 가입 400 fieldErrors의 field -> 화면 칸 (contracts/auth.yaml '필드 오류')
@@ -62,6 +69,11 @@ const SERVER_FIELD_MAP: Readonly<Record<string, FieldName>> = {
   passwordConfirmed: 'passwordConfirm',
   nickname: 'nickname',
   nicknameAllowed: 'nickname',
+  // ACC-05-02 집 주소: 묶음 아래 한 줄
+  homeAddress: 'homeAddress',
+  'homeAddress.zipCode': 'homeAddress',
+  'homeAddress.address': 'homeAddress',
+  'homeAddress.addressDetail': 'homeAddress',
 };
 
 function nicknameError(value: string): string | undefined {
@@ -83,16 +95,20 @@ function emailError(value: string): string | undefined {
   return isValidEmail(value) ? undefined : MSG_EMAIL;
 }
 
+// ACC-05-02 우편번호·기본 주소가 모두 있어야 한다 (나머지 주소는 선택)
+function homeAddressError(value: HomeAddressFormValue): string | undefined {
+  return hasHomeAddress(value) ? undefined : MSG_HOME_ADDRESS_REQUIRED;
+}
+
 function isCode(error: unknown, code: string): boolean {
   return error instanceof ApiError && error.code === code;
 }
 
 /**
  * A-02 회원가입 화면 (ACC-01-01~04).
- * 닉네임 -> 이메일·인증번호 -> 비밀번호·확인 -> 필수 동의 -> [가입 완료].
+ * 닉네임 -> 이메일·인증번호 -> 비밀번호·확인 -> 집 주소(ACC-05-02, 필수) -> 필수 동의 -> [가입 완료].
  * 비밀번호·확인값(confirmToken)은 이 화면 상태(메모리)에만 둔다(저장소·URL·로그에 두지 않음, ACC-01-01).
  * 가입 뒤 자동 로그인하지 않고 로그인 화면으로 보낸다.
- * TODO(ACC-05-02): 집 주소(선택) 입력 자리
  */
 export function SignupPage() {
   const { status, member } = useAuth();
@@ -106,6 +122,7 @@ export function SignupPage() {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [homeAddress, setHomeAddress] = useState<HomeAddressFormValue>(EMPTY_HOME_ADDRESS);
   const [termsAgreed, setTermsAgreed] = useState(false);
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -265,12 +282,23 @@ export function SignupPage() {
     setFieldError('passwordConfirm', passwordConfirmError(password, passwordConfirm));
   };
 
+  // ===== 집 주소 (ACC-05-02): 포커스가 묶음 밖으로 나갈 때·가입 때 검사, 오류가 보이는 동안은 바뀔 때마다 다시 검사 =====
+  const handleHomeAddressChange = (next: HomeAddressFormValue) => {
+    setHomeAddress(next);
+    if (errors.homeAddress) setFieldError('homeAddress', homeAddressError(next));
+  };
+
+  const handleHomeAddressBlur = () => {
+    setFieldError('homeAddress', homeAddressError(homeAddress));
+  };
+
   // ===== [가입 완료] (ACC-01-04) =====
   const canSubmit =
     nicknameError(nickname) === undefined &&
     flow.step === 'verified' &&
     passwordError(password) === undefined &&
     passwordConfirmError(password, passwordConfirm) === undefined &&
+    homeAddressError(homeAddress) === undefined &&
     termsAgreed &&
     privacyAgreed &&
     !submitting;
@@ -300,6 +328,7 @@ export function SignupPage() {
       email: flow.step === 'verified' ? undefined : emailError(email),
       password: passwordError(password),
       passwordConfirm: passwordConfirmError(password, passwordConfirm),
+      homeAddress: homeAddressError(homeAddress),
     };
     setErrors(nextErrors);
     if (!canSubmit || flow.step !== 'verified') return;
@@ -313,6 +342,7 @@ export function SignupPage() {
         passwordConfirm,
         nickname,
         requiredAgreed: true,
+        homeAddress: toHomeAddressRequest(homeAddress),
       });
       setPassword('');
       setPasswordConfirm('');
@@ -322,6 +352,9 @@ export function SignupPage() {
       setSubmitting(false);
       if (isCode(error, 'INVALID_INPUT') && error instanceof ApiError) {
         if (applyServerFieldErrors(error)) toast.show({ message: MSG_INVALID_INPUT, type: 'error' });
+      } else if (isCode(error, 'HOME_ADDRESS_NOT_LOCATED') && error instanceof ApiError) {
+        // ACC-05-02 위치 확인 실패: 묶음 아래에 서버 문구 그대로
+        setFieldError('homeAddress', error.message || MSG_HOME_ADDRESS_NOT_LOCATED);
       } else if (isCode(error, 'VERIFICATION_EXPIRED')) {
         resetFlow();
         toast.show({ message: MSG_CODE_EXPIRED, type: 'error' });
@@ -406,6 +439,19 @@ export function SignupPage() {
           error={errors.passwordConfirm}
           disabled={submitting}
           requiredMark
+        />
+        {/* 집 주소 (ACC-05-02, 필수. 나머지 주소만 선택) */}
+        <HomeAddressForm
+          label="집 주소"
+          requiredMark
+          value={homeAddress}
+          onChange={handleHomeAddressChange}
+          onBlur={handleHomeAddressBlur}
+          error={errors.homeAddress}
+          hint={HINT_HOME_ADDRESS}
+          zipPlaceholder="우편번호"
+          addressPlaceholder="기본 주소 ([주소 검색]으로 채움)"
+          disabled={submitting}
         />
         {/* 필수 동의 (ACC-01-01). TODO(A-U01): 약관 [보기] 내용 확정 뒤 추가 */}
         <div className="pm-auth__agree">

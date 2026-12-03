@@ -1,0 +1,40 @@
+/* A-06·07 내 정보 (ACC-05-02). 본문 폭 760, 줄 사이 구분선 (Figma). 값은 shared/styles/variables.css */
+.pm-mypage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.pm-mypage__title {
+  margin: 0;
+  font-size: var(--font-size-xxl);
+  font-weight: var(--font-weight-bold);
+}
+
+.pm-mypage__section {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* 불러오기 실패 줄: 칸 이름 왼쪽(폭 120), 문구 + [다시 시도] */
+.pm-mypage__row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  column-gap: var(--space-6);
+  align-items: center;
+}
+
+.pm-mypage__load-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pm-mypage__error-text {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}

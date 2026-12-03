@@ -1,5 +1,8 @@
 package com.planmate.member.service;
 
+import com.planmate.common.exception.BusinessException;
+import com.planmate.common.exception.ErrorCode;
+import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.member.dto.HomeAddressResponse;
 import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
@@ -14,10 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-/** HomeAddressService 집 주소 조회 (ACC-05-02, C RTE-04-01 처음 값, DB 없이) */
+/** HomeAddressService 집 주소 조회·등록·수정 (ACC-05-02, C RTE-04-01 처음 값, DB 없이) */
 @ExtendWith(MockitoExtension.class)
 class HomeAddressServiceTest {
 
@@ -86,6 +90,39 @@ class HomeAddressServiceTest {
 
         assertThat(homeAddressService.find(1L)).isEmpty();
         assertThat(homeAddressService.find(2L)).isEmpty();
+    }
+
+    // ===== save (등록·수정) =====
+
+    @Test
+    void save는_회원의_집_주소를_바꾸고_저장한_값을_돌려준다() {
+        Member member = member(Member.Status.ACTIVE, null, null, null);
+        given(memberRepository.findById(1L)).willReturn(Optional.of(member));
+
+        HomeAddressResponse response = homeAddressService.save(1L,
+                new HomeAddressRequest(" 04524 ", "서울 중구 세종대로 110", " "));
+
+        assertThat(response).isEqualTo(new HomeAddressResponse("04524", "서울 중구 세종대로 110", null));
+        assertThat(member.getZipCode()).isEqualTo("04524");
+        assertThat(member.getAddress()).isEqualTo("서울 중구 세종대로 110");
+        assertThat(member.getAddressDetail()).isNull();
+    }
+
+    @Test
+    void save할_회원이_없으면_LOGIN_REQUIRED() {
+        given(memberRepository.findById(1L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> homeAddressService.save(1L, new HomeAddressRequest("04524", "서울", null)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.LOGIN_REQUIRED);
+    }
+
+    @Test
+    void save는_쓰기_트랜잭션() throws NoSuchMethodException {
+        Transactional tx = HomeAddressService.class.getMethod("save", Long.class, HomeAddressRequest.class)
+                .getAnnotation(Transactional.class);
+        assertThat(tx).isNotNull();
+        assertThat(tx.readOnly()).isFalse();
     }
 
     @Test

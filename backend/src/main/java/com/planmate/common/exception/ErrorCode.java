@@ -70,6 +70,10 @@ public enum ErrorCode {
     RESET_EXPIRED(HttpStatus.BAD_REQUEST, "인증 시간이 지났어요. 처음부터 다시 진행해 주세요."),
     // 확인값은 맞는데 그 이메일의 활성 이메일 회원이 없음 (그사이 탈퇴 등)
     PASSWORD_CHANGE_FAILED(HttpStatus.CONFLICT, "비밀번호를 변경하지 못했어요. 다시 시도해 주세요."),
+    // ACC-05-02 집 주소 (가입 ACC-01-04·ACC-03-02도 같이 씀)
+    HOME_ADDRESS_NOT_LOCATED(HttpStatus.BAD_REQUEST, "주소의 위치를 찾지 못했어요. 다시 입력해 주세요."),
+    // 위치 확인 호출 실패·키 없음·한도 초과. 가입 화면은 5xx로 받아 "가입을 완료하지 못했어요. 다시 시도해 주세요."를 보여 줌
+    HOME_ADDRESS_SAVE_FAILED(HttpStatus.BAD_GATEWAY, "저장하지 못했어요. 다시 시도해 주세요."),
 
     // ===== B 파트 (trip·schedule·collab) =====
     // TRP-01-01·03 여행 생성

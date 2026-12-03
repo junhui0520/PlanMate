@@ -1,6 +1,7 @@
 package com.planmate.auth.service;
 
 import com.planmate.auth.dto.SignupRequest;
+import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.auth.dto.VerificationConfirmResponse;
 import com.planmate.auth.entity.EmailVerification.Purpose;
 import com.planmate.auth.service.EmailVerificationService.ConfirmResult;
@@ -86,7 +87,10 @@ class SignupServiceTest {
         assertThat(member.getPasswordHash()).isNotEqualTo(PASSWORD).startsWith("{bcrypt}");
         assertThat(passwordEncoder.matches(PASSWORD, member.getPasswordHash())).isTrue();
         assertThat(member.getPasswordChangedAt()).isNull();
-        assertThat(member.getZipCode()).isNull();
+        // ACC-05-02 집 주소도 함께 저장 (빈 나머지 주소는 null)
+        assertThat(member.getZipCode()).isEqualTo("04524");
+        assertThat(member.getAddress()).isEqualTo("서울 중구 세종대로 110");
+        assertThat(member.getAddressDetail()).isNull();
     }
 
     @Test
@@ -128,7 +132,8 @@ class SignupServiceTest {
     }
 
     private static SignupRequest request() {
-        return new SignupRequest(" User@Example.com ", "token", PASSWORD, PASSWORD, "여행자_1", true);
+        return new SignupRequest(" User@Example.com ", "token", PASSWORD, PASSWORD, "여행자_1", true,
+                new HomeAddressRequest(" 04524 ", "서울 중구 세종대로 110", "  "));
     }
 
     private static void assertDenied(ThrowingCallable call, ErrorCode expected) {

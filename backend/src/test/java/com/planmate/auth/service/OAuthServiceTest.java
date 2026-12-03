@@ -4,6 +4,7 @@ import com.planmate.auth.client.OAuthClient;
 import com.planmate.auth.client.OAuthClient.OAuthProfile;
 import com.planmate.auth.dto.SocialSignupInfoResponse;
 import com.planmate.auth.dto.SocialSignupRequest;
+import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.auth.service.OAuthService.OAuthState;
 import com.planmate.auth.service.OAuthService.PendingSignup;
 import com.planmate.auth.service.OAuthService.SocialLoginResult;
@@ -283,6 +284,10 @@ class OAuthServiceTest {
         assertThat(saved.getStatus()).isEqualTo(Member.Status.ACTIVE);
         assertThat(saved.getEmailNormalized()).isNull();
         assertThat(saved.getPasswordHash()).isNull();
+        // ACC-05-02 집 주소도 함께 저장
+        assertThat(saved.getZipCode()).isEqualTo("04524");
+        assertThat(saved.getAddress()).isEqualTo("서울 중구 세종대로 110");
+        assertThat(saved.getAddressDetail()).isEqualTo("101동 202호");
         assertThat(result.member()).isSameAs(saved);
         assertThat(result.returnTo()).isEqualTo("/trips");
         assertThat(session.getAttribute(OAuthService.PENDING_SIGNUP_ATTRIBUTE)).isNull();
@@ -295,10 +300,16 @@ class OAuthServiceTest {
         given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID))
                 .willReturn(Optional.of(existing));
 
+        existing.changeHomeAddress("06236", "서울 강남구 테헤란로 1", null);
+
         SocialLoginResult result = service.signup(request("여행자"), session);
 
         assertThat(result.member()).isSameAs(existing);
         verify(memberRepository, never()).saveAndFlush(any());
+        // 이미 있는 회원(같은 콜백 재처리)의 집 주소는 바꾸지 않는다 (ACC-05-02)
+        assertThat(existing.getZipCode()).isEqualTo("06236");
+        assertThat(existing.getAddress()).isEqualTo("서울 강남구 테헤란로 1");
+        assertThat(existing.getAddressDetail()).isNull();
     }
 
     @Test
@@ -322,6 +333,7 @@ class OAuthServiceTest {
 
         assertThat(result.member()).isSameAs(raced);
         verify(memberRepository, times(2)).findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID);
+        assertThat(raced.getZipCode()).isNull(); // 동시 가입으로 다시 찾은 회원의 주소도 바꾸지 않는다
     }
 
     @Test
@@ -374,7 +386,8 @@ class OAuthServiceTest {
     }
 
     private static SocialSignupRequest request(String nickname) {
-        return new SocialSignupRequest(nickname, true);
+        return new SocialSignupRequest(nickname, true,
+                new HomeAddressRequest("04524", "서울 중구 세종대로 110", "101동 202호"));
     }
 
     private static Member socialMember(Member.Status status) {

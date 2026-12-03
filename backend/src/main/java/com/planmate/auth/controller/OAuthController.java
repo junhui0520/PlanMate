@@ -14,6 +14,7 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.response.ApiResponse;
 import com.planmate.member.entity.Member.Provider;
+import com.planmate.member.service.HomeAddressLocator;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -41,6 +42,7 @@ public class OAuthController {
 
     private final OAuthService oauthService;
     private final LoginService loginService;
+    private final HomeAddressLocator homeAddressLocator; // 가입 집 주소 위치 확인 (ACC-05-02)
 
     /** 소셜 인증 시작 (ACC-03-01). 키가 있을 때만 서비스가 세션을 만들어 state를 둔다 */
     @PostMapping("/" + PROVIDER_PATH + "/start")
@@ -73,11 +75,15 @@ public class OAuthController {
         return ApiResponse.ok(oauthService.findPendingSignup(httpRequest.getSession(false)));
     }
 
-    /** 소셜 최초 가입 완료 (ACC-03-02). 가입 뒤 바로 로그인된 상태 */
+    /**
+     * 소셜 최초 가입 완료 (ACC-03-02). 가입 뒤 바로 로그인된 상태.
+     * 집 주소 위치 확인(ACC-05-02)을 먼저 하고 가입 대기를 확인한다. 실패하면 회원을 만들지 않는다.
+     */
     @PostMapping("/signup")
     public ApiResponse<OAuthCallbackResponse> signup(@Valid @RequestBody SocialSignupRequest request,
                                                      HttpServletRequest httpRequest,
                                                      HttpServletResponse httpResponse) {
+        homeAddressLocator.requireLocated(request.homeAddress());
         SocialLoginResult result = oauthService.signup(request, httpRequest.getSession(false));
         LoginResponse member = loginService.establishSession(result.member(), httpRequest, httpResponse);
         return ApiResponse.ok(OAuthCallbackResponse.loggedIn(member, result.returnTo()));

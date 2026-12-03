@@ -16,12 +16,15 @@ import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.SecurityConfig;
 import com.planmate.common.security.SecurityErrorHandler;
 import com.planmate.common.security.SessionPolicyFilter;
+import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.member.entity.Member;
 import com.planmate.member.entity.Member.Provider;
 import com.planmate.member.repository.MemberRepository;
+import com.planmate.member.service.HomeAddressLocator;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -49,6 +52,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -92,6 +97,10 @@ class OAuthControllerTest {
     // 실제 LoginService가 받는 B 실시간 연결 서비스 (ACC-04 모든 로그인 끝내기용, 이 테스트에서는 쓰지 않음)
     @MockitoBean
     private SyncService syncService;
+
+    // 소셜 가입 집 주소 위치 확인 (ACC-05-02)
+    @MockitoBean
+    private HomeAddressLocator homeAddressLocator;
 
     // ===== 제공자 경로 =====
 
@@ -247,7 +256,7 @@ class OAuthControllerTest {
         OAuthService realService = new OAuthService(mock(OAuthClient.class), memberRepository, authHasher);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/oauth/naver/start");
 
-        assertThatThrownBy(() -> new OAuthController(realService, null).start("naver", null, request))
+        assertThatThrownBy(() -> new OAuthController(realService, null, null).start("naver", null, request))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NAVER_LOGIN_FAILED));
         assertThat(request.getSession(false)).isNull();
@@ -257,7 +266,7 @@ class OAuthControllerTest {
     void GET_signup_세션이_없으면_서비스에_null을_넘기고_세션을_만들지_않는다() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/auth/oauth/signup");
 
-        new OAuthController(oauthService, null).signupInfo(request);
+        new OAuthController(oauthService, null, null).signupInfo(request);
 
         verify(oauthService).findPendingSignup(isNull());
         assertThat(request.getSession(false)).isNull();
@@ -274,7 +283,7 @@ class OAuthControllerTest {
                     .andExpect(jsonPath("$.data.fieldErrors", hasSize(1)))
                     .andExpect(fieldMessage("nickname", "사용할 닉네임을 입력해 주세요."));
         }
-        postJson("/api/auth/oauth/signup", "{\"requiredAgreed\":true}")
+        postJson("/api/auth/oauth/signup", "{\"requiredAgreed\":true,\"homeAddress\":" + HOME_ADDRESS_JSON + "}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.data.fieldErrors", hasSize(1)))
                 .andExpect(fieldMessage("nickname", "사용할 닉네임을 입력해 주세요."));
@@ -302,7 +311,7 @@ class OAuthControllerTest {
         postJson("/api/auth/oauth/signup", signupBody("여행자", false))
                 .andExpect(status().isBadRequest())
                 .andExpect(fieldMessage("requiredAgreed", "입력값을 확인해 주세요."));
-        postJson("/api/auth/oauth/signup", "{\"nickname\":\"여행자\"}")
+        postJson("/api/auth/oauth/signup", "{\"nickname\":\"여행자\",\"homeAddress\":" + HOME_ADDRESS_JSON + "}")
                 .andExpect(status().isBadRequest())
                 .andExpect(fieldMessage("requiredAgreed", "입력값을 확인해 주세요."));
         verify(oauthService, never()).signup(any(), any());
@@ -336,6 +345,46 @@ class OAuthControllerTest {
                 .andExpect(jsonPath("$.message").value("가입 확인 시간이 지났어요. 로그인을 다시 진행해 주세요."));
     }
 
+    // ===== ACC-05-02 소셜 가입 집 주소 =====
+
+    @Test
+    void POST_signup_집_주소가_없으면_homeAddress_필드_오류이고_위치_확인도_가입도_하지_않는다() throws Exception {
+        postJson("/api/auth/oauth/signup", "{\"nickname\":\"여행자\",\"requiredAgreed\":true}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.fieldErrors", hasSize(1)))
+                .andExpect(fieldMessage("homeAddress", "집 주소를 입력해 주세요."));
+        postJson("/api/auth/oauth/signup",
+                "{\"nickname\":\"여행자\",\"requiredAgreed\":true,\"homeAddress\":{\"zipCode\":\"\",\"address\":\" \"}}")
+                .andExpect(status().isBadRequest())
+                .andExpect(fieldMessage("homeAddress.zipCode", "집 주소를 입력해 주세요."))
+                .andExpect(fieldMessage("homeAddress.address", "집 주소를 입력해 주세요."));
+        verify(homeAddressLocator, never()).requireLocated(any());
+        verify(oauthService, never()).signup(any(), any());
+    }
+
+    @Test
+    void POST_signup_집_주소_위치_확인을_가입_서비스보다_먼저_부른다() throws Exception {
+        given(oauthService.signup(any(SocialSignupRequest.class), any()))
+                .willReturn(new SocialLoginResult(member(Member.SystemRole.USER), "/trips"));
+
+        postJson("/api/auth/oauth/signup", signupBody("여행자_1", true)).andExpect(status().isOk());
+
+        InOrder order = inOrder(homeAddressLocator, oauthService);
+        order.verify(homeAddressLocator).requireLocated(any(HomeAddressRequest.class));
+        order.verify(oauthService).signup(any(SocialSignupRequest.class), any());
+    }
+
+    @Test
+    void POST_signup_집_주소_위치_확인에_실패하면_가입_서비스를_부르지_않는다() throws Exception {
+        willThrow(new BusinessException(ErrorCode.HOME_ADDRESS_SAVE_FAILED)).given(homeAddressLocator).requireLocated(any());
+
+        postJson("/api/auth/oauth/signup", signupBody("여행자_1", true))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.data.code").value("HOME_ADDRESS_SAVE_FAILED"))
+                .andExpect(jsonPath("$.message").value("저장하지 못했어요. 다시 시도해 주세요."));
+        verify(oauthService, never()).signup(any(), any());
+    }
+
     // ===== CSRF =====
 
     @Test
@@ -367,7 +416,11 @@ class OAuthControllerTest {
         return jsonPath("$.data.fieldErrors[?(@.field == '" + field + "')].message").value(hasItem(message));
     }
 
+    // 가입 기본 집 주소 (ACC-05-02 필수, 나머지 주소는 비움)
+    private static final String HOME_ADDRESS_JSON = "{\"zipCode\":\"04524\",\"address\":\"서울 중구 세종대로 110\"}";
+
     private static String signupBody(String nickname, boolean requiredAgreed) {
-        return "{\"nickname\":\"" + nickname + "\",\"requiredAgreed\":" + requiredAgreed + "}";
+        return "{\"nickname\":\"" + nickname + "\",\"requiredAgreed\":" + requiredAgreed
+                + ",\"homeAddress\":" + HOME_ADDRESS_JSON + "}";
     }
 }

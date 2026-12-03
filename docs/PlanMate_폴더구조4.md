@@ -89,7 +89,8 @@ PlanMate/
 │   │   │   │   └── WithdrawalController.java         # 탈퇴 요청 받기 (ACC-06)
 │   │   │   ├── service/
 │   │   │   │   ├── MemberService.java                # 닉네임 조회(다른 파트)·프로필 사진 (ACC-05-01)
-│   │   │   │   ├── HomeAddressService.java           # 집 주소 등록·수정·삭제, MEMBER의 집 주소 칸 (ACC-05-02)
+│   │   │   │   ├── HomeAddressService.java           # 집 주소 등록·수정(삭제 없음, 팀 회의에서 필수로 결정), MEMBER의 집 주소 칸 (ACC-05-02)
+│   │   │   │   ├── HomeAddressLocator.java           # 집 주소 위치 확인(C 주소 변환 호출, 가입·내 정보 공용) (ACC-05-02)
 │   │   │   │   └── WithdrawalService.java            # 탈퇴 영향 조회·탈퇴 확정 (ACC-06-01·03)
 │   │   │   ├── job/
 │   │   │   │   └── WithdrawalScheduler.java          # 2주 뒤 회원 삭제(개인 경비·체크리스트 먼저 삭제)·소셜 연결 해제 재처리 (ACC-06-03·04)

@@ -7,6 +7,7 @@ import com.planmate.auth.entity.EmailVerification.Purpose;
 import com.planmate.auth.service.EmailVerificationService.ConfirmResult;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
+import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
 import lombok.RequiredArgsConstructor;
@@ -53,7 +54,7 @@ public class SignupService {
 
     /**
      * 이메일 가입 완료 (ACC-01-04). 확인값 소비와 회원 저장은 한 트랜잭션이라 어느 쪽이 실패해도 둘 다 롤백된다.
-     * TODO(ACC-05-02): 집 주소(선택) 받기 — ACC-01-04 입력값, 11/23 결정
+     * 집 주소(필수, ACC-05-02)는 회원과 함께 저장한다. 위치 확인은 컨트롤러가 이 트랜잭션 전에 끝낸다.
      */
     @Transactional
     public void signup(SignupRequest request) {
@@ -66,6 +67,8 @@ public class SignupService {
 
         Member member = Member.createEmailMember(request.nickname(), request.email(),
                 passwordEncoder.encode(request.password()));
+        HomeAddressRequest home = request.homeAddress();
+        member.changeHomeAddress(home.zipCode(), home.address(), home.addressDetail());
         try {
             memberRepository.saveAndFlush(member);
         } catch (DataIntegrityViolationException e) {
