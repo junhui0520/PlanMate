@@ -9,8 +9,19 @@ info:
     - 로그인 회원 본인만 쓴다. 이용 제한 회원도 쓸 수 있다(커뮤니티 제한과 상관없음). 회원은 로그인 세션으로만 정한다.
     - POST는 CSRF 헤더(`X-XSRF-TOKEN`)가 필요하다(client.ts가 자동으로 붙임).
     - 알림 저장은 API가 없다. 다른 파트 서비스가 A의 NotificationService를 부른다(SUP-03-02).
-    - 본문 사본은 저장하지 않고 보여 줄 때 종류별 문구를 만든다(SUP-03-03). 지금은 일반 문구만 나온다.
-      여행 제목·댓글 미리보기는 다음 단계에서 붙인다(대상에 접근할 수 있을 때만).
+    - 본문 사본은 저장하지 않고 보여 줄 때 종류별 문구를 만든다(SUP-03-03). 화면은 `message`를 그대로 보여 준다.
+
+    ## 알림 문구 (SUP-03-01·03, 12/2 결정)
+    여행 제목·댓글 미리보기는 대상에 접근할 수 있을 때만 붙이고, 아니면 일반 문구가 나온다.
+    | 종류 | 조건 | `message` |
+    |---|---|---|
+    | SCHEDULE_CHANGED | 지금 그 여행에 참여 중 + 여행이 휴지통에 없음 + 제목이 있음 | `'{여행 제목}' 일정이 바뀌었어요.` (묶인 알림이 2개 이상이면 뒤에 ` ({n}곳)`) |
+    | SCHEDULE_CHANGED | 그 밖(참여 끝남·휴지통·없는 여행) | 참여하던 여행의 일정이 바뀌었어요. |
+    | TRIP_DELETED | 여행 제목이 있음(휴지통 여행 포함, 참여 여부와 상관없음) | `'{여행 제목}' 여행이 삭제됐어요. 소유자가 복원해도 다시 초대받아야 참여할 수 있어요.` (TRP-05-01) |
+    | TRIP_DELETED | 여행이 영구 삭제됨 | 참여하던 여행이 삭제됐어요. |
+    | POST_COMMENT | 댓글·게시물을 볼 수 있음 | `'{공개용 제목}'에 새 댓글: {댓글 앞 30자}` (30자를 넘으면 뒤에 `...`, PUB-08-05) |
+    | POST_COMMENT | 게시물은 보이지만 댓글을 보여 줄 수 없음(탈퇴 처리 중 회원의 댓글) | `'{공개용 제목}'에 새 댓글이 달렸어요` (마침표 없음, PUB-08-05) |
+    | POST_COMMENT | 댓글이 지워짐, 게시물을 지금 볼 수 없음(비공개·관리자 비공개·원래 여행 휴지통) | 내 게시물에 새 댓글이 달렸어요. |
 
     ## 보관 기간 (SUP-03-01·02)
     - 만든 시각이 지금으로부터 30일 안인 알림만 목록·안 읽은 수·읽음에 쓴다. 하루 1번 지우는 작업이 늦어도 같다.
@@ -91,22 +102,32 @@ paths:
                       content:
                         - notificationId: 31
                           type: "SCHEDULE_CHANGED"
-                          message: "참여하던 여행의 일정이 바뀌었어요."
+                          message: "'알림 시험' 일정이 바뀌었어요. (3곳)"
                           read: false
                           createdAt: "2026-12-02T09:15:30"
                         - notificationId: 27
                           type: "POST_COMMENT"
-                          message: "내 게시물에 새 댓글이 달렸어요."
+                          message: "'부산 2박 3일'에 새 댓글: 코스가 정말 알차네요. 2일차 저녁 식당 이름을 알 수..."
                           read: false
                           createdAt: "2026-12-01T21:03:12"
+                        - notificationId: 24
+                          type: "POST_COMMENT"
+                          message: "내 게시물에 새 댓글이 달렸어요."
+                          read: true
+                          createdAt: "2026-12-01T08:40:00"
                         - notificationId: 20
                           type: "TRIP_DELETED"
-                          message: "참여하던 여행이 삭제됐어요."
+                          message: "'제주 가족여행' 여행이 삭제됐어요. 소유자가 복원해도 다시 초대받아야 참여할 수 있어요."
                           read: true
                           createdAt: "2026-11-30T10:00:00"
+                        - notificationId: 18
+                          type: "SCHEDULE_CHANGED"
+                          message: "참여하던 여행의 일정이 바뀌었어요."
+                          read: true
+                          createdAt: "2026-11-29T16:20:00"
                       page: 0
                       size: 20
-                      totalElements: 3
+                      totalElements: 5
                       totalPages: 1
                       hasNext: false
                     message: null
@@ -180,9 +201,12 @@ paths:
         - 이동할 곳:
           - SCHEDULE_CHANGED: 지금 그 여행에 참여 중이고 여행이 휴지통에 없으면 `moveTo`="TRIP", `moveId`=여행 ID.
             아니면(참여 끝남·휴지통·없는 여행) `moveTo`=null, `notice`="이미 삭제되었거나 볼 수 없는 내용이에요."
-          - TRIP_DELETED: 읽음만(`moveTo`·`notice` 모두 null).
-          - POST_COMMENT: 지금은 읽음만(`moveTo`·`notice` 모두 null). 다음 단계에서 게시물 이동("POST")과
-            지워진 게시물·댓글 안내를 더한다.
+          - TRIP_DELETED: 이동 없이 `notice`="소유자가 삭제한 여행이에요." (TRP-05-01)
+          - POST_COMMENT (PUB-08-05·SUP-03-01):
+            - 댓글이 지워짐 → `moveTo`=null, `notice`="삭제된 글이에요"
+            - 게시물을 지금 볼 수 없음(비공개·관리자 비공개·원래 여행 휴지통) → `moveTo`=null,
+              `notice`="이미 삭제되었거나 볼 수 없는 내용이에요."
+            - 그 밖(탈퇴 처리 중 회원의 댓글이라 미리보기가 없는 경우 포함) → `moveTo`="POST", `moveId`=게시물 ID
         - 화면은 `notice`가 있으면 안내를 보여 주고, `moveTo`가 있으면 그 화면으로 간다.
       responses:
         '200':
@@ -205,7 +229,7 @@ paths:
                       moveId: 12
                       notice: null
                     message: null
-                볼_수_없는_여행:
+                볼_수_없는_여행_게시물:
                   value:
                     success: true
                     data:
@@ -213,13 +237,29 @@ paths:
                       moveId: null
                       notice: "이미 삭제되었거나 볼 수 없는 내용이에요."
                     message: null
-                읽음만:
+                게시물로_이동:
+                  value:
+                    success: true
+                    data:
+                      moveTo: "POST"
+                      moveId: 9
+                      notice: null
+                    message: null
+                지워진_댓글:
                   value:
                     success: true
                     data:
                       moveTo: null
                       moveId: null
-                      notice: null
+                      notice: "삭제된 글이에요"
+                    message: null
+                삭제된_여행:
+                  value:
+                    success: true
+                    data:
+                      moveTo: null
+                      moveId: null
+                      notice: "소유자가 삭제한 여행이에요."
                     message: null
         '400':
           $ref: './common.yaml#/components/responses/BadRequest'
@@ -292,8 +332,8 @@ components:
           description: "알림 종류. 참여·역할 변경·내보내기·이용 제한·신고 결과·문의 답변 등은 그 기능을 만들 때 늘어난다."
         message:
           type: string
-          description: "보여 줄 문구 (보여 줄 때 서버가 만든 것)"
-          example: "참여하던 여행의 일정이 바뀌었어요."
+          description: "보여 줄 문구 (보여 줄 때 서버가 만든 것, 맨 위 '알림 문구' 표)"
+          example: "'알림 시험' 일정이 바뀌었어요. (3곳)"
         read:
           type: boolean
           description: "읽음 여부. false면 화면이 점 표시"
@@ -318,7 +358,7 @@ components:
         moveTo:
           type: [string, "null"]
           enum: [TRIP, POST, null]
-          description: "이동할 화면. TRIP = 여행 화면(/trips/{moveId}). POST는 다음 단계에서 쓴다. null이면 이동하지 않음"
+          description: "이동할 화면. TRIP = 여행 화면(/trips/{moveId}), POST = 공개 게시물 상세(/community/{moveId}). null이면 이동하지 않음"
         moveId:
           type: [integer, "null"]
           format: int64
