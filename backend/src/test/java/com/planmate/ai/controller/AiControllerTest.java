@@ -66,11 +66,12 @@ class AiControllerTest {
             List.of(new AiPlanResponse.Day(1, LocalDate.of(2026, 12, 21), List.of(
                     new AiPlanResponse.PlannedVisit(null, "10:00", 180, PinType.NONE, 12, true,
                             new AiPlanResponse.Place(301L, Provider.KAKAO, "kakao-1", "경복궁", "서울 종로구",
-                                    new BigDecimal("37.5796"), new BigDecimal("126.9770"), Category.ATTRACTION, true))))),
+                                    new BigDecimal("37.5796"), new BigDecimal("126.9770"), Category.ATTRACTION, true))),
+                    "필수 방문인 경복궁을 오전에 먼저 둘러봐요.")),
             List.of(),
             List.of(new AiPlanResponse.Warning(AiPlanResponse.WarningType.OPENING_HOURS_UNKNOWN, 1, 301L, null)),
             0,
-            new AiPlanResponse.TravelTotal(40, 32),
+            new AiPlanResponse.TravelTotal(40, 32, 30),
             List.of(new AiPlanResponse.BaseVisit(501L, 3)),
             2);
 
@@ -101,6 +102,8 @@ class AiControllerTest {
                 .andExpect(jsonPath("$.data.days[0].visits[0].place.candidateId").value(301))
                 .andExpect(jsonPath("$.data.warnings[0].type").value("OPENING_HOURS_UNKNOWN"))
                 .andExpect(jsonPath("$.data.travelTotal.recommendedOrderMinutes").value(32))
+                .andExpect(jsonPath("$.data.travelTotal.serverOrderMinutes").value(30))
+                .andExpect(jsonPath("$.data.days[0].reason").value("필수 방문인 경복궁을 오전에 먼저 둘러봐요."))
                 .andExpect(jsonPath("$.data.baseline[0].visitId").value(501))
                 .andExpect(jsonPath("$.data.baseline[0].version").value(3))
                 .andExpect(jsonPath("$.data.repeatVisitsRemoved").value(2));
@@ -220,7 +223,7 @@ class AiControllerTest {
                                    "unplacedPlaces":[],
                                    "warnings":[{"type":"OPENING_HOURS_UNKNOWN","dayNo":1,"candidateId":301,"visitId":null}],
                                    "requiredMissing":0,
-                                   "travelTotal":{"defaultOrderMinutes":40,"recommendedOrderMinutes":32},
+                                   "travelTotal":{"defaultOrderMinutes":40,"recommendedOrderMinutes":32,"serverOrderMinutes":32},
                                    "baseline":[{"visitId":501,"version":3}],
                                    "repeatVisitsRemoved":0}}
                                 """))
@@ -248,7 +251,7 @@ class AiControllerTest {
                         .content("""
                                 {"requestKey":"apply-2","confirmed":false,
                                  "plan":{"status":"DONE","travelMode":"CAR","days":[],"unplacedPlaces":[],"warnings":[],
-                                   "requiredMissing":0,"travelTotal":{"defaultOrderMinutes":0,"recommendedOrderMinutes":0},
+                                   "requiredMissing":0,"travelTotal":{"defaultOrderMinutes":0,"recommendedOrderMinutes":0,"serverOrderMinutes":0},
                                    "baseline":[],"repeatVisitsRemoved":0}}
                                 """))
                 .andExpect(status().isConflict())

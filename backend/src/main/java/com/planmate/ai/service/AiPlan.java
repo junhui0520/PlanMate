@@ -148,10 +148,40 @@ public final class AiPlan {
 
     /**
      * 계산 결과. unplacedCandidateIds = 일정에 넣지 못한 장소(공동 후보에 그대로 남음).
-     * defaultOrderMinutes / recommendedOrderMinutes = 기본 순서(후보 추가 순서)와 추천 순서의 총 이동시간(서버 계산, V04 비교)
+     * defaultOrderMinutes / recommendedOrderMinutes = 기본 순서(후보 추가 순서)와 추천 순서의 총 이동시간(서버 계산, V04 비교).
+     * serverOrderMinutes = 같은 장소를 서버 기준 순서(DayOrderer)로 갔을 때의 총 이동시간(AI 순서와 비교, AIT-02-01 7).
+     * reasons = 일차 -> AI가 정한 추천 이유. AI 순서를 그대로 쓴 날만 있다
      */
     public record Result(Status status, List<PlannedDay> days, List<Long> unplacedCandidateIds, List<Warning> warnings,
-                         int requiredMissing, int defaultOrderMinutes, int recommendedOrderMinutes) {
+                         int requiredMissing, int defaultOrderMinutes, int recommendedOrderMinutes,
+                         int serverOrderMinutes, Map<Integer, String> reasons) {
+    }
+
+    // ===== AI에게 하루 순서를 묻기 (AIT-02-01 6) =====
+
+    /**
+     * AI에게 보낼 하루 하나. 장소 이름·카테고리 같은 표시 정보는 부르는 쪽(AiRecommendService)이 candidateId로 붙인다.
+     * stops = 순서를 정할 장소(공동 후보 + 날짜 고정), timePins = 시각이 정해진 일정(순서에 넣지 않음).
+     * dayOfWeek는 영업시간을 고르는 데만 쓰고 AI에 보내지 않는다(실제 날짜 제외, AIT-01-02)
+     */
+    public record DayRequest(int dayNo, DayOfWeek dayOfWeek, Node start, Node end, int windowStart, int windowEnd,
+                             Integer deadline, List<RequestStop> stops, List<RequestStop> timePins) {
+    }
+
+    /** DayRequest의 장소 하나. fixedStart는 시간 고정일 때만 */
+    public record RequestStop(long candidateId, Node node, int stayMinutes, boolean required, Integer fixedStart,
+                              WeeklyHours hours) {
+    }
+
+    /** AI가 정한 하루 순서: order = DayRequest.stops의 번호(0부터)를 방문 순서대로, 빠짐·중복 없음 */
+    public record DayAdvice(List<Integer> order, String reason) {
+    }
+
+    /** 하루 순서를 정해 주는 곳 (AI). 일차 -> 순서. 돌려주지 않은 날은 서버 기준 순서를 쓴다 */
+    public interface OrderAdvisor {
+
+        /** lookup.known으로 그날 이동시간 표를 읽는다(이미 준비된 값만, 외부 호출 없음) */
+        Map<Integer, DayAdvice> advise(List<DayRequest> days, TravelLookup lookup);
     }
 
     /** 이동시간을 알려 주는 곳. 직선거리 추정(TravelEstimator) 또는 실제 경로 조회(RouteTravelLookup, RTE-02) */

@@ -104,11 +104,11 @@ class AiApplyServiceTest {
         return new AiPlanResponse(status, Trip.TravelMode.TRANSIT_WALK,
                 List.of(new AiPlanResponse.Day(1, DAY1, List.of(
                                 planned(501L, 1, "09:15", 45, PinType.NONE, true),
-                                planned(null, 5, "11:00", 90, PinType.NONE, true))),
+                                planned(null, 5, "11:00", 90, PinType.NONE, true)), null),
                         new AiPlanResponse.Day(2, DAY2, List.of(
                                 planned(504L, 4, "10:00", 60, PinType.DATE, true),
-                                planned(502L, 2, "14:00", 120, PinType.TIME, true)))),
-                List.of(), warnings, 0, new AiPlanResponse.TravelTotal(60, 48), base, 0);
+                                planned(502L, 2, "14:00", 120, PinType.TIME, true)), null)),
+                List.of(), warnings, 0, new AiPlanResponse.TravelTotal(60, 48, 48), base, 0);
     }
 
     private AiPlanResponse donePlan() {
@@ -225,16 +225,16 @@ class AiApplyServiceTest {
     void 고정_방문을_옮기거나_뺀_추천안은_받지_않는다() {
         AiPlanResponse movedTimePin = new AiPlanResponse(AiPlanResponse.Status.DONE, Trip.TravelMode.TRANSIT_WALK,
                 List.of(new AiPlanResponse.Day(1, DAY1, List.of(planned(501L, 1, "09:15", 45, PinType.NONE, true),
-                                planned(503L, 3, "15:00", 60, PinType.NONE, true))),
+                                planned(503L, 3, "15:00", 60, PinType.NONE, true)), null),
                         new AiPlanResponse.Day(2, DAY2, List.of(planned(504L, 4, "11:00", 60, PinType.DATE, true),
-                                planned(502L, 2, "15:00", 120, PinType.TIME, true)))),
-                List.of(), List.of(), 0, new AiPlanResponse.TravelTotal(0, 0), baseline, 0);
+                                planned(502L, 2, "15:00", 120, PinType.TIME, true)), null)),
+                List.of(), List.of(), 0, new AiPlanResponse.TravelTotal(0, 0, 0), baseline, 0);
         assertThat(codeOf(new AiApplyRequest(KEY, false, movedTimePin))).isEqualTo(ErrorCode.INVALID_INPUT);
 
         AiPlanResponse droppedPin = new AiPlanResponse(AiPlanResponse.Status.DONE, Trip.TravelMode.TRANSIT_WALK,
-                List.of(new AiPlanResponse.Day(1, DAY1, List.of(planned(501L, 1, "09:15", 45, PinType.NONE, true))),
-                        new AiPlanResponse.Day(2, DAY2, List.of(planned(502L, 2, "14:00", 120, PinType.TIME, true)))),
-                List.of(), List.of(), 0, new AiPlanResponse.TravelTotal(0, 0), baseline, 0);
+                List.of(new AiPlanResponse.Day(1, DAY1, List.of(planned(501L, 1, "09:15", 45, PinType.NONE, true)), null),
+                        new AiPlanResponse.Day(2, DAY2, List.of(planned(502L, 2, "14:00", 120, PinType.TIME, true)), null)),
+                List.of(), List.of(), 0, new AiPlanResponse.TravelTotal(0, 0, 0), baseline, 0);
         assertThat(codeOf(new AiApplyRequest(KEY, false, droppedPin))).isEqualTo(ErrorCode.INVALID_INPUT);
         verify(scheduleSaveService, never()).save(any(), any(), any());
     }

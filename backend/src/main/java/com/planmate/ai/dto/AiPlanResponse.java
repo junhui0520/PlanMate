@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * AI 추천안 (AIT-02-02 '추천안 내용' + AIT-01-02 생성 기준 상태). 약속은 contracts/ai.yaml.
  * 서버에 저장하지 않는다. 화면이 들고 있다가 미리보기(AIT-05)·적용(AIT-06)에 쓴다.
- * 지금은 AI 없이 서버 기준 순서로 만든 추천안이다(추천 이유는 AI 연결 단계에서 더한다).
+ * 하루 순서·추천 이유는 AI가 정하고, 시간·총 이동시간은 서버가 계산한다. AI 키가 없는 컴퓨터에서는 서버 기준 순서(이유 없음).
  *
  * @param status               추천 완료 / 확인 필요 / 검토 필요(적용 불가)
  * @param travelMode           이번 추천에 쓴 이동수단 (여행의 기본 이동수단은 바꾸지 않음)
@@ -19,7 +19,7 @@ import java.util.List;
  * @param unplacedPlaces       일정에 넣지 못한 장소 (공동 후보에 그대로 남음, 이유는 적지 않음)
  * @param warnings             경고 (결과 상태의 근거)
  * @param requiredMissing      일정에 넣지 못한 필수 방문 장소 수 ("필수 방문 장소 n곳을 ..."의 n)
- * @param travelTotal          기본 순서(후보 추가 순서)와 추천 순서의 총 이동시간 (서버 계산, V04)
+ * @param travelTotal          기본 순서(후보 추가 순서)·추천 순서·서버 기준 순서의 총 이동시간 (서버 계산, V04·AIT-02-01)
  * @param baseline             생성 기준 상태: 추천을 만들 때 일정에 있던 방문 항목 ID·버전 (적용 때 비교, AIT-06)
  * @param repeatVisitsRemoved  같은 장소를 여러 번 넣은 방문 중 추천안에서 빠진 수. 적용하면 일정에서 삭제된다
  *                             (장소마다 방문 하나만 다시 쓰기 때문, 미리보기에 안내)
@@ -50,8 +50,12 @@ public record AiPlanResponse(
         REQUIRED_UNPLACED      // 필수 방문 장소를 일정에 넣지 못함 (검토 필요)
     }
 
-    /** 일차 하나. date는 화면 표시용(AI에는 실제 날짜를 보내지 않음, AIT-01-02) */
-    public record Day(int dayNo, LocalDate date, List<PlannedVisit> visits) {
+    /**
+     * 일차 하나. date는 화면 표시용(AI에는 실제 날짜를 보내지 않음, AIT-01-02).
+     * reason = 그날 방문 순서의 추천 이유(AI가 쓴 글). AI 순서를 쓰지 않은 날(서버 기준 순서로 다시 만든 날, AI 키 없음,
+     * 방문할 장소가 없는 날)은 null
+     */
+    public record Day(int dayNo, LocalDate date, List<PlannedVisit> visits, String reason) {
     }
 
     /**
@@ -81,7 +85,12 @@ public record AiPlanResponse(
     public record Warning(WarningType type, Integer dayNo, Long candidateId, Long visitId) {
     }
 
-    public record TravelTotal(int defaultOrderMinutes, int recommendedOrderMinutes) {
+    /**
+     * 총 이동시간(분, 서버가 이동시간 표로 계산. AI가 말한 숫자는 쓰지 않음).
+     * defaultOrderMinutes = 기본 순서(후보 추가 순서), recommendedOrderMinutes = 추천 순서,
+     * serverOrderMinutes = 같은 장소를 서버 기준 순서(가까운 곳부터 잇고 교차 구간 풀기)로 갔을 때 (AI 순서와 비교, AIT-02-01 7)
+     */
+    public record TravelTotal(int defaultOrderMinutes, int recommendedOrderMinutes, int serverOrderMinutes) {
     }
 
     public record BaseVisit(Long visitId, Integer version) {

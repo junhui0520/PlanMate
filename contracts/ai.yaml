@@ -127,8 +127,20 @@ paths:
         '500':
           description: |
             - AI_PREPARE_FAILED: 여행·후보·일정을 읽거나 계산 재료를 만들지 못함 (추천 준비 중 문제가 생겼어요. 다시 시도해 주세요.)
-            - AI_RECOMMEND_FAILED: 원인을 모르는 실패 (추천을 만들지 못했어요. 기존 일정은 그대로예요.)
+            - AI_RECOMMEND_FAILED: 원인을 모르는 실패, AI 서비스 오류, AI 답 형식 오류(1번 다시 물은 뒤) (추천을 만들지 못했어요. 기존 일정은 그대로예요.)
           $ref: './common.yaml#/components/responses/InternalServerError'
+        '503':
+          description: "AI 서비스 호출 한도 초과 (AI_RATE_LIMITED: AI 추천 요청이 많아요. 잠시 후 다시 시도해 주세요.)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+        '504':
+          description: "AI 답을 기다리다 시간 초과 (AI_TIMEOUT: 추천이 오래 걸려 중단했어요. 다시 시도해 주세요.)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
 
   /api/trips/{tripId}/ai/recommendations/progress:
     parameters:
@@ -391,6 +403,12 @@ components:
                 type: array
                 items:
                   $ref: '#/components/schemas/AiPlannedVisit'
+              reason:
+                type: [string, 'null']
+                description: |
+                  그날 방문 순서의 추천 이유 (AI가 쓴 글, 한두 문장). AI 순서를 쓰지 않은 날은 null
+                  (넘친 장소를 옮겨 넣어 서버 기준 순서로 다시 만든 날, AI 키가 없는 서버, 방문할 장소가 없는 날)
+                example: "필수 방문인 경복궁을 오전에 먼저 보고 가까운 식당으로 이어 가요."
         unplacedPlaces:
           type: array
           description: "일정에 넣지 못한 장소 (공동 후보에 그대로 남음, 이유는 적지 않음. 미리보기에 장소명 목록만)"
@@ -418,12 +436,17 @@ components:
           description: "일정에 넣지 못한 필수 방문 장소 수"
         travelTotal:
           type: object
-          description: "같은 날짜 배분에서 기본 순서(후보 추가 순서)와 추천 순서의 총 이동시간(분, 서버 계산, V04)"
+          description: |
+            같은 날짜 배분에서 기본 순서(후보 추가 순서)·추천 순서·서버 기준 순서의 총 이동시간(분, 서버 계산, V04·AIT-02-01).
+            AI가 말한 이동시간 숫자는 쓰지 않는다
           properties:
             defaultOrderMinutes:
               type: integer
             recommendedOrderMinutes:
               type: integer
+            serverOrderMinutes:
+              type: integer
+              description: "추천에 들어간 같은 장소를 서버 기준 순서(가까운 곳부터 잇고 교차 구간 풀기)로 갔을 때. AI 순서와 비교용"
         baseline:
           type: array
           description: "생성 기준 상태: 추천을 만들 때 일정에 있던 방문 항목 ID·버전. 적용(AIT-06) 때 그대로 보내 비교한다"

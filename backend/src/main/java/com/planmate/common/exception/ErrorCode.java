@@ -126,6 +126,10 @@ public enum ErrorCode {
     // AIT-07-01 (기능정의서 문구 그대로). AI_REQUEST_TOO_SOON의 n은 화면이 Retry-After(남은 초)로 바꿔 보인다
     AI_REQUEST_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "1분에 한 번만 추천받을 수 있어요. n초 뒤에 다시 시도해 주세요."),
     AI_RECOMMEND_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "추천을 만들지 못했어요. 기존 일정은 그대로예요."),
+    // AIT-07-01 AI 서비스 응답을 기다리다 시간 초과 / AI 서비스 호출 한도 초과 (기능정의서 문구 그대로)
+    // 한도 초과는 1분 간격 안내(AI_REQUEST_TOO_SOON, 429)와 헷갈리지 않게 503
+    AI_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "추천이 오래 걸려 중단했어요. 다시 시도해 주세요."),
+    AI_RATE_LIMITED(HttpStatus.SERVICE_UNAVAILABLE, "AI 추천 요청이 많아요. 잠시 후 다시 시도해 주세요."),
     // AIT-06-01 추천 적용 (기능정의서 문구 그대로). 적용은 B 일정 저장(SCH-06-01)으로 한다
     AI_PLAN_OUTDATED(HttpStatus.CONFLICT, "추천 이후 일정이 바뀌었어요. 다시 추천받아 주세요."),
     AI_EDIT_PERMISSION_CHANGED(HttpStatus.FORBIDDEN, "편집 권한이 바뀌어 적용할 수 없어요."),
