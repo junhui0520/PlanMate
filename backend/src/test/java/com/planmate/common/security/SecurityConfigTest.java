@@ -138,6 +138,27 @@ class SecurityConfigTest {
                 .andExpect(jsonPath("$.data.code").value("LOGIN_REQUIRED"));
     }
 
+    // ===== 커뮤니티 도시 목록 비회원 열람 (PUB-03-02, 12/3 D 요청)
+
+    @Test
+    void 익명도_커뮤니티_도시_목록_GET은_200() throws Exception {
+        mockMvc.perform(get("/api/community/cities")).andExpect(status().isOk());
+    }
+
+    @Test
+    void 익명이_커뮤니티_도시_하위_경로를_부르면_401_LOGIN_REQUIRED() throws Exception {
+        mockMvc.perform(get("/api/community/cities/1"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.data.code").value("LOGIN_REQUIRED"));
+    }
+
+    @Test
+    void 익명이_커뮤니티_도시_목록에_POST하면_CSRF가_있어도_401_LOGIN_REQUIRED() throws Exception {
+        mockMvc.perform(post("/api/community/cities").with(csrf()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.data.code").value("LOGIN_REQUIRED"));
+    }
+
     @Test
     void 회원도_커뮤니티_목록_GET은_200() throws Exception {
         mockMvc.perform(get("/api/community/posts").with(authentication(user())))
@@ -241,6 +262,11 @@ class SecurityConfigTest {
         @GetMapping("/api/community/my-posts")
         ApiResponse<String> communityMyPosts() {
             return ApiResponse.ok("mine");
+        }
+
+        @GetMapping("/api/community/cities")
+        ApiResponse<String> communityCities() {
+            return ApiResponse.ok("cities");
         }
     }
 }
