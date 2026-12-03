@@ -66,7 +66,7 @@ export function PasswordFindPage() {
   if (status === 'loading') {
     return (
       <div className="pm-auth">
-        <div className="pm-auth__card pm-auth__card--social">
+        <div className="pm-auth__card pm-auth__card--wide">
           <Loading variant="line" />
         </div>
       </div>
@@ -179,7 +179,8 @@ export function PasswordFindPage() {
 
   return (
     <div className="pm-auth">
-      <form className="pm-auth__card pm-auth__card--social" onSubmit={handleSubmit} noValidate>
+      {/* 이메일 줄이 가입 화면(A-02)과 똑같게 가입 카드 폭(480)을 쓴다 (12/3 결정) */}
+      <form className="pm-auth__card pm-auth__card--wide" onSubmit={handleSubmit} noValidate>
         <h1 className="pm-auth__title">비밀번호 찾기</h1>
         <EmailInput
           label="가입 이메일"

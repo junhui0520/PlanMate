@@ -74,8 +74,9 @@ function passwordError(value: string): string | undefined {
   return isValidPassword(value) ? undefined : MSG_PASSWORD;
 }
 
+// 확인 칸이 비어 있어도 불일치로 본다 (비밀번호도 비어 있을 때 통과하지 않게, ACC-01-01 "확인값과 완전 일치")
 function passwordConfirmError(password: string, confirm: string): string | undefined {
-  return password === confirm ? undefined : MSG_PASSWORD_CONFIRM;
+  return confirm !== '' && password === confirm ? undefined : MSG_PASSWORD_CONFIRM;
 }
 
 function emailError(value: string): string | undefined {
@@ -144,14 +145,14 @@ export function SignupPage() {
     resendWait.reset();
   };
 
-  // ===== 닉네임 (ACC-01-01): blur·가입 때 검사, 오류가 보이는 동안은 입력마다 다시 검사 =====
+  // ===== 닉네임 (ACC-01-01): blur·가입 때 검사(비어 있어도 형식 안내), 오류가 보이는 동안은 입력마다 다시 검사 =====
   const handleNicknameChange = (value: string) => {
     setNickname(value);
     if (errors.nickname) setFieldError('nickname', nicknameError(value));
   };
 
   const handleNicknameBlur = () => {
-    if (nickname !== '') setFieldError('nickname', nicknameError(nickname));
+    setFieldError('nickname', nicknameError(nickname));
   };
 
   // ===== 이메일 (ACC-01-01): 바뀌면 인증을 처음부터 =====
@@ -244,7 +245,7 @@ export function SignupPage() {
     }
   };
 
-  // ===== 비밀번호·확인 (ACC-01-01): blur·가입 때 검사, 오류가 보이는 동안은 입력마다 다시 검사 =====
+  // ===== 비밀번호·확인 (ACC-01-01): blur·가입 때 검사(비어 있어도 안내), 오류가 보이는 동안은 입력마다 다시 검사 =====
   const handlePasswordChange = (value: string) => {
     setPassword(value);
     if (errors.password) setFieldError('password', passwordError(value));
@@ -252,7 +253,7 @@ export function SignupPage() {
   };
 
   const handlePasswordBlur = () => {
-    if (password !== '') setFieldError('password', passwordError(password));
+    setFieldError('password', passwordError(password));
   };
 
   const handlePasswordConfirmChange = (value: string) => {
@@ -261,7 +262,7 @@ export function SignupPage() {
   };
 
   const handlePasswordConfirmBlur = () => {
-    if (passwordConfirm !== '') setFieldError('passwordConfirm', passwordConfirmError(password, passwordConfirm));
+    setFieldError('passwordConfirm', passwordConfirmError(password, passwordConfirm));
   };
 
   // ===== [가입 완료] (ACC-01-04) =====
@@ -359,8 +360,10 @@ export function SignupPage() {
           overflow="block"
           error={errors.nickname}
           disabled={submitting}
+          requiredMark
         />
         <EmailInput
+          requiredMark
           onValueChange={handleEmailChange}
           onBlur={handleEmailBlur}
           disabled={verified || submitting}
@@ -369,6 +372,7 @@ export function SignupPage() {
         />
         {!verified && (
           <VerificationCodeInput
+            requiredMark
             value={code}
             onValueChange={setCode}
             remainingSeconds={flow.step === 'sent' ? validity.remainingSeconds : undefined}
@@ -390,6 +394,7 @@ export function SignupPage() {
           onBlur={handlePasswordBlur}
           error={errors.password}
           disabled={submitting}
+          requiredMark
         />
         <PasswordInput
           label="비밀번호 확인"
@@ -400,6 +405,7 @@ export function SignupPage() {
           onBlur={handlePasswordConfirmBlur}
           error={errors.passwordConfirm}
           disabled={submitting}
+          requiredMark
         />
         {/* 필수 동의 (ACC-01-01). TODO(A-U01): 약관 [보기] 내용 확정 뒤 추가 */}
         <div className="pm-auth__agree">

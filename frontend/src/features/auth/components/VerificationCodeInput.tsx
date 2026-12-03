@@ -11,6 +11,7 @@ export interface VerificationCodeInputProps {
   disabled?: boolean;
   error?: string;
   action?: ReactNode; // 칸 오른쪽 버튼 ([인증 확인])
+  requiredMark?: boolean; // 칸 이름 옆 빨간 * (ACC-01-01 가입 필수 칸). 기본 false
 }
 
 /** 숫자가 아닌 글자는 지우고 앞 6자리만 남긴다. 문자열이라 앞자리 0이 그대로다 (A-F03) */
@@ -29,6 +30,7 @@ export function VerificationCodeInput({
   disabled = false,
   error,
   action,
+  requiredMark = false,
 }: VerificationCodeInputProps) {
   const inputId = useId();
   const errorId = `${inputId}-error`;
@@ -40,6 +42,11 @@ export function VerificationCodeInput({
     <div className="pm-field">
       <label className="pm-field__label" htmlFor={inputId}>
         인증번호
+        {requiredMark && (
+          <span className="pm-field__required" aria-hidden="true">
+            *
+          </span>
+        )}
       </label>
       <div className="pm-auth__row">
         <input
@@ -52,6 +59,7 @@ export function VerificationCodeInput({
           value={value}
           onChange={(event: ChangeEvent<HTMLInputElement>) => onValueChange(sanitizeCode(event.target.value))}
           disabled={disabled}
+          aria-required={requiredMark || undefined}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
         />
