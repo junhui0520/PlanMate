@@ -8,7 +8,7 @@
  * - 고정 압정을 누르면 "고정을 해제할까요?" (소유자·편집 참여자, SCH-04-02)
  * - 경고(겹침·이동시간·활동시간·자정)가 있으면 카드를 구별되게 표시, 마우스를 올리면 내용 (SCH-04-01, 개수 없음)
  * - 왼쪽 손잡이(점 6개)를 끌어 같은 날 안에서 순서 변경 (SCH-03-01, 시간 고정 항목은 손잡이 비활성)
- * - 메모 아이콘을 누르면 카드 바로 아래로 메모 영역이 펼쳐짐 (SCH-05-01, 메모가 없으면 조회 참여자는 누를 수 없음)
+ * - 메모 아이콘을 누르면 카드 바로 아래로 메모 영역이 펼쳐짐 (SCH-05-01). 메모가 없는데 조회 참여자가 누르면 권한 안내
  */
 import { useEffect, useRef, useState } from 'react';
 import type { DragEvent, ReactNode } from 'react';
@@ -168,7 +168,6 @@ export function VisitItem({
           className="visit-item__memo-icon"
           aria-label={visit.memo ? '메모 보기' : '메모 쓰기'}
           aria-expanded={memoOpen}
-          disabled={!canEdit && !visit.memo}
           onClick={onToggleMemo}
         >
           <MemoIcon filled={visit.memo !== null} />

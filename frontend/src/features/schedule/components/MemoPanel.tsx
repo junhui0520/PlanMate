@@ -24,6 +24,7 @@ const MSG_TOO_LONG = '1,000자까지만 입력돼요.';
 const MSG_DISCARD = '작성 중인 메모를 버릴까요?';
 const MSG_DELETE = '메모를 삭제할까요?';
 const MSG_WITHDRAWN = '탈퇴한 회원';
+const MSG_NO_PERMISSION = '편집 권한이 없어 메모를 쓸 수 없어요.'; // 조회 참여자가 빈 메모를 열었을 때
 const MAX_LENGTH = 1000;
 const MIN_ROWS = 4;
 const MAX_ROWS = 10;
@@ -131,6 +132,8 @@ export function MemoPanel({ memo, canEdit, saving, onSave, onDelete, onClose, on
             </div>
           </div>
         </>
+      ) : !memo ? (
+        !canEdit && <p className="memo-panel__notice">{MSG_NO_PERMISSION}</p>
       ) : (
         memo && (
           <>
