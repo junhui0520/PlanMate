@@ -20,7 +20,6 @@ import PostCard from '../../community/components/PostCard';
 import '../../community/pages/CommunityListPage.css'; // PostCard 모양 (D 화면과 같은 카드)
 import { checkTripCreatable, getMain } from '../api/tripApi';
 import type { TripRole, UpcomingTrip } from '../api/tripApi';
-import { MOCK_MEMBER_PREVIEW } from '../mockData';
 import './MainPage.css';
 
 // 안내 문구 (기능정의서 TRP-02-03·TRP-01-01 그대로)
@@ -43,10 +42,8 @@ const FEATURES = [
 export function MainPage() {
   const auth = useAuth();
   if (auth.status === 'loading') return <Loading count={3} />;
-  // 로그인 회원이면 회원 메인. MOCK_MEMBER_PREVIEW는 가짜 데이터로 회원 메인을 미리 볼 때만 (mockData.ts)
-  if (auth.member || MOCK_MEMBER_PREVIEW) {
-    return <MemberMain nickname={auth.member?.nickname ?? '여행자'} loadPopular={auth.member !== null} />;
-  }
+  // 로그인 회원이면 회원 메인
+  if (auth.member) return <MemberMain nickname={auth.member.nickname} />;
   return <GuestMain />;
 }
 
@@ -54,12 +51,11 @@ export function MainPage() {
 
 interface MemberMainProps {
   nickname: string;
-  loadPopular: boolean; // 실제 로그인일 때만 D 서버를 부른다
 }
 
 type MainState = { status: 'loading' } | { status: 'error' } | { status: 'done'; upcoming: UpcomingTrip | null };
 
-function MemberMain({ nickname, loadPopular }: MemberMainProps) {
+function MemberMain({ nickname }: MemberMainProps) {
   const navigate = useNavigate();
   const toast = useToast();
   const [state, setState] = useState<MainState>({ status: 'loading' });
@@ -140,7 +136,7 @@ function MemberMain({ nickname, loadPopular }: MemberMainProps) {
         내 여행 전체 보기
       </Link>
 
-      <PopularTrips enabled={loadPopular} />
+      <PopularTrips />
 
       <Modal
         open={limitOpen}
@@ -224,7 +220,7 @@ function GuestMain() {
       </ul>
 
       {/* 비회원도 커뮤니티 인기 여행을 본다 (A가 GET /api/community/posts를 로그인 없이 열어 둠, 12/01) */}
-      <PopularTrips enabled />
+      <PopularTrips />
     </section>
   );
 }
@@ -233,12 +229,11 @@ function GuestMain() {
 
 type PopularState = { status: 'loading' } | { status: 'error' } | { status: 'done'; posts: PostListItem[] };
 
-function PopularTrips({ enabled }: { enabled: boolean }) {
+function PopularTrips() {
   const [state, setState] = useState<PopularState>({ status: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    if (!enabled) return;
     let ignore = false;
     // 좋아요순 첫 10개 중 위 3개 (PUB-03-03 인기순)
     getPublicPosts({ sort: 'LIKES', page: 0 })
@@ -251,7 +246,7 @@ function PopularTrips({ enabled }: { enabled: boolean }) {
     return () => {
       ignore = true;
     };
-  }, [enabled, reloadKey]);
+  }, [reloadKey]);
 
   return (
     <div className="popular">
@@ -261,8 +256,8 @@ function PopularTrips({ enabled }: { enabled: boolean }) {
           커뮤니티 더 보기
         </Link>
       </div>
-      {enabled && state.status === 'loading' && <Loading count={1} />}
-      {enabled && state.status === 'error' && (
+      {state.status === 'loading' && <Loading count={1} />}
+      {state.status === 'error' && (
         <EmptyState
           message={MSG_LOAD_FAILED}
           action={
@@ -278,7 +273,7 @@ function PopularTrips({ enabled }: { enabled: boolean }) {
           }
         />
       )}
-      {enabled && state.status === 'done' && (
+      {state.status === 'done' && (
         <ul className="popular__grid">
           {state.posts.map((post) => (
             <li key={post.postId}>
