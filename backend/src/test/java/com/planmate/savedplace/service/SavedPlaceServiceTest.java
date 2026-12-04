@@ -96,7 +96,7 @@ class SavedPlaceServiceTest {
     }
 
     private static SavedPlace google(long savedId) {
-        SavedPlace s = SavedPlace.google(ME, "G" + savedId);
+        SavedPlace s = SavedPlace.google(ME, "G" + savedId, new BigDecimal("21.02"), new BigDecimal("105.85"));
         ReflectionTestUtils.setField(s, "savedId", savedId);
         ReflectionTestUtils.setField(s, "savedAt", LocalDateTime.of(2026, 12, 1, 0, 0).plusMinutes(savedId));
         return s;
@@ -119,11 +119,13 @@ class SavedPlaceServiceTest {
     }
 
     @Test
-    void 구글_장소는_장소_ID만_저장하고_응답은_보낸_값을_돌려준다() {
+    void 구글_장소는_장소_ID와_위경도만_저장하고_응답은_보낸_값을_돌려준다() {
         doAnswer(inv -> {
             SavedPlace s = inv.getArgument(0);
-            assertNull(s.getPlaceName()); // V05: 이름·주소·좌표는 저장하지 않음
-            assertNull(s.getLat());
+            assertNull(s.getPlaceName()); // V05: 이름·주소·카테고리는 저장하지 않음
+            assertNull(s.getAddress());
+            assertEquals(new BigDecimal("35.65"), s.getLat()); // 위경도는 저장 (30일 뒤 매일 작업이 지움)
+            assertEquals(new BigDecimal("139.74"), s.getLng());
             return s;
         }).when(repo).saveAndFlush(any());
         SavedPlaceResponse res = service.save(googleReq("ChIJ1"));
@@ -148,10 +150,17 @@ class SavedPlaceServiceTest {
     }
 
     @Test
-    void 주소_장소나_이름_없는_카카오_장소는_담을_수_없다() {
+    void 주소_장소나_이름_좌표가_없는_장소는_담을_수_없다() {
         assertCode(ErrorCode.INVALID_INPUT, () -> service.save(new SavedPlaceRequest(Provider.ADDRESS, "x", "주소",
-                null, null, null, null)));
+                null, null, BigDecimal.ONE, BigDecimal.ONE)));
         assertCode(ErrorCode.INVALID_INPUT, () -> service.save(kakaoReq("1", " ")));
+        assertCode(ErrorCode.INVALID_INPUT, () -> service.save(new SavedPlaceRequest(Provider.GOOGLE, "G1", "",
+                null, null, BigDecimal.ONE, BigDecimal.ONE)));
+        assertCode(ErrorCode.INVALID_INPUT, () -> service.save(new SavedPlaceRequest(Provider.GOOGLE, "G1", "탑",
+                null, null, null, BigDecimal.ONE)));
+        assertCode(ErrorCode.INVALID_INPUT, () -> service.save(new SavedPlaceRequest(Provider.KAKAO, "K1", "카페",
+                null, null, BigDecimal.ONE, null)));
+        verify(repo, never()).saveAndFlush(any());
     }
 
     @Test
@@ -209,6 +218,7 @@ class SavedPlaceServiceTest {
         assertEquals("Tokyo Tower", page.content().get(0).place().placeName());
         assertNull(page.content().get(1).place().placeName());
         assertEquals("G2", page.content().get(1).place().placeId());
+        assertEquals(new BigDecimal("21.02"), page.content().get(1).place().lat()); // 못 받은 줄은 저장된 위경도
         assertFalse(page.hasNext());
     }
 
@@ -240,6 +250,37 @@ class SavedPlaceServiceTest {
         service.getMyList(null, null, null, 4L, 1);
         verify(repo).findMineAfter(eq(ME), eq("ALL"), eq("ALL"), eq("%"), eq(last.getSavedAt()), eq(4L),
                 any(Limit.class));
+    }
+
+    // ===== PLC-04-02 [다시 시도] =====
+
+    @Test
+    void 다시_시도는_그_구글_장소_하나만_C에서_다시_받는다() {
+        SavedPlace g = google(3);
+        when(repo.findById(3L)).thenReturn(Optional.of(g));
+        PlaceResponse tower = new PlaceResponse(Provider.GOOGLE, "G3", "Tokyo Tower", "Minato",
+                new BigDecimal("35.6"), new BigDecimal("139.7"), Category.ATTRACTION, LocalDateTime.now());
+        when(placeDetail.getGooglePlaces(List.of("G3"))).thenReturn(List.of(tower));
+        assertEquals("Tokyo Tower", service.refreshOne(3L).place().placeName());
+    }
+
+    @Test
+    void 다시_시도는_내_보관함_장소만() {
+        SavedPlace others = google(3);
+        ReflectionTestUtils.setField(others, "memberId", 2L);
+        when(repo.findById(3L)).thenReturn(Optional.of(others));
+        assertCode(ErrorCode.RESOURCE_NOT_ACCESSIBLE, () -> service.refreshOne(3L));
+        assertCode(ErrorCode.RESOURCE_NOT_ACCESSIBLE, () -> service.refreshOne(99L));
+        verify(placeDetail, never()).getGooglePlaces(anyList());
+    }
+
+    // ===== V05 30일 정리 =====
+
+    @Test
+    void 매일_작업은_담은_지_30일_지난_구글_위경도를_비운다() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 4, 5, 0);
+        when(repo.clearGoogleLocationsSavedBefore(now.minusDays(30))).thenReturn(4);
+        assertEquals(4, service.clearOldGoogleLocations(now));
     }
 
     // ===== PLC-05-01 불러오기용 =====

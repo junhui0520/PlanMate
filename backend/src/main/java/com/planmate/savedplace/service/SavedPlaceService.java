@@ -1,5 +1,6 @@
 package com.planmate.savedplace.service;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -30,7 +31,8 @@ import lombok.RequiredArgsConstructor;
 /**
  * 장소 보관함 (PLC-04-01 즐겨찾기 저장·삭제, PLC-04-02 목록·검색·삭제). 약속: contracts/savedplace.yaml
  * - 본인 보관함만 다룬다. 즐겨찾기는 여행 공동 후보와 별개(담아도 후보에 안 들어가고, 지워도 후보·일정은 그대로)
- * - V05: 구글 장소는 장소 ID만 저장하고, 보여 줄 때 C(PlaceDetailService)에서 이름·주소·좌표를 다시 받는다.
+ * - V05: 구글 장소는 장소 ID와 위경도만 저장하고, 보여 줄 때 C(PlaceDetailService)에서 이름·주소·좌표를 다시 받는다.
+ *   위경도는 담은 지 30일이 지나면 지운다(조회 시각 칸이 없어 담은 시각 기준, 지우기만 함. 12/04 결정)
  *   그래서 검색어·카테고리는 이름·카테고리가 저장된 카카오(국내) 장소에만 걸린다(12/04 결정)
  */
 @Service
@@ -40,6 +42,7 @@ public class SavedPlaceService {
     static final int MAX_SAVED = 500; // PLC-04-01 회원당 최대 500개
     static final int PAGE_SIZE = 10; // PLC-04-02 10개씩
     static final int KEYWORD_MAX = 50; // 검색어 길이 (정의서에 없음, 장소명이 길어도 충분한 값)
+    static final int GOOGLE_LOCATION_DAYS = 30; // V05 구글 위경도 보관 기간
 
     /** PLC-04-02 지역 필터: 전체 / 국내(카카오) / 해외(구글) */
     public enum Region { ALL, DOMESTIC, ABROAD }
@@ -52,7 +55,8 @@ public class SavedPlaceService {
 
     /**
      * PLC-04-01 즐겨찾기 담기 (빈 하트). 이미 담은 장소면 오류 없이 그대로 돌려준다(같은 장소를 두 번 담는 동작이 없음).
-     * 500개가 차 있으면 "보관함에는 최대 500개까지 담을 수 있어요.", 주소(ADDRESS)·이름 없는 카카오 장소는 INVALID_INPUT.
+     * 500개가 차 있으면 "보관함에는 최대 500개까지 담을 수 있어요.".
+     * 주소(ADDRESS)이거나 장소 ID·장소명·위도·경도 중 하나라도 없으면 INVALID_INPUT (화면 하트 조건과 같음, 서버가 다시 검사).
      */
     @Transactional
     public SavedPlaceResponse save(SavedPlaceRequest req) {
@@ -61,10 +65,10 @@ public class SavedPlaceService {
                 || req.placeId() == null || req.placeId().isBlank()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT); // 장소 ID 없는 주소는 즐겨찾기 불가
         }
-        boolean kakao = req.provider() == PlaceResponse.Provider.KAKAO;
-        if (kakao && (req.placeName() == null || req.placeName().isBlank())) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        if (req.placeName() == null || req.placeName().isBlank() || req.lat() == null || req.lng() == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT); // 하트는 이름·좌표가 다 있는 장소에만
         }
+        boolean kakao = req.provider() == PlaceResponse.Provider.KAKAO;
         String placeId = req.placeId().strip();
         SavedPlace existing = savedPlaceRepository
                 .findByMemberIdAndProviderAndPlaceId(memberId, req.provider().name(), placeId).orElse(null);
@@ -77,7 +81,7 @@ public class SavedPlaceService {
         SavedPlace place = kakao
                 ? SavedPlace.kakao(memberId, placeId, req.placeName().strip(), blankToNull(req.address()),
                         req.category() == null ? null : req.category().name(), req.lat(), req.lng())
-                : SavedPlace.google(memberId, placeId);
+                : SavedPlace.google(memberId, placeId, req.lat(), req.lng());
         try {
             place = savedPlaceRepository.saveAndFlush(place);
         } catch (DataIntegrityViolationException e) {
@@ -95,7 +99,7 @@ public class SavedPlaceService {
             return SavedPlaceResponse.ofStored(s);
         }
         return SavedPlaceResponse.ofGoogle(s, new PlaceResponse(PlaceResponse.Provider.GOOGLE, s.getPlaceId(),
-                req.placeName(), req.address(), req.lat(), req.lng(), req.category(), null));
+                req.placeName(), req.address(), req.lat(), req.lng(), req.category(), s.getSavedAt()));
     }
 
     /**
@@ -131,6 +135,32 @@ public class SavedPlaceService {
         Long memberId = accountStatusChecker.requireLoginMemberId();
         return list(memberId, providerOf(region == null ? Region.ALL : region),
                 category == null ? "ALL" : category.name(), namePattern(q), after, page);
+    }
+
+    /**
+     * PLC-04-02 [다시 시도]: 정보를 받지 못한 구글 장소 한 줄만 C에서 다시 받는다. 카카오 장소는 저장값 그대로.
+     * 내 보관함 장소가 아니거나 이미 지워졌으면 RESOURCE_NOT_ACCESSIBLE. 외부 호출이라 트랜잭션을 걸지 않는다.
+     */
+    public SavedPlaceResponse refreshOne(Long savedId) {
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        SavedPlace s = savedPlaceRepository.findById(savedId)
+                .filter(row -> row.getMemberId().equals(memberId))
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+        if (!s.isGoogle()) {
+            return SavedPlaceResponse.ofStored(s);
+        }
+        List<PlaceResponse> fetched = placeDetailService.getGooglePlaces(List.of(s.getPlaceId()));
+        return SavedPlaceResponse.ofGoogle(s, fetched.isEmpty() ? null : fetched.get(0));
+    }
+
+    /**
+     * V05 매일 작업(SavedPlaceLocationScheduler): 담은 지 30일이 지난 구글 장소의 위경도를 비운다.
+     * 조회 시각 칸이 없어서 담은 시각 기준으로 지우기만 하고 다시 채우지 않는다(화면은 볼 때마다 C에서 새로 받음).
+     * 돌려주는 값: 비운 줄 수
+     */
+    @Transactional
+    public int clearOldGoogleLocations(LocalDateTime now) {
+        return savedPlaceRepository.clearGoogleLocationsSavedBefore(now.minusDays(GOOGLE_LOCATION_DAYS));
     }
 
     /**

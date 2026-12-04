@@ -111,6 +111,13 @@ export default function SavedPlacePage() {
     return () => observer.disconnect()
   }, [loadMore, moreFailed])
 
+  // [다시 시도]로 받은 줄만 바꾼다
+  const replaceCard = useCallback((next: Item) => {
+    setLoaded((prev) =>
+      prev.status === 'done' ? { ...prev, items: prev.items.map((i) => (i.savedId === next.savedId ? next : i)) } : prev,
+    )
+  }, [])
+
   // 하트로 삭제가 끝나면 카드를 뺀다
   const removeCard = useCallback((key: string) => {
     setLoaded((prev) =>
@@ -200,7 +207,7 @@ export default function SavedPlacePage() {
           <ul className="saved-list">
             {state.items.map((item) => (
               <li key={item.savedId}>
-                <SavedPlaceItem item={item} onRemoved={removeCard} />
+                <SavedPlaceItem item={item} onRemoved={removeCard} onRefreshed={replaceCard} />
               </li>
             ))}
           </ul>

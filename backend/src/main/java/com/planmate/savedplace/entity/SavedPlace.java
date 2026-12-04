@@ -19,7 +19,9 @@ import lombok.NoArgsConstructor;
 /**
  * SAVED_PLACE (찜). 회원별 장소 즐겨찾기, 회원당 최대 500개 (PLC-04-01).
  * 같은 장소(회원 + 제공자 + 장소 ID)는 한 번만 (UQ_SAVED_PLACE_01). 회원이 지워지면 DB가 함께 지운다.
- * V05: 구글 장소는 장소 ID만 저장한다(이름·주소·카테고리·좌표는 비움, 보여 줄 때 C에서 다시 받음).
+ * V05: 구글 장소는 장소 ID와 위경도만 저장한다(이름·주소·카테고리는 비움, 보여 줄 때 C에서 다시 받음).
+ *   위경도는 담은 지 30일이 지나면 매일 작업(SavedPlaceLocationScheduler)이 지운다.
+ *   조회 시각 칸이 없어서 담은 시각(SAVED_AT) 기준으로 지우기만 하고 다시 채우지 않는다(12/04 결정).
  */
 @Entity
 @Table(name = "SAVED_PLACE")
@@ -54,6 +56,7 @@ public class SavedPlace {
     @Column(name = "CATEGORY")
     private String category;
 
+    // 구글 장소는 담은 지 30일이 지나면 비워진다
     @Column(name = "LAT")
     private BigDecimal lat;
 
@@ -76,9 +79,12 @@ public class SavedPlace {
         return s;
     }
 
-    /** 구글 장소: 장소 ID만 저장한다 (V05) */
-    public static SavedPlace google(Long memberId, String placeId) {
-        return base(memberId, "GOOGLE", placeId);
+    /** 구글 장소: 장소 ID와 위경도만 저장한다 (V05) */
+    public static SavedPlace google(Long memberId, String placeId, BigDecimal lat, BigDecimal lng) {
+        SavedPlace s = base(memberId, "GOOGLE", placeId);
+        s.lat = lat;
+        s.lng = lng;
+        return s;
     }
 
     private static SavedPlace base(Long memberId, String provider, String placeId) {

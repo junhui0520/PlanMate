@@ -6,7 +6,7 @@
 import { api, type PageResponse } from '../../../shared/api/client'
 import type { PlaceCategory, PlaceProvider, PlaceResponse } from '../../place/api/placeApi'
 
-/** 보관한 장소 한 개. 구글 장소를 다시 받지 못하면 place.placeName·address·lat·lng·category가 null */
+/** 보관한 장소 한 개. 구글 장소를 다시 받지 못하면 place.placeName·address·category·fetchedAt이 null (위경도는 저장값, 30일 지나면 null) */
 export interface SavedPlaceItem {
   savedId: number
   place: PlaceResponse
@@ -40,6 +40,11 @@ export function savePlace(place: PlaceResponse): Promise<SavedPlaceItem> {
 // PLC-04-01·02 삭제: 없으면 그대로 성공
 export function unsavePlace(provider: PlaceProvider, placeId: string): Promise<void> {
   return api.delete<void>(`/api/saved-places/${provider}/${encodeURIComponent(placeId)}`)
+}
+
+// PLC-04-02 [다시 시도]: 정보를 받지 못한 구글 장소 한 줄만 다시 받기
+export function refreshSavedPlace(savedId: number): Promise<SavedPlaceItem> {
+  return api.get<SavedPlaceItem>(`/api/saved-places/${savedId}`)
 }
 
 // PLC-04-01 하트 표시용 키 "KAKAO:123" (C의 placeKey와 같은 모양)

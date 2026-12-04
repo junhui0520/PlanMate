@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -29,6 +30,15 @@ public interface SavedPlaceRepository extends JpaRepository<SavedPlace, Long> {
 
     // PLC-04-01 하트 표시용 내 보관함 전체 (최대 500개), ACC-06-03 탈퇴 정리
     List<SavedPlace> findByMemberId(Long memberId);
+
+    // V05 구글 위경도 정리: 담은 지 30일이 지난 구글 장소의 위경도를 비운다 (돌려주는 값: 바뀐 줄 수)
+    @Modifying
+    @Query("""
+            update SavedPlace s set s.lat = null, s.lng = null
+            where s.provider = 'GOOGLE' and s.savedAt < :before
+              and (s.lat is not null or s.lng is not null)
+            """)
+    int clearGoogleLocationsSavedBefore(@Param("before") LocalDateTime before);
 
     // 조건에 맞는 전체 수 (목록 응답의 totalElements)
     @Query("""

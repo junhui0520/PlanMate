@@ -48,6 +48,12 @@ public class SavedPlaceController {
         return ApiResponse.ok(savedPlaceService.getKeys());
     }
 
+    // PLC-04-02 [다시 시도]: 정보를 받지 못한 구글 장소 한 줄만 다시 받기
+    @GetMapping("/api/saved-places/{savedId}")
+    public ApiResponse<SavedPlaceResponse> refreshOne(@PathVariable Long savedId) {
+        return ApiResponse.ok(savedPlaceService.refreshOne(savedId));
+    }
+
     // PLC-04-02 내 보관함 목록 (10개씩, 지역·카테고리·검색어)
     @GetMapping("/api/saved-places")
     public ApiResponse<PageResponse<SavedPlaceResponse>> getMyList(

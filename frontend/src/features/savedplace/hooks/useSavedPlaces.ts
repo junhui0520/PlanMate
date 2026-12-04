@@ -8,7 +8,8 @@
 // - 채운 하트 → 확인 창 "보관함에 있는 장소예요. 삭제할까요?" [삭제] → "보관함에서 삭제 완료"
 // - 처리 중에는 그 장소의 하트를 다시 누를 수 없다(잠금)
 // - 담은 장소 키는 화면 전체가 하나를 같이 쓴다(검색 목록·상세·보관함 하트가 함께 바뀜). 로그인 회원이 바뀌면 다시 읽는다.
-// - 주소 장소(ADDRESS)는 담을 수 없다(canSave = false). 비회원에게는 하트를 보여 주지 않는다(로그인 필요 API).
+// - 장소 ID·장소명·위도·경도가 다 있는 카카오·구글 장소만 담을 수 있다(canSave). 주소 장소(ADDRESS)는 안 됨. 서버도 다시 검사
+// - 비회원에게는 하트를 보여 주지 않는다(로그인 필요 API).
 import { createElement, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ApiError } from '../../../shared/api/client'
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog'
@@ -62,9 +63,15 @@ function loadKeys(memberId: number) {
     })
 }
 
-/** 담을 수 있는 장소인지: 장소 ID가 있는 카카오·구글 장소만 */
-export function canSavePlace(place: Pick<PlaceResponse, 'provider' | 'placeId'>): boolean {
-  return place.provider !== 'ADDRESS' && !!place.placeId
+/** 담을 수 있는 장소인지: provider(카카오·구글)·장소 ID·장소명·위도·경도가 모두 있을 때만 */
+export function canSavePlace(place: Pick<PlaceResponse, 'provider' | 'placeId' | 'placeName' | 'lat' | 'lng'>): boolean {
+  return (
+    place.provider !== 'ADDRESS' &&
+    !!place.placeId &&
+    !!place.placeName?.trim() &&
+    place.lat !== null &&
+    place.lng !== null
+  )
 }
 
 export interface UseSavedPlacesOptions {
@@ -78,6 +85,7 @@ export interface UseSavedPlacesResult {
   isSaved: (place: PlaceResponse) => boolean
   isBusy: (place: PlaceResponse) => boolean
   toggle: (place: PlaceResponse) => void
+  remove: (place: PlaceResponse) => void // 삭제 확인 창 열기 (하트 조건과 관계없이, 보관함 화면의 정보 없는 줄용)
   dialog: ReactNode // 삭제 확인 창. 화면 어딘가에 {dialog}로 둔다
 }
 
@@ -133,6 +141,12 @@ export function useSavedPlaces(options: UseSavedPlacesOptions = {}): UseSavedPla
     [add],
   )
 
+  const remove = useCallback((place: PlaceResponse) => {
+    if (place.provider === 'ADDRESS' || !place.placeId) return
+    if (snapshot.busy.has(placeKey(place))) return
+    setPending(place)
+  }, [])
+
   const confirmDelete = async () => {
     const place = pending
     if (!place || !place.placeId) return
@@ -163,5 +177,5 @@ export function useSavedPlaces(options: UseSavedPlacesOptions = {}): UseSavedPla
     onCancel: () => setPending(null),
   })
 
-  return { loggedIn: memberId !== null, canSave: canSavePlace, isSaved, isBusy, toggle, dialog }
+  return { loggedIn: memberId !== null, canSave: canSavePlace, isSaved, isBusy, toggle, remove, dialog }
 }
