@@ -28,7 +28,7 @@ public record MainResponse(
             Integer daysLeft, // 남은 날 = 시작일 - 여행 도시 현지 오늘 (D-n). 진행 중이면 null
             Integer visitCount, // 방문 항목 수 (없으면 0)
             Integer candidateCount, // 공동 후보 수 (없으면 0)
-            Integer checklistDone, // 공동 체크리스트 완료 항목 수. 아직 모르면 null (TODO: A 체크리스트)
+            Integer checklistDone, // 공동 체크리스트 완료 항목 수 (D countSharedProgress)
             Integer checklistTotal) { // 공동 체크리스트 전체 항목 수
     }
 }
