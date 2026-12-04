@@ -46,7 +46,7 @@ public class AiClient {
     /** 추론 정도. 기본값(max)은 오래 걸려서 낮게 둔다 */
     static final String REASONING_EFFORT = "low";
     /** 답을 기다리는 시간 (확정 필요: 기능정의서에 값 없음) */
-    static final Duration READ_TIMEOUT = Duration.ofSeconds(60);
+    static final Duration READ_TIMEOUT = Duration.ofSeconds(300);
 
     private static final int TOO_MANY_REQUESTS = 429;
 
