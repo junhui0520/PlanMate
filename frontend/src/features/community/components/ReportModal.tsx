@@ -1,6 +1,7 @@
 // PUB-09-01 신고 창 (와이어프레임 D-06). 게시물 [신고] 또는 남의 댓글 [···] > [신고]에서 연다(로그인 회원).
 // - 사유 5개 중 하나: 스팸·광고 / 욕설·괴롭힘 / 개인정보 노출 / 부적절한 닉네임 / 기타(직접 입력)
 // - '기타'를 고르면 상세 내용 칸(여러 줄, 0/300, 300자에서 더 입력되지 않음, 줄바꿈 말고 다른 제어문자는 공백 1칸)
+// - 상세 칸을 비운 채 벗어나면 빨간 테두리 + "상세 내용을 입력해 주세요."(피그마 14, 12/04)
 // - [신고]는 사유를 골랐을 때(기타면 내용까지)만, 처리 중 "신고 중..." → "신고 접수 완료"(3초)
 // 정한 내용(11/27): 버튼 이름은 기능정의서대로 [신고] (피그마 그림은 [확인]).
 import { useId, useState, type ChangeEvent } from 'react'
@@ -33,8 +34,10 @@ export default function ReportModal({ target, onClose }: { target: ReportTarget;
   const detailId = useId()
   const [reason, setReason] = useState<ReportReason | null>(null)
   const [detail, setDetail] = useState('')
+  const [detailTouched, setDetailTouched] = useState(false) // 상세 칸을 한 번 벗어났는지
   const [busy, setBusy] = useState(false)
   const canSubmit = reason !== null && (reason !== 'ETC' || !isBlank(detail))
+  const detailError = detailTouched && isBlank(detail) ? '상세 내용을 입력해 주세요.' : undefined
 
   const changeDetail = (e: ChangeEvent<HTMLTextAreaElement>) => {
     const lines = e.target.value.replace(/\r\n?/g, '\n').split('\n').map(replaceControlChars)
@@ -85,7 +88,10 @@ export default function ReportModal({ target, onClose }: { target: ReportTarget;
               role="radio"
               aria-checked={reason === r.value}
               disabled={busy}
-              onClick={() => setReason(r.value)}
+              onClick={() => {
+                if (r.value !== reason) setDetailTouched(false) // 다시 '기타'를 고르면 안내 없이 시작
+                setReason(r.value)
+              }}
             >
               {r.label}
             </Button>
@@ -105,11 +111,20 @@ export default function ReportModal({ target, onClose }: { target: ReportTarget;
             rows={4}
             value={detail}
             disabled={busy}
+            aria-required
+            aria-invalid={detailError ? true : undefined}
+            aria-describedby={detailError ? `${detailId}-error` : undefined}
             onChange={changeDetail}
+            onBlur={() => setDetailTouched(true)}
           />
           <span className="pm-field__count">
             {countChars(detail)}/{REPORT_DETAIL_MAX}
           </span>
+          {detailError && (
+            <p id={`${detailId}-error`} className="pm-field__error" role="alert">
+              {detailError}
+            </p>
+          )}
         </div>
       )}
     </Modal>
