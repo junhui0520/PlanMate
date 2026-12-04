@@ -1,0 +1,65 @@
+/* ADM-03-01 자주 묻는 질문 (와이어프레임 E-04). 값은 shared/styles/variables.css */
+.faq-page {
+  max-width: 800px;
+  padding: var(--space-7) var(--space-8);
+}
+
+.faq-page__title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-xxl);
+  font-weight: var(--font-weight-bold);
+}
+
+.faq-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.faq-skeleton .pm-skeleton--card > span {
+  height: 48px;
+}
+
+/* 질문 한 줄마다 아래 구분선 (Figma E-04) */
+.faq-item {
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: var(--space-3);
+}
+
+.faq-item__question {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-4) 0 var(--space-1);
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.faq-item__q {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.faq-item__arrow {
+  flex: none;
+  color: var(--color-text-sub);
+}
+
+/* 펼친 답변: 회색 상자, 줄바꿈 그대로 */
+.faq-item__answer {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sub);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

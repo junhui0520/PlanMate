@@ -1,0 +1,240 @@
+openapi: 3.1.0
+
+info:
+  title: "PlanMate 고객지원 API 약속 (A 파트, 원래 E)"
+  version: "0.1.0"
+  description: |
+    고객지원 API 약속. 지금은 FAQ만 있다(1:1 문의 ADM-05·06은 나중에 이 파일에 더한다).
+    기준: 세부기능정의서 v34 ADM-03-01 FAQ 목록·내용 보기, ADM-04-01 FAQ 등록·수정·공개·비공개,
+    DB설계서 v8 FAQ, 와이어프레임 E-04·E-08·E-09. 응답·에러 형식은 `contracts/common.yaml`을 따른다.
+
+    ## FAQ 규칙
+    - 정렬은 모두 FAQ ID 순서. 목록은 한 번에 전부 보낸다(정의서 "많아지면 20개씩"은 그때 나눈다).
+    - 질문 2~500자(공백만 불가), 답변 5~3,000자(줄바꿈 허용). 앞뒤 공백은 빼고 저장한다.
+      어긋나면 400 INVALID_INPUT + fieldErrors(question: "질문은 2~500자로 입력해 주세요." / answer: "답변은 5~3,000자로 입력해 주세요.").
+    - 새 FAQ는 화면이 처음 [비공개]로 보낸다. 삭제 주소는 없다(비공개로만 내림).
+    - 두 관리자가 동시에 고치면 나중에 저장한 값으로 덮어쓴다(버전 칸 없음). 마지막 수정자(UPDATED_BY)에 관리자 ID.
+    - 답변은 줄바꿈 그대로의 글자다. 화면은 HTML로 해석하지 않고 글자로 보여 준다.
+
+    ## 권한
+    - `GET /api/cs/faqs`: 로그인 없이 가능(비회원 포함). SecurityConfig에서 이 주소의 GET만 연다(12/04).
+    - `/api/admin/faqs/**`: 관리자만. 주소 단계(SecurityConfig hasRole ADMIN)와 서비스(`AdminAccessChecker.requireAdmin()`)에서 두 번 확인.
+      관리자가 아니면 403 ADMIN_ONLY "관리자만 사용할 수 있어요."
+    - 운영 조치 전 5분 안 본인 재확인(A-P12, ADMIN_REAUTH_REQUIRED)은 FAQ 관리에 넣지 않았다(팀 확인 필요).
+
+servers:
+  - url: http://localhost:8080
+    description: "로컬 개발 서버"
+
+tags:
+  - name: cs
+    description: "고객지원 (ADM-03·04)"
+
+paths:
+  /api/cs/faqs:
+    get:
+      tags: [cs]
+      operationId: getPublicFaqs
+      security: []   # 비회원 가능 (ADM-03-01)
+      summary: "ADM-03-01 공개 FAQ 목록·내용"
+      description: |
+        공개(IS_PUBLIC = Y) FAQ만 FAQ ID 순서로 전부. 비공개는 어떤 경우에도 나오지 않는다.
+        화면: 질문만 보이고 누르면 아래로 답변이 펼쳐진다. 없으면 "등록된 FAQ가 없어요. 1:1 문의를 이용해 주세요." + [1:1 문의하기].
+        실패하면 "FAQ를 불러오지 못했어요." [다시 시도].
+      responses:
+        '200':
+          description: "공개 FAQ 전체"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaqListResponse'
+
+  /api/admin/faqs:
+    get:
+      tags: [cs]
+      operationId: getAdminFaqs
+      summary: "ADM-04-01 관리자 FAQ 목록 (E-08)"
+      description: "공개·비공개 모두, FAQ ID 순. 목록 칸: 질문 · 공개 여부(고르는 칸)"
+      responses:
+        '200':
+          description: "FAQ 전체"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaqListResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+    post:
+      tags: [cs]
+      operationId: createFaq
+      summary: "ADM-04-01 FAQ 등록 (E-09 [저장])"
+      description: "성공하면 화면이 \"저장 완료\"를 띄우고 목록으로 돌아간다. 공개면 사용자 화면에 바로 나온다."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FaqRequest'
+      responses:
+        '200':
+          description: "등록됨"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaqOneResponse'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+
+  /api/admin/faqs/{faqId}:
+    parameters:
+      - name: faqId
+        in: path
+        required: true
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    get:
+      tags: [cs]
+      operationId: getAdminFaq
+      summary: "ADM-04-01 수정 화면에 채울 FAQ 하나"
+      responses:
+        '200':
+          description: "FAQ"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaqOneResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [cs]
+      operationId: updateFaq
+      summary: "ADM-04-01 FAQ 수정 (E-09 [저장])"
+      description: "질문·답변·공개 여부를 모두 보낸다. 동시에 고치면 나중에 저장한 값으로 덮어쓴다."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FaqRequest'
+      responses:
+        '200':
+          description: "수정됨"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaqOneResponse'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/admin/faqs/{faqId}/public:
+    patch:
+      tags: [cs]
+      operationId: changeFaqPublic
+      summary: "ADM-04-01 목록에서 공개 여부만 바꾸기 (E-08 고르는 칸)"
+      description: "질문·답변은 그대로. 비공개로 바꾸면 사용자 화면에서 바로 사라진다."
+      parameters:
+        - name: faqId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isPublic]
+              properties:
+                isPublic:
+                  type: boolean
+      responses:
+        '200':
+          description: "바뀜"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaqOneResponse'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+components:
+  responses:
+    AdminOnly:
+      description: "관리자가 아님 (ADMIN_ONLY) \"관리자만 사용할 수 있어요.\""
+      content:
+        application/json:
+          schema:
+            $ref: './common.yaml#/components/schemas/ErrorResponse'
+
+  schemas:
+    FaqRequest:
+      type: object
+      required: [question, answer, isPublic]
+      properties:
+        question:
+          type: string
+          minLength: 2
+          maxLength: 500
+        answer:
+          type: string
+          minLength: 5
+          maxLength: 3000
+          description: "줄바꿈 허용"
+        isPublic:
+          type: boolean
+          description: "true = 공개(Y), false = 비공개(N). 새 FAQ는 화면이 처음 false"
+
+    FaqResponse:
+      type: object
+      required: [faqId, question, answer, isPublic]
+      properties:
+        faqId:
+          $ref: './common.yaml#/components/schemas/Id'
+        question:
+          type: string
+        answer:
+          type: string
+        isPublic:
+          type: boolean
+          description: "사용자 목록에서는 늘 true"
+
+    FaqListResponse:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/FaqResponse'
+
+    FaqOneResponse:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/FaqResponse'

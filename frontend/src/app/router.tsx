@@ -15,6 +15,8 @@ import BudgetPage from '../features/budget/pages/BudgetPage';
 import CommunityListPage from '../features/community/pages/CommunityListPage';
 import MyBookmarksPage from '../features/community/pages/MyBookmarksPage';
 import SavedPlacePage from '../features/savedplace/pages/SavedPlacePage';
+import FaqPage from '../features/cs/pages/FaqPage';
+import AdminFaqPage from '../features/cs/pages/AdminFaqPage';
 import MyPostsPage from '../features/community/pages/MyPostsPage';
 import PostCreatePage from '../features/community/pages/PostCreatePage';
 import PostDetailPage from '../features/community/pages/PostDetailPage';
@@ -95,7 +97,7 @@ const router = createBrowserRouter([
         handle: { sideMenu: 'cs' } satisfies MainLayoutHandle,
         children: [
           { index: true, element: <Navigate to="/cs/faq" replace /> },
-          { path: 'faq', element: <RoutePlaceholder screen="E-04" title="자주 묻는 질문" pageFile="cs/pages/FaqPage.tsx" part="A(원래 E)" /> },
+          { path: 'faq', element: <FaqPage /> },
           { path: 'inquiries/new', element: <RoutePlaceholder screen="E-05" title="1:1 문의하기" pageFile="cs/pages/InquiryWritePage.tsx" part="A(원래 E)" /> },
           { path: 'inquiries', element: <RoutePlaceholder screen="E-06" title="내 문의" pageFile="cs/pages/InquiryListPage.tsx" part="A(원래 E)" /> },
           { path: 'inquiries/:inquiryId', element: <RoutePlaceholder screen="E-07" title="내 문의 상세" pageFile="cs/pages/InquiryDetailPage.tsx" part="A(원래 E)" /> },
@@ -113,7 +115,7 @@ const router = createBrowserRouter([
       { path: 'members/:memberId', element: <RoutePlaceholder screen="A-19" title="회원 상세" pageFile="admin/pages/AdminMemberDetailPage.tsx" part="A" /> },
       { path: 'reports', element: <RoutePlaceholder screen="A-22" title="신고 목록" pageFile="admin/pages/AdminReportPage.tsx" part="A" /> },
       { path: 'reports/:reportId', element: <RoutePlaceholder screen="A-23·24" title="신고 상세·처리" pageFile="admin/pages/AdminReportDetailPage.tsx" part="A" /> },
-      { path: 'faqs', element: <RoutePlaceholder screen="E-08" title="FAQ 관리" pageFile="cs/pages/AdminFaqPage.tsx" part="A(원래 E)" /> },
+      { path: 'faqs', element: <AdminFaqPage /> },
       { path: 'inquiries', element: <RoutePlaceholder screen="E-10" title="1:1 문의 관리" pageFile="cs/pages/AdminInquiryPage.tsx" part="A(원래 E)" /> },
     ],
   },
