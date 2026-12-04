@@ -40,7 +40,7 @@ public enum ErrorCode {
     ADMIN_ONLY(HttpStatus.FORBIDDEN, "관리자만 사용할 수 있어요."),
     ADMIN_REAUTH_REQUIRED(HttpStatus.FORBIDDEN, "보안을 위해 본인 확인을 다시 진행해 주세요."),
 
-    // ===== A 파트 (auth·member·participant·notification·admin·savedplace·weather·checklist·cs) =====
+    // ===== A 파트 (auth·member·participant·notification·admin) =====
     // ACC-01-02·ACC-04-02 인증번호 발송
     VERIFICATION_SEND_FAILED(HttpStatus.BAD_GATEWAY, "인증번호를 보내지 못했어요. 다시 시도해 주세요."),
     VERIFICATION_REQUEST_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 요청해 주세요."),
@@ -74,8 +74,6 @@ public enum ErrorCode {
     HOME_ADDRESS_NOT_LOCATED(HttpStatus.BAD_REQUEST, "주소의 위치를 찾지 못했어요. 다시 입력해 주세요."),
     // 위치 확인 호출 실패·키 없음·한도 초과. 가입 화면은 5xx로 받아 "가입을 완료하지 못했어요. 다시 시도해 주세요."를 보여 줌
     HOME_ADDRESS_SAVE_FAILED(HttpStatus.BAD_GATEWAY, "저장하지 못했어요. 다시 시도해 주세요."),
-    // PLC-04-01 장소 보관함: 회원당 최대 500개
-    SAVED_PLACE_LIMIT(HttpStatus.CONFLICT, "보관함에는 최대 500개까지 담을 수 있어요."),
 
     // ===== B 파트 (trip·schedule·collab) =====
     // TRP-01-01·03 여행 생성
@@ -142,7 +140,7 @@ public enum ErrorCode {
     AI_TRAVEL_UNCONFIRMED(HttpStatus.CONFLICT, "이동시간을 확인하지 못한 구간이 있어 적용할 수 없어요."),
     AI_PIN_CONFLICT(HttpStatus.CONFLICT, "고정 일정과 겹쳐 적용할 수 없어요."),
 
-    // ===== D 파트 (community·budget) =====
+    // ===== D 파트 (community·budget·savedplace·weather·checklist·cs) =====
     // BUD-01-02 경비 항목 추가 (기능정의서 '예외·오류 안내 문구' 그대로)
     BUDGET_NAME_REQUIRED(HttpStatus.BAD_REQUEST, "항목명을 입력해 주세요."),
     BUDGET_AMOUNT_REQUIRED(HttpStatus.BAD_REQUEST, "금액을 입력하거나 '가격 확인 전'을 선택해 주세요."),
@@ -190,6 +188,8 @@ public enum ErrorCode {
     CLONE_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "여행을 복제하지 못했어요. 다시 시도해 주세요."),
     // PUB-09-01 같은 회원이 같은 대상을 처리 전에 다시 신고
     REPORT_DUPLICATE(HttpStatus.CONFLICT, "이미 접수된 신고예요."),
+    // PLC-04-01 장소 보관함: 회원당 최대 500개
+    SAVED_PLACE_LIMIT(HttpStatus.CONFLICT, "보관함에는 최대 500개까지 담을 수 있어요."),
 
     ;
 

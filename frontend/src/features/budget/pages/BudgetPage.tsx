@@ -2,13 +2,14 @@
 // 배치(와이어프레임 D-11): 왼쪽 = 경비 합계·공통 경비·개인 경비, 오른쪽 = 환율 위젯
 // COL-06-01 다른 참여자가 경비를 저장하면 목록·합계를 다시 불러온다 (여행 화면이 그 여행에 들어가 있음)
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router'
+import { useOutletContext, useParams } from 'react-router'
 import { Button } from '../../../shared/components/Button'
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog'
 import { EmptyState } from '../../../shared/components/EmptyState'
 import { Loading } from '../../../shared/components/Loading'
 import { useToast } from '../../../shared/hooks/useToast'
 import { useTripChanges, useTripRejoined } from '../../collab/hooks/useTripSync'
+import type { TripDetailOutletContext } from '../../schedule/pages/TripDetailPage'
 import {
   deleteBudgetItem,
   getBudgetList,
@@ -44,6 +45,17 @@ export default function BudgetPage() {
   const [form, setForm] = useState<{ scope: BudgetScope; item?: BudgetItem } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<BudgetItem | null>(null) // BUD-01-04 삭제 확인 창
   const [deleting, setDeleting] = useState(false)
+
+  // TRP-03-01 내가 여행 설정에서 인원을 저장함: 여행 화면(B)이 여행 정보를 다시 받아 인원이 바뀌면
+  // 목록·합계를 다시 불러온다(1인당 금액 x 새 인원, 내 1인 경비). 저장한 본인에게는 실시간 TRIP_INFO가 오지 않아서 필요(B 제보).
+  // 처음 화면을 열 때 받은 인원은 건너뛴다(그때는 위 첫 불러오기가 있음). 화면을 그리는 중에 이전 값과 비교하는 방식이라 효과(effect)를 쓰지 않는다.
+  const outlet = useOutletContext<TripDetailOutletContext | undefined>()
+  const peopleCount = outlet?.trip.peopleCount
+  const [seenPeopleCount, setSeenPeopleCount] = useState(peopleCount)
+  if (peopleCount !== seenPeopleCount) {
+    setSeenPeopleCount(peopleCount)
+    if (seenPeopleCount !== undefined && peopleCount !== undefined) setReloadKey((k) => k + 1) // 빈 카드 없이 다시 불러옴
+  }
 
   useEffect(() => {
     let ignore = false // 화면을 떠났거나 다시 불러오면 이전 응답은 버림

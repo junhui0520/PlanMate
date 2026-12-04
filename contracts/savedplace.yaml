@@ -1,7 +1,7 @@
 openapi: 3.1.0
 
 info:
-  title: "PlanMate 장소 보관함 API 약속 (A 파트, 원래 E)"
+  title: "PlanMate 장소 보관함 API 약속 (D 파트, 원래 E)"
   version: "0.1.0"
   description: |
     장소 보관함(즐겨찾기) API 약속. 기준: 세부기능정의서 v34 PLC-04-01 즐겨찾기 저장·삭제, PLC-04-02 내 보관함 목록·검색·삭제,
@@ -40,6 +40,9 @@ servers:
 tags:
   - name: savedplace
     description: "장소 보관함 (PLC-04)"
+
+security:
+  - sessionCookie: []
 
 paths:
   /api/saved-places:
@@ -277,6 +280,10 @@ paths:
           $ref: './common.yaml#/components/responses/NotFound'
 
 components:
+  securitySchemes:
+    sessionCookie:
+      $ref: './common.yaml#/components/securitySchemes/sessionCookie'
+
   schemas:
     SavedPlaceRequest:
       type: object
