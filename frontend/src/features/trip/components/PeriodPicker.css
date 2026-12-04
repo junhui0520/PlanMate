@@ -1,5 +1,6 @@
 /* 여행 기간 칸 + 달력 (Figma B-02). 값은 shared/styles/variables.css */
 .trip-period {
+  position: relative; /* 달력을 칸 아래에 띄우는 기준 */
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -39,15 +40,20 @@
   color: var(--color-text-sub);
 }
 
-/* ----- 달력 ----- */
+/* ----- 달력 -----
+ * 기간 칸 바로 아래에 떠서 열린다. 아래 내용을 밀어내지 않고 위에 겹치고, 칸의 오른쪽 끝에 맞춘다 (디자인 1-10, 12/04 팀 결정 안 2)
+ */
 .trip-period__calendar {
-  align-self: flex-end; /* 기간 칸 오른쪽 끝에 맞춤 */
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 20;
   width: 320px;
-  margin-top: var(--space-2);
   padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
 
 .trip-period__summary {

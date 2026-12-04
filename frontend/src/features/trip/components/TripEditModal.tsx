@@ -104,7 +104,7 @@ export function TripEditModal({ open, trip, onClose, onTripChange }: TripEditMod
 
           <div className="trip-settings__content">
             {menu === 'general' ? (
-              <>
+              <div className="trip-settings__general">
                 <section className="trip-settings__section">
                   <div className="trip-settings__section-head">
                     <h3>여행 정보 수정</h3>
@@ -144,7 +144,7 @@ export function TripEditModal({ open, trip, onClose, onTripChange }: TripEditMod
                     </Button>
                   </div>
                 </section>
-              </>
+              </div>
             ) : (
               // TODO(A): 참여자 관리 (초대 링크·참여자 목록·역할·소유권 이전, COL-01·03·04·05)
               <EmptyState message="참여자 관리 · COL-01·03·04·05 · A 파트 구현 예정" />

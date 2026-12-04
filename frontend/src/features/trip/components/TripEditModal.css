@@ -2,7 +2,8 @@
 .trip-settings {
   display: flex;
   flex-direction: column;
-  min-height: 480px;
+  /* 창 높이 고정: [일반] <-> [참여자 관리]를 바꿔도 크기 그대로, 넘치는 내용은 오른쪽 칸 안에서 스크롤 (12/04 B) */
+  height: min(520px, calc(100vh - 160px));
 }
 
 /* 위쪽: "여행 설정" ........ X */
@@ -65,8 +66,7 @@
 .trip-settings__content {
   flex: 1;
   min-width: 0;
-  max-height: 70vh;
-  overflow-y: auto;
+  overflow-y: scroll; /* 스크롤 표시를 항상 보여 줘서 아래에 내용이 더 있다는 걸 알게 함 */
   padding: var(--space-4) 0 0 var(--space-5);
 }
 
@@ -115,4 +115,12 @@
   margin: 0;
   color: var(--color-text-sub);
   font-size: var(--font-size-sm);
+}
+
+/*
+ * [일반] 탭: 기간 달력(약 390px)이 칸 아래에 떠서 열려도 내용 밖으로 튀어나오지 않게 아래 자리를 미리 확보한다.
+ * 그래서 달력을 열고 닫아도 스크롤 길이가 바뀌지 않는다(처음부터 스크롤이 있음, 12/04 B)
+ */
+.trip-settings__general {
+  padding-bottom: 120px;
 }

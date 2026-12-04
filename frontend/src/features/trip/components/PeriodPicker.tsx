@@ -68,7 +68,16 @@ export function PeriodPicker({
   const fieldId = useId();
   const wrapperRef = useRef<HTMLDivElement>(null); // 기간 칸 + 달력 전체
   const fieldRef = useRef<HTMLButtonElement>(null);
+  const calendarRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+
+  // 달력은 칸 아래에 떠서 겹친다. 여행 설정 창처럼 칸 아래 자리가 모자라 달력이 잘리면,
+  // 달력이 다 보이도록 그 칸을 감싼 스크롤만 살짝 내린다(닫아도 스크롤은 그대로, 12/04)
+  useEffect(() => {
+    if (!open) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    calendarRef.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [open]);
   const [viewMonth, setViewMonth] = useState<{ year: number; month: number } | null>(null);
 
   // 달력이 열려 있는 동안만: 바깥을 누르거나 ESC를 누르면 닫는다.
@@ -172,7 +181,7 @@ export function PeriodPicker({
       {error && <p className="pm-field__error">{error}</p>}
 
       {open && !disabled && (
-        <div className="trip-period__calendar">
+        <div className="trip-period__calendar" ref={calendarRef}>
           <p className="trip-period__summary">{summary}</p>
           <div className="trip-period__nav">
             <button type="button" onClick={() => moveMonth(-1)} disabled={monthIndex(shown) <= firstIndex} aria-label="이전 달">
