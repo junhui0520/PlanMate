@@ -352,7 +352,7 @@ function CommonSection({
         })}
       </ul>
       {/* BUD-03-01 공통 경비 합계는 [전체] 탭 맨 오른쪽 아래에만 */}
-      {tab === 'ALL' && <CommonTotal total={commonTotal} />}
+      {tab === 'ALL' && <CommonTotal total={commonTotal} items={items} />}
     </section>
   )
 }

@@ -1,7 +1,7 @@
 // 경비 전용 금액 도우미 (BUD-01-02, BUD-03, BUD-04-02).
 // 금액 한 개 표시(formatMoney)는 공통 shared/utils/money.ts를 쓰고, 여기에는 경비에서만 쓰는 것만 둔다.
 import { formatMoney } from '../../../shared/utils/money'
-import type { CurrencyAmount } from '../api/budgetApi.ts'
+import type { BudgetItem, BudgetTotal, CurrencyAmount } from '../api/budgetApi.ts'
 
 // BUD-04-02 통화 표준 자릿수 (엔·원 0자리, 달러·유로 2자리)
 export function currencyDigits(currency: string): number {
@@ -28,6 +28,32 @@ export function formatCurrencyAmounts(amounts: CurrencyAmount[]): string {
 // BUD-04-02 원화 합산. 예: 약 203,940원
 export function formatKrwTotal(krw: number): string {
   return `약 ${formatMoney(krw, 'KRW')}`
+}
+
+// ---- BUD-04-02·03-04 원화 합산에 들어간 통화 / 빠진 통화 (12/04: 환율 없는 통화가 원화 합계에 없다는 것을 보이게) ----
+
+/**
+ * 원화 합산을 통화별 합계로 나눔: 환율이 있어 원화로 계산한 것 / 환율이 없어 빠진 것(제외 사유 '환율 없음').
+ * 서버는 통화마다 환율이 있으면 모두 넣고 없으면 모두 빼므로, '환율 없음' 항목의 통화를 경비 목록에서 찾아 나눈다.
+ */
+export function splitByRate(total: BudgetTotal, items: BudgetItem[]): { rated: CurrencyAmount[]; noRate: CurrencyAmount[] } {
+  const currencyOf = new Map(items.map((i) => [i.itemId, i.currency]))
+  const noRateCurrencies = new Set(
+    total.excluded.filter((e) => e.reason === 'NO_RATE').map((e) => currencyOf.get(e.itemId)),
+  )
+  return {
+    rated: total.byCurrency.filter((a) => !noRateCurrencies.has(a.currency)),
+    noRate: total.byCurrency.filter((a) => noRateCurrencies.has(a.currency)),
+  }
+}
+
+// 글자 끝 받침에 맞는 조사 "은/는" (숫자는 읽는 소리 기준: 2·4·5·9로 끝나면 "는")
+export function topicParticle(text: string): string {
+  const last = text.trim().slice(-1)
+  if (/[0-9]/.test(last)) return '2459'.includes(last) ? '는' : '은'
+  const code = last.charCodeAt(0) - 0xac00
+  if (code >= 0 && code <= 11171) return code % 28 === 0 ? '는' : '은'
+  return '은(는)'
 }
 
 // ---- 금액 입력 칸 (BUD-01-02) ----

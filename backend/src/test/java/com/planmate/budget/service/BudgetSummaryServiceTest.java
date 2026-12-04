@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.planmate.budget.dto.BudgetSummaryResponse;
+import com.planmate.budget.dto.ExchangeRateResponse;
 import com.planmate.budget.dto.BudgetSummaryResponse.CurrencyAmount;
 import com.planmate.budget.dto.BudgetSummaryResponse.ExcludeReason;
 import com.planmate.budget.dto.BudgetSummaryResponse.ExcludedItem;
@@ -28,6 +29,7 @@ import com.planmate.budget.entity.BudgetItem.AmountSource;
 import com.planmate.budget.entity.BudgetItem.CalcType;
 import com.planmate.budget.entity.BudgetItem.Category;
 import com.planmate.budget.entity.BudgetItem.Scope;
+import com.planmate.budget.entity.ExchangeRate;
 import com.planmate.budget.repository.BudgetItemRepository;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
@@ -199,5 +201,51 @@ class BudgetSummaryServiceTest {
 
 		assertEquals(ErrorCode.RESOURCE_NOT_ACCESSIBLE, e.getErrorCode());
 		verify(repository, never()).findByTripIdOrderByItemIdAsc(1L);
+	}
+
+	// 은행 발표 그대로(단위 1 또는 100) 넣어 1단위당 원화로 바꾼 표 (실제 getSummary와 같은 길)
+	private static Map<String, BigDecimal> bankRates(ExchangeRate... rates) {
+		Map<String, BigDecimal> perOne = new java.util.HashMap<>();
+		for (ExchangeRate r : rates) {
+			ExchangeRateResponse res = ExchangeRateResponse.from(r);
+			perOne.put(res.currency(), res.ratePerOne());
+		}
+		return perOne;
+	}
+
+	private static final LocalDate DAY = LocalDate.of(2026, 12, 4);
+
+	@Test
+	void 하노이_동은_은행_환율이_없어_원화_합산에서만_빠지고_달러만_더한다() {
+		nextId = 1;
+		// 2명, 공통 쌀국수 ₫150,124 → 1인 몫 ₫75,062, 내 개인 유심 $10.00 (은행 표에 VND 없음, USD 1,321원)
+		List<BudgetItem> items = List.of(
+				item(Scope.COMMON, "쌀국수", CalcType.TOTAL, "150124", "VND", 2),
+				item(Scope.PERSONAL, "유심", null, "10", "USD", 1));
+		Map<String, BigDecimal> rates = bankRates(new ExchangeRate("USD", DAY, new BigDecimal("1321"), 1),
+				new ExchangeRate("JPY", DAY, new BigDecimal("820.9"), 100));
+
+		BudgetSummaryResponse r = service.calculate(1L, items, 2, 1L, rates);
+
+		assertEquals(13_210L, r.myShare().krwTotal()); // $10.00 x 1,321원만
+		assertEquals("[VND 75062, USD 10.00]", text(r.myShare().byCurrency())); // 통화별 합계에는 동도 그대로
+		assertEquals(List.of(ExcludeReason.NO_RATE), r.myShare().excluded().stream().map(ExcludedItem::reason).toList());
+		assertEquals("쌀국수", r.myShare().excluded().getFirst().name());
+	}
+
+	@Test
+	void 엔화는_100엔_발표값을_1엔으로_나눠_원화로_더한다() {
+		nextId = 1;
+		// JPY(100) = 820.9원 → 1엔 = 8.209원. ¥1,000 + ¥234 = ¥1,234 → 10,129.906 → 10,130원
+		List<BudgetItem> items = List.of(
+				item(Scope.PERSONAL, "라멘", null, "1000", "JPY", 1),
+				item(Scope.PERSONAL, "음료", null, "234", "JPY", 1));
+		Map<String, BigDecimal> rates = bankRates(new ExchangeRate("JPY", DAY, new BigDecimal("820.9"), 100));
+
+		BudgetSummaryResponse r = service.calculate(1L, items, 1, 1L, rates);
+
+		assertEquals(0, new BigDecimal("8.209").compareTo(rates.get("JPY")));
+		assertEquals(10_130L, r.myShare().krwTotal()); // 100으로 나누지 않으면 1,012,991원이 됨
+		assertTrue(r.myShare().excluded().isEmpty());
 	}
 }

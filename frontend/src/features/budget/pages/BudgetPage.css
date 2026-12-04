@@ -292,6 +292,12 @@
   font-size: var(--font-size-xs);
 }
 
+/* BUD-04-02 환율 없는 통화가 원화 합계에서 빠졌다는 안내 (12/04) */
+.budget-norate {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
 /* BUD-03-01 [전체] 탭 맨 오른쪽 아래 공통 경비 합계 */
 .budget-common-total {
   margin-top: var(--space-4);
