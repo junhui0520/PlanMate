@@ -157,6 +157,8 @@ public enum ErrorCode {
     BUDGET_AMOUNT_TOO_LARGE(HttpStatus.BAD_REQUEST, "경비는 원화 기준 1억 원까지 입력할 수 있어요."),
     // BUD-04-03 환율 위젯: 그 통화의 저장된 환율이 없음
     EXCHANGE_RATE_NOT_FOUND(HttpStatus.NOT_FOUND, "환율 정보를 불러오지 못했어요."),
+    // SUP-01-01 날씨: Open-Meteo 조회 실패 (일정은 그대로 사용)
+    WEATHER_LOAD_FAILED(HttpStatus.BAD_GATEWAY, "날씨 정보를 불러오지 못했어요."),
     // PUB-04-01 공개 상세: 비공개·관리자 숨김·원래 여행 휴지통·없는 게시물
     PUBLIC_POST_NOT_VISIBLE(HttpStatus.NOT_FOUND, "볼 수 없는 게시물이에요."),
     // PUB-05-01 좋아요: 이용 제한 회원

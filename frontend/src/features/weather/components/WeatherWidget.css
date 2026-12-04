@@ -1,0 +1,41 @@
+/* SUP-01-01 날씨 한 줄 (피그마 '디자인' 일정 화면 '날씨 한 줄'). 값은 shared/styles/variables.css */
+.weather-row {
+  display: flex;
+  align-items: center;
+  gap: 14px; /* 피그마 아이콘 묶음 사이 */
+  min-height: 34px;
+  margin: 0;
+  padding: var(--space-2) 10px var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sub);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  line-height: 1;
+}
+
+.weather-row__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.weather-row__icon {
+  flex-shrink: 0;
+  color: var(--color-text-sub);
+}
+
+.weather-row__icon--weather {
+  color: var(--color-text);
+}
+
+/* 16일 밖 안내·조회 실패: 회색 글자 */
+.weather-row--muted {
+  gap: var(--space-2);
+  color: var(--color-text-sub);
+}
+
+/* 불러오는 중: 같은 크기의 빈 회색 줄 */
+.weather-row--loading {
+  min-height: 34px;
+}
