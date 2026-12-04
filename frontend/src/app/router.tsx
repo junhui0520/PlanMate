@@ -17,6 +17,7 @@ import MyBookmarksPage from '../features/community/pages/MyBookmarksPage';
 import SavedPlacePage from '../features/savedplace/pages/SavedPlacePage';
 import FaqPage from '../features/cs/pages/FaqPage';
 import AdminFaqPage from '../features/cs/pages/AdminFaqPage';
+import AdminInquiryPage from '../features/cs/pages/AdminInquiryPage';
 import InquiryWritePage from '../features/cs/pages/InquiryWritePage';
 import InquiryListPage from '../features/cs/pages/InquiryListPage';
 import InquiryDetailPage from '../features/cs/pages/InquiryDetailPage';
@@ -119,7 +120,7 @@ const router = createBrowserRouter([
       { path: 'reports', element: <RoutePlaceholder screen="A-22" title="신고 목록" pageFile="admin/pages/AdminReportPage.tsx" part="A" /> },
       { path: 'reports/:reportId', element: <RoutePlaceholder screen="A-23·24" title="신고 상세·처리" pageFile="admin/pages/AdminReportDetailPage.tsx" part="A" /> },
       { path: 'faqs', element: <AdminFaqPage /> },
-      { path: 'inquiries', element: <RoutePlaceholder screen="E-10" title="1:1 문의 관리" pageFile="cs/pages/AdminInquiryPage.tsx" part="A(원래 E)" /> },
+      { path: 'inquiries', element: <AdminInquiryPage /> },
     ],
   },
   // 레이아웃 없음

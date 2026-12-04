@@ -4,10 +4,10 @@ info:
   title: "PlanMate 고객지원 API 약속 (D 파트, 원래 E)"
   version: "0.1.0"
   description: |
-    고객지원 API 약속. FAQ(ADM-03·04)와 1:1 문의 회원 쪽(ADM-05). 관리자 문의 목록·답변(ADM-06)은 나중에 더한다.
+    고객지원 API 약속. FAQ(ADM-03·04), 1:1 문의 회원 쪽(ADM-05), 관리자 문의 목록·답변(ADM-06).
     기준: 세부기능정의서 v34 ADM-03-01 FAQ 목록·내용 보기, ADM-04-01 FAQ 등록·수정·공개·비공개,
-    ADM-05-01 1:1 문의 등록·수정·삭제, ADM-05-02 내 문의 내역, DB설계서 v8 FAQ·INQUIRY,
-    와이어프레임 E-04~E-09. 응답·에러 형식은 `contracts/common.yaml`을 따른다.
+    ADM-05-01 1:1 문의 등록·수정·삭제, ADM-05-02 내 문의 내역, ADM-06-01 문의 목록 관리, ADM-06-02 답변 등록·수정,
+    DB설계서 v8 FAQ·INQUIRY, 와이어프레임 E-04~E-11. 응답·에러 형식은 `contracts/common.yaml`을 따른다.
 
     ## FAQ 규칙
     - 정렬은 모두 FAQ ID 순서. 목록은 한 번에 전부 보낸다(정의서 "많아지면 20개씩"은 그때 나눈다).
@@ -36,6 +36,19 @@ info:
     - 남의 문의는 403 INQUIRY_FORBIDDEN "볼 수 없는 문의예요." 없는(지워진) 문의는 404 RESOURCE_NOT_ACCESSIBLE.
     - 본문·답변은 줄바꿈 그대로의 글자다. 화면은 HTML로 해석하지 않고 글자로 보여 준다.
 
+    ## 관리자 문의 관리 규칙 (ADM-06)
+    - `/api/admin/inquiries/**`: 관리자만(SecurityConfig hasRole ADMIN + 서비스 `AdminAccessChecker.requireAdmin()`).
+      관리자가 아니면 403 ADMIN_ONLY "관리자만 사용할 수 있어요."
+    - 목록: 상태 필터 status = RECEIVED(접수, 처음 값) / ALL(전체) / ANSWERED(답변 완료), 유형 필터 category(비우면 전체).
+      어느 필터든 오래된 순(등록 시각 오름차순, 같으면 문의 ID 순) 10개씩.
+    - 문의한 회원 이름은 A의 `MemberService` 닉네임. 탈퇴했거나 찾을 수 없으면 "탈퇴한 회원".
+    - 답변은 문의당 1개(INQUIRY.ANSWER)를 등록·수정한다(삭제 없음). 5~3,000자(줄바꿈 허용). 앞뒤 공백을 빼고,
+      줄바꿈 밖의 제어문자는 공백 1칸으로 바꾼 뒤 센다. 어긋나면 400 INVALID_INPUT + fieldErrors(answer: "답변은 5~3,000자로 입력해 주세요.").
+    - 두 관리자가 동시에 답변을 고치면 나중에 저장한 값으로 덮어쓴다(버전 칸 없음). 성공하면 화면이 "등록 완료".
+    - 알림: 처음 등록할 때만 문의한 회원에게 "1:1 문의에 답변이 등록됐어요."(A의 NotificationService, 알림 종류는 A가 추가).
+      A에 함수가 아직 없어 지금은 서버 코드에 `TODO(A에 요청): NotificationService.notifyInquiryAnswered(requesterId, inquiryId)` 자리만 있다.
+      알림을 누르면 회원 문의 상세 `/cs/inquiries/{inquiryId}`로 간다.
+
     ## 이용 제한 안내 띠에서 오기 (ADM-01-04, A 파트)
     - 화면 주소 `/cs/inquiries/new?restrictionId={제한 ID}` 로 보낸다.
     - 문의 작성 화면은 restrictionId가 있으면 유형 RESTRICTION(이용 제한 이의)을 미리 골라 둔다. 제한 사유는 옮겨 쓰지 않는다.
@@ -47,7 +60,7 @@ servers:
 
 tags:
   - name: cs
-    description: "고객지원 (ADM-03·04·05)"
+    description: "고객지원 (ADM-03·04·05·06)"
 
 security:
   - sessionCookie: []
@@ -328,6 +341,104 @@ paths:
         '409':
           $ref: '#/components/responses/InquiryAnswered'
 
+  /api/admin/inquiries:
+    get:
+      tags: [cs]
+      operationId: getAdminInquiries
+      summary: "ADM-06-01 관리자 문의 목록 (E-10)"
+      description: |
+        모든 회원의 문의, 오래된 순 10개씩. 한 줄: "[유형] 제목 · 닉네임 · 10.28 · 상태 배지".
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [RECEIVED, ALL, ANSWERED]
+            default: RECEIVED
+          description: "RECEIVED = 접수(답변 전, 처음 값) / ALL = 전체 / ANSWERED = 답변 완료"
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/InquiryCategory'
+          description: "비우면 전체 유형"
+        - $ref: './common.yaml#/components/parameters/Page'
+      responses:
+        '200':
+          description: "문의 목록 (size 10)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InquiryAdminPageResponse'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+
+  /api/admin/inquiries/{inquiryId}:
+    parameters:
+      - name: inquiryId
+        in: path
+        required: true
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    get:
+      tags: [cs]
+      operationId: getAdminInquiry
+      summary: "ADM-06-02 관리자 문의 상세 (E-11)"
+      responses:
+        '200':
+          description: "문의 하나 (답변 전이면 answer = null)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InquiryAdminOneResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/admin/inquiries/{inquiryId}/answer:
+    parameters:
+      - name: inquiryId
+        in: path
+        required: true
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    put:
+      tags: [cs]
+      operationId: answerInquiry
+      summary: "ADM-06-02 답변 등록·수정 (E-11 [등록]·[저장])"
+      description: |
+        답변이 없으면 등록, 있으면 덮어쓴다(나중 저장 우선). 처음 등록할 때만 문의한 회원에게 알림(지금은 TODO, A에 요청).
+        성공하면 화면이 "등록 완료"를 띄우고 상태가 ANSWERED(답변 완료)로 바뀐다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InquiryAnswerRequest'
+      responses:
+        '200':
+          description: "저장된 문의"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InquiryAdminOneResponse'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
 components:
   securitySchemes:
     sessionCookie:
@@ -489,3 +600,78 @@ components:
                       type: array
                       items:
                         $ref: '#/components/schemas/InquirySummary'
+
+    InquiryAnswerRequest:
+      type: object
+      required: [answer]
+      properties:
+        answer:
+          type: string
+          minLength: 5
+          maxLength: 3000
+          description: "줄바꿈 허용"
+
+    InquiryAdminSummary:
+      type: object
+      description: "관리자 목록 한 줄 (본문·답변 없음)"
+      required: [inquiryId, category, title, requesterName, status, createdAt]
+      properties:
+        inquiryId:
+          $ref: './common.yaml#/components/schemas/Id'
+        category:
+          $ref: '#/components/schemas/InquiryCategory'
+        title:
+          type: string
+        requesterName:
+          type: string
+          description: "문의한 회원 닉네임. 탈퇴했거나 찾을 수 없으면 \"탈퇴한 회원\""
+        status:
+          $ref: '#/components/schemas/InquiryStatus'
+        createdAt:
+          $ref: './common.yaml#/components/schemas/LocalDateTime'
+
+    InquiryAdminDetail:
+      type: object
+      required: [inquiryId, category, title, body, status, answer, requesterName, createdAt]
+      properties:
+        inquiryId:
+          $ref: './common.yaml#/components/schemas/Id'
+        category:
+          $ref: '#/components/schemas/InquiryCategory'
+        title:
+          type: string
+        body:
+          type: string
+        status:
+          $ref: '#/components/schemas/InquiryStatus'
+        answer:
+          type: [string, 'null']
+          description: "관리자 답변. 답변 전이면 null"
+        requesterName:
+          type: string
+          description: "문의한 회원 닉네임. 탈퇴했거나 찾을 수 없으면 \"탈퇴한 회원\""
+        createdAt:
+          $ref: './common.yaml#/components/schemas/LocalDateTime'
+
+    InquiryAdminOneResponse:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/InquiryAdminDetail'
+
+    InquiryAdminPageResponse:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: './common.yaml#/components/schemas/PageResponse'
+                - type: object
+                  properties:
+                    content:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/InquiryAdminSummary'

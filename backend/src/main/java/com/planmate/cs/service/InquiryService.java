@@ -3,6 +3,7 @@ package com.planmate.cs.service;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -14,20 +15,23 @@ import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.response.ApiResponse.FieldErrorData;
 import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
+import com.planmate.common.security.AdminAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
+import com.planmate.cs.dto.InquiryAnswerRequest;
 import com.planmate.cs.dto.InquiryRequest;
 import com.planmate.cs.dto.InquiryResponse;
 import com.planmate.cs.entity.Inquiry;
 import com.planmate.cs.repository.InquiryRepository;
+import com.planmate.member.service.MemberService;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * 1:1 문의 회원 쪽 (ADM-05-01 등록·수정·삭제, ADM-05-02 내 문의 내역). 약속: contracts/cs.yaml
+ * 1:1 문의 (ADM-05-01 등록·수정·삭제, ADM-05-02 내 문의 내역, ADM-06-01 관리자 목록, ADM-06-02 답변). 약속: contracts/cs.yaml
  * - 회원만(이용 제한 회원 포함). 로그인 회원은 AccountStatusChecker.requireLoginMemberId()
  * - 같은 회원 1분에 1건 등록("잠시 후 다시 등록해 주세요.", 남은 시간은 Retry-After)
  * - 답변 전(접수)에만 수정·삭제. 남의 문의는 "볼 수 없는 문의예요."
- * - 관리자 답변(ADM-06)은 이 파일에 없다
+ * - 관리자(ADM-06): AdminAccessChecker.requireAdmin()으로 DB의 관리자 역할을 다시 확인(아니면 "관리자만 사용할 수 있어요.")
  */
 @Service
 @RequiredArgsConstructor
@@ -37,11 +41,19 @@ public class InquiryService {
     static final int TITLE_MAX = 100;
     static final int BODY_MIN = 10;
     static final int BODY_MAX = 3000;
+    static final int ANSWER_MIN = 5; // ADM-06-02
+    static final int ANSWER_MAX = 3000;
+    static final String WITHDRAWN = "탈퇴한 회원"; // ADM-06-01 문의한 회원이 탈퇴했으면
     static final int PAGE_SIZE = 10; // ADM-05-02 10개씩
     static final Duration WRITE_INTERVAL = Duration.ofMinutes(1); // ADM-05-01 같은 회원 1분에 1건
 
     private final InquiryRepository inquiryRepository;
     private final AccountStatusChecker accountStatusChecker; // A: 로그인 회원
+    private final AdminAccessChecker adminAccessChecker; // A: 관리자 검사 (ADM-06)
+    private final MemberService memberService; // A: 문의한 회원 닉네임 (ADM-06)
+
+    /** ADM-06-01 상태 필터: 전체 / 접수(답변 전) / 답변 완료 */
+    public enum StatusFilter { ALL, RECEIVED, ANSWERED }
 
     /** ADM-05-01 등록. 성공하면 화면이 상세로 가며 "등록 완료" */
     @Transactional
@@ -96,6 +108,66 @@ public class InquiryService {
         inquiryRepository.delete(inquiry);
     }
 
+    // ===== ADM-06 관리자 =====
+
+    /**
+     * ADM-06-01 관리자 문의 목록: 기본은 접수(답변 전), 오래된 순 10개씩. 상태·유형으로 거른다.
+     * 문의한 회원은 닉네임, 탈퇴했으면(회원 ID가 비었거나 정상 회원이 아님) "탈퇴한 회원".
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<InquiryResponse.AdminSummary> getForAdmin(StatusFilter status, Inquiry.Category category,
+            Integer page) {
+        adminAccessChecker.requireAdmin();
+        int p = page == null || page < 0 ? 0 : page;
+        Page<Inquiry> result = inquiryRepository.findForAdmin((status == null ? StatusFilter.RECEIVED : status).name(),
+                category, PageRequest.of(p, PAGE_SIZE));
+        Map<Long, String> names = memberService.findNicknames(
+                result.getContent().stream().map(Inquiry::getRequesterId).toList());
+        return new PageResponse<>(result.getContent().stream()
+                .map(i -> InquiryResponse.AdminSummary.of(i, nameIn(names, i.getRequesterId())))
+                .toList(), p, PAGE_SIZE, result.getTotalElements(), result.getTotalPages(), result.hasNext());
+    }
+
+    /** ADM-06-02 관리자 문의 상세 (모든 회원의 문의) */
+    @Transactional(readOnly = true)
+    public InquiryResponse.AdminDetail getOneForAdmin(Long inquiryId) {
+        adminAccessChecker.requireAdmin();
+        Inquiry inquiry = find(inquiryId);
+        return InquiryResponse.AdminDetail.of(inquiry, nameOf(inquiry.getRequesterId()));
+    }
+
+    /**
+     * ADM-06-02 답변 등록·수정. 문의당 답변 1개(이미 있으면 덮어씀, 두 관리자가 동시에 고치면 나중 저장 우선).
+     * 처음 등록할 때만 문의한 회원에게 알림(탈퇴 회원이면 보내지 않음). 수정할 때는 다시 보내지 않는다.
+     */
+    @Transactional
+    public InquiryResponse.AdminDetail answer(Long inquiryId, InquiryAnswerRequest req) {
+        adminAccessChecker.requireAdmin();
+        String answer = cleanAnswer(req == null ? null : req.answer());
+        Inquiry inquiry = find(inquiryId);
+        boolean first = inquiry.answer(answer);
+        if (first && inquiry.getRequesterId() != null) {
+            // TODO(A에 요청): NotificationService.notifyInquiryAnswered(requesterId, inquiryId)
+            //   "1:1 문의에 답변이 등록됐어요." (SUP-03-02, 알림에는 문의 ID만, 답변 본문은 복사하지 않음, 탈퇴 회원이면 보내지 않음)
+            //   A의 알림 종류(Notification.Type)에 문의 답변이 아직 없어 지금은 보내지 않는다.
+        }
+        return InquiryResponse.AdminDetail.of(inquiry, nameOf(inquiry.getRequesterId()));
+    }
+
+    private Inquiry find(Long inquiryId) {
+        return inquiryRepository.findById(inquiryId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+    }
+
+    private String nameOf(Long memberId) {
+        return memberService.findNickname(memberId).orElse(WITHDRAWN);
+    }
+
+    private static String nameIn(Map<Long, String> names, Long memberId) {
+        String name = memberId == null ? null : names.get(memberId);
+        return name == null ? WITHDRAWN : name;
+    }
+
     // 없으면 공통 "이미 삭제되었거나 볼 수 없는 내용이에요.", 남의 문의(탈퇴로 주인이 비었어도)면 "볼 수 없는 문의예요."
     private Inquiry findMine(Long inquiryId, Long memberId) {
         Inquiry inquiry = inquiryRepository.findById(inquiryId)
@@ -131,6 +203,14 @@ public class InquiryService {
                 .replaceAll("[\\p{Cc}&&[^\\n]]+", " ")
                 .strip();
         return checkLength(v, BODY_MIN, BODY_MAX, "body", InquiryRequest.BODY_LENGTH);
+    }
+
+    // ADM-06-02 답변 5~3,000자: 줄바꿈은 남기고 그 밖의 제어문자 묶음은 공백 1칸, 앞뒤 공백 제거
+    static String cleanAnswer(String raw) {
+        String v = raw == null ? "" : raw.replace("\r\n", "\n").replace('\r', '\n')
+                .replaceAll("[\\p{Cc}&&[^\\n]]+", " ")
+                .strip();
+        return checkLength(v, ANSWER_MIN, ANSWER_MAX, "answer", InquiryAnswerRequest.ANSWER_LENGTH);
     }
 
     // 어긋나면 INVALID_INPUT + 그 칸의 안내 문구 (입력값 검사 @Valid와 같은 모양)
