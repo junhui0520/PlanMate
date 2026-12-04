@@ -17,12 +17,14 @@
  * - 후보 카드·지도 핀을 누르면 목록 자리에 C의 장소 상세(PLC-02-01), [이전]으로 목록 복귀. 상세를 여는 동안 지도에는
  *   그 장소 핀 하나만(지도가 그 장소로 옮겨 감, 검색 결과 상세와 같게). 상세의 버튼은 검색 결과와 같은 renderActions
  * - 후보 카드 [...] > [일정에 추가](SCH-02-01): 일차 선택 창 -> 그날 마지막 일정 뒤에 바로 저장(시간은 서버가 채움)
- * TODO(A·E에 요청): [내 보관함에서 불러오기](PLC-05-01, SavedPlaceService) / 검색 결과 하트(즐겨찾기, PLC-04-01)
+ * - [내 보관함에서 불러오기](PLC-05-01): SavedPlaceImportModal
+ * - 하트(PLC-04-01, D SavedPlaceHeart): 검색 결과 카드 오른쪽 위·장소 상세 장소명 오른쪽. 조회 참여자도 보임(내 보관함은 개인 것)
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useOutletContext } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
 import { Button } from '../../../shared/components/Button';
+import SavedPlaceHeart from '../../savedplace/components/SavedPlaceHeart';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { EmptyState } from '../../../shared/components/EmptyState';
 import { Loading } from '../../../shared/components/Loading';
@@ -500,6 +502,7 @@ export function CandidatePanel() {
             if (next !== null) setDetailOpen(null); // 검색을 시작하면 후보 상세는 닫는다
           }}
           renderActions={canEdit ? renderActions : undefined}
+          renderFavorite={(item) => <SavedPlaceHeart place={item.place} />}
           highlightedKey={typeof highlightedId === 'string' ? highlightedId : null}
         />
 
@@ -509,9 +512,11 @@ export function CandidatePanel() {
             tripId={tripId}
             place={detailPlace(detailCandidate)}
             actions={
-              canEdit
-                ? renderActions({ place: detailPlace(detailCandidate), distanceMeters: 0, farFromCenter: false })
-                : undefined
+              <>
+                <SavedPlaceHeart place={detailPlace(detailCandidate)} />
+                {canEdit &&
+                  renderActions({ place: detailPlace(detailCandidate), distanceMeters: 0, farFromCenter: false })}
+              </>
             }
             onBack={() => setDetailOpen(null)}
           />
