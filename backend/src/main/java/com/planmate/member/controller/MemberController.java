@@ -4,11 +4,15 @@ import com.planmate.common.response.ApiResponse;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.member.dto.HomeAddressResponse;
+import com.planmate.member.dto.MyInfoResponse;
+import com.planmate.member.dto.ProfileUpdateRequest;
 import com.planmate.member.service.HomeAddressLocator;
 import com.planmate.member.service.HomeAddressService;
+import com.planmate.member.service.MemberService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,6 +30,21 @@ public class MemberController {
     private final AccountStatusChecker accountStatusChecker;
     private final HomeAddressService homeAddressService;
     private final HomeAddressLocator homeAddressLocator;
+    private final MemberService memberService;
+
+    // ACC-05-01 내 정보 (닉네임·프로필 사진·가입 방식·이메일 가입 회원의 이메일)
+    @GetMapping
+    public ApiResponse<MyInfoResponse> getMyInfo() {
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        return ApiResponse.ok(memberService.findMyInfo(memberId));
+    }
+
+    // ACC-05-01 닉네임·프로필 사진 수정: 입력 검사 → 로그인 확인 → 보낸 값만 저장. "닉네임 변경 완료"는 화면이 띄운다
+    @PatchMapping("/profile")
+    public ApiResponse<MyInfoResponse> updateProfile(@Valid @RequestBody ProfileUpdateRequest request) {
+        Long memberId = accountStatusChecker.requireLoginMemberId();
+        return ApiResponse.ok(memberService.updateProfile(memberId, request));
+    }
 
     // ACC-05-02 내 집 주소. 등록 전(옛 회원)이면 data null
     @GetMapping("/home-address")
