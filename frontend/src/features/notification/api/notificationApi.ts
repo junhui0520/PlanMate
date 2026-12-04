@@ -6,7 +6,7 @@ import { api } from '../../../shared/api/client';
 import type { PageResponse } from '../../../shared/api/client';
 
 /** 알림 종류 (notification.yaml NotificationResponse.type) */
-export type NotificationType = 'SCHEDULE_CHANGED' | 'TRIP_DELETED' | 'POST_COMMENT' | 'INQUIRY_ANSWERED';
+export type NotificationType = 'SCHEDULE_CHANGED' | 'TRIP_DELETED' | 'POST_COMMENT' | 'INQUIRY_ANSWERED' | 'TRIP_JOINED';
 
 /** 알림함 한 줄 (SUP-03-01). 일정 변경은 같은 여행·같은 읽음 여부끼리 묶인 한 줄 */
 export interface NotificationResponse {

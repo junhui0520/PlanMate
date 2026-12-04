@@ -23,6 +23,8 @@ info:
     | POST_COMMENT | 게시물은 보이지만 댓글을 보여 줄 수 없음(탈퇴 처리 중 회원의 댓글) | `'{공개용 제목}'에 새 댓글이 달렸어요` (마침표 없음, PUB-08-05) |
     | POST_COMMENT | 댓글이 지워짐, 게시물을 지금 볼 수 없음(비공개·관리자 비공개·원래 여행 휴지통) | 내 게시물에 새 댓글이 달렸어요. |
     | INQUIRY_ANSWERED | 항상(답변 본문·문의 제목은 붙이지 않음, ADM-06-02) | 1:1 문의에 답변이 등록됐어요. |
+    | TRIP_JOINED | 지금 그 여행에 참여 중 + 여행이 휴지통에 없음 + 제목이 있음 | `'{여행 제목}'에 새 참여자가 들어왔어요.` (COL-02-02, 받는 사람은 소유자) |
+    | TRIP_JOINED | 그 밖(참여 끝남·휴지통·없는 여행) | 참여하던 여행에 새 참여자가 들어왔어요. |
 
     ## 보관 기간 (SUP-03-01·02)
     - 만든 시각이 지금으로부터 30일 안인 알림만 목록·안 읽은 수·읽음에 쓴다. 하루 1번 지우는 작업이 늦어도 같다.
@@ -208,6 +210,8 @@ paths:
             - 게시물을 지금 볼 수 없음(비공개·관리자 비공개·원래 여행 휴지통) → `moveTo`=null,
               `notice`="이미 삭제되었거나 볼 수 없는 내용이에요."
             - 그 밖(탈퇴 처리 중 회원의 댓글이라 미리보기가 없는 경우 포함) → `moveTo`="POST", `moveId`=게시물 ID
+          - TRIP_JOINED (COL-02-02): 지금 그 여행에 참여 중이고 여행이 휴지통에 없으면 `moveTo`="TRIP", `moveId`=여행 ID.
+            아니면 `moveTo`=null, `notice`="이미 삭제되었거나 볼 수 없는 내용이에요."
           - INQUIRY_ANSWERED (ADM-06-02): 문의가 있고 문의한 회원이 나면 `moveTo`="INQUIRY", `moveId`=문의 ID.
             아니면(문의 삭제·남의 문의·탈퇴로 문의한 회원이 비었음) `moveTo`=null, `notice`="이미 삭제되었거나 볼 수 없는 내용이에요."
         - 화면은 `notice`가 있으면 안내를 보여 주고, `moveTo`가 있으면 그 화면으로 간다.
@@ -339,7 +343,7 @@ components:
           $ref: './common.yaml#/components/schemas/Id'
         type:
           type: string
-          enum: [SCHEDULE_CHANGED, TRIP_DELETED, POST_COMMENT, INQUIRY_ANSWERED]
+          enum: [SCHEDULE_CHANGED, TRIP_DELETED, POST_COMMENT, INQUIRY_ANSWERED, TRIP_JOINED]
           description: "알림 종류. 참여·역할 변경·내보내기·이용 제한·신고 결과 등은 그 기능을 만들 때 늘어난다."
         message:
           type: string

@@ -223,6 +223,44 @@ class NotificationServiceTest {
         then(transactionManager).shouldHaveNoInteractions();
     }
 
+    // ===== COL-02-02 참여 =====
+
+    @Test
+    void 참여_알림은_소유자에게_여행을_대상으로_보낸다() {
+        givenMember(OWNER_ID, true);
+
+        notificationService.notifyTripJoined(TRIP_ID, OWNER_ID, VIEWER_ID);
+
+        Notification saved = savedNotifications(1).get(0);
+        assertThat(saved.getReceiverId()).isEqualTo(OWNER_ID);
+        assertThat(saved.getType()).isEqualTo(Type.TRIP_JOINED);
+        assertThat(saved.getTargetType()).isEqualTo(TargetType.TRIP);
+        assertThat(saved.getTargetId()).isEqualTo(TRIP_ID);
+        assertThat(saved.getTripId()).isEqualTo(TRIP_ID);
+    }
+
+    @Test
+    void 값이_없거나_참여한_본인이_소유자면_참여_알림이_없다() {
+        notificationService.notifyTripJoined(null, OWNER_ID, VIEWER_ID);
+        notificationService.notifyTripJoined(TRIP_ID, null, VIEWER_ID);
+        notificationService.notifyTripJoined(TRIP_ID, OWNER_ID, OWNER_ID);
+
+        then(memberRepository).shouldHaveNoInteractions();
+        then(notificationRepository).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 소유자가_탈퇴_처리_중이거나_없으면_참여_알림이_없다() {
+        givenMember(OWNER_ID, false);
+        given(memberRepository.findById(EDITOR_ID)).willReturn(Optional.empty());
+
+        notificationService.notifyTripJoined(TRIP_ID, OWNER_ID, VIEWER_ID);
+        notificationService.notifyTripJoined(TRIP_ID, EDITOR_ID, VIEWER_ID);
+
+        then(notificationRepository).shouldHaveNoInteractions();
+        then(transactionManager).shouldHaveNoInteractions();
+    }
+
     // ===== ADM-06-02 문의 답변 =====
 
     @Test

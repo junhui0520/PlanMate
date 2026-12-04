@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { setUnauthorizedHandler } from '../../../shared/api/client';
 import { useToast } from '../../../shared/hooks/useToast';
+import { inviteTokenFromPath, saveInviteReturn } from '../../participant/pendingInvite';
 import { fetchMe, login as loginRequest, logout as logoutRequest } from '../api/authApi';
 import type { LoginResponse } from '../api/authApi';
 
@@ -176,6 +177,13 @@ export function useUnauthorizedRedirect(): void {
       if (pathname === '/login' || redirecting) return;
       redirecting = true;
       toast.show({ message: '로그인이 필요해요.', type: 'error' });
+      // COL-02-01 초대 화면이면 토큰을 주소 매개변수에 넣지 않고 sessionStorage에 둔 뒤 /login으로 (A-P14)
+      const inviteToken = inviteTokenFromPath(pathname);
+      if (inviteToken) {
+        saveInviteReturn(inviteToken);
+        navigate('/login');
+        return;
+      }
       navigate(`/login?returnTo=${encodeURIComponent(pathname + search)}`);
     });
     return () => setUnauthorizedHandler(null);

@@ -278,6 +278,40 @@ class NotificationMessageMakerTest {
         then(postCommentService).shouldHaveNoInteractions();
     }
 
+    // ===== 참여 (COL-02-02) =====
+
+    @Test
+    void 참여는_참여_중이고_활성_여행이면_제목_문구() {
+        givenOpenable(TRIP_ID);
+        given(tripService.findTitles(Set.of(TRIP_ID))).willReturn(Map.of(TRIP_ID, "알림 시험"));
+
+        assertThat(messages(tripJoined(4L, TRIP_ID))).containsExactly("'알림 시험'에 새 참여자가 들어왔어요.");
+    }
+
+    @Test
+    void 참여인데_참여가_끝났거나_휴지통이거나_제목이_없으면_일반_문구() {
+        given(participantService.findRole(TRIP_ID, MEMBER_ID)).willReturn(Optional.empty());
+        assertThat(messages(tripJoined(4L, TRIP_ID))).containsExactly("참여하던 여행에 새 참여자가 들어왔어요.");
+        then(tripService).shouldHaveNoInteractions();
+
+        given(participantService.findRole(OTHER_TRIP_ID, MEMBER_ID)).willReturn(Optional.of(Role.OWNER));
+        given(tripStatusReader.findStatus(OTHER_TRIP_ID)).willReturn(Optional.of(TripStatus.ACTIVE));
+        given(tripService.findTitles(Set.of(OTHER_TRIP_ID))).willReturn(Map.of());
+        assertThat(messages(tripJoined(5L, OTHER_TRIP_ID))).containsExactly("참여하던 여행에 새 참여자가 들어왔어요.");
+    }
+
+    @Test
+    void 참여를_누르면_참여_중이고_활성이면_여행_화면_아니면_안내() {
+        givenOpenable(TRIP_ID);
+        given(participantService.findRole(OTHER_TRIP_ID, MEMBER_ID)).willReturn(Optional.empty());
+
+        assertThat(messageMaker.resolve(MEMBER_ID, readTarget(Type.TRIP_JOINED, TargetType.TRIP, TRIP_ID, TRIP_ID)))
+                .isEqualTo(new NotificationReadResponse("TRIP", TRIP_ID, null));
+        assertThat(messageMaker.resolve(MEMBER_ID,
+                readTarget(Type.TRIP_JOINED, TargetType.TRIP, OTHER_TRIP_ID, OTHER_TRIP_ID)))
+                .isEqualTo(new NotificationReadResponse(null, null, NOT_ACCESSIBLE));
+    }
+
     // ===== 문의 답변 (ADM-06-02) =====
 
     @Test
@@ -315,6 +349,10 @@ class NotificationMessageMakerTest {
     }
 
     // ===== 도우미 =====
+
+    private static NotificationItem tripJoined(Long id, Long tripId) {
+        return new NotificationItem(id, Type.TRIP_JOINED, TargetType.TRIP, tripId, tripId, false, T, 1);
+    }
 
     private static NotificationItem inquiryAnswered(Long id, Long inquiryId) {
         return new NotificationItem(id, Type.INQUIRY_ANSWERED, TargetType.INQUIRY, inquiryId, null, false, T, 1);

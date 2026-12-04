@@ -2,10 +2,13 @@ package com.planmate.participant.service;
 
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.security.TripAccessChecker;
 import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
+import com.planmate.participant.dto.ParticipantListResponse;
 import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
+import com.planmate.participant.repository.TripInviteRepository;
 import com.planmate.participant.repository.TripMemberRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +42,12 @@ class ParticipantServiceTest {
 
     @Mock
     private MemberRepository memberRepository;
+
+    @Mock
+    private TripInviteRepository tripInviteRepository;
+
+    @Mock
+    private TripAccessChecker tripAccessChecker;
 
     @InjectMocks
     private ParticipantService participantService;
@@ -161,6 +170,13 @@ class ParticipantServiceTest {
         verify(tripMemberRepository).deleteByTripIdAndRoleNot(10L, TripMember.Role.OWNER);
     }
 
+    @Test
+    void deleteParticipantsExceptOwner_복원하면_휴지통_전_초대_링크도_지운다() {
+        participantService.deleteParticipantsExceptOwner(10L);
+
+        verify(tripInviteRepository).deleteByTripId(10L); // COL-01-02 복원해도 되살리지 않음
+    }
+
     // ===== f) findTripIdsOwnedByWithdrawnMembers (TRP-05-04)
 
     @Test
@@ -199,6 +215,55 @@ class ParticipantServiceTest {
         verifyNoInteractions(tripMemberRepository);
     }
 
+    // ===== g-2) findParticipantList (COL-03-01 화면)
+
+    @Test
+    void findParticipantList_참여자_확인_뒤_역할_순_본인_표시() {
+        given(tripMemberRepository.findParticipants(10L, Member.Status.ACTIVE)).willReturn(List.of(
+                new ParticipantResponse(1L, "지은", TripMember.Role.OWNER),
+                new ParticipantResponse(4L, "하늘", TripMember.Role.VIEWER),
+                new ParticipantResponse(2L, "민수", TripMember.Role.EDITOR)));
+
+        ParticipantListResponse result = participantService.findParticipantList(10L, 2L);
+
+        verify(tripAccessChecker).requireParticipant(10L, 2L);
+        assertThat(result.count()).isEqualTo(3);
+        assertThat(result.participants()).extracting(ParticipantListResponse.Item::memberId).containsExactly(1L, 2L, 4L);
+        assertThat(result.participants()).extracting(ParticipantListResponse.Item::me).containsExactly(false, true, false);
+        // 같은 닉네임이 없으면 번호를 붙이지 않는다
+        assertThat(result.participants()).extracting(ParticipantListResponse.Item::displayName)
+                .containsExactly("지은", "민수", "하늘");
+    }
+
+    @Test
+    void findParticipantList_같은_닉네임이_있을_때만_참여_순_번호를_붙인다() {
+        // 참여 순: 지은(소유자) → 지은(조회) → 민수(편집) → 지은(편집)
+        given(tripMemberRepository.findParticipants(10L, Member.Status.ACTIVE)).willReturn(List.of(
+                new ParticipantResponse(1L, "지은", TripMember.Role.OWNER),
+                new ParticipantResponse(3L, "지은", TripMember.Role.VIEWER),
+                new ParticipantResponse(5L, "민수", TripMember.Role.EDITOR),
+                new ParticipantResponse(6L, "지은", TripMember.Role.EDITOR)));
+
+        ParticipantListResponse result = participantService.findParticipantList(10L, 1L);
+
+        // 화면 순서는 역할 순(소유자 → 편집 → 조회), 번호는 참여 순
+        assertThat(result.participants()).extracting(ParticipantListResponse.Item::displayName)
+                .containsExactly("지은 (1)", "민수", "지은 (3)", "지은 (2)");
+        assertThat(result.participants()).extracting(ParticipantListResponse.Item::nickname)
+                .containsExactly("지은", "민수", "지은", "지은");
+    }
+
+    @Test
+    void findParticipantList_참여자가_아니면_목록을_읽지_않는다() {
+        given(tripAccessChecker.requireParticipant(10L, 9L))
+                .willThrow(new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+
+        assertThatThrownBy(() -> participantService.findParticipantList(10L, 9L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.RESOURCE_NOT_ACCESSIBLE);
+        verify(tripMemberRepository, never()).findParticipants(any(), any());
+    }
+
     // ===== h) 트랜잭션 조건
 
     @Test
@@ -210,6 +275,7 @@ class ParticipantServiceTest {
         assertReadOnly("findRole", Long.class, Long.class);
         assertReadOnly("findTripIdsOwnedByWithdrawnMembers");
         assertReadOnly("findParticipants", Long.class);
+        assertReadOnly("findParticipantList", Long.class, Long.class);
     }
 
     private static void assertMandatory(String name, Class<?>... types) throws NoSuchMethodException {

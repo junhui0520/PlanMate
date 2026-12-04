@@ -2,10 +2,13 @@ package com.planmate.participant.service;
 
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.security.TripAccessChecker;
 import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
+import com.planmate.participant.dto.ParticipantListResponse;
 import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
+import com.planmate.participant.repository.TripInviteRepository;
 import com.planmate.participant.repository.TripMemberRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -13,6 +16,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,8 +26,9 @@ import java.util.stream.Collectors;
 /**
  * TRIP_MEMBER (여행 참여자) 담당.
  * 다른 파트는 TRIP_MEMBER를 직접 조회하지 않고 이 서비스를 부른다 (AGENTS §6·§8).
- * 지금은 다른 파트 연동 함수 7개: B 여행 생성·목록·상세·복원·휴지통 자동 삭제용 ①~⑥,
- * 참여자 목록 ⑦(COL-03-01, D 경비 카드 주인·B 여행 정보). 초대·참여 등록·역할 변경·나가기·내보내기·소유권 이전은 COL에서 추가한다.
+ * 다른 파트 연동 함수 7개: B 여행 생성·목록·상세·복원·휴지통 자동 삭제용 ①~⑥,
+ * 참여자 목록 ⑦(COL-03-01, D 경비 카드 주인·B 여행 정보). 참여자 목록 화면은 findParticipantList(COL-03-01).
+ * 초대 링크·참여 등록은 InviteService. 역할 변경·나가기·내보내기·소유권 이전은 COL 2·3단계에서 추가한다.
  * 여행 상태(활성·휴지통)는 보지 않는다 — 상태는 B의 TRIP, 권한 판정은 TripAccessChecker.
  */
 @Service
@@ -32,6 +37,8 @@ public class ParticipantService {
 
     private final TripMemberRepository tripMemberRepository;
     private final MemberRepository memberRepository;
+    private final TripInviteRepository tripInviteRepository; // 복원 때 초대 링크 삭제 (COL-01-02)
+    private final TripAccessChecker tripAccessChecker; // COL-03-01 참여자 목록 접근 검사
 
     /**
      * ① 만든 사람을 소유자로 등록 (TRP-01-03 여행 생성, B).
@@ -100,7 +107,9 @@ public class ParticipantService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int deleteParticipantsExceptOwner(Long tripId) {
-        // TODO(COL-04): 빠진 참여자의 개인 자료(개인 경비 D·개인 체크리스트 A·개인 출발 정보 C) 처리는 기능정의서 TRP-05-03에 없음 — COL-04 나가기·내보내기 때 같이 정한다
+        // TODO(COL-04): 빠진 참여자의 개인 자료(개인 경비 D·개인 체크리스트 D·개인 출발 정보 C)도 지운다 — 2단계(나가기·내보내기)에서 같이 만든다
+        // COL-01-02 휴지통 이동 때 폐기된 링크는 복원해도 되살리지 않는다: 휴지통 동안 막아 둔 링크를 여기서 지운다
+        tripInviteRepository.deleteByTripId(tripId);
         return tripMemberRepository.deleteByTripIdAndRoleNot(tripId, TripMember.Role.OWNER);
     }
 
@@ -132,5 +141,32 @@ public class ParticipantService {
         return tripMemberRepository.findParticipants(tripId, Member.Status.ACTIVE).stream()
                 .sorted(Comparator.comparing(ParticipantResponse::role)) // enum 선언 순서, 안정 정렬
                 .toList();
+    }
+
+    /**
+     * COL-03-01 참여자 목록 화면 (ParticipantController). 활성 여행의 참여자만 볼 수 있다(아니면 RESOURCE_NOT_ACCESSIBLE).
+     * - 순서·대상은 ⑦과 같다(탈퇴 처리 중 회원 숨김, 소유자 → 편집 → 조회, 같은 역할 안에서는 참여 순).
+     * - 같은 닉네임이 2명 이상일 때만 참여 순 번호를 붙인다: "지은 (1)", "지은 (2)" (이메일은 보여 주지 않음).
+     */
+    @Transactional(readOnly = true)
+    public ParticipantListResponse findParticipantList(Long tripId, Long memberId) {
+        tripAccessChecker.requireParticipant(tripId, memberId);
+        List<ParticipantResponse> rows = tripMemberRepository.findParticipants(tripId, Member.Status.ACTIVE); // 참여 순
+        Map<String, Long> sameName = rows.stream()
+                .collect(Collectors.groupingBy(ParticipantResponse::nickname, Collectors.counting()));
+        Map<Long, String> displayNames = new HashMap<>();
+        Map<String, Integer> seen = new HashMap<>();
+        for (ParticipantResponse row : rows) {
+            String name = row.nickname();
+            displayNames.put(row.memberId(), sameName.get(name) > 1
+                    ? name + " (" + seen.merge(name, 1, Integer::sum) + ")"
+                    : name);
+        }
+        List<ParticipantListResponse.Item> items = rows.stream()
+                .sorted(Comparator.comparing(ParticipantResponse::role)) // 역할 순, 같은 역할은 참여 순 그대로
+                .map(row -> new ParticipantListResponse.Item(row.memberId(), row.nickname(),
+                        displayNames.get(row.memberId()), row.role(), row.memberId().equals(memberId)))
+                .toList();
+        return new ParticipantListResponse(items.size(), items);
     }
 }

@@ -173,6 +173,28 @@ public class NotificationService {
     }
 
     /**
+     * COL-02-02 참여 알림 (SUP-03-03 A-P24 "참여: 소유자"). A InviteService가 참여 등록 트랜잭션 안에서 부른다.
+     * 받는 사람: 그 여행 소유자 한 명(참여한 본인이면 보내지 않음). 대상은 TRIP·tripId.
+     * 같은 여행에 여러 명이 참여해도 소유자의 같은 알림 한 줄을 안 읽음·지금 시각으로 갱신한다(UQ_NOTIFICATION_01).
+     * 값이 null이거나, 소유자가 없거나 탈퇴 처리 중이면 보내지 않는다.
+     */
+    public void notifyTripJoined(Long tripId, Long ownerId, Long joinedMemberId) {
+        if (tripId == null || ownerId == null || ownerId.equals(joinedMemberId)) {
+            return;
+        }
+        try {
+            boolean active = memberRepository.findById(ownerId).map(Member::isActive).orElse(false);
+            if (!active) {
+                return;
+            }
+            saveAfterCommit(Type.TRIP_JOINED,
+                    List.of(new Draft(ownerId, Type.TRIP_JOINED, TargetType.TRIP, tripId, tripId)));
+        } catch (RuntimeException e) {
+            logFailure(Type.TRIP_JOINED, 1, e);
+        }
+    }
+
+    /**
      * ADM-06-02 1:1 문의 최초 답변 알림 (SUP-03-02·03). D가 답변 저장(InquiryService.answer) 트랜잭션 안에서,
      * 처음 등록할 때만 부른다(수정 답변은 부르지 않음).
      * 받는 사람: 문의한 회원 한 명. 대상은 INQUIRY·inquiryId, 여행 ID 없음. 답변 본문·제목은 저장하지 않는다.

@@ -1,0 +1,90 @@
+/* 참여자 목록 (Figma A-13·A-14). 값은 shared/styles/variables.css */
+.participant-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.participant-list--failed {
+  align-items: flex-start;
+}
+
+.participant-list--failed p {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-md);
+}
+
+.participant-list__count {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+.participant-list__items {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 동그라미 · 이름 · "나" ........ 역할 */
+.participant-list__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 52px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.participant-list__item:last-child {
+  border-bottom: 0;
+}
+
+.participant-list__avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--color-gray-700);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+}
+
+.participant-list__name {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.participant-list__me {
+  flex: none;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-gray-100);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+.participant-list__role {
+  flex: none;
+  margin-left: auto;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-gray-100);
+  color: var(--color-gray-700);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.participant-list__role--owner {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}

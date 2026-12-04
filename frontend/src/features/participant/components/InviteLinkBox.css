@@ -1,0 +1,60 @@
+/* 초대 링크 칸 (Figma A-13). 값은 shared/styles/variables.css */
+.invite-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.invite-link--failed p {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-md);
+}
+
+/* 링크(읽기 전용) + [복사] */
+.invite-link__field {
+  display: flex;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.invite-link__input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-input);
+  background: var(--color-bg-sub);
+  color: var(--color-text-sub);
+  font-family: inherit;
+  font-size: var(--font-size-md);
+  box-sizing: border-box;
+}
+
+.invite-link__input:focus {
+  border-color: var(--color-primary-sub);
+  outline: none;
+}
+
+/* "만료 2026.11.27(금) · 기본 역할 조회 참여자" ...... [링크 폐기] */
+.invite-link__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.invite-link__revoke {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-danger);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}

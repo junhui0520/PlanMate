@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
 import { Button } from '../../../shared/components/Button';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
-import { EmptyState } from '../../../shared/components/EmptyState';
+import { ParticipantPanel } from '../../participant/components/ParticipantPanel';
 import { Modal } from '../../../shared/components/Modal';
 import { useToast } from '../../../shared/hooks/useToast';
 import { replaceControlChars } from '../../../shared/utils/validation';
@@ -146,8 +146,8 @@ export function TripEditModal({ open, trip, onClose, onTripChange }: TripEditMod
                 </section>
               </div>
             ) : (
-              // TODO(A): 참여자 관리 (초대 링크·참여자 목록·역할·소유권 이전, COL-01·03·04·05)
-              <EmptyState message="참여자 관리 · COL-01·03·04·05 · A 파트 구현 예정" />
+              // 참여자 관리 (A, COL-01·03 / 역할·내보내기·소유권 이전 COL-03-02·04·05는 A가 이어서 붙임)
+              <ParticipantPanel tripId={trip.tripId} myRole={trip.myRole} />
             )}
           </div>
         </div>
