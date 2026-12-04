@@ -256,6 +256,10 @@ export function TripDetailPage() {
           <header className="trip-detail__header">
             <div className="trip-detail__heading">
               <h1 className="trip-detail__title">{trip.title}</h1>
+              {/* 공개 상태 (소유자만 알 수 있음, PUB-02-03 '공개' / '비공개' 글자) */}
+              {shareTripId === trip.tripId && (
+                <span className="trip-detail__status">{sharedPublicly ? '공개' : '비공개'}</span>
+              )}
               <p className="trip-detail__summary">
                 {formatPeriod(trip.startDate, trip.endDate)} · {trip.peopleCount}명 · {trip.city.nameKo} ·{' '}
                 {countryName(trip.city.countryCode)}
@@ -266,6 +270,7 @@ export function TripDetailPage() {
               <button
                 type="button"
                 className="trip-detail__icon trip-detail__icon--text"
+                title="AI 추천"
                 onClick={() => setAiOpen(true)}
               >
                 AI
@@ -277,6 +282,7 @@ export function TripDetailPage() {
                   type="button"
                   className="trip-detail__icon"
                   aria-label={sharedPublicly ? '공유하기 (공개 중)' : '공유하기'}
+                  title={sharedPublicly ? '공유하기 (공개 중)' : '공유하기'}
                   disabled={sharedPublicly}
                   onClick={() => navigate(`/trips/${trip.tripId}/share`)}
                 >
@@ -284,7 +290,13 @@ export function TripDetailPage() {
                 </button>
               )}
               {/* 여행 설정 창 (B-09 소유자·B-10 참여자). 조회 참여자도 열 수 있고 안에서 칸이 비활성 */}
-              <button type="button" className="trip-detail__icon" aria-label="여행 설정" onClick={() => setSettingsOpen(true)}>
+              <button
+                type="button"
+                className="trip-detail__icon"
+                aria-label="여행 설정"
+                title="여행 설정"
+                onClick={() => setSettingsOpen(true)}
+              >
                 <SettingsIcon />
               </button>
             </div>
@@ -659,29 +671,45 @@ function ScheduleTab({
   );
 }
 
-// 공유하기 아이콘 (점 3개를 선으로 이은 모양, Figma B-03)
+// 공유 아이콘 (점 3개를 이은 모양, 24x24 선 아이콘)
 function ShareIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="12" cy="3.5" r="2" stroke="currentColor" strokeWidth="1.5" />
-      <circle cx="4" cy="8" r="2" stroke="currentColor" strokeWidth="1.5" />
-      <circle cx="12" cy="12.5" r="2" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M5.8 7 10.2 4.5M5.8 9l4.4 2.5" stroke="currentColor" strokeWidth="1.5" />
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
+      <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
     </svg>
   );
 }
 
-// 여행 설정 아이콘 (톱니바퀴)
+// 여행 설정 아이콘 (톱니바퀴, 24x24 선 아이콘 선 굵기 2, 디자인 0)
 function SettingsIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.5" />
-      <path
-        d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
   );
 }

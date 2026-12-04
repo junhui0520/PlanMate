@@ -60,8 +60,10 @@ interface TripFormProps {
   keepStart?: string | null; // 원래 시작일: 그대로 두면 시작일 범위 검사 안 함
   changed?: boolean; // 바뀐 내용이 있는지 (없으면 저장 버튼 비활성). 기본 true
   readOnly?: boolean; // 조회 참여자: 모든 칸과 버튼 비활성
+  requiredMarks?: boolean; // 새 여행 만들기: 칸 이름 옆 빨간 * (TRP-01-01, Figma B-02)
   peopleNotice?: string; // 인원 칸 아래 영향 안내 (예: "1인 기준 경비 항목 3개의 금액이 다시 계산돼요.")
-  onCancel?: () => void; // 있으면 [취소]를 [저장] 왼쪽에 둔다 (수정 창 오른쪽 아래)
+  // 정보 수정 창: [저장]을 오른쪽 아래에 작게. [취소]는 없앴다(12/03, 창을 닫으면 어차피 저장 안 됨, Figma B-09)
+  submitAtRight?: boolean;
 }
 
 // ===== 칸별 검사 (오류 문구, 맞으면 undefined) =====
@@ -104,8 +106,9 @@ export function TripForm({
   keepStart = null,
   changed = true,
   readOnly = false,
+  requiredMarks = false,
   peopleNotice,
-  onCancel,
+  submitAtRight = false,
 }: TripFormProps) {
   const toast = useToast();
   // 한 번이라도 벗어난 칸 (벗어나기 전에는 오류를 보여 주지 않는다)
@@ -146,6 +149,7 @@ export function TripForm({
     >
       <Input
         label="여행 제목"
+        requiredMark={requiredMarks}
         placeholder="예: 도쿄 3박 4일 가족여행"
         value={value.title}
         // 붙여넣기로 들어온 줄바꿈·탭은 공백 1칸으로
@@ -165,6 +169,7 @@ export function TripForm({
         onChange={(peopleCount) => onChange({ ...value, peopleCount })}
         onBlur={() => setTouched((t) => ({ ...t, peopleCount: true }))}
         error={shownPeopleError}
+        requiredMark={requiredMarks}
         notice={shownPeopleError ? undefined : peopleNotice}
         readOnly={readOnly}
       />
@@ -176,14 +181,12 @@ export function TripForm({
         error={shownPeriodError}
         keepStart={keepStart}
         readOnly={readOnly}
+        requiredMark={requiredMarks}
       />
 
-      {onCancel ? (
+      {submitAtRight ? (
         // 정보 수정: 오른쪽 아래 [취소] [저장] (Figma B-09)
         <div className="trip-form__actions">
-          <Button variant="secondary" onClick={onCancel} disabled={readOnly || submitting}>
-            취소
-          </Button>
           <Button type="submit" disabled={!canSubmit} loading={submitting} loadingText={submittingLabel}>
             {submitLabel}
           </Button>
@@ -206,15 +209,29 @@ interface PeopleFieldProps {
   error?: string;
   notice?: string;
   readOnly?: boolean;
+  requiredMark?: boolean;
 }
 
-function PeopleField({ value, onChange, onBlur, error, notice, readOnly = false }: PeopleFieldProps) {
+function PeopleField({
+  value,
+  onChange,
+  onBlur,
+  error,
+  notice,
+  readOnly = false,
+  requiredMark = false,
+}: PeopleFieldProps) {
   const inputId = useId();
   const n = Number(value);
   return (
     <div className="trip-form__field">
       <label className="pm-field__label" htmlFor={inputId}>
         여행 인원
+        {requiredMark && (
+          <span className="pm-field__required" aria-hidden="true">
+            *
+          </span>
+        )}
       </label>
       <div className="trip-form__stepper">
         <button
@@ -248,7 +265,7 @@ function PeopleField({ value, onChange, onBlur, error, notice, readOnly = false 
         </button>
       </div>
       {error && <p className="pm-field__error">{error}</p>}
-      {notice && <p className="pm-field__hint">{notice}</p>}
+      {notice && <p className="trip-form__notice">{notice}</p>}
     </div>
   );
 }

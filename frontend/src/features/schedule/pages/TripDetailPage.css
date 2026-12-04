@@ -12,9 +12,8 @@
   gap: var(--space-3);
   margin-bottom: var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-sub);
+  border-radius: var(--radius-input);
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent); /* 안내 배너: 주황 16% (디자인 D-05와 같게) */
 }
 
 .trip-detail__notice-text {
@@ -45,6 +44,16 @@
   overflow-wrap: anywhere;
 }
 
+/* "비공개" / "공개": 회색 작은 칩 (Figma B-03) */
+.trip-detail__status {
+  align-self: center;
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  background: var(--color-gray-100);
+  color: var(--color-gray-700);
+  font-size: var(--font-size-xs);
+}
+
 .trip-detail__summary {
   margin: 0;
   color: var(--color-text-sub);
@@ -57,23 +66,33 @@
   gap: var(--space-2);
 }
 
-/* 테두리가 있는 작은 정사각형 아이콘 버튼 */
+/* 회색 바탕 정사각형 아이콘 버튼 42x42, 모서리 12 (Figma B-03). AI만 글자라 조금 넓다 */
 .trip-detail__icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 32px;
-  height: 32px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
-  color: var(--color-text);
+  min-width: 42px;
+  height: 42px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-button);
+  background: var(--color-gray-100);
+  color: var(--color-gray-800);
   cursor: pointer;
 }
 
+.trip-detail__icon:hover:not(:disabled) {
+  background: var(--color-gray-200);
+}
+
+.trip-detail__icon:focus-visible {
+  outline: 1.5px solid var(--color-primary-sub);
+  outline-offset: 2px;
+}
+
 .trip-detail__icon--text {
-  font-size: var(--font-size-sm);
+  min-width: 52px;
+  font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
 }
 
@@ -92,14 +111,14 @@
 
 .trip-detail__tab {
   padding: 0 0 var(--space-2);
-  border-bottom: 3px solid transparent;
+  border-bottom: 2px solid transparent;
   color: var(--color-text-sub);
   font-size: var(--font-size-lg);
   text-decoration: none;
 }
 
 .trip-detail__tab.is-active {
-  border-bottom-color: var(--color-primary);
+  border-bottom-color: var(--color-primary-sub);
   color: var(--color-text);
   font-weight: var(--font-weight-bold);
 }
@@ -118,6 +137,7 @@
   width: 40%;
   min-width: 0;
   padding: var(--space-4);
+  background: var(--color-bg); /* 흰 바탕 (페이지 배경이 비치지 않게, 12/04 디자인) */
 }
 
 .trip-schedule__local-time {

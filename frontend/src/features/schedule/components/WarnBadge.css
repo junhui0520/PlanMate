@@ -1,0 +1,15 @@
+/* SCH-04-01 시간 겹침 경고 아이콘 (디자인 1-12) */
+.warn-badge {
+  display: block;
+  overflow: visible;
+}
+
+.warn-badge__circle {
+  fill: var(--color-warning);
+  stroke: var(--color-bg);
+  stroke-width: 1.5;
+}
+
+.warn-badge__mark {
+  fill: var(--color-bg);
+}

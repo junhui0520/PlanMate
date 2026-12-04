@@ -14,6 +14,7 @@
   max-height: 600px;
   padding: var(--space-4);
   overflow-y: auto;
+  background: var(--color-bg); /* 흰 바탕 (일정 탭과 같게) */
 }
 
 /* 지도 자리: C의 MapView가 이 크기를 그대로 채운다 */
@@ -23,26 +24,30 @@
   background: var(--color-bg-sub);
 }
 
-/* 필터 [전체] [일정 없음] [필수 방문] */
+/* 필터 [전체] [일정 없음] [필수 방문] ........ [내 보관함에서 불러오기] */
 .candidate-tab__filters {
   display: flex;
+  align-items: center;
   gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 
+/* [전체] [일정 없음] [필수 방문]: 회색 100 칸, 고른 칸은 보조 파랑 채움 (A 디자인 기준) */
 .candidate-tab__filter {
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-bg);
-  color: var(--color-text-sub);
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-gray-100);
+  color: var(--color-gray-700);
   font-size: var(--font-size-sm);
   cursor: pointer;
 }
 
 .candidate-tab__filter.is-active {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
+  background: var(--color-primary-sub);
   color: var(--color-on-primary);
+  font-weight: var(--font-weight-bold);
 }
 
 /* "후보 중에 일정에 없는 장소가 있습니다." */
@@ -80,7 +85,7 @@
 
 .candidate-tab__in-list.pm-btn--secondary:hover:not(:disabled),
 .candidate-tab__in-list.pm-btn--secondary:focus-visible {
-  border-color: var(--color-border-strong);
+  border-color: var(--color-primary-sub);
   color: var(--color-text);
 }
 
@@ -104,15 +109,16 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg);
+  padding: var(--space-3) var(--space-4);
+  border: 1.5px solid transparent;
+  border-radius: 16px;
+  background: var(--color-bg-sub); /* 회색 50 카드 (Figma B-06) */
 }
 
-/* 지도에서 고른 카드: 테두리 강조 */
+/* 지도에서 고른 카드: 흰 바탕 + 강조 테두리 */
 .candidate-item.is-highlighted {
-  border-color: var(--color-border-strong);
+  border-color: var(--color-accent);
+  background: var(--color-bg);
 }
 
 /* PLC-05-02 일정에 없는 후보: 장소명 옆 작은 회색 글씨 "일정 없음" (흐리게 대신, 11/30) */
@@ -163,16 +169,16 @@
 /* 카드 오른쪽 아래 "지은 추가" */
 .candidate-item__added {
   margin: var(--space-1) 0 0;
-  color: var(--color-text-sub);
-  font-size: var(--font-size-sm);
+  color: var(--color-gray-600);
+  font-size: var(--font-size-xs);
   text-align: right;
 }
 
 .candidate-item__sub {
   margin: var(--space-1) 0 0;
   overflow: hidden;
-  color: var(--color-text-sub);
-  font-size: var(--font-size-sm);
+  color: var(--color-gray-600);
+  font-size: var(--font-size-xs);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -198,21 +204,27 @@ span.candidate-item__star {
   flex: none;
 }
 
+/* [...]: 회색 100 바탕 작은 칸 28x28 (Figma B-06, 일정 카드와 같음) */
 .candidate-item__menu-button {
   display: inline-flex;
-  padding: var(--space-1);
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--color-text-sub);
+  border-radius: var(--radius-lg);
+  background: var(--color-gray-100);
+  color: var(--color-gray-700);
   cursor: pointer;
 }
 
 .candidate-item__menu-button:hover {
-  background: var(--color-bg-sub);
+  background: var(--color-gray-200);
 }
 
 .candidate-item__menu-list {
+  box-shadow: var(--shadow-dialog);
   position: absolute;
   top: 100%;
   right: 0;
@@ -267,7 +279,7 @@ span.candidate-item__star {
 }
 
 .day-pick__row:has(input:checked) {
-  border-color: var(--color-border-strong);
+  border-color: var(--color-accent);
 }
 
 /* 그날 일정이 25개: 고를 수 없음 */
@@ -282,19 +294,28 @@ span.candidate-item__star {
   font-size: var(--font-size-sm);
 }
 
-/* COL-06-01 바뀐 항목 점: 카드 오른쪽 위 모서리에 걸치게 (B 화면 기준값), 파란 점(와이어프레임) */
+/* COL-06-01 바뀐 항목 점: 카드 오른쪽 위 꼭짓점에서 왼쪽 7px·아래 7px가 가운데 (디자인 1-12) */
 .candidate-item > .changed-dot {
   position: absolute;
-  top: -5px;
-  right: -5px;
+  top: 7px;
+  right: 7px;
   width: 10px;
   height: 10px;
+  border: 2px solid var(--color-bg);
   border-radius: 50%;
-  background: #2f6fed; /* 파란 점. 공통 색 이름(variables.css)이 없어 임시값, 디자인 확정 때 맞춤 */
+  background: var(--color-primary-sub);
+  box-sizing: content-box;
+  transform: translate(50%, -50%);
 }
 
 /* [내 보관함에서 불러오기]: 필터 줄 오른쪽 끝 */
 .candidate-tab__import.pm-btn {
   order: 1;
   margin-left: auto;
+}
+
+/* [후보에 추가] <-> [후보에 있음]·"후보에서 빼기"가 바뀌어도 버튼 크기와 체크 아이콘 자리는 그대로 (가장 긴 글자에 맞춘 너비) */
+.candidate-tab__toggle.pm-btn {
+  width: 9.5em;
+  justify-content: flex-start;
 }

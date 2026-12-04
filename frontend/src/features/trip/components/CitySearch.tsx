@@ -140,6 +140,7 @@ export function CitySearch({ city, onCityChange }: CitySearchProps) {
     <div className="trip-city-search">
       <Input
         label="도시"
+        requiredMark
         placeholder="도시 이름을 입력하세요"
         value={keyword}
         onValueChange={handleKeywordChange}

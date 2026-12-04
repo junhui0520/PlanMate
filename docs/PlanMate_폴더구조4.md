@@ -561,6 +561,7 @@ PlanMate/
 │       │   │   │   └── TripDetailPage.tsx            # 여행 상세 (지도 + 시간표 편집 화면)
 │       │   │   ├── components/
 │       │   │   │   ├── DayTabs.tsx                   # 일차 선택 탭
+│       │   │   │   ├── WarnBadge.tsx                 # 시간 겹침 경고 아이콘 (일정 카드·일차 칩 오른쪽 위)
 │       │   │   │   ├── Timetable.tsx                 # 날짜별 시간표
 │       │   │   │   ├── VisitItem.tsx                 # 방문 일정 한 개 (드래그로 순서 변경)
 │       │   │   │   ├── VisitEditModal.tsx            # 날짜·방문시간·체류시간·고정 수정 창

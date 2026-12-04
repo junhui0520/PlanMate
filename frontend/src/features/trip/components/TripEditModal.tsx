@@ -324,7 +324,7 @@ function TripInfoForm({ trip, onTripChange }: TripInfoFormProps) {
         changed={infoChanged || periodChanged}
         readOnly={readOnly}
         peopleNotice={peopleNotice}
-        onCancel={() => handleChange(initialValue(trip))}
+        submitAtRight
       />
       {/* TRP-03-03 [취소]: 창만 닫고 기간은 그대로(입력칸의 새 기간은 남아 있어 다시 [저장]할 수 있음) */}
       <PeriodChangeModal

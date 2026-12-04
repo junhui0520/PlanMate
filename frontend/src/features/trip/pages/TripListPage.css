@@ -41,11 +41,11 @@
   gap: var(--space-7);
 }
 
-/* 고른 탭: 검정 굵은 글자 + 아래 밑줄 */
+/* 고른 탭: 굵은 글자 + 아래 보조 파랑 밑줄 (Figma B-01) */
 .trip-list__tab {
   padding: 0 0 var(--space-1);
   border: 0;
-  border-bottom: 3px solid transparent;
+  border-bottom: 2px solid transparent;
   background: none;
   color: var(--color-text-sub);
   font-size: var(--font-size-lg);
@@ -53,7 +53,7 @@
 }
 
 .trip-list__tab.is-active {
-  border-bottom-color: var(--color-primary);
+  border-bottom-color: var(--color-primary-sub);
   color: var(--color-text);
   font-weight: var(--font-weight-bold);
 }
@@ -69,15 +69,19 @@
   padding-right: var(--space-8);
 }
 
+/* 칸 안 오른쪽: 비어 있으면 회색 돋보기, 글자가 있으면 X (디자인 1-4) */
 .trip-list__search-clear {
   position: absolute;
   top: 50%;
   right: var(--space-3);
+  display: flex;
+  align-items: center;
   transform: translateY(-50%);
   border: 0;
   background: none;
-  color: var(--color-text-sub);
+  color: var(--color-gray-600);
   font-size: var(--font-size-lg);
+  line-height: 1;
   cursor: pointer;
 }
 
@@ -90,7 +94,7 @@
 .trip-list__items {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
   margin: 0 0 var(--space-4);
   padding: 0;
   list-style: none;
@@ -99,4 +103,8 @@
 /* 무한 스크롤 기준 줄 (보이지 않음) */
 .trip-list__sentinel {
   height: 1px;
+}
+/* [휴지통]은 [새 여행 만들기]와 같은 크기 (디자인 B-01, 130x42) */
+.trip-list__actions .pm-btn {
+  min-width: 130px;
 }
