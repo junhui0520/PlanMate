@@ -19,11 +19,11 @@
 }
 
 .trip-form__step {
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg);
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-gray-100); /* 회색 100 작은 버튼 (Figma B-02) */
   font-size: var(--font-size-lg);
   cursor: pointer;
 }
@@ -34,7 +34,7 @@
 }
 
 .trip-form__people {
-  width: 64px;
+  width: 80px;
   text-align: center;
 }
 
@@ -48,4 +48,20 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+
+/* 필수 칸 이름 옆 빨간 * (공통 Input의 requiredMark와 같은 모양, Figma B-02) */
+.trip-form .pm-field__required {
+  margin-left: 2px;
+  color: var(--color-danger);
+}
+
+/* 인원 칸 아래 영향 안내 "1인 기준 경비 항목 3개의 금액이 다시 계산돼요.": 회색 50 칸 (Figma B-09) */
+.trip-form__notice {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-input);
+  background: var(--color-bg-sub);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
 }

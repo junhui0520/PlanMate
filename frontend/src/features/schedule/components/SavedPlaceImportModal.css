@@ -14,7 +14,8 @@
 
 .saved-import__title {
   margin: 0;
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
 }
 
 .saved-import__close {
@@ -45,14 +46,20 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-input);
   cursor: pointer;
 }
 
+.saved-import__item input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-primary-sub);
+}
+
+/* 이미 후보·고를 수 없음: 회색 50 바탕 (Figma B-08) */
 .saved-import__item.is-disabled {
+  background: var(--color-bg-sub);
   cursor: default;
-  color: var(--color-text-sub);
 }
 
 .saved-import__body {
@@ -67,13 +74,17 @@
 }
 
 .saved-import__sub {
-  color: var(--color-text-sub);
-  font-size: var(--font-size-sm);
+  color: var(--color-gray-600);
+  font-size: var(--font-size-xs);
 }
 
+/* "추가됨": 회색 칩 */
 .saved-import__added {
-  color: var(--color-text-sub);
-  font-size: var(--font-size-sm);
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  background: var(--color-gray-100);
+  color: var(--color-gray-700);
+  font-size: var(--font-size-xs);
 }
 
 .saved-import__footer {

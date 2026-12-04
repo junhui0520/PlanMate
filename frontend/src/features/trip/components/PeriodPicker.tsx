@@ -47,6 +47,7 @@ interface PeriodPickerProps {
   readOnly?: boolean; // 조회 참여자: 칸 비활성
   fixedDays?: number; // 일수 고정 (1~7): 시작일만 고르고 종료일은 자동. 없으면 시작일 -> 종료일 순서로 고름
   label?: string; // 칸 이름. 기본 '여행 기간' (예: 복제 창은 '시작일')
+  requiredMark?: boolean; // 칸 이름 옆 빨간 * (새 여행 만들기)
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -64,6 +65,7 @@ export function PeriodPicker({
   readOnly = false,
   fixedDays,
   label = '여행 기간',
+  requiredMark = false,
 }: PeriodPickerProps) {
   const fieldId = useId();
   const wrapperRef = useRef<HTMLDivElement>(null); // 기간 칸 + 달력 전체
@@ -161,6 +163,11 @@ export function PeriodPicker({
     <div className="trip-period" ref={wrapperRef}>
       <label className="pm-field__label" htmlFor={fieldId}>
         {label}
+        {requiredMark && (
+          <span className="pm-field__required" aria-hidden="true">
+            *
+          </span>
+        )}
       </label>
       <button
         id={fieldId}

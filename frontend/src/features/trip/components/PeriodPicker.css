@@ -12,18 +12,21 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  height: 40px;
+  height: 42px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-input);
   background: var(--color-bg);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.trip-period__field[aria-expanded='true'] {
-  border-color: var(--color-border-strong);
+.trip-period__field[aria-expanded='true'],
+.trip-period__field:focus-visible {
+  outline: none;
+  border-color: var(--color-primary-sub);
+  box-shadow: inset 0 0 0 0.5px var(--color-primary-sub); /* 포커스 1.5px (디자인 1-2) */
 }
 
 .trip-period__field[aria-invalid='true'] {
@@ -31,7 +34,7 @@
 }
 
 .trip-period__field:disabled {
-  background: var(--color-bg-sub);
+  background: var(--color-disabled-bg);
   cursor: not-allowed;
 }
 
@@ -53,7 +56,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-bg);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-dialog);
 }
 
 .trip-period__summary {
@@ -99,17 +102,17 @@
   justify-content: center;
 }
 
-/* 시작일~종료일을 잇는 회색 띠 */
+/* 시작일~종료일을 잇는 파랑 연함 띠 (디자인 1-10). 시작일은 오른쪽 반만, 종료일은 왼쪽 반만 */
 .trip-period__cell.is-band {
-  background: var(--color-bg-sub);
+  background: var(--color-primary-light);
 }
 
 .trip-period__cell.is-band-start {
-  background: linear-gradient(to right, transparent 50%, var(--color-bg-sub) 50%);
+  background: linear-gradient(to right, transparent 50%, var(--color-primary-light) 50%);
 }
 
 .trip-period__cell.is-band-end {
-  background: linear-gradient(to left, transparent 50%, var(--color-bg-sub) 50%);
+  background: linear-gradient(to left, transparent 50%, var(--color-primary-light) 50%);
 }
 
 /* 날짜 동그라미: 가로·세로를 같게 해야 타원이 아니라 원이 된다 */
@@ -130,7 +133,7 @@
 
 /* 시작일·종료일 */
 .trip-period__day.is-edge {
-  background: var(--color-primary);
+  background: var(--color-primary-sub);
   color: var(--color-on-primary);
   font-weight: var(--font-weight-bold);
 }

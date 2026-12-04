@@ -60,7 +60,7 @@
 
 /* 지금 메뉴: 회색 바탕 */
 .trip-settings__menu-item.is-active {
-  background: var(--color-bg-sub);
+  background: var(--color-gray-100);
 }
 
 .trip-settings__content {
@@ -123,4 +123,17 @@
  */
 .trip-settings__general {
   padding-bottom: 120px;
+}
+
+/* 여행 정보 수정: 제목 -> 기간 -> 인원 -> [저장] 순서 (Figma B-09, 만들기 화면은 제목·도시·인원·기간) */
+.trip-settings .trip-period {
+  order: 1;
+}
+
+.trip-settings .trip-form__field {
+  order: 2;
+}
+
+.trip-settings .trip-form__actions {
+  order: 3;
 }

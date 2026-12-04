@@ -268,7 +268,7 @@ export function CandidatePanel() {
           {/* 다시 누르면 후보에서 뺌. 일정에 있거나 필수 방문이면 확인 창 먼저 (후보 카드 [후보에서 삭제]와 같은 창) */}
           <Button
             variant="secondary"
-            className="candidate-tab__in-list"
+            className="candidate-tab__toggle candidate-tab__in-list"
             aria-pressed
             aria-label="후보에 있음, 누르면 후보에서 빼기"
             loading={removing.has(key)}
@@ -291,6 +291,7 @@ export function CandidatePanel() {
       <>
         <Button
           variant="secondary"
+          className="candidate-tab__toggle"
           disabled={incomplete}
           loading={adding.has(key)}
           loadingText="추가 중..."

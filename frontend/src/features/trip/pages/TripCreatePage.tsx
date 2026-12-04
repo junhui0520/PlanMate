@@ -122,6 +122,7 @@ export function TripCreatePage() {
         onChange={handleChange}
         timezone={city?.timezone ?? null}
         cityField={<CitySearch city={city} onCityChange={setCity} />}
+        requiredMarks
         cityReady={city !== null}
         serverErrors={serverErrors}
         submitLabel="여행 만들기"
