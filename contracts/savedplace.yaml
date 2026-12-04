@@ -1,0 +1,339 @@
+openapi: 3.1.0
+
+info:
+  title: "PlanMate 장소 보관함 API 약속 (A 파트, 원래 E)"
+  version: "0.1.0"
+  description: |
+    장소 보관함(즐겨찾기) API 약속. 기준: 세부기능정의서 v34 PLC-04-01 즐겨찾기 저장·삭제, PLC-04-02 내 보관함 목록·검색·삭제,
+    PLC-05-01 [내 보관함에서 불러오기], DB설계서 v8 SAVED_PLACE, 와이어프레임 E-01.
+    응답·에러·날짜 형식은 `contracts/common.yaml`, 장소 모양은 `contracts/place.yaml`의 PlaceResponse(공통 장소 형식)를 따른다.
+    - 본인 보관함만 다룬다. 즐겨찾기는 여행 공동 후보와 별개다(담아도 후보에 안 들어가고, 지워도 후보·일정은 그대로).
+    - 회원당 최대 500개. 같은 장소(provider + placeId)는 한 번만 담긴다(UQ_SAVED_PLACE_01).
+    - provider(KAKAO·GOOGLE)·placeId·placeName·lat·lng가 모두 있어야 담을 수 있다. 화면 하트도 이 조건일 때만 보이고,
+      서버도 다시 검사한다(없으면 400 INVALID_INPUT). 주소 장소(provider = ADDRESS)는 담을 수 없다.
+
+    ## 구글 장소 (V05, 12/04 결정)
+    구글 장소는 SAVED_PLACE에 provider·placeId·위경도만 남긴다(이름·주소·카테고리는 저장하지 않음).
+    위경도는 매일 05:00(한국 시간) 작업 `SavedPlaceLocationScheduler`가 담은 지 30일이 지난 줄부터 비운다.
+    SAVED_PLACE에 조회 시각 칸이 없어서 담은 시각(SAVED_AT) 기준으로 지우기만 하고 다시 채우지 않는다
+    (담은 시각을 바꾸면 최신순 순서가 바뀌므로). 화면은 볼 때마다 C에서 새로 받으므로 영향이 없다.
+    목록을 보여 줄 때 그 페이지의 구글 장소만 C의 `PlaceDetailService.getGooglePlaces`(최대 100개)로 이름·주소·좌표를 다시 받는다.
+    다시 받지 못한 줄은 `placeName`·`address`·`category`·`fetchedAt`이 null이고 `lat`·`lng`는 저장값(지워졌으면 null)이다.
+    화면은 그 줄만 "장소 정보를 불러오지 못했어요." + [다시 시도](`GET /api/saved-places/{savedId}`)와 [삭제]를 보여 준다.
+    그래서 검색어(`q`)·카테고리(`category`)는 이름·카테고리가 저장된 카카오(국내) 장소에만 걸린다.
+    검색어나 카테고리를 보내면 구글 장소는 결과에 나오지 않는다.
+
+    ## 다른 파트가 쓰는 방법
+    - C (장소 검색·상세의 하트, PLC-04-01): 화면 `features/savedplace/hooks/useSavedPlaces.ts`의 `useSavedPlaces()`를 부른다.
+      `isSaved(place)`로 채운 하트/빈 하트를 정하고, `toggle(place)`로 누른다(빈 하트 → 바로 담기, 채운 하트 → 확인 창 뒤 삭제).
+      실패 문구·확인 창·"보관함에서 삭제 완료" 상태 창은 훅이 띄운다. 비회원에게는 하트를 보여 주지 않는다(로그인 필요 API).
+    - B (후보 탭 [내 보관함에서 불러오기], PLC-05-01): `features/savedplace/api/savedPlaceApi.ts`의 `getTripSavedPlaces(tripId, after?)`.
+      서버가 그 여행 도시의 지도 제공자와 같은 장소만 돌려준다. '추가됨' 표시·후보 추가는 B가 자기 후보 목록과 비교해서 한다.
+      구글 장소 중 정보를 다시 받지 못한 것(placeName = null)은 후보로 추가하지 않는다(B의 CandidateAddRequest는 이름·좌표가 필요).
+    - A (탈퇴, ACC-06-03): 서버 함수 `SavedPlaceService.deleteAllByMember(Long memberId)` → 지운 수(int). 권한 검사 없음.
+      (회원 행을 지우면 DB가 ON DELETE CASCADE로 지우므로, 탈퇴를 바로 확정할 때만 필요)
+
+servers:
+  - url: http://localhost:8080
+    description: "로컬 개발 서버"
+
+tags:
+  - name: savedplace
+    description: "장소 보관함 (PLC-04)"
+
+paths:
+  /api/saved-places:
+    post:
+      tags: [savedplace]
+      operationId: savePlace
+      summary: "PLC-04-01 즐겨찾기 담기 (빈 하트 누름)"
+      description: |
+        장소 검색·상세에서 받은 공통 장소 형식을 그대로 보낸다. 이미 담은 장소면 새로 만들지 않고 그대로 200.
+        placeName·lat·lng가 꼭 필요하다(없으면 400). 카카오 장소는 이름·주소·좌표·카테고리를 함께 저장한다.
+        구글 장소는 placeId·위경도만 저장하고, 응답의 place는 보낸 값을 그대로 돌려준다.
+        화면 실패 문구(정의서): "즐겨찾기에 넣지 못했어요. 다시 시도해 주세요."
+        권한: 로그인 회원(이용 제한 회원도 가능).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavedPlaceRequest'
+      responses:
+        '200':
+          description: "담김 (이미 있었어도 같은 응답)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SavedPlaceResponse'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '409':
+          description: "500개가 이미 참 (SAVED_PLACE_LIMIT) \"보관함에는 최대 500개까지 담을 수 있어요.\""
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+    get:
+      tags: [savedplace]
+      operationId: getSavedPlaces
+      summary: "PLC-04-02 내 보관함 목록 (E-01)"
+      description: |
+        담은 시각 최신순 10개씩. 다음 10개는 마지막 카드의 `savedId`를 `after`로 보낸다.
+        `totalElements`는 조건에 맞는 전체 수. `after`가 없거나 내 것이 아니면 400 INVALID_INPUT.
+        검색어·카테고리는 카카오 장소에만 걸린다(위 "구글 장소").
+        권한: 로그인 회원 본인.
+      parameters:
+        - name: region
+          in: query
+          required: false
+          description: "[전체] ALL / [국내] DOMESTIC(카카오) / [해외] ABROAD(구글). 없으면 ALL"
+          schema:
+            type: string
+            enum: [ALL, DOMESTIC, ABROAD]
+            default: ALL
+        - name: category
+          in: query
+          required: false
+          description: "카테고리. 없으면 [전체 카테고리]"
+          schema:
+            type: string
+            enum: [ATTRACTION, FOOD, CAFE, SHOPPING, LODGING, TRANSPORT, ETC]
+        - name: q
+          in: query
+          required: false
+          description: "장소 이름 부분 일치(대소문자 무시). 0~50자, 넘으면 400"
+          schema:
+            type: string
+            maxLength: 50
+        - name: after
+          in: query
+          required: false
+          description: "지금까지 받은 마지막 카드의 savedId. 없으면 첫 10개"
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: page
+          in: query
+          required: false
+          description: "몇 번째 요청인지(0부터). 서버는 응답 page에 그대로 돌려준다"
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: "내 보관함 (한 번에 10개)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedPlacePage'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /api/saved-places/{savedId}:
+    get:
+      tags: [savedplace]
+      operationId: refreshSavedPlace
+      summary: "PLC-04-02 [다시 시도] 한 줄 다시 받기"
+      description: |
+        정보를 받지 못한 구글 장소 한 줄만 C에서 다시 받는다(카카오 장소는 저장값 그대로).
+        또 받지 못하면 200이지만 place.placeName이 null이다.
+        권한: 로그인 회원 본인. 내 보관함 장소가 아니거나 지워졌으면 404 RESOURCE_NOT_ACCESSIBLE.
+      parameters:
+        - name: savedId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: "그 줄"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SavedPlaceResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/saved-places/keys:
+    get:
+      tags: [savedplace]
+      operationId: getSavedPlaceKeys
+      summary: "PLC-04-01 하트 표시용 담은 장소 키"
+      description: |
+        내가 담은 모든 장소의 키 `"{provider}:{placeId}"`(최대 500개). C의 `placeKey(place)`와 같은 모양이라 그대로 비교한다.
+        권한: 로그인 회원 본인.
+      responses:
+        '200':
+          description: "담은 장소 키"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [keys]
+                        properties:
+                          keys:
+                            type: array
+                            items:
+                              type: string
+                            example: ["KAKAO:12345", "GOOGLE:ChIJ..."]
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /api/saved-places/{provider}/{placeId}:
+    delete:
+      tags: [savedplace]
+      operationId: unsavePlace
+      summary: "PLC-04-01·02 즐겨찾기 삭제"
+      description: |
+        화면이 확인 창 "보관함에 있는 장소예요. 삭제할까요?" [삭제]를 누른 뒤 부른다. 없으면 그대로 200.
+        공동 후보·방문 일정에는 영향 없음. 삭제 뒤 화면 상태 창 "보관함에서 삭제 완료".
+        권한: 로그인 회원 본인.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [KAKAO, GOOGLE]
+        - name: placeId
+          in: path
+          required: true
+          description: "장소 ID (화면은 encodeURIComponent로 넣는다)"
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "삭제됨 (data 없음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /api/trips/{tripId}/saved-places:
+    get:
+      tags: [savedplace]
+      operationId: getTripSavedPlaces
+      summary: "PLC-05-01 [내 보관함에서 불러오기]용 내 보관함"
+      description: |
+        B의 후보 탭이 부른다. 그 여행 도시의 지도 제공자(국내 = KAKAO, 해외 = GOOGLE)와 같은 내 보관 장소만, 최신순 10개씩.
+        이어 받기는 위 목록과 같다(`after` = 마지막 savedId).
+        권한: 로그인 + 그 여행 참여자(휴지통 여행·참여하지 않은 여행은 404 RESOURCE_NOT_ACCESSIBLE).
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: after
+          in: query
+          required: false
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: "불러올 수 있는 내 보관 장소 (한 번에 10개)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedPlacePage'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+components:
+  schemas:
+    SavedPlaceRequest:
+      type: object
+      description: "공통 장소 형식에서 fetchedAt만 뺀 값. 구글 장소는 placeId·위경도만 저장한다"
+      required: [provider, placeId, placeName, lat, lng]
+      properties:
+        provider:
+          type: string
+          enum: [KAKAO, GOOGLE]
+        placeId:
+          type: string
+          maxLength: 300
+        placeName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        address:
+          type: [string, 'null']
+          maxLength: 300
+        category:
+          type: [string, 'null']
+          enum: [ATTRACTION, FOOD, CAFE, SHOPPING, LODGING, TRANSPORT, ETC, null]
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+
+    SavedPlaceResponse:
+      type: object
+      required: [savedId, place, savedAt]
+      properties:
+        savedId:
+          $ref: './common.yaml#/components/schemas/Id'
+        place:
+          $ref: './place.yaml#/components/schemas/PlaceResponse'
+          description: |
+            카카오: 담을 때 저장한 값(fetchedAt = savedAt).
+            구글: 지금 다시 받은 값. 받지 못하면 placeName·address·category·fetchedAt이 null, lat·lng는 저장값(30일 지나면 null).
+        savedAt:
+          type: string
+          description: "담은 시각 (common.yaml 날짜 형식)"
+
+    SavedPlacePage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: './common.yaml#/components/schemas/PageResponse'
+                - type: object
+                  properties:
+                    content:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/SavedPlaceResponse'

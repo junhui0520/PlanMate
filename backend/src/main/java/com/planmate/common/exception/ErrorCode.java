@@ -74,6 +74,8 @@ public enum ErrorCode {
     HOME_ADDRESS_NOT_LOCATED(HttpStatus.BAD_REQUEST, "주소의 위치를 찾지 못했어요. 다시 입력해 주세요."),
     // 위치 확인 호출 실패·키 없음·한도 초과. 가입 화면은 5xx로 받아 "가입을 완료하지 못했어요. 다시 시도해 주세요."를 보여 줌
     HOME_ADDRESS_SAVE_FAILED(HttpStatus.BAD_GATEWAY, "저장하지 못했어요. 다시 시도해 주세요."),
+    // PLC-04-01 장소 보관함: 회원당 최대 500개
+    SAVED_PLACE_LIMIT(HttpStatus.CONFLICT, "보관함에는 최대 500개까지 담을 수 있어요."),
 
     // ===== B 파트 (trip·schedule·collab) =====
     // TRP-01-01·03 여행 생성

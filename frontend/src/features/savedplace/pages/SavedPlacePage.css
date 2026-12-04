@@ -1,0 +1,104 @@
+/* PLC-04-02 내 보관함 (와이어프레임 E-01). 값은 shared/styles/variables.css */
+.saved-page {
+  max-width: 800px;
+  padding: var(--space-7) var(--space-8);
+}
+
+.saved-page__title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-xxl);
+  font-weight: var(--font-weight-bold);
+}
+
+.saved-filters {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.saved-regions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.saved-filters__category {
+  width: 150px;
+}
+
+.saved-filters__search {
+  flex: 1;
+  min-width: 0;
+}
+
+.saved-filters__search .pm-field {
+  margin: 0;
+}
+
+/* 해외·전체 검색 안내 (작은 회색 글자) */
+.saved-page__hint {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.saved-list,
+.saved-skeleton .pm-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-skeleton .pm-skeleton--card > span {
+  height: 72px;
+}
+
+.saved-skeleton--more {
+  margin-top: var(--space-2);
+}
+
+.saved-sentinel {
+  height: 1px;
+}
+
+.saved-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 72px;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+}
+
+.saved-card__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.saved-card__name {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-card--missing .saved-card__name {
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-disabled);
+}
+
+.saved-card__sub {
+  margin: 0;
+  font-size: var(--font-size-md);
+  color: var(--color-text-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
