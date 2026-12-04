@@ -1,5 +1,6 @@
 package com.planmate.trip.service;
 
+import com.planmate.budget.service.BudgetService;
 import com.planmate.common.duplicate.DuplicateRequestChecker;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
@@ -34,6 +35,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 
 /**
  * TRP-03-01 여행 정보 수정(제목·인원), RTE-01-01 이동수단 변경 확인.
@@ -89,6 +91,34 @@ class TripServiceEditTest {
         assertThat(detail.peopleCount()).isEqualTo(5);
         // 다른 참여자 화면의 제목·인원을 바꾸게 알린다 (COL-06-01)
         then(syncService).should().publishTripChange(TRIP_ID, ChangeType.TRIP_INFO, List.of(TRIP_ID), MEMBER_ID);
+    }
+
+    @Test
+    void 인원이_바뀌면_D에_경비_다시_계산을_맡긴다() {
+        givenTrip(); // 4명
+        BudgetService budgetService = mock(BudgetService.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<BudgetService> budgetProvider = mock(ObjectProvider.class);
+        given(budgetProvider.getIfAvailable()).willReturn(budgetService);
+        ReflectionTestUtils.setField(tripService, "budgetServiceProvider", budgetProvider);
+
+        tripService.updateInfo(TRIP_ID, MEMBER_ID, new TripUpdateRequest("도쿄 여행", 6));
+
+        then(budgetService).should().onPeopleCountChanged(TRIP_ID, 6, MEMBER_ID);
+    }
+
+    @Test
+    void 제목만_바꾸면_경비는_다시_계산하지_않는다() {
+        givenTrip(); // 4명
+        BudgetService budgetService = mock(BudgetService.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<BudgetService> budgetProvider = mock(ObjectProvider.class);
+        lenient().when(budgetProvider.getIfAvailable()).thenReturn(budgetService);
+        ReflectionTestUtils.setField(tripService, "budgetServiceProvider", budgetProvider);
+
+        tripService.updateInfo(TRIP_ID, MEMBER_ID, new TripUpdateRequest("도쿄 가족여행", 4));
+
+        then(budgetService).shouldHaveNoInteractions();
     }
 
     @Test

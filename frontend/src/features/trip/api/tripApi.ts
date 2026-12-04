@@ -207,6 +207,19 @@ export function updateTripInfo(tripId: number, request: TripUpdateRequest): Prom
   return api.patch<TripDetailResponse>(`/api/trips/${tripId}`, request);
 }
 
+/**
+ * TRP-03-01 인원 변경 안내의 n: 새 인원으로 금액이 다시 계산되는 경비 항목 수 (D GET budget/people-change-count, 12/04)
+ * "1인 기준 경비 항목 n개의 금액이 다시 계산돼요."에 쓴다
+ */
+export async function getPeopleChangeCount(tripId: number, peopleCount: number, signal?: AbortSignal): Promise<number> {
+  const res = await api.get<{ count: number }>(
+    `/api/trips/${tripId}/budget/people-change-count`,
+    { peopleCount: String(peopleCount) },
+    signal,
+  );
+  return res.count;
+}
+
 /** TRP-03-03 기간 변경 확정 (일정의 방문 항목을 모두 뺌). 바뀐 여행 정보(새 일차 목록 포함)를 돌려준다 */
 export function changeTripPeriod(tripId: number, request: TripPeriodChangeRequest): Promise<TripDetailResponse> {
   return api.put<TripDetailResponse>(`/api/trips/${tripId}/period`, request);

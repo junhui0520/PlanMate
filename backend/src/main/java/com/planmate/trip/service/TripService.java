@@ -1,5 +1,6 @@
 package com.planmate.trip.service;
 
+import com.planmate.budget.service.BudgetService;
 import com.planmate.collab.dto.SyncMessage.ChangeType;
 import com.planmate.collab.service.SyncService;
 import com.planmate.common.duplicate.DuplicateRequestChecker;
@@ -76,6 +77,8 @@ public class TripService {
     private final ObjectProvider<PublicPostService> publicPostServiceProvider;
     // 이동수단 변경 뒤 구간 다시 조회 (ScheduleService가 쓰는 쪽과 서로 물리지 않게 필요할 때 꺼냄)
     private final ObjectProvider<ScheduleService> scheduleServiceProvider;
+    // D 경비 (TRP-03-01 인원 변경). BudgetService도 TripService를 써서 바로 주입하면 서로를 기다리게 되므로, 쓸 때 꺼낸다
+    private final ObjectProvider<BudgetService> budgetServiceProvider;
 
     /**
      * TRP-01-01 '새 여행 만들기'를 누르면 생성 화면을 열기 전에 개수를 확인한다.
@@ -234,7 +237,11 @@ public class TripService {
         trip.updateInfo(normalizeTitle(req.title()), req.peopleCount(), memberId);
 
         if (peopleChanged) {
-            // TODO(D에 요청): 인원이 바뀌면 '1인당 금액' 경비 항목 다시 계산 (BUD-03-04). 계산은 D가 한다
+            // 인원이 바뀌면 D가 같은 트랜잭션에서 인원 곱하기 경비를 다시 계산하고 경비 탭에 알린다 (12/04 D, 계산은 D)
+            BudgetService budgetService = budgetServiceProvider.getIfAvailable();
+            if (budgetService != null) {
+                budgetService.onPeopleCountChanged(tripId, req.peopleCount(), memberId);
+            }
         }
         // 다른 참여자 화면의 제목·인원을 바꾸게 (COL-06-01)
         syncService.publishTripChange(tripId, ChangeType.TRIP_INFO, List.of(tripId), memberId);
