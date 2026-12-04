@@ -10,6 +10,8 @@ import com.planmate.place.client.GoogleMapClient.PlacePrediction;
 import com.planmate.place.client.GoogleMapClient.Suggestion;
 import com.planmate.place.client.GoogleMapClient.TextSearchResult;
 import com.planmate.place.client.KakaoMapClient;
+import com.planmate.place.client.KakaoMapClient.AddressDocument;
+import com.planmate.place.client.KakaoMapClient.AddressResult;
 import com.planmate.place.client.KakaoMapClient.Document;
 import com.planmate.place.client.KakaoMapClient.KeywordResult;
 import com.planmate.place.client.ProviderCall;
@@ -57,6 +59,8 @@ import java.util.regex.Pattern;
  * - 비었거나 (0, 0)이거나 범위를 벗어난 좌표는 lat·lng 둘 다 null = '위치 미확인' (임의 좌표를 넣지 않음).
  * - 주소는 도로명 우선.
  * - 조회 시각(fetchedAt)은 부르는 쪽이 DateTimeUtil.now()로 넘긴다.
+ *
+ * 주소 위치 확인 (PLC-01-02, A 가입·내 정보 집 주소 ACC-05-02가 부름): locateAddress
  */
 @Service
 @RequiredArgsConstructor
@@ -396,6 +400,64 @@ public class PlaceSearchService {
     }
 
     private record Center(BigDecimal lat, BigDecimal lng) {
+    }
+
+    // ===== PLC-01-02 주소 위치 확인 (A 집 주소 저장 전 확인용) =====
+
+    /**
+     * 주소 위치 확인 결과. FOUND일 때만 place가 있다(provider ADDRESS, 장소 ID·이름 없음, lat·lng 소수 7자리).
+     * - FOUND: 카카오 주소 검색 첫 결과에 올바른 좌표가 있음
+     * - NOT_FOUND: 정상 응답인데 결과가 없거나 첫 결과 좌표가 비었거나 잘못됨 -> A "주소의 위치를 찾지 못했어요. 다시 입력해 주세요."
+     * - FAILED: 키 없음·오류 응답·시간 초과·호출 한도 초과 (rateLimited = 한도 초과인지)
+     */
+    public record AddressLocation(Status status, PlaceResponse place, boolean rateLimited) {
+
+        public enum Status { FOUND, NOT_FOUND, FAILED }
+
+        static AddressLocation found(PlaceResponse place) {
+            return new AddressLocation(Status.FOUND, place, false);
+        }
+
+        static AddressLocation notFound() {
+            return new AddressLocation(Status.NOT_FOUND, null, false);
+        }
+
+        static AddressLocation failed(boolean rateLimited) {
+            return new AddressLocation(Status.FAILED, null, rateLimited);
+        }
+    }
+
+    /**
+     * 기본 주소(우편번호 서비스에서 고른 주소) -> 위치 확인 (PLC-01-02). 국내 주소만(카카오 주소 검색, 첫 결과 1건).
+     * - 좌표는 확인에만 쓰고 저장하지 않는다(ACC-05-02). 주소는 로그에 남기지 않는다.
+     * - 호출마다 API_CALL_LOG에 종류(PLACE)·제공자(KAKAO)·결과(OK·EMPTY·FAIL)·응답 시간만 남긴다. 키가 없으면 호출이 없어 기록도 없다.
+     * - 외부 호출 중에 부르는 쪽 트랜잭션의 DB 연결을 잡아 두지 않게 트랜잭션 밖에서 실행한다(호출 기록은 따로 커밋).
+     * - 비었거나 공백뿐이면 INVALID_INPUT (부르는 쪽이 먼저 검사하는 값)
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public AddressLocation locateAddress(String address) {
+        String query = blankToNull(address);
+        if (query == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        if (!kakaoMapClient.isConfigured()) {
+            return AddressLocation.failed(false);
+        }
+        LocalDateTime calledAt = DateTimeUtil.now();
+        long startNanos = System.nanoTime();
+        ProviderCall<AddressResult> call = kakaoMapClient.searchAddress(query, 1);
+        long responseMs = elapsedMs(startNanos);
+        if (!call.succeeded()) {
+            recordCall(CallType.PLACE, ApiCallLog.Provider.KAKAO, Result.FAIL, null, responseMs, calledAt);
+            return AddressLocation.failed(call.rateLimited());
+        }
+        List<AddressDocument> documents = call.body().documentsOrEmpty();
+        PlaceResponse place = documents.isEmpty() ? null : standardizeKakaoAddress(null,
+                documents.getFirst().addressName(), documents.getFirst().x(), documents.getFirst().y(), calledAt);
+        boolean located = place != null && place.lat() != null && place.lng() != null;
+        recordCall(CallType.PLACE, ApiCallLog.Provider.KAKAO, located ? Result.OK : Result.EMPTY, null,
+                responseMs, calledAt);
+        return located ? AddressLocation.found(place) : AddressLocation.notFound();
     }
 
     // ===== PLC-01-02 검색 결과 변환 =====
