@@ -1,5 +1,6 @@
 package com.planmate.savedplace.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -18,12 +19,15 @@ import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.place.dto.PlaceResponse;
 import com.planmate.place.service.PlaceDetailService;
+import com.planmate.place.service.PlaceSearchService;
 import com.planmate.savedplace.dto.SavedPlaceKeysResponse;
 import com.planmate.savedplace.dto.SavedPlaceRequest;
 import com.planmate.savedplace.dto.SavedPlaceResponse;
 import com.planmate.savedplace.entity.SavedPlace;
 import com.planmate.savedplace.repository.SavedPlaceRepository;
+import com.planmate.trip.dto.CityResponse;
 import com.planmate.trip.dto.TripBasicInfo;
+import com.planmate.trip.service.CityService;
 import com.planmate.trip.service.TripService;
 
 import lombok.RequiredArgsConstructor;
@@ -52,6 +56,8 @@ public class SavedPlaceService {
     private final TripAccessChecker tripAccessChecker; // A: 여행 참여자 (불러오기용)
     private final TripService tripService; // B: 여행 도시의 지도 제공자 (불러오기용)
     private final PlaceDetailService placeDetailService; // C: 구글 장소 다시 받기 (V05)
+    private final CityService cityService; // B: 여행 도시 중심 좌표 (불러오기용)
+    private final PlaceSearchService placeSearchService; // C: 도시 중심 100km 계산 (PLC-01-02와 같은 기준)
 
     /**
      * PLC-04-01 즐겨찾기 담기 (빈 하트). 이미 담은 장소면 오류 없이 그대로 돌려준다(같은 장소를 두 번 담는 동작이 없음).
@@ -164,16 +170,58 @@ public class SavedPlaceService {
     }
 
     /**
-     * PLC-05-01 [내 보관함에서 불러오기]용 (B 후보 탭): 그 여행 도시의 지도 제공자와 같은 장소만, 10개씩 최신순.
+     * PLC-05-01 [내 보관함에서 불러오기]용 (B 후보 탭): 그 여행 도시의 지도 제공자와 같고,
+     * 도시 중심에서 100km 안(장소 검색 PLC-01-02 '100km 넘으면 경고'와 같은 기준, C 계산 함수 그대로)인 장소만 10개씩 최신순.
+     * - 거리는 저장된 위경도로 잰다(외부 호출 없음). 위경도가 없는 구글 장소(30일 지나 비워짐)는 빼지 않고 그대로 준다.
+     * - 거른 뒤 10개를 채운다: 회원 보관함은 최대 500개라 그 제공자 장소를 한 번에 읽어 거른 다음 이어 받기 위치부터 자른다.
+     *   totalElements·totalPages도 거른 뒤 개수. 이어 받기(after)·응답 모양은 내 보관함 목록과 같다.
      * 권한: 로그인 + 그 여행 참여자(휴지통 여행은 막음). '추가됨' 표시는 B가 자기 후보 목록과 비교한다.
      */
     public PageResponse<SavedPlaceResponse> getForTrip(Long tripId, Long after, Integer page) {
         Long memberId = accountStatusChecker.requireLoginMemberId();
         tripAccessChecker.requireParticipant(tripId, memberId);
+        if (page != null && page < 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
         TripBasicInfo trip = tripService.findBasicInfo(tripId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
         String provider = "GOOGLE".equals(trip.mapProvider()) ? "GOOGLE" : "KAKAO";
-        return list(memberId, provider, "ALL", "%", after, page);
+        // 도시 중심 (도시 ID가 없거나 중심 좌표가 비면 거리로 거르지 않음)
+        CityResponse city = trip.cityId() == null ? null : cityService.select(trip.cityId());
+        BigDecimal centerLat = city == null ? null : city.centerLat();
+        BigDecimal centerLng = city == null ? null : city.centerLng();
+
+        // 이어 받기 기준은 내 보관함 장소만 (없거나 남의 것이면 INVALID_INPUT)
+        SavedPlace last = after == null ? null
+                : savedPlaceRepository.findById(after)
+                        .filter(s -> s.getMemberId().equals(memberId))
+                        .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+
+        List<SavedPlace> near = savedPlaceRepository
+                .findMine(memberId, provider, "ALL", "%", Limit.of(MAX_SAVED))
+                .stream()
+                .filter(s -> !placeSearchService.isFarFromCenter(storedLocation(s), centerLat, centerLng))
+                .toList();
+        List<SavedPlace> rest = last == null ? near
+                : near.stream().filter(s -> isAfter(s, last)).toList();
+        boolean hasNext = rest.size() > PAGE_SIZE;
+        List<SavedPlace> pageRows = rest.stream().limit(PAGE_SIZE).toList();
+
+        int totalPages = (near.size() + PAGE_SIZE - 1) / PAGE_SIZE;
+        return new PageResponse<>(toResponses(pageRows), page == null ? 0 : page, PAGE_SIZE, near.size(), totalPages,
+                hasNext);
+    }
+
+    // 거리 계산용: 저장된 위경도만 담은 공통 장소 형식 (위경도가 없으면 C 함수가 '멀지 않음'으로 본다)
+    private static PlaceResponse storedLocation(SavedPlace s) {
+        return new PlaceResponse(PlaceResponse.Provider.valueOf(s.getProvider()), s.getPlaceId(), null, null,
+                s.getLat(), s.getLng(), null, null);
+    }
+
+    // 목록 순서(담은 시각 최신순, 같으면 보관 ID 큰 것 먼저)에서 기준 장소보다 뒤인지
+    private static boolean isAfter(SavedPlace s, SavedPlace last) {
+        int byTime = s.getSavedAt().compareTo(last.getSavedAt());
+        return byTime < 0 || (byTime == 0 && s.getSavedId() < last.getSavedId());
     }
 
     private PageResponse<SavedPlaceResponse> list(Long memberId, String provider, String category, String pattern,
@@ -196,7 +244,15 @@ public class SavedPlaceService {
         boolean hasNext = rows.size() > PAGE_SIZE;
         List<SavedPlace> pageRows = rows.stream().limit(PAGE_SIZE).toList();
 
-        // 구글 장소만 모아 한 번에 다시 받는다 (돌려받는 목록은 넘긴 순서·길이 그대로)
+        List<SavedPlaceResponse> content = toResponses(pageRows);
+
+        long total = savedPlaceRepository.countMine(memberId, provider, category, pattern);
+        int totalPages = (int) ((total + PAGE_SIZE - 1) / PAGE_SIZE);
+        return new PageResponse<>(content, page == null ? 0 : page, PAGE_SIZE, total, totalPages, hasNext);
+    }
+
+    // 구글 장소만 모아 한 번에 C에서 다시 받는다 (돌려받는 목록은 넘긴 순서·길이 그대로). 카카오는 저장값
+    private List<SavedPlaceResponse> toResponses(List<SavedPlace> pageRows) {
         List<SavedPlace> googles = pageRows.stream().filter(SavedPlace::isGoogle).toList();
         List<PlaceResponse> fetched = googles.isEmpty() ? List.of()
                 : placeDetailService.getGooglePlaces(googles.stream().map(SavedPlace::getPlaceId).toList());
@@ -204,14 +260,10 @@ public class SavedPlaceService {
         for (int i = 0; i < googles.size() && i < fetched.size(); i++) {
             googleById.put(googles.get(i).getSavedId(), fetched.get(i));
         }
-        List<SavedPlaceResponse> content = pageRows.stream()
+        return pageRows.stream()
                 .map(s -> s.isGoogle() ? SavedPlaceResponse.ofGoogle(s, googleById.get(s.getSavedId()))
                         : SavedPlaceResponse.ofStored(s))
                 .toList();
-
-        long total = savedPlaceRepository.countMine(memberId, provider, category, pattern);
-        int totalPages = (int) ((total + PAGE_SIZE - 1) / PAGE_SIZE);
-        return new PageResponse<>(content, page == null ? 0 : page, PAGE_SIZE, total, totalPages, hasNext);
     }
 
     /**

@@ -37,11 +37,15 @@ import com.planmate.place.dto.PlaceResponse;
 import com.planmate.place.dto.PlaceResponse.Category;
 import com.planmate.place.dto.PlaceResponse.Provider;
 import com.planmate.place.service.PlaceDetailService;
+import com.planmate.place.service.PlaceSearchService;
 import com.planmate.savedplace.dto.SavedPlaceRequest;
 import com.planmate.savedplace.dto.SavedPlaceResponse;
 import com.planmate.savedplace.entity.SavedPlace;
 import com.planmate.savedplace.repository.SavedPlaceRepository;
+import com.planmate.trip.dto.CityResponse;
 import com.planmate.trip.dto.TripBasicInfo;
+import com.planmate.trip.entity.City;
+import com.planmate.trip.service.CityService;
 import com.planmate.trip.service.TripService;
 
 /**
@@ -57,6 +61,7 @@ class SavedPlaceServiceTest {
     private TripAccessChecker tripAccess;
     private TripService tripService;
     private PlaceDetailService placeDetail;
+    private CityService cityService;
     private SavedPlaceService service;
 
     @BeforeEach
@@ -73,7 +78,10 @@ class SavedPlaceServiceTest {
             ReflectionTestUtils.setField(s, "savedId", 100L);
             return s;
         });
-        service = new SavedPlaceService(repo, account, tripAccess, tripService, placeDetail);
+        cityService = mock(CityService.class);
+        // C의 100km 계산은 진짜 함수 그대로 (외부 호출이 없어 다른 의존성은 쓰지 않음)
+        PlaceSearchService placeSearch = new PlaceSearchService(null, null, null, null);
+        service = new SavedPlaceService(repo, account, tripAccess, tripService, placeDetail, cityService, placeSearch);
     }
 
     private static SavedPlaceRequest kakaoReq(String placeId, String name) {
@@ -301,6 +309,122 @@ class SavedPlaceServiceTest {
                 .requireParticipant(TRIP, ME);
         assertCode(ErrorCode.RESOURCE_NOT_ACCESSIBLE, () -> service.getForTrip(TRIP, null, null));
         verify(repo, never()).findMine(any(), any(), any(), any(), any(Limit.class));
+    }
+
+    // ===== PLC-05-01 불러오기: 도시 중심 100km 안만 =====
+
+    // 도쿄 여행 (도시 중심 35.6812, 139.7671, 구글 지도)
+    private void tokyoTrip() {
+        when(tripService.findBasicInfo(TRIP)).thenReturn(Optional.of(new TripBasicInfo(2, null, null, "JP", 1L,
+                "도쿄", "GOOGLE", "TRANSIT_WALK")));
+        when(cityService.select(1L)).thenReturn(new CityResponse(1L, "도쿄", "Tokyo", "JP", "Asia/Tokyo", "+09:00",
+                City.MapProvider.GOOGLE, new BigDecimal("35.6812"), new BigDecimal("139.7671")));
+        when(placeDetail.getGooglePlaces(anyList())).thenReturn(List.of());
+    }
+
+    // 구글 보관 장소 (lat·lng가 null이면 30일 지나 비워진 장소)
+    private static SavedPlace googleAt(long savedId, String lat, String lng) {
+        SavedPlace s = SavedPlace.google(ME, "G" + savedId, lat == null ? null : new BigDecimal(lat),
+                lng == null ? null : new BigDecimal(lng));
+        ReflectionTestUtils.setField(s, "savedId", savedId);
+        ReflectionTestUtils.setField(s, "savedAt", LocalDateTime.of(2026, 12, 1, 0, 0).plusMinutes(savedId));
+        return s;
+    }
+
+    private static final String[] NEAR = { "35.6586", "139.7454" }; // 도쿄 타워, 중심에서 약 3km
+    private static final String[] FAR = { "34.6937", "135.5023" }; // 오사카, 약 400km
+    private static final String[] EDGE_IN = { "36.5800", "139.7671" }; // 중심에서 북쪽 약 99.9km
+    private static final String[] EDGE_OUT = { "36.5830", "139.7671" }; // 약 100.3km
+
+    private List<Long> ids(PageResponse<SavedPlaceResponse> page) {
+        return page.content().stream().map(SavedPlaceResponse::savedId).toList();
+    }
+
+    @Test
+    void 불러오기는_도시_중심_100km_안_장소와_위경도가_비워진_구글_장소만_준다() {
+        tokyoTrip();
+        when(repo.findMine(eq(ME), eq("GOOGLE"), eq("ALL"), eq("%"), any(Limit.class))).thenReturn(List.of(
+                googleAt(5, NEAR[0], NEAR[1]), googleAt(4, FAR[0], FAR[1]), googleAt(3, null, null),
+                googleAt(2, EDGE_IN[0], EDGE_IN[1]), googleAt(1, EDGE_OUT[0], EDGE_OUT[1])));
+
+        PageResponse<SavedPlaceResponse> page = service.getForTrip(TRIP, null, null);
+        assertEquals(List.of(5L, 3L, 2L), ids(page));
+        assertEquals(3, page.totalElements());
+        assertEquals(1, page.totalPages());
+        assertFalse(page.hasNext());
+        // 거리는 저장된 위경도로만 재고, 남은 장소만 C에서 다시 받는다
+        verify(placeDetail).getGooglePlaces(List.of("G5", "G3", "G2"));
+        verify(repo).findMine(eq(ME), eq("GOOGLE"), eq("ALL"), eq("%"), eq(Limit.of(500)));
+    }
+
+    @Test
+    void 먼_장소가_섞여도_한_번에_10개를_채우고_after로_이어_받는다() {
+        tokyoTrip();
+        // 30개 중 짝수 ID만 가까움 → 가까운 장소 15개 (최신순: 30, 28, ..., 2)
+        List<SavedPlace> rows = LongStream.iterate(30, i -> i >= 1, i -> i - 1)
+                .mapToObj(i -> i % 2 == 0 ? googleAt(i, NEAR[0], NEAR[1]) : googleAt(i, FAR[0], FAR[1]))
+                .toList();
+        when(repo.findMine(eq(ME), eq("GOOGLE"), eq("ALL"), eq("%"), any(Limit.class))).thenReturn(rows);
+
+        PageResponse<SavedPlaceResponse> first = service.getForTrip(TRIP, null, 0);
+        assertEquals(List.of(30L, 28L, 26L, 24L, 22L, 20L, 18L, 16L, 14L, 12L), ids(first));
+        assertTrue(first.hasNext());
+        assertEquals(15, first.totalElements());
+        assertEquals(2, first.totalPages());
+
+        when(repo.findById(12L)).thenReturn(rows.stream().filter(s -> s.getSavedId() == 12L).findFirst());
+        PageResponse<SavedPlaceResponse> second = service.getForTrip(TRIP, 12L, 1);
+        assertEquals(List.of(10L, 8L, 6L, 4L, 2L), ids(second));
+        assertFalse(second.hasNext());
+        assertEquals(15, second.totalElements());
+    }
+
+    @Test
+    void 이어_받기_기준이_걸러진_먼_장소여도_그_뒤부터_준다() {
+        tokyoTrip();
+        List<SavedPlace> rows = List.of(googleAt(3, NEAR[0], NEAR[1]), googleAt(2, FAR[0], FAR[1]),
+                googleAt(1, NEAR[0], NEAR[1]));
+        when(repo.findMine(eq(ME), eq("GOOGLE"), eq("ALL"), eq("%"), any(Limit.class))).thenReturn(rows);
+        when(repo.findById(2L)).thenReturn(Optional.of(rows.get(1)));
+        assertEquals(List.of(1L), ids(service.getForTrip(TRIP, 2L, 1)));
+    }
+
+    @Test
+    void 이어_받기_기준이_남의_장소면_입력값_오류() {
+        tokyoTrip();
+        SavedPlace others = googleAt(9, NEAR[0], NEAR[1]);
+        ReflectionTestUtils.setField(others, "memberId", 2L);
+        when(repo.findById(9L)).thenReturn(Optional.of(others));
+        assertCode(ErrorCode.INVALID_INPUT, () -> service.getForTrip(TRIP, 9L, 1));
+    }
+
+    @Test
+    void 카카오_도시는_카카오_장소를_같은_기준으로_거른다() {
+        when(tripService.findBasicInfo(TRIP)).thenReturn(Optional.of(new TripBasicInfo(2, null, null, "KR", 2L,
+                "서울", "KAKAO", "TRANSIT_WALK")));
+        when(cityService.select(2L)).thenReturn(new CityResponse(2L, "서울", "Seoul", "KR", "Asia/Seoul", "+09:00",
+                City.MapProvider.KAKAO, new BigDecimal("37.5665"), new BigDecimal("126.9780")));
+        SavedPlace seoul = kakao(2, "연남 카페"); // 37.5, 127.0
+        SavedPlace busan = SavedPlace.kakao(ME, "K1", "해운대", "부산", "ATTRACTION",
+                new BigDecimal("35.1587"), new BigDecimal("129.1604"));
+        ReflectionTestUtils.setField(busan, "savedId", 1L);
+        ReflectionTestUtils.setField(busan, "savedAt", LocalDateTime.of(2026, 12, 1, 0, 0));
+        when(repo.findMine(eq(ME), eq("KAKAO"), eq("ALL"), eq("%"), any(Limit.class))).thenReturn(List.of(seoul, busan));
+
+        PageResponse<SavedPlaceResponse> page = service.getForTrip(TRIP, null, null);
+        assertEquals(List.of(2L), ids(page));
+        verify(placeDetail, never()).getGooglePlaces(anyList());
+    }
+
+    @Test
+    void 도시_중심_좌표가_없으면_거리로_거르지_않는다() {
+        when(tripService.findBasicInfo(TRIP)).thenReturn(Optional.of(new TripBasicInfo(2, null, null, "JP", null,
+                "도쿄", "GOOGLE", "TRANSIT_WALK")));
+        when(placeDetail.getGooglePlaces(anyList())).thenReturn(List.of());
+        when(repo.findMine(eq(ME), eq("GOOGLE"), eq("ALL"), eq("%"), any(Limit.class))).thenReturn(List.of(
+                googleAt(2, NEAR[0], NEAR[1]), googleAt(1, FAR[0], FAR[1])));
+        assertEquals(List.of(2L, 1L), ids(service.getForTrip(TRIP, null, null)));
+        verify(cityService, never()).select(any());
     }
 
     // ===== 탈퇴 =====
