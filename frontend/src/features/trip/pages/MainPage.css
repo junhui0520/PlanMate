@@ -272,13 +272,60 @@
   list-style: none;
 }
 
-/* ===== 비회원 (MAIN-01) ===== */
-.guest-hero {
+/* ===== 비회원 (MAIN-01): 위쪽 소개 + 단계 소개를 화면 하나에 붙여 이어 보여 줌 (토스 홈 참고) ===== */
+.guest-scene {
+  position: relative;
+}
+
+/*
+ * 붙는 화면: 높이·붙는 위치(top, --pin-top)는 MainPage.tsx에서 계산.
+ * 내용은 위쪽에 맞추고, 위 여백은 단계 화면(가장 큰 모습, 약 600)이 화면 가운데쯤 오게 48~120 사이로 정한다
+ */
+.guest-scene__sticky {
+  position: sticky;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: center;
+  grid-template-columns: 1fr 1.2fr;
+  align-items: start;
   gap: var(--space-8);
-  padding: var(--space-8) var(--space-6);
+  padding: clamp(48px, calc((100vh - var(--pin-top, 0px) - 600px) / 2), 120px) var(--space-6) var(--space-8);
+}
+
+/* 왼쪽 글: 소개 글과 단계 글을 같은 자리에 겹쳐 두고 바꿔 보여 준다 */
+.guest-scene__text {
+  display: grid;
+  align-items: start;
+  padding-top: var(--space-6);
+}
+
+/* 나타나는 글은 사라지는 글이 먼저 빠진 뒤(0.2초 뒤) 나와서 두 글이 겹쳐 보이지 않는다 */
+.guest-scene__text > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity 0.4s ease-out 0.2s,
+    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s,
+    visibility 0s linear 0s;
+}
+
+/* 사라진 소개 글: 흐려지며 살짝 위로 */
+.guest-hero__text.is-gone {
+  opacity: 0;
+  transform: translateY(-32px);
+  visibility: hidden;
+  transition:
+    opacity 0.2s ease-out,
+    transform 0.4s ease-out,
+    visibility 0s linear 0.4s;
+}
+
+/* 아직 안 나온 단계 글: 아래에 흐리게 대기하다가 살짝 올라오며 나타남 */
+.guest-steps__text.is-waiting {
+  opacity: 0;
+  transform: translateY(32px);
+  visibility: hidden;
+  transition:
+    opacity 0.2s ease-out,
+    transform 0.4s ease-out,
+    visibility 0s linear 0.4s;
 }
 
 .guest-hero__text {
@@ -307,16 +354,6 @@
   gap: var(--space-2);
 }
 
-/* 오른쪽 일정 미리보기 그림 */
-.guest-hero__preview {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: 20px;
-  background: var(--color-bg-sub);
-}
-
 .guest-hero__preview-body {
   display: grid;
   grid-template-columns: 45% 1fr;
@@ -337,22 +374,7 @@
   stroke-width: 2;
 }
 
-/* ----- "여행 준비, 이렇게 함께해요" 스크롤 섹션 ----- */
-.guest-steps {
-  position: relative;
-}
-
-.guest-steps__sticky {
-  position: sticky;
-  top: 0;
-  display: grid;
-  grid-template-columns: 1fr 1.2fr;
-  align-items: center;
-  gap: var(--space-8);
-  height: 100vh;
-  padding: 0 var(--space-6);
-}
-
+/* ----- "여행 준비, 이렇게 함께해요" 단계 글 ----- */
 .guest-steps__text {
   display: flex;
   flex-direction: column;
@@ -435,12 +457,19 @@
   display: flex;
   flex-direction: column;
   min-height: 420px;
+  transition: min-height 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   border-radius: 20px;
   background: var(--color-bg-sub);
-  overflow: hidden;
+  /* 떠오르는 칸이 창 밖으로 살짝 튀어나오게 잘라 내지 않는다 */
 }
 
 .guest-steps__window {
+  max-height: 41px;
+  overflow: hidden;
+  transition:
+    max-height 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.4s ease-out;
+  border-radius: 20px 20px 0 0;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -464,91 +493,126 @@
 }
 
 /*
- * 단계가 바뀌면 창 테두리(주소창 줄)는 그대로, 안의 내용만 움직인다.
- * 아래로 스크롤: 이전 내용은 위로 빠지고 새 내용이 아래에서 올라옴 (위로 스크롤하면 반대). 0.6초
+ * 단계가 바뀌면 (토스 홈 '자산을 관리하는 일은 한껏 단순하게' 참고)
+ * 1) 창 테두리(주소창 줄)는 그대로, 이전 화면이 0.2초 동안 사라진 다음 새 화면이 0.3초 동안 나타난다 (두 화면이 겹쳐 보이지 않게)
+ * 2) 이어서 그 단계의 핵심 칸 하나가 앞으로 떠오르고(살짝 커지고 그림자, 창 밖으로 조금 튀어나옴) 나머지는 흐려진다
  */
 .guest-steps__stage {
+  display: grid;
+  flex: 1;
+}
+
+.guest-steps__card {
   position: relative;
   display: flex;
-  flex: 1;
   flex-direction: column;
-  overflow: hidden;
-}
-
-/* 내용 칸은 창 안을 꽉 채워서, 움직일 때 창 높이만큼 정확히 밀려 나가고 들어온다 */
-.guest-steps__card {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
+  grid-area: 1 / 1; /* 이전 화면과 새 화면을 같은 자리에 겹친다 */
   gap: var(--space-3);
   padding: var(--space-4);
+  animation: guest-screen-in 0.3s ease-out 0.2s both; /* 이전 화면이 다 사라진 뒤(0.2초) 나타남 */
 }
 
-.guest-steps__card[class*='is-leaving-'] {
+.guest-steps__card.is-hero::after {
+  display: none;
+}
+
+.guest-steps__card.is-leaving {
+  animation: guest-screen-out 0.2s ease-in both;
+  pointer-events: none;
+}
+
+/* 소개 화면일 때는 주소창 줄 없이 낮은 회색 카드만 (Figma MAIN-01 위쪽 미리보기). 단계로 넘어가면 창으로 커진다 */
+.guest-steps__preview.is-hero {
+  min-height: 280px;
+}
+
+.guest-steps__preview.is-hero .guest-steps__window {
+  max-height: 0;
+  padding-block: 0;
+  border-bottom-width: 0;
+  opacity: 0;
+}
+
+/* 핵심 칸 말고 나머지를 흐리게 덮는 막 (소개 화면은 떠오르는 칸이 없어 막도 없음) */
+.guest-steps__card::after {
   position: absolute;
   inset: 0;
+  z-index: 1;
+  background: var(--color-bg-sub);
+  opacity: 0;
+  border-radius: 0 0 20px 20px;
+  pointer-events: none;
+  content: '';
+  animation: guest-dim 0.5s ease-out 0.5s both;
 }
 
-.guest-steps__card.is-entering-up {
-  animation: guest-step-from-below 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+.guest-steps__card .preview__focus {
+  position: relative;
+  z-index: 2;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  animation: guest-focus-lift 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.5s both;
 }
 
-.guest-steps__card.is-leaving-up {
-  animation: guest-step-to-above 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.guest-steps__card.is-entering-down {
-  animation: guest-step-from-above 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.guest-steps__card.is-leaving-down {
-  animation: guest-step-to-below 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@keyframes guest-step-from-below {
+@keyframes guest-screen-in {
   from {
-    transform: translateY(100%);
+    opacity: 0;
   }
   to {
-    transform: none;
+    opacity: 1;
   }
 }
 
-@keyframes guest-step-to-above {
+@keyframes guest-screen-out {
   from {
-    transform: none;
+    opacity: 1;
   }
   to {
-    transform: translateY(-100%);
+    opacity: 0;
   }
 }
 
-@keyframes guest-step-from-above {
-  from {
-    transform: translateY(-100%);
-  }
+@keyframes guest-dim {
   to {
-    transform: none;
+    opacity: 0.6;
   }
 }
 
-@keyframes guest-step-to-below {
+@keyframes guest-focus-lift {
   from {
+    box-shadow: none;
     transform: none;
   }
   to {
-    transform: translateY(100%);
+    box-shadow: 0 16px 40px rgb(0 0 0 / 14%);
+    transform: scale(1.08);
   }
 }
 
-/* 움직임 줄이기 설정이면 바로 바뀜 */
+/* 움직임 줄이기 설정이면 움직임 없이 마지막 모습만 */
 @media (prefers-reduced-motion: reduce) {
-  .guest-steps__card {
-    animation: none !important;
+  .guest-steps__card,
+  .guest-steps__card::after,
+  .guest-steps__card .preview__focus {
+    animation: none;
   }
 
-  .guest-steps__card[class*='is-leaving-'] {
+  .guest-steps__card.is-leaving {
     display: none;
+  }
+
+  .guest-scene__text > *,
+  .guest-steps__window {
+    transition: none;
+  }
+
+  .guest-steps__card::after {
+    opacity: 0.6;
+  }
+
+  .guest-steps__card .preview__focus {
+    box-shadow: 0 16px 40px rgb(0 0 0 / 14%);
+    transform: scale(1.08);
   }
 }
 
@@ -752,4 +816,30 @@
   fill: var(--color-on-primary);
   font-size: 9px;
   font-weight: var(--font-weight-bold);
+}
+
+/*
+ * 비회원 메인: 단계 소개가 끝나고 인기 여행으로 넘어갈 때 (토스 홈 참고)
+ * 넉넉한 간격(120)을 두고, 인기 여행은 화면에 들어올 때 아래에서 살짝 올라오며 나타난다 (붙어서 딸려 올라오지 않게)
+ */
+.guest-reveal {
+  margin-top: 120px;
+  opacity: 0;
+  transform: translateY(48px);
+  transition:
+    opacity 0.6s ease-out,
+    transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.guest-reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guest-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }

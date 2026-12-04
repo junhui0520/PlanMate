@@ -355,130 +355,173 @@ const STEPS = [
 function GuestMain() {
   return (
     <section className="main-page">
-      <div className="guest-hero">
-        <div className="guest-hero__text">
-          <h1 className="guest-hero__title">
-            친구·가족과 함께 짜는
-            <br />
-            여행 일정
-          </h1>
-          <p className="guest-hero__body">
-            하나의 일정을 여럿이 함께 고치고, AI 추천으로 하루 동선을 정리하고, 경비와 준비물까지 한곳에서 챙겨요.
-          </p>
-          <div className="guest-hero__buttons">
-            <Link to="/signup" className="pm-btn pm-btn--primary">
-              회원가입하고 시작하기
-            </Link>
-            <Link to="/login" className="pm-btn pm-btn--secondary">
-              로그인
-            </Link>
-          </div>
-        </div>
-        {/* 일정 미리보기 그림 (실제 서비스 화면 캡처로 바꿀 자리, Figma) */}
-        <div className="guest-hero__preview" aria-hidden="true">
-          <PreviewTitle />
-          <div className="guest-hero__preview-body">
-            <PreviewVisits />
-            <svg className="guest-hero__map" viewBox="0 0 230 120">
-              <polyline points="40,22 112,74 182,34" />
-              <PreviewPin x={40} y={22} no={1} />
-              <PreviewPin x={112} y={74} no={2} />
-              <PreviewPin x={182} y={34} no={3} />
-            </svg>
-          </div>
-        </div>
-      </div>
-
-      <GuestSteps />
+      <GuestScene />
 
       {/* 비회원도 커뮤니티 인기 여행을 본다 (A가 GET /api/community/posts를 로그인 없이 열어 둠, 12/01) */}
-      <PopularTrips />
+      <Reveal>
+        <PopularTrips />
+      </Reveal>
     </section>
   );
 }
 
-/*
- * "여행 준비, 이렇게 함께해요" 스크롤 섹션 (디자인 메모 2-1)
- * - 섹션이 화면에 붙은(sticky) 채로 스크롤하면 단계가 1 -> 2 -> 3 -> 4로 바뀐다 (스크롤 위치 기준)
- * - 지금 단계 글씨는 진하게, 나머지는 흐리게. 단계 제목을 누르면 그 단계로 바로 바뀐다
- * - 오른쪽 미리보기 카드는 0.5초 동안 아래에서 살짝 올라오며 바뀐다. 움직임 줄이기 설정이면 바로 바뀜(CSS)
- */
-function GuestSteps() {
-  const sectionRef = useRef<HTMLDivElement>(null);
-  const [step, setStep] = useState(0);
-  // 화면 바뀜: 이전 단계 내용은 위로 빠지고 새 내용은 아래에서 올라온다 (거꾸로 스크롤하면 반대 방향)
-  const [leaving, setLeaving] = useState<{ step: number; dir: 'up' | 'down' } | null>(null);
-  const shownStep = useRef(0);
-
-  const changeStep = (next: number) => {
-    const prev = shownStep.current;
-    if (next === prev) return;
-    shownStep.current = next;
-    setLeaving({ step: prev, dir: next > prev ? 'up' : 'down' });
-    setStep(next);
-  };
-
-  // 빠지는 내용은 움직임이 끝나면(0.6초) 지운다
+// 화면에 들어오면(15% 이상 보이면) 한 번 나타나는 묶음 (비회원 인기 여행, 토스 홈 참고)
+function Reveal({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (!leaving) return;
-    const timer = window.setTimeout(() => setLeaving(null), 600);
+    const node = ref.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.15 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className={`guest-reveal${visible ? ' is-visible' : ''}`}>
+      {children}
+    </div>
+  );
+}
+
+/*
+ * 비회원 위쪽 소개 + "여행 준비, 이렇게 함께해요" (디자인 메모 2-1, 토스 홈 참고, 12/04 B)
+ * - 두 부분을 화면 하나에 붙여(sticky) 이어서 보여 준다. 오른쪽 미리보기 창은 처음부터 끝까지 같은 자리에 그대로 있고
+ *   (토스의 폰처럼), 스크롤하면 왼쪽 글과 창 안 화면만 바뀐다
+ *   0: 위쪽 소개("친구·가족과 함께 짜는 여행 일정") -> 1~4: 단계 소개 (스크롤 위치 기준, 한 단계에 화면 높이 60%)
+ * - 왼쪽 글: 이전 글은 흐려지며 살짝 위로, 새 글은 아래에서 살짝 올라오며 나타남
+ * - 창: 단계로 넘어가면 위에 주소창 줄이 생기고, 안 화면이 흐려지며 바뀐 뒤 그 단계의 핵심 칸 하나가 떠오른다
+ * - 단계 제목을 누르면 그 단계로 바로 바뀐다. 움직임 줄이기 설정이면 움직임 없이 바로 바뀜(CSS)
+ */
+function GuestScene() {
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const stickyRef = useRef<HTMLDivElement>(null);
+  // 붙는 화면의 실제 높이. 마지막 단계가 끝나면 바로 아래 인기 여행이 이어서 올라오게 영역 높이를 여기에 맞춘다
+  const [stickyHeight, setStickyHeight] = useState(0);
+  const [phase, setPhase] = useState(0); // 0 = 위쪽 소개, 1~4 = 단계
+  const [leaving, setLeaving] = useState<number | null>(null); // 흐려지며 사라지는 이전 화면
+  const shownPhase = useRef(0);
+  // 붙는 위치 = 처음 화면에서 이 영역이 놓인 높이. 그래서 처음부터 움직이지 않고 그 자리에 붙어 있다
+  const [pinTop, setPinTop] = useState(0);
+  const pinTopRef = useRef(0);
+
+  useEffect(() => {
+    if (leaving === null) return;
+    const timer = window.setTimeout(() => setLeaving(null), 400);
     return () => window.clearTimeout(timer);
   }, [leaving]);
 
   useEffect(() => {
     const onScroll = () => {
-      const section = sectionRef.current;
-      if (!section) return;
-      const top = section.getBoundingClientRect().top; // 화면 위에서 섹션 위까지 (지나가면 음수)
-      const per = window.innerHeight * 0.6; // 단계 하나에 쓰는 스크롤 길이
-      const next = Math.min(STEPS.length - 1, Math.max(0, Math.floor(-top / per)));
-      changeStep(next);
+      const scene = sceneRef.current;
+      if (!scene) return;
+      const passed = pinTopRef.current - scene.getBoundingClientRect().top; // 붙은 뒤 스크롤한 거리
+      const per = window.innerHeight * 0.6;
+      const next = Math.min(STEPS.length, Math.max(0, Math.floor(passed / per)));
+      if (next === shownPhase.current) return;
+      setLeaving(shownPhase.current);
+      shownPhase.current = next;
+      setPhase(next);
     };
-    onScroll();
+    const measure = () => {
+      const scene = sceneRef.current;
+      if (!scene) return;
+      const top = Math.round(scene.getBoundingClientRect().top + window.scrollY);
+      const next = Math.min(top, 120); // 상단 메뉴 + 본문 여백만큼 (너무 아래면 120에서 멈춤)
+      pinTopRef.current = next;
+      setPinTop(next);
+      setStickyHeight(stickyRef.current?.offsetHeight ?? 0);
+      onScroll();
+    };
+    measure();
+    // 단계 설명이 열리고 닫히거나 창이 커지며 높이가 바뀌어도 다시 잰다
+    const observer = new ResizeObserver(measure);
+    if (stickyRef.current) observer.observe(stickyRef.current);
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
+    window.addEventListener('resize', measure);
     return () => {
+      observer.disconnect();
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', measure);
     };
   }, []);
 
-  // 단계 제목 클릭: 그 단계가 보이는 스크롤 위치로 이동
   const jump = (index: number) => {
-    const section = sectionRef.current;
-    if (!section) return;
-    const sectionTop = section.getBoundingClientRect().top + window.scrollY;
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const sceneTop = scene.getBoundingClientRect().top + window.scrollY;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: sectionTop + index * window.innerHeight * 0.6 + 1, behavior: reduce ? 'auto' : 'smooth' });
+    window.scrollTo({
+      top: sceneTop - pinTopRef.current + (index + 1) * window.innerHeight * 0.6 + 1,
+      behavior: reduce ? 'auto' : 'smooth',
+    });
   };
 
+  const step = phase - 1; // 단계 번호 (0~3), 소개 화면이면 -1
+  const hero = phase === 0;
+
   return (
-    <div className="guest-steps" ref={sectionRef} style={{ height: `calc(100vh + ${STEPS.length - 1} * 60vh)` }}>
-      <div className="guest-steps__sticky">
-        <div className="guest-steps__text">
-          <h2 className="guest-steps__title">
-            여행 준비,
-            <br />
-            이렇게 함께해요
-          </h2>
-          <ol className="guest-steps__list">
-            {STEPS.map((s, index) => (
-              <li key={s.title} className={`guest-steps__item${index === step ? ' is-active' : ''}`}>
-                <button
-                  type="button"
-                  className="guest-steps__button"
-                  onClick={() => jump(index)}
-                  aria-current={index === step}
-                >
-                  {index === step && <span className="guest-steps__no">{index + 1}단계</span>}
-                  <span className="guest-steps__name">{s.title}</span>
-                  {index === step && <span className="guest-steps__body">{s.body}</span>}
-                </button>
-              </li>
-            ))}
-          </ol>
+    <div className="guest-scene" ref={sceneRef} style={{ height: `calc(${stickyHeight}px + ${STEPS.length} * 60vh)` }}>
+      <div
+        className="guest-scene__sticky"
+        ref={stickyRef}
+        style={{ top: pinTop, ['--pin-top' as string]: `${pinTop}px` }}
+      >
+        <div className="guest-scene__text">
+          <div className={`guest-hero__text${hero ? ' is-shown' : ' is-gone'}`} aria-hidden={!hero}>
+            <h1 className="guest-hero__title">
+              친구·가족과 함께 짜는
+              <br />
+              여행 일정
+            </h1>
+            <p className="guest-hero__body">
+              하나의 일정을 여럿이 함께 고치고, AI 추천으로 하루 동선을 정리하고, 경비와 준비물까지 한곳에서 챙겨요.
+            </p>
+            <div className="guest-hero__buttons">
+              <Link to="/signup" className="pm-btn pm-btn--primary" tabIndex={hero ? undefined : -1}>
+                회원가입하고 시작하기
+              </Link>
+              <Link to="/login" className="pm-btn pm-btn--secondary" tabIndex={hero ? undefined : -1}>
+                로그인
+              </Link>
+            </div>
+          </div>
+
+          <div className={`guest-steps__text${hero ? ' is-waiting' : ' is-shown'}`} aria-hidden={hero}>
+            <h2 className="guest-steps__title">
+              여행 준비,
+              <br />
+              이렇게 함께해요
+            </h2>
+            <ol className="guest-steps__list">
+              {STEPS.map((s, index) => (
+                <li key={s.title} className={`guest-steps__item${index === step ? ' is-active' : ''}`}>
+                  <button
+                    type="button"
+                    className="guest-steps__button"
+                    onClick={() => jump(index)}
+                    aria-current={index === step}
+                    tabIndex={hero ? -1 : undefined}
+                  >
+                    {index === step && <span className="guest-steps__no">{index + 1}단계</span>}
+                    <span className="guest-steps__name">{s.title}</span>
+                    {index === step && <span className="guest-steps__body">{s.body}</span>}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
-        <div className="guest-steps__preview" aria-hidden="true">
+
+        {/* 미리보기 창: 처음부터 끝까지 같은 자리. 실제 서비스 화면 캡처로 바꿀 자리 (Figma) */}
+        <div className={`guest-steps__preview${hero ? ' is-hero' : ''}`} aria-hidden="true">
           <div className="guest-steps__window">
             <span className="guest-steps__dots">
               <i />
@@ -487,14 +530,13 @@ function GuestSteps() {
             </span>
             planmate
           </div>
-          {/* 창 테두리는 그대로 두고 안의 내용만 아래 -> 위로 바뀐다. key가 바뀌면 다시 그려져 움직임이 다시 난다 */}
           <div className="guest-steps__stage">
-            {leaving && (
-              <div key={`out-${leaving.step}`} className={`guest-steps__card is-leaving-${leaving.dir}`}>
-                <StepPreview step={leaving.step} />
+            {leaving !== null && (
+              <div key={`out-${leaving}`} className="guest-steps__card is-leaving">
+                <StepPreview step={leaving - 1} />
               </div>
             )}
-            <div key={`in-${step}`} className={`guest-steps__card${leaving ? ` is-entering-${leaving.dir}` : ''}`}>
+            <div key={`in-${phase}`} className={`guest-steps__card${hero ? ' is-hero' : ''}`}>
               <StepPreview step={step} />
             </div>
           </div>
@@ -507,10 +549,29 @@ function GuestSteps() {
 // ----- 미리보기 그림 (꾸밈용 예시 값, Figma MAIN-01 그대로) -----
 
 function StepPreview({ step }: { step: number }) {
+  if (step < 0) return <HeroPreview />;
   if (step === 1) return <StepAi />;
   if (step === 2) return <StepBudget />;
   if (step === 3) return <StepChecklist />;
   return <StepSchedule />;
+}
+
+// 위쪽 소개 화면의 미리보기: 일정 목록 + 지도
+function HeroPreview() {
+  return (
+    <>
+      <PreviewTitle />
+      <div className="guest-hero__preview-body">
+        <PreviewVisits />
+        <svg className="guest-hero__map" viewBox="0 0 230 120">
+          <polyline points="40,22 112,74 182,34" />
+          <PreviewPin x={40} y={22} no={1} />
+          <PreviewPin x={112} y={74} no={2} />
+          <PreviewPin x={182} y={34} no={3} />
+        </svg>
+      </div>
+    </>
+  );
 }
 
 function PreviewTitle() {
@@ -546,7 +607,7 @@ function PreviewVisits({ count = 3, editingIndex }: { count?: number; editingInd
   return (
     <ul className="preview__visits">
       {PREVIEW_VISITS.slice(0, count).map((v, index) => (
-        <li key={v.name} className={`preview__visit${index === editingIndex ? ' is-editing' : ''}`}>
+        <li key={v.name} className={`preview__visit${index === editingIndex ? ' is-editing preview__focus' : ''}`}>
           <span className="preview__no">{index + 1}</span>
           <span className="preview__visit-text">
             <strong>{v.name}</strong>
@@ -607,7 +668,9 @@ function StepAi() {
           </div>
         ))}
       </div>
-      <p className="preview__note">추천 이유: 가까운 장소끼리 같은 날로 묶고, 필수 방문은 모두 넣었어요.</p>
+      <p className="preview__note preview__focus">
+        추천 이유: 가까운 장소끼리 같은 날로 묶고, 필수 방문은 모두 넣었어요.
+      </p>
       <PreviewButtons left="다시 추천" right="일정에 적용하기" />
     </>
   );
@@ -635,7 +698,7 @@ function StepBudget() {
           </li>
         ))}
       </ul>
-      <div className="preview__total">
+      <div className="preview__total preview__focus">
         <span className="preview__sub">통화별 합계</span>
         <strong>¥65,140 · ₩28,000</strong>
         <span>전체 합계 보기</span>
@@ -647,11 +710,11 @@ function StepBudget() {
 
 function StepChecklist() {
   const items = [
-    { name: '여권 챙기기', done: true },
-    { name: '포켓 와이파이 예약', done: true },
-    { name: '트래블카드 충전', done: false },
-    { name: '상비약', done: false },
-    { name: '우산', done: false },
+    { name: '여권 챙기기', done: true, focus: false },
+    { name: '포켓 와이파이 예약', done: true, focus: true },
+    { name: '트래블카드 충전', done: false, focus: false },
+    { name: '상비약', done: false, focus: false },
+    { name: '우산', done: false, focus: false },
   ];
   return (
     <>
@@ -665,7 +728,10 @@ function StepChecklist() {
       </span>
       <ul className="preview__visits">
         {items.map((item) => (
-          <li key={item.name} className={`preview__visit${item.done ? ' is-done' : ''}`}>
+          <li
+            key={item.name}
+            className={`preview__visit${item.done ? ' is-done' : ''}${item.focus ? ' preview__focus' : ''}`}
+          >
             <span className={`preview__check${item.done ? ' is-checked' : ''}`} />
             <strong>{item.name}</strong>
           </li>
