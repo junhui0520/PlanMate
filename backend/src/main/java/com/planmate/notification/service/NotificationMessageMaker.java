@@ -5,6 +5,7 @@ import com.planmate.common.security.TripStatusReader;
 import com.planmate.common.security.TripStatusReader.TripStatus;
 import com.planmate.community.dto.CommentNotice;
 import com.planmate.community.service.PostCommentService;
+import com.planmate.cs.service.InquiryService;
 import com.planmate.notification.dto.NotificationReadResponse;
 import com.planmate.notification.dto.NotificationResponse;
 import com.planmate.notification.entity.Notification.Type;
@@ -38,6 +39,8 @@ public class NotificationMessageMaker {
     static final String SCHEDULE_CHANGED_MESSAGE = "참여하던 여행의 일정이 바뀌었어요.";
     static final String TRIP_DELETED_MESSAGE = "참여하던 여행이 삭제됐어요.";
     static final String POST_COMMENT_MESSAGE = "내 게시물에 새 댓글이 달렸어요.";
+    // ADM-06-02 문의 답변 (SUP-03-02, 답변 본문·문의 제목은 붙이지 않음)
+    static final String INQUIRY_ANSWERED_MESSAGE = "1:1 문의에 답변이 등록됐어요.";
 
     // COL-06-01 일정 변경 (12/2 사용자 확정, 기능정의서는 "문구 미정"). 묶인 행이 2개 이상이면 " (n곳)"
     private static final String SCHEDULE_CHANGED_TITLE_FORMAT = "'%s' 일정이 바뀌었어요.";
@@ -57,12 +60,14 @@ public class NotificationMessageMaker {
     private final TripStatusReader tripStatusReader; // 여행 ACTIVE·TRASHED (B 구현)
     private final TripService tripService; // 여행 제목 (B findTitles)
     private final PostCommentService postCommentService; // 새 댓글 게시물·공개용 제목·미리보기 (D findCommentNotices)
+    private final InquiryService inquiryService; // 문의한 회원 (D findRequesterId, 누를 때만)
 
     /**
      * SUP-03-01 알림함 줄 → 화면 응답.
      * - 일정 변경: 지금 참여 중이고 여행이 ACTIVE이며 제목이 있으면 제목 문구(+ 묶인 행이 2개 이상이면 "(n곳)"), 아니면 일반 문구
      * - 여행 삭제: 제목이 있으면 TRP-05-01 문구(참여가 끝난 사람에게 가는 알림이라 참여 여부는 보지 않음), 없으면 일반 문구
      * - 새 댓글: 지워진 댓글·볼 수 없는 게시물이면 일반 문구, 미리보기를 못 보여 주면 제목만, 다 있으면 제목 + 미리보기
+     * - 문의 답변: 항상 "1:1 문의에 답변이 등록됐어요." (다른 파트를 부르지 않음)
      */
     public List<NotificationResponse> toResponses(Long memberId, List<NotificationItem> items) {
         Map<Long, Boolean> openable = new HashMap<>(); // 같은 여행은 참여·상태를 한 번만 확인
@@ -86,6 +91,9 @@ public class NotificationMessageMaker {
                         commentIds.add(item.targetId());
                     }
                 }
+                case INQUIRY_ANSWERED -> {
+                    // 고정 문구라 읽을 것이 없다
+                }
             }
         }
         Map<Long, String> titles = titleTripIds.isEmpty() ? Map.of() : tripService.findTitles(titleTripIds);
@@ -105,6 +113,8 @@ public class NotificationMessageMaker {
      * - 여행 삭제: 이동 없이 "소유자가 삭제한 여행이에요." (TRP-05-01)
      * - 새 댓글: 지워진 댓글이면 "삭제된 글이에요", 게시물을 지금 볼 수 없으면 "이미 삭제되었거나 볼 수 없는 내용이에요.",
      *   그 밖(미리보기를 못 보여 주는 경우 포함)은 게시물로 이동 (PUB-08-05)
+     * - 문의 답변: 문의가 있고 문의한 회원이 알림 받는 사람이면 내 문의 상세,
+     *   아니면(문의 삭제·남의 문의·탈퇴로 비었음) "이미 삭제되었거나 볼 수 없는 내용이에요." (ADM-06-02)
      */
     public NotificationReadResponse resolve(Long memberId, ReadTarget target) {
         return switch (target.type()) {
@@ -113,7 +123,17 @@ public class NotificationMessageMaker {
                     : NotificationReadResponse.notice(ErrorCode.RESOURCE_NOT_ACCESSIBLE.getMessage());
             case TRIP_DELETED -> NotificationReadResponse.notice(TRIP_DELETED_NOTICE);
             case POST_COMMENT -> resolvePostComment(target.targetId());
+            case INQUIRY_ANSWERED -> resolveInquiry(memberId, target.targetId());
         };
+    }
+
+    private NotificationReadResponse resolveInquiry(Long memberId, Long inquiryId) {
+        boolean mine = inquiryId != null && inquiryService.findRequesterId(inquiryId)
+                .filter(requesterId -> requesterId.equals(memberId))
+                .isPresent();
+        return mine
+                ? NotificationReadResponse.moveToInquiry(inquiryId)
+                : NotificationReadResponse.notice(ErrorCode.RESOURCE_NOT_ACCESSIBLE.getMessage());
     }
 
     private NotificationReadResponse resolvePostComment(Long commentId) {
@@ -145,6 +165,7 @@ public class NotificationMessageMaker {
                 yield title == null ? TRIP_DELETED_MESSAGE : TRIP_DELETED_TITLE_FORMAT.formatted(title);
             }
             case POST_COMMENT -> postCommentMessage(item.targetId() == null ? null : notices.get(item.targetId()));
+            case INQUIRY_ANSWERED -> INQUIRY_ANSWERED_MESSAGE;
         };
     }
 

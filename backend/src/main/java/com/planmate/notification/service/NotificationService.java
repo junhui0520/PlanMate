@@ -173,6 +173,28 @@ public class NotificationService {
     }
 
     /**
+     * ADM-06-02 1:1 문의 최초 답변 알림 (SUP-03-02·03). D가 답변 저장(InquiryService.answer) 트랜잭션 안에서,
+     * 처음 등록할 때만 부른다(수정 답변은 부르지 않음).
+     * 받는 사람: 문의한 회원 한 명. 대상은 INQUIRY·inquiryId, 여행 ID 없음. 답변 본문·제목은 저장하지 않는다.
+     * 받는 사람·문의 ID가 null이거나, 회원이 없거나 탈퇴 처리 중이면 보내지 않는다.
+     */
+    public void notifyInquiryAnswered(Long receiverId, Long inquiryId) {
+        if (receiverId == null || inquiryId == null) {
+            return;
+        }
+        try {
+            boolean active = memberRepository.findById(receiverId).map(Member::isActive).orElse(false);
+            if (!active) {
+                return;
+            }
+            saveAfterCommit(Type.INQUIRY_ANSWERED,
+                    List.of(new Draft(receiverId, Type.INQUIRY_ANSWERED, TargetType.INQUIRY, inquiryId, null)));
+        } catch (RuntimeException e) {
+            logFailure(Type.INQUIRY_ANSWERED, 1, e);
+        }
+    }
+
+    /**
      * TRP-05-04 여행 영구 삭제 전 그 여행의 알림 삭제. B가 영구 삭제 새 트랜잭션(TrashService.purgeOne) 안에서,
      * 여행 행을 지우기 "전에" 부른다(TRIP_ID는 여행 삭제 시 DB가 비우므로 먼저 지우면 찾을 수 없다).
      * tripId가 null이면 0. 지운 행 수를 돌려준다.

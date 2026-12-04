@@ -310,8 +310,11 @@ a {
   padding: var(--space-8);
 }
 
-/* GNB: 흰 바탕 + 아래 1px 회색 100, 고정(sticky)하지 않음 */
+/* GNB: 흰 바탕 + 아래 1px 회색 100, 스크롤해도 화면 위에 붙어 있음(sticky, B 요청 12/4) */
 .pm-gnb {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-gnb);
   height: var(--gnb-height);
   border-bottom: 1px solid var(--color-border);
   background: var(--color-bg);

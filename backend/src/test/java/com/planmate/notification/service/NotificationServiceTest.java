@@ -223,6 +223,43 @@ class NotificationServiceTest {
         then(transactionManager).shouldHaveNoInteractions();
     }
 
+    // ===== ADM-06-02 문의 답변 =====
+
+    @Test
+    void 문의_답변은_문의한_회원에게_여행_ID_없이_문의_ID로_보낸다() {
+        givenMember(VIEWER_ID, true);
+
+        notificationService.notifyInquiryAnswered(VIEWER_ID, 77L);
+
+        Notification saved = savedNotifications(1).get(0);
+        assertThat(saved.getReceiverId()).isEqualTo(VIEWER_ID);
+        assertThat(saved.getType()).isEqualTo(Type.INQUIRY_ANSWERED);
+        assertThat(saved.getTargetType()).isEqualTo(TargetType.INQUIRY);
+        assertThat(saved.getTargetId()).isEqualTo(77L);
+        assertThat(saved.getTripId()).isNull();
+    }
+
+    @Test
+    void 받는_사람이나_문의_ID가_없으면_문의_답변_알림이_없다() {
+        notificationService.notifyInquiryAnswered(null, 77L);
+        notificationService.notifyInquiryAnswered(VIEWER_ID, null);
+
+        then(memberRepository).shouldHaveNoInteractions();
+        then(notificationRepository).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 문의한_회원이_탈퇴_처리_중이거나_없으면_문의_답변_알림이_없다() {
+        givenMember(VIEWER_ID, false);
+        given(memberRepository.findById(EDITOR_ID)).willReturn(Optional.empty());
+
+        notificationService.notifyInquiryAnswered(VIEWER_ID, 77L);
+        notificationService.notifyInquiryAnswered(EDITOR_ID, 78L);
+
+        then(notificationRepository).shouldHaveNoInteractions();
+        then(transactionManager).shouldHaveNoInteractions();
+    }
+
     // ===== SUP-03-02 같은 알림 갱신 =====
 
     @Test
