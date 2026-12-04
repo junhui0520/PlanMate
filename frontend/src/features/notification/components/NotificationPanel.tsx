@@ -197,6 +197,10 @@ export function NotificationPanel({ top, onClose, onUnreadCount, onRefreshCount 
         } else if (res.moveTo === 'POST' && res.moveId !== null) {
           onClose();
           navigate(`/community/${res.moveId}`);
+        } else if (res.moveTo === 'INQUIRY' && res.moveId !== null) {
+          // ADM-06-02 문의 답변 → 내 문의 상세
+          onClose();
+          navigate(`/cs/inquiries/${res.moveId}`);
         } else if (res.notice) {
           toast.show({ message: res.notice, type: 'error' });
         }

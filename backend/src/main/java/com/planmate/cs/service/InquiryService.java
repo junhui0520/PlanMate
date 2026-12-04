@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -152,6 +153,18 @@ public class InquiryService {
             //   A의 알림 종류(Notification.Type)에 문의 답변이 아직 없어 지금은 보내지 않는다.
         }
         return InquiryResponse.AdminDetail.of(inquiry, nameOf(inquiry.getRequesterId()));
+    }
+
+    /**
+     * 알림 이동 판단용(A, 12/4 D에 공유). 본문·답변은 읽지 않음.
+     * 문의가 없거나 문의한 회원이 비었으면(탈퇴) Optional.empty()
+     */
+    @Transactional(readOnly = true)
+    public Optional<Long> findRequesterId(Long inquiryId) {
+        if (inquiryId == null) {
+            return Optional.empty();
+        }
+        return inquiryRepository.findById(inquiryId).map(Inquiry::getRequesterId);
     }
 
     private Inquiry find(Long inquiryId) {

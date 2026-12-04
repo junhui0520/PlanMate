@@ -22,6 +22,7 @@ info:
     | POST_COMMENT | 댓글·게시물을 볼 수 있음 | `'{공개용 제목}'에 새 댓글: {댓글 앞 30자}` (30자를 넘으면 뒤에 `...`, PUB-08-05) |
     | POST_COMMENT | 게시물은 보이지만 댓글을 보여 줄 수 없음(탈퇴 처리 중 회원의 댓글) | `'{공개용 제목}'에 새 댓글이 달렸어요` (마침표 없음, PUB-08-05) |
     | POST_COMMENT | 댓글이 지워짐, 게시물을 지금 볼 수 없음(비공개·관리자 비공개·원래 여행 휴지통) | 내 게시물에 새 댓글이 달렸어요. |
+    | INQUIRY_ANSWERED | 항상(답변 본문·문의 제목은 붙이지 않음, ADM-06-02) | 1:1 문의에 답변이 등록됐어요. |
 
     ## 보관 기간 (SUP-03-01·02)
     - 만든 시각이 지금으로부터 30일 안인 알림만 목록·안 읽은 수·읽음에 쓴다. 하루 1번 지우는 작업이 늦어도 같다.
@@ -207,6 +208,8 @@ paths:
             - 게시물을 지금 볼 수 없음(비공개·관리자 비공개·원래 여행 휴지통) → `moveTo`=null,
               `notice`="이미 삭제되었거나 볼 수 없는 내용이에요."
             - 그 밖(탈퇴 처리 중 회원의 댓글이라 미리보기가 없는 경우 포함) → `moveTo`="POST", `moveId`=게시물 ID
+          - INQUIRY_ANSWERED (ADM-06-02): 문의가 있고 문의한 회원이 나면 `moveTo`="INQUIRY", `moveId`=문의 ID.
+            아니면(문의 삭제·남의 문의·탈퇴로 문의한 회원이 비었음) `moveTo`=null, `notice`="이미 삭제되었거나 볼 수 없는 내용이에요."
         - 화면은 `notice`가 있으면 안내를 보여 주고, `moveTo`가 있으면 그 화면으로 간다.
       responses:
         '200':
@@ -243,6 +246,14 @@ paths:
                     data:
                       moveTo: "POST"
                       moveId: 9
+                      notice: null
+                    message: null
+                내_문의로_이동:
+                  value:
+                    success: true
+                    data:
+                      moveTo: "INQUIRY"
+                      moveId: 77
                       notice: null
                     message: null
                 지워진_댓글:
@@ -328,8 +339,8 @@ components:
           $ref: './common.yaml#/components/schemas/Id'
         type:
           type: string
-          enum: [SCHEDULE_CHANGED, TRIP_DELETED, POST_COMMENT]
-          description: "알림 종류. 참여·역할 변경·내보내기·이용 제한·신고 결과·문의 답변 등은 그 기능을 만들 때 늘어난다."
+          enum: [SCHEDULE_CHANGED, TRIP_DELETED, POST_COMMENT, INQUIRY_ANSWERED]
+          description: "알림 종류. 참여·역할 변경·내보내기·이용 제한·신고 결과 등은 그 기능을 만들 때 늘어난다."
         message:
           type: string
           description: "보여 줄 문구 (보여 줄 때 서버가 만든 것, 맨 위 '알림 문구' 표)"
@@ -357,8 +368,8 @@ components:
       properties:
         moveTo:
           type: [string, "null"]
-          enum: [TRIP, POST, null]
-          description: "이동할 화면. TRIP = 여행 화면(/trips/{moveId}), POST = 공개 게시물 상세(/community/{moveId}). null이면 이동하지 않음"
+          enum: [TRIP, POST, INQUIRY, null]
+          description: "이동할 화면. TRIP = 여행 화면(/trips/{moveId}), POST = 공개 게시물 상세(/community/{moveId}), INQUIRY = 내 문의 상세(/cs/inquiries/{moveId}). null이면 이동하지 않음"
         moveId:
           type: [integer, "null"]
           format: int64

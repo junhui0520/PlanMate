@@ -4,6 +4,7 @@ import com.planmate.common.security.TripStatusReader;
 import com.planmate.common.security.TripStatusReader.TripStatus;
 import com.planmate.community.dto.CommentNotice;
 import com.planmate.community.service.PostCommentService;
+import com.planmate.cs.service.InquiryService;
 import com.planmate.notification.dto.NotificationReadResponse;
 import com.planmate.notification.dto.NotificationResponse;
 import com.planmate.notification.entity.Notification.TargetType;
@@ -40,6 +41,7 @@ class NotificationMessageMakerTest {
     private static final Long OTHER_TRIP_ID = 15L;
     private static final Long COMMENT_ID = 55L;
     private static final Long POST_ID = 9L;
+    private static final Long INQUIRY_ID = 77L;
     private static final LocalDateTime T = LocalDateTime.of(2026, 12, 3, 9, 0);
     private static final String NOT_ACCESSIBLE = "이미 삭제되었거나 볼 수 없는 내용이에요.";
 
@@ -51,6 +53,8 @@ class NotificationMessageMakerTest {
     private TripService tripService;
     @Mock
     private PostCommentService postCommentService;
+    @Mock
+    private InquiryService inquiryService;
 
     @InjectMocks
     private NotificationMessageMaker messageMaker;
@@ -274,7 +278,51 @@ class NotificationMessageMakerTest {
         then(postCommentService).shouldHaveNoInteractions();
     }
 
+    // ===== 문의 답변 (ADM-06-02) =====
+
+    @Test
+    void 문의_답변_목록_문구는_고정이고_문의를_읽지_않는다() {
+        assertThat(messages(inquiryAnswered(3L, INQUIRY_ID))).containsExactly("1:1 문의에 답변이 등록됐어요.");
+
+        then(inquiryService).shouldHaveNoInteractions();
+        then(tripService).shouldHaveNoInteractions();
+        then(postCommentService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 문의_답변은_본인_문의면_내_문의_상세로_간다() {
+        given(inquiryService.findRequesterId(INQUIRY_ID)).willReturn(Optional.of(MEMBER_ID));
+
+        assertThat(messageMaker.resolve(MEMBER_ID, inquiryTarget(INQUIRY_ID)))
+                .isEqualTo(new NotificationReadResponse("INQUIRY", INQUIRY_ID, null));
+    }
+
+    @Test
+    void 문의_답변인데_남의_문의거나_없거나_탈퇴로_비었으면_안내한다() {
+        given(inquiryService.findRequesterId(INQUIRY_ID)).willReturn(Optional.of(99L)); // 남의 문의
+        given(inquiryService.findRequesterId(78L)).willReturn(Optional.empty()); // 삭제됐거나 문의한 회원이 비었음
+        NotificationReadResponse expected = new NotificationReadResponse(null, null, NOT_ACCESSIBLE);
+
+        assertThat(messageMaker.resolve(MEMBER_ID, inquiryTarget(INQUIRY_ID))).isEqualTo(expected);
+        assertThat(messageMaker.resolve(MEMBER_ID, inquiryTarget(78L))).isEqualTo(expected);
+    }
+
+    @Test
+    void 문의_ID가_없으면_다른_파트를_부르지_않고_안내한다() {
+        assertThat(messageMaker.resolve(MEMBER_ID, inquiryTarget(null)))
+                .isEqualTo(new NotificationReadResponse(null, null, NOT_ACCESSIBLE));
+        then(inquiryService).shouldHaveNoInteractions();
+    }
+
     // ===== 도우미 =====
+
+    private static NotificationItem inquiryAnswered(Long id, Long inquiryId) {
+        return new NotificationItem(id, Type.INQUIRY_ANSWERED, TargetType.INQUIRY, inquiryId, null, false, T, 1);
+    }
+
+    private static ReadTarget inquiryTarget(Long inquiryId) {
+        return new ReadTarget(Type.INQUIRY_ANSWERED, TargetType.INQUIRY, inquiryId, null);
+    }
 
     private void givenOpenable(Long tripId) {
         given(participantService.findRole(tripId, MEMBER_ID)).willReturn(Optional.of(Role.VIEWER));

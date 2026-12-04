@@ -45,11 +45,13 @@ public class Notification {
         /** TRP-05-01 여행 삭제(휴지통 이동) */
         TRIP_DELETED,
         /** PUB-08-05 공개 게시물에 새 댓글 */
-        POST_COMMENT
+        POST_COMMENT,
+        /** ADM-06-02 1:1 문의 최초 답변 (수정 답변은 다시 안 보냄) */
+        INQUIRY_ANSWERED
     }
 
-    /** 대상 종류 (SUP-03-03). 일정 변경 알림은 VISIT / CANDIDATE (COL-06-01) */
-    public enum TargetType { VISIT, CANDIDATE, TRIP, COMMENT }
+    /** 대상 종류 (SUP-03-03). 일정 변경 알림은 VISIT / CANDIDATE (COL-06-01), 문의 답변은 INQUIRY (ADM-06-02) */
+    public enum TargetType { VISIT, CANDIDATE, TRIP, COMMENT, INQUIRY }
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "SEQ_NOTIFICATION_GENERATOR")
