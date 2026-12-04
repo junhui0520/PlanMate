@@ -36,6 +36,7 @@ import com.planmate.cs.entity.Inquiry.Category;
 import com.planmate.cs.repository.InquiryRepository;
 import com.planmate.cs.service.InquiryService.StatusFilter;
 import com.planmate.member.service.MemberService;
+import com.planmate.notification.service.NotificationService;
 
 /**
  * ADM-05-01 1:1 문의 등록·수정·삭제, ADM-05-02 내 문의 내역, ADM-06-01·02 관리자 목록·답변 서버 확인.
@@ -50,6 +51,7 @@ class InquiryServiceTest {
     private InquiryRepository repo;
     private AdminAccessChecker admin;
     private MemberService members;
+    private NotificationService notifications;
     private InquiryService service;
 
     @BeforeEach
@@ -64,7 +66,8 @@ class InquiryServiceTest {
         });
         admin = mock(AdminAccessChecker.class);
         members = mock(MemberService.class);
-        service = new InquiryService(repo, account, admin, members);
+        notifications = mock(NotificationService.class);
+        service = new InquiryService(repo, account, admin, members, notifications);
     }
 
     private static Inquiry inquiry(long id, Long requester, String answer) {
@@ -267,6 +270,7 @@ class InquiryServiceTest {
         assertEquals("확인했어요.\n다시 로그인해 주세요.", d.answer());
         assertEquals(InquiryResponse.ANSWERED, d.status());
         assertEquals("탈퇴한 회원", d.requesterName());
+        verify(notifications).notifyInquiryAnswered(OTHER, 5L); // 처음 등록: 문의한 회원에게 알림 (ADM-06-02)
     }
 
     @Test
@@ -276,6 +280,7 @@ class InquiryServiceTest {
         when(members.findNickname(OTHER)).thenReturn(Optional.of("민수"));
         assertEquals("고친 답변입니다.", service.answer(5L, new InquiryAnswerRequest("고친 답변입니다.")).answer());
         assertEquals("고친 답변입니다.", i.getAnswer());
+        verify(notifications, never()).notifyInquiryAnswered(any(), any()); // 수정할 때는 다시 보내지 않음
     }
 
     @Test
