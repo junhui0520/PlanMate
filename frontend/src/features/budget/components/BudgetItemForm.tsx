@@ -1,4 +1,5 @@
 // BUD-01-02 경비 항목 추가 창 · BUD-01-04 수정 창 (와이어프레임 D-12, 같은 창에 지금 값이 들어 있음)
+import { ApiError } from '../../../shared/api/client'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../../shared/components/Button'
 import { Input } from '../../../shared/components/Input'
@@ -19,6 +20,7 @@ import {
 import {
   currencyUnitName,
   formatAmountInput,
+  AMOUNT_LIMIT_MESSAGE,
   MAX_AMOUNT_KRW,
   parseAmountInput,
   roundToCurrency,
@@ -116,11 +118,17 @@ export default function BudgetItemForm({
 
   // 금액 칸: 천 단위 쉼표 자동, 통화 자릿수까지만.
   // 원화 1억을 넘게 "늘리는" 입력은 막고, 줄이거나 지우는 입력은 항상 됨(1억이 넘은 금액도 고칠 수 있게)
+  // limitHit: 방금 1억을 넘게 늘리는 입력이 막힘 → 금액 칸 아래 1억 안내 (다음 입력이 들어가면 지움)
+  const [limitHit, setLimitHit] = useState(false)
   const onAmountChange = (text: string) => {
     const formatted = formatAmountInput(text, currency)
     const value = parseAmountInput(formatted)
     const before = parseAmountInput(amountText)
-    if (value !== null && overLimit(value, perOne) && (before === null || value > before)) return
+    if (value !== null && overLimit(value, perOne) && (before === null || value > before)) {
+      setLimitHit(true)
+      return
+    }
+    setLimitHit(false)
     setAmountText(formatted)
     setRule(null)
     setErrors((e) => ({ ...e, amount: undefined }))
@@ -129,6 +137,7 @@ export default function BudgetItemForm({
   // 통화를 바꾸면 자릿수만 맞춤. 새 통화로 1억을 넘어도 숫자는 그대로 두고 [저장]만 막음
   const onCurrencyChange = (next: string) => {
     setCurrency(next)
+    setLimitHit(false)
     setAmountText(formatAmountInput(amountText, next))
     setRule(null)
   }
@@ -136,6 +145,8 @@ export default function BudgetItemForm({
   const amount = priceUnknown ? null : parseAmountInput(amountText)
   const amountOverLimit = amount !== null && overLimit(amount, perOne) // 가격 확인 전이면 해당 없음
   const canSave = category !== null && (!isCommon || calcType !== null) && !amountOverLimit
+  // 금액 칸 아래 안내: 입력 규칙 오류가 먼저, 없으면 1억 초과(막힌 입력 포함, 가격 확인 전이면 없음)
+  const amountError = errors.amount ?? (!priceUnknown && (amountOverLimit || limitHit) ? AMOUNT_LIMIT_MESSAGE : undefined)
 
   const save = async () => {
     if (savingRef.current || !canSave) return
@@ -166,6 +177,13 @@ export default function BudgetItemForm({
       else await addBudgetItem(tripId, request)
       onSaved() // 성공: 창이 닫히고 목록에 반영 (별도 안내 없음)
     } catch (e) {
+      // 서버가 1억 초과로 막음(화면이 환율을 못 불러와 못 막은 경우 등): 금액 칸 아래 빨간 글씨 (12/04)
+      if (e instanceof ApiError && e.code === 'BUDGET_AMOUNT_TOO_LARGE') {
+        setErrors((v) => ({ ...v, amount: AMOUNT_LIMIT_MESSAGE }))
+        savingRef.current = false
+        setSaving(false)
+        return
+      }
       // 개수 초과·권한 없음·이미 삭제됨 등은 화면 아래 상태 창으로 (서버 문구 그대로)
       onServerError(e instanceof Error ? e.message : '')
       savingRef.current = false
@@ -276,7 +294,7 @@ export default function BudgetItemForm({
                 className="pm-field__input"
                 inputMode="decimal"
                 aria-label="금액"
-                aria-invalid={errors.amount ? true : undefined}
+                aria-invalid={amountError ? true : undefined}
                 value={priceUnknown ? '' : amountText}
                 disabled={priceUnknown}
                 onChange={(e) => onAmountChange(e.target.value)}
@@ -301,7 +319,7 @@ export default function BudgetItemForm({
           {perPersonPreview && <p className="pm-field__hint">{perPersonPreview}</p>}
           {/* BUD-02-01 예산 기준으로 채운 금액이면 계산식을 보여 줌 (근거는 저장 후 펼친 칸에서도 볼 수 있음) */}
           {rule && <p className="pm-field__hint">예산 기준: {rule.note}</p>}
-          {errors.amount && <p className="pm-field__error">{errors.amount}</p>}
+          {amountError && <p className="pm-field__error">{amountError}</p>}
           <label className="budget-form__check">
             <input
               type="checkbox"

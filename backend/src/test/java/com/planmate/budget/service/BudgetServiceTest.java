@@ -266,8 +266,8 @@ class BudgetServiceTest {
 
 	@Test
 	void 원화_기준_1억을_넘으면_거절한다() {
-		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("호텔", "100000001", "KRW")));
-		assertError(ErrorCode.INVALID_INPUT, () -> add(personal("호텔", "10989011", "JPY"))); // x 9.1 = 100,000,000.1원
+		assertError(ErrorCode.BUDGET_AMOUNT_TOO_LARGE, () -> add(personal("호텔", "100000001", "KRW")));
+		assertError(ErrorCode.BUDGET_AMOUNT_TOO_LARGE, () -> add(personal("호텔", "10989011", "JPY"))); // x 9.1 = 100,000,000.1원
 	}
 
 	@Test
@@ -358,7 +358,7 @@ class BudgetServiceTest {
 				() -> service.updateBudgetItem(TRIP, 3L, common(" ", "100", "KRW")));
 		assertError(ErrorCode.BUDGET_AMOUNT_NEGATIVE,
 				() -> service.updateBudgetItem(TRIP, 3L, common("점심", "-5", "KRW")));
-		assertError(ErrorCode.INVALID_INPUT,
+		assertError(ErrorCode.BUDGET_AMOUNT_TOO_LARGE,
 				() -> service.updateBudgetItem(TRIP, 3L, common("점심", "10989011", "JPY"))); // 1억 초과
 	}
 
@@ -532,7 +532,7 @@ class BudgetServiceTest {
 	void 계산_결과도_금액_규칙을_지킨다() {
 		assertError(ErrorCode.BUDGET_AMOUNT_NEGATIVE, () -> add(rule("-1", "KRW", true, null, null)));
 		// 30,000,000원 x 4명 = 1억 2천만원 → 원화 기준 1억 초과
-		assertError(ErrorCode.INVALID_INPUT, () -> add(rule("30000000", "KRW", true, null, null)));
+		assertError(ErrorCode.BUDGET_AMOUNT_TOO_LARGE, () -> add(rule("30000000", "KRW", true, null, null)));
 		assertError(ErrorCode.INVALID_INPUT, () -> add(rule("100.5", "JPY", false, null, null))); // 엔은 정수
 	}
 
@@ -794,7 +794,7 @@ class BudgetServiceTest {
 		assertError(ErrorCode.INVALID_INPUT, () -> service.createRouteFareItem(fare("1000", "THB", CalcType.PER_PERSON, null)));
 		assertError(ErrorCode.INVALID_INPUT, () -> service.createRouteFareItem(fare("1000", "JPY", null, null)));
 		// 1억(원화 기준): 1엔 = 9.1원이라 2천만 엔은 1억 넘음
-		assertError(ErrorCode.INVALID_INPUT, () -> service.createRouteFareItem(fare("20000000", "JPY", CalcType.TOTAL, null)));
+		assertError(ErrorCode.BUDGET_AMOUNT_TOO_LARGE, () -> service.createRouteFareItem(fare("20000000", "JPY", CalcType.TOTAL, null)));
 		// 공통 경비 200개
 		when(repository.countByTripIdAndScope(TRIP, Scope.COMMON)).thenReturn(200L);
 		assertError(ErrorCode.BUDGET_COMMON_LIMIT, () -> service.createRouteFareItem(fare("1000", "JPY", CalcType.PER_PERSON, null)));
@@ -838,7 +838,7 @@ class BudgetServiceTest {
 	void 금액_바꾸기도_1억_금액필수_삭제됨_권한_규칙() {
 		existing(1L, Scope.COMMON, TRIP, ME, AmountSource.ROUTE_FARE); // 원화 항목
 
-		assertError(ErrorCode.INVALID_INPUT, () -> change(1L, "100000001"));
+		assertError(ErrorCode.BUDGET_AMOUNT_TOO_LARGE, () -> change(1L, "100000001"));
 		assertError(ErrorCode.BUDGET_AMOUNT_REQUIRED, () -> change(1L, null));
 		assertError(ErrorCode.BUDGET_ITEM_NOT_FOUND, () -> change(99L, "1000"));
 		asViewer();

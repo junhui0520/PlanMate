@@ -1,7 +1,7 @@
 // BUD-04-03 환율 위젯: "[100] 엔 = [910] 원 · 11.24 기준", 어느 칸에 넣어도 반대 칸 계산(저장하지 않음)
 import { useEffect, useState } from 'react'
 import { getExchangeRate, type ExchangeRate } from '../api/budgetApi.ts'
-import { formatAmountInput, MAX_AMOUNT_KRW, roundToCurrency } from '../utils/money.ts'
+import { AMOUNT_LIMIT_MESSAGE, formatAmountInput, MAX_AMOUNT_KRW, roundToCurrency } from '../utils/money.ts'
 
 // 칸 이름에 쓰는 나라·통화 이름 (없는 통화는 코드로 표시)
 const CURRENCY_LABEL: Record<string, { country: string; unitName: string }> = {
@@ -42,11 +42,17 @@ function RateCalculator({ rate }: { rate: ExchangeRate }) {
   // 사용자 요청으로 정함(기능정의서에 없음): 경비 금액과 같은 원화 1억 제한.
   // 원화로 1억을 넘게 "늘리는" 입력만 막고, 줄이거나 지우는 입력은 항상 됨
   const blocked = (nextKrw: number) => nextKrw > MAX_AMOUNT_KRW && nextKrw > (Number(krwText) || 0)
+  // 방금 입력이 1억 때문에 막혔으면 칸 아래 빨간 글씨 (다음 입력이 들어가면 지움)
+  const [limitHit, setLimitHit] = useState(false)
 
   // 외화 칸에 넣으면 원화 칸 계산
   const onForeignChange = (text: string) => {
     const cleaned = cleanNumber(text)
-    if (cleaned !== '' && blocked(Number(cleaned) * rate.ratePerOne)) return
+    if (cleaned !== '' && blocked(Number(cleaned) * rate.ratePerOne)) {
+      setLimitHit(true)
+      return
+    }
+    setLimitHit(false)
     setForeignText(cleaned)
     setKrwText(cleaned === '' ? '' : toText(Number(cleaned) * rate.ratePerOne, 'KRW'))
   }
@@ -54,7 +60,11 @@ function RateCalculator({ rate }: { rate: ExchangeRate }) {
   // 원화 칸에 넣으면 외화 칸 계산
   const onKrwChange = (text: string) => {
     const cleaned = cleanNumber(text)
-    if (cleaned !== '' && blocked(Number(cleaned))) return
+    if (cleaned !== '' && blocked(Number(cleaned))) {
+      setLimitHit(true)
+      return
+    }
+    setLimitHit(false)
     setKrwText(cleaned)
     setForeignText(cleaned === '' ? '' : toText(Number(cleaned) / rate.ratePerOne, rate.currency))
   }
@@ -79,6 +89,7 @@ function RateCalculator({ rate }: { rate: ExchangeRate }) {
         value={krwText}
         onChange={onKrwChange}
       />
+      {limitHit && <p className="pm-field__error">{AMOUNT_LIMIT_MESSAGE}</p>}
     </div>
   )
 }

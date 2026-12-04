@@ -26,7 +26,7 @@ info:
 
     | 함수 | 하는 일 | 돌려주는 값 | 거절 |
     |---|---|---|---|
-    | `BudgetService.createRouteFareItem(RouteFareItemRequest)` | 공통 경비 만들기: 분류 TRANSPORT, amountSource ROUTE_FARE, 계산 방식은 받은 값(대중교통 PER_PERSON / 통행료 TOTAL), 만든 사람 = memberId. calcNote = "출처: {카카오맵·카카오모빌리티·Google} · {MM.dd} 기준 · {성인 1인 교통카드 / 차량 1대} 기준" | 만든 경비 항목 ID(Long) | 조회 참여자·휴지통 BUDGET_COMMON_EDIT_FORBIDDEN 등, 공통 경비 200개 BUDGET_COMMON_LIMIT, 금액 없음 BUDGET_AMOUNT_REQUIRED, 1억 초과·통화·이름·계산 방식 INVALID_INPUT |
+    | `BudgetService.createRouteFareItem(RouteFareItemRequest)` | 공통 경비 만들기: 분류 TRANSPORT, amountSource ROUTE_FARE, 계산 방식은 받은 값(대중교통 PER_PERSON / 통행료 TOTAL), 만든 사람 = memberId. calcNote = "출처: {카카오맵·카카오모빌리티·Google} · {MM.dd} 기준 · {성인 1인 교통카드 / 차량 1대} 기준" | 만든 경비 항목 ID(Long) | 조회 참여자·휴지통 BUDGET_COMMON_EDIT_FORBIDDEN 등, 공통 경비 200개 BUDGET_COMMON_LIMIT, 금액 없음 BUDGET_AMOUNT_REQUIRED, 1억 초과 BUDGET_AMOUNT_TOO_LARGE, 통화·이름·계산 방식 INVALID_INPUT |
     | `BudgetService.changeRouteFareAmount(Long tripId, Long itemId, Long memberId, BigDecimal amount, RouteSegment.Source source, LocalDateTime fetchedAt, RouteSegment.FareBasis fareBasis)` | 다시 반영: 새 항목 없이 금액을 바꾸고 calcNote를 새 출처·조회 시각·요금 기준으로 다시 씀(이름·계산 방식·통화·메모 그대로) | 없음 | 교통비 항목 아님 INVALID_INPUT, 지워진 항목 BUDGET_ITEM_NOT_FOUND, 권한 BUDGET_EDIT_FORBIDDEN, 금액 규칙은 만들기와 같음 |
 
     - `RouteFareItemRequest { tripId, memberId, name(1~50자), amount, currency, calcType, source(RouteSegment.Source), fetchedAt, fareBasis(RouteSegment.FareBasis) }`
@@ -473,9 +473,10 @@ components:
         - 항목명이 비면 BUDGET_NAME_REQUIRED "항목명을 입력해 주세요."
         - 금액도 '가격 확인 전'도 없으면 BUDGET_AMOUNT_REQUIRED "금액을 입력하거나 '가격 확인 전'을 선택해 주세요."
         - 금액이 음수면 BUDGET_AMOUNT_NEGATIVE "0 이상으로 입력해 주세요."
+        - 원화 기준 1억을 넘으면(예산 기준 계산 결과 포함) BUDGET_AMOUNT_TOO_LARGE "경비는 원화 기준 1억 원까지 입력할 수 있어요."
         - 공통 경비가 여행에 200개면 BUDGET_COMMON_LIMIT, 내 개인 경비가 200개면 BUDGET_PERSONAL_LIMIT
         - 조회 참여자가 공통 경비를 추가하면 BUDGET_COMMON_EDIT_FORBIDDEN, 개인 경비면 EDIT_PERMISSION_CHANGED
-        - 그 밖에 화면이 먼저 막는 값(글자 수 초과, 제어문자, 통화 자릿수 초과, 원화 기준 1억 초과,
+        - 그 밖에 화면이 먼저 막는 값(글자 수 초과, 제어문자, 통화 자릿수 초과,
           환율 없는 통화, 개인 경비의 메모·계산 방식, 금액과 priceUnknown을 함께 보냄)은 INVALID_INPUT
         - BUD-02-01 예산 기준 계산(budgetRule)이면 금액은 서버가 계산한다(amount는 null, 공통·TOTAL만, 추가·수정 모두. 교통비 항목 수정은 불가).
           기준 금액이 없으면 BUDGET_BASE_AMOUNT_REQUIRED "기준 금액을 입력해 주세요."

@@ -612,8 +612,7 @@ public class BudgetService {
 		}
 		BigDecimal perOne = KRW.equals(currency) ? BigDecimal.ONE : todayKrwPerOne().get(currency);
 		if (perOne != null && amount.multiply(perOne).compareTo(MAX_AMOUNT_KRW) > 0) {
-			// TODO(D): 1억 초과 안내 문구가 정해지면 D 구역 ErrorCode로 바꾼다 (정한 내용 11/26)
-			throw new BusinessException(ErrorCode.INVALID_INPUT);
+			throw new BusinessException(ErrorCode.BUDGET_AMOUNT_TOO_LARGE); // "경비는 원화 기준 1억 원까지 입력할 수 있어요." (12/04)
 		}
 		return amount;
 	}
