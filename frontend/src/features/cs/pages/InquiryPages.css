@@ -1,0 +1,228 @@
+/* ADM-05-01·02 1:1 문의 (와이어프레임 E-05 작성, E-06 내 문의, E-07 상세). 값은 shared/styles/variables.css */
+.inquiry-page {
+  max-width: 800px;
+  padding: var(--space-7) var(--space-8);
+}
+
+.inquiry-page--wide {
+  max-width: 960px;
+}
+
+.inquiry-page__title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-xxl);
+  font-weight: var(--font-weight-bold);
+}
+
+.inquiry-page__back {
+  margin-bottom: var(--space-2);
+}
+
+/* ===== E-05 입력 창 ===== */
+.inquiry-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.inquiry-form__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.inquiry-form__chip {
+  padding: var(--space-1) var(--space-3);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sub);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.inquiry-form__chip.is-on {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* 본문: 처음 8줄 높이 (기본 입력칸 40px 높이를 풀어 줌) */
+.inquiry-form__body {
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  line-height: var(--line-height-base);
+  font-family: inherit;
+  resize: vertical;
+}
+
+.inquiry-form__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ===== 배지 (기준값 '문의 상태 배지 색': 접수 회색 / 답변 완료 초록) ===== */
+.inquiry-badge {
+  display: inline-block;
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  background: var(--color-bg-sub);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+/* variables.css에 초록 값이 없어 경비 화면(budget-card--green)과 같은 임시값 */
+.inquiry-badge--answered {
+  background: #ecf7ec;
+  color: #2e7d32;
+}
+
+/* ===== E-06 목록 표 ===== */
+.inquiry-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-md);
+}
+
+.inquiry-table th {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-weight: var(--font-weight-bold);
+  text-align: left;
+}
+
+.inquiry-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+
+.inquiry-table__category {
+  width: 120px;
+}
+
+.inquiry-table__status {
+  width: 100px;
+}
+
+.inquiry-table__time {
+  width: 180px;
+}
+
+/* 제목 글자를 누르면 상세 */
+.inquiry-table__title {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.inquiry-table__title:hover {
+  text-decoration: underline;
+}
+
+.inquiry-table__manage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.inquiry-table__manage > span {
+  min-width: 64px;
+}
+
+/* Figma E-06: 흰 네모 버튼 안 아이콘 (삭제는 빨강) */
+.inquiry-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.inquiry-icon-btn:hover {
+  background: var(--color-bg-sub);
+}
+
+.inquiry-icon-btn--danger {
+  color: var(--color-danger);
+}
+
+.inquiry-sentinel {
+  height: 1px;
+}
+
+/* ===== E-07 상세 ===== */
+.inquiry-detail__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.inquiry-detail__heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.inquiry-detail__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.inquiry-detail__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+}
+
+.inquiry-detail__time {
+  margin: var(--space-2) 0 var(--space-4);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+/* 본문·답변: 줄바꿈 그대로 */
+.inquiry-detail__body,
+.inquiry-detail__answer-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--line-height-base);
+}
+
+.inquiry-detail__body {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-sub);
+  font-size: var(--font-size-md);
+}
+
+.inquiry-detail__answer {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-md);
+}
+
+.inquiry-detail__answer-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}

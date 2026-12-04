@@ -190,6 +190,10 @@ public enum ErrorCode {
     REPORT_DUPLICATE(HttpStatus.CONFLICT, "이미 접수된 신고예요."),
     // PLC-04-01 장소 보관함: 회원당 최대 500개
     SAVED_PLACE_LIMIT(HttpStatus.CONFLICT, "보관함에는 최대 500개까지 담을 수 있어요."),
+    // ADM-05-01·02 1:1 문의 (같은 회원 1분에 1건, 답변 뒤 수정·삭제 불가, 남의 문의)
+    INQUIRY_TOO_FAST(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 등록해 주세요."),
+    INQUIRY_ANSWERED(HttpStatus.CONFLICT, "답변이 달린 문의는 고칠 수 없어요."),
+    INQUIRY_FORBIDDEN(HttpStatus.FORBIDDEN, "볼 수 없는 문의예요."),
 
     ;
 
