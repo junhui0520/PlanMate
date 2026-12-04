@@ -48,7 +48,7 @@ public class BudgetController {
 		return ApiResponse.ok(budgetSummaryService.getSummary(tripId));
 	}
 
-	// TRP-03-01 인원 변경 안내용: 새 인원으로 금액이 다시 계산되는 공통 경비 항목 수 (1인당 + 인원 곱하기)
+	// TRP-03-01 인원 변경 안내용: 새 인원으로 내 1인 몫이 바뀌는 공통 경비 항목 수 (전체 금액, 다시 계산되는 인원 곱하기 제외)
 	@GetMapping("/budget/people-change-count")
 	public ApiResponse<PeopleChangeCountResponse> getPeopleChangeCount(@PathVariable Long tripId,
 			@RequestParam(required = false) Integer peopleCount) {

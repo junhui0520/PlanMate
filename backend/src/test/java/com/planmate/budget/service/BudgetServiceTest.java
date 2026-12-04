@@ -927,7 +927,8 @@ class BudgetServiceTest {
 				noPeopleRule,
 				item(6L, Scope.COMMON, CalcType.TOTAL, AmountSource.MANUAL, "50000"), // 전체 금액 직접 입력
 				item(7L, Scope.COMMON, CalcType.PER_PERSON, AmountSource.MANUAL, null), // 1인당, 가격 확인 전
-				item(8L, Scope.PERSONAL, null, AmountSource.MANUAL, "20000"))); // 개인 경비
+				item(8L, Scope.PERSONAL, null, AmountSource.MANUAL, "20000"), // 개인 경비
+				item(9L, Scope.COMMON, CalcType.TOTAL, AmountSource.MANUAL, null))); // 전체 금액, 가격 확인 전
 	}
 
 	@Test
@@ -976,18 +977,21 @@ class BudgetServiceTest {
 		ReflectionTestUtils.setField(yen, "itemId", 1L);
 		when(repository.findByTripIdOrderByItemIdAsc(TRIP)).thenReturn(List.of(yen));
 
-		assertEquals(1L, service.countPeopleChangeItems(TRIP, 10));
-		assertEquals(0L, service.countPeopleChangeItems(TRIP, 11));
+		assertEquals(0L, service.countPeopleChangeItems(TRIP, 10)); // 다시 계산 → 1인 몫 그대로라 안 셈
+		assertEquals(1L, service.countPeopleChangeItems(TRIP, 11)); // 1억 초과로 옛 금액 그대로 → 1인 몫이 바뀌어 셈
 		assertEquals("¥1,000,000 × 10명 × 1일 = ¥10,000,000",
 				BudgetService.computeRule(new BigDecimal("1000000"), "JPY", 10, 1, null).calcNote());
 	}
 
 	@Test
-	void 안내_개수는_1인당_항목과_다시_계산되는_인원_곱하기_항목을_센다() {
+	void 안내_개수는_내_1인_몫이_바뀌는_전체_금액_항목만_센다() {
 		givenPeopleChangeItems();
 
-		assertEquals(4L, service.getPeopleChangeCount(TRIP, 5).count()); // 1인당 2 + 인원 곱하기 2
-		assertEquals(3L, service.countPeopleChangeItems(TRIP, 20)); // 1억 넘는 항목(3)은 뺌
+		// 셈: 손으로 고친 인원 곱하기(4), 인원 안 곱한 예산 기준(5), 직접 입력(6)
+		// 안 셈: 1인당(1·7), 다시 계산되는 인원 곱하기(2·3), 개인 경비(8)
+		assertEquals(3L, service.getPeopleChangeCount(TRIP, 5).count());
+		// 20명이면 3번은 1억을 넘어 옛 금액 그대로 → 1인 몫이 바뀌어 셈
+		assertEquals(4L, service.countPeopleChangeItems(TRIP, 20));
 		verify(tripAccess).requireParticipant(TRIP, ME);
 		verifyNoInteractions(syncService); // 세기만 하고 저장·알림 없음
 		assertEquals(new BigDecimal("360000"), peopleRule.getAmount());

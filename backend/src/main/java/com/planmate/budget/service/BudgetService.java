@@ -383,20 +383,25 @@ public class BudgetService {
 	//    새 인원 기준 총액·금액 계산 설명(CALC_NOTE)을 다시 만든다(일수·횟수는 그대로, 12/04 팀 결정).
 	//    새 총액이 원화 기준 1억을 넘으면 그 항목만 옛 금액 그대로 두고, 인원 저장은 막지 않는다.
 	// 그 밖의 '전체 금액' 항목과 개인 경비는 바꾸지 않는다(TRP-03-01).
+	// 안내 개수 n(12/04 B 요청)은 "내 1인 몫(공통 경비 합계 / 여행 인원)이 바뀌는 항목"이다:
+	// 공통·전체 금액·금액 있음인 항목 중, 위 2)로 새 인원에 맞춰 다시 계산되는 항목(1인 몫이 그대로)은 뺀다.
+	// 1인당 항목은 1인 몫이 그대로라 세지 않는다. 손으로 고친 인원 곱하기 항목·1억을 넘어 옛 금액을 두는 항목은 1인 몫이 바뀌어 센다.
 
 	/** 새 인원으로 다시 계산할 인원 곱하기 항목과 그 결과 */
 	record RuleRecalc(BudgetItem item, RuleResult result) {
 	}
 
-	/** 인원 변경 영향: 1인당 항목 + 다시 계산할(1억 이하) 인원 곱하기 항목 */
-	record PeopleChange(List<BudgetItem> perPersonItems, List<RuleRecalc> ruleRecalcs) {
-		int size() {
-			return perPersonItems.size() + ruleRecalcs.size();
-		}
+	/**
+	 * 인원 변경 영향.
+	 * - perPersonItems·ruleRecalcs: 저장 뒤 다른 참여자에게 알릴 항목(1인당 항목 + 다시 계산할 1억 이하 인원 곱하기 항목)
+	 * - shareChangedItems: 안내 개수 n. 내 1인 몫이 바뀌는 공통·전체 금액 항목(다시 계산되는 인원 곱하기 항목 제외)
+	 */
+	record PeopleChange(List<BudgetItem> perPersonItems, List<RuleRecalc> ruleRecalcs, List<BudgetItem> shareChangedItems) {
 	}
 
 	/**
-	 * TRP-03-01 "1인 기준 경비 항목 n개의 금액이 다시 계산돼요."의 n (화면 주소용, 저장 전에 새 인원으로 미리 셈).
+	 * TRP-03-01 인원 변경 안내의 n (화면 주소용, 저장 전에 새 인원으로 미리 셈).
+	 * n = 내 1인 몫이 바뀌는 항목 수(countPeopleChangeItems 참고).
 	 * 권한: 로그인한 이 여행의 참여자, 휴지통 여행은 막음. 새 인원은 1~20(TRP-03-01), 아니면 INVALID_INPUT.
 	 */
 	@Transactional(readOnly = true)
@@ -408,11 +413,13 @@ public class BudgetService {
 
 	/**
 	 * TRP-03-01 B가 서버 안에서 바로 부르는 개수 (권한 검사 없음, B가 검사한 뒤 부른다).
-	 * 1인당 항목 + 새 인원으로 다시 계산되는 인원 곱하기 항목(새 총액이 1억을 넘는 항목은 뺌).
+	 * n = 공통 경비 중 계산 방식이 전체 금액(TOTAL)이고 금액이 있는 항목.
+	 * 단 새 인원으로 다시 계산되는 '여행 인원 곱하기' 항목은 뺀다(총액이 인원과 함께 바뀌어 1인 몫이 그대로).
+	 * 1인당(PER_PERSON) 항목·가격 확인 전 항목·개인 경비는 세지 않는다.
 	 */
 	@Transactional(readOnly = true)
 	public long countPeopleChangeItems(Long tripId, Integer peopleCount) {
-		return planPeopleChange(tripId, checkPeopleCount(peopleCount)).size();
+		return planPeopleChange(tripId, checkPeopleCount(peopleCount)).shareChangedItems().size();
 	}
 
 	/**
@@ -449,6 +456,7 @@ public class BudgetService {
 	private PeopleChange planPeopleChange(Long tripId, int peopleCount) {
 		List<BudgetItem> perPerson = new ArrayList<>();
 		List<RuleRecalc> recalcs = new ArrayList<>();
+		List<BudgetItem> shareChanged = new ArrayList<>();
 		Map<String, BigDecimal> rates = null;
 		for (BudgetItem item : budgetItemRepository.findByTripIdOrderByItemIdAsc(tripId)) {
 			if (item.getScope() != Scope.COMMON) continue;
@@ -456,13 +464,19 @@ public class BudgetService {
 				perPerson.add(item);
 				continue;
 			}
+			if (item.getCalcType() != BudgetItem.CalcType.TOTAL || item.getAmount() == null) continue;
 			RuleResult result = recalcPeopleRule(item, peopleCount);
-			if (result == null) continue;
-			if (rates == null) rates = todayKrwPerOne();
-			if (exceedsMax(result.total(), item.getCurrency().trim(), rates)) continue; // 1억 초과: 옛 금액 그대로
-			recalcs.add(new RuleRecalc(item, result));
+			if (result != null) {
+				if (rates == null) rates = todayKrwPerOne();
+				if (!exceedsMax(result.total(), item.getCurrency().trim(), rates)) {
+					recalcs.add(new RuleRecalc(item, result)); // 다시 계산: 1인 몫 그대로라 안 셈
+					continue;
+				}
+				// 1억 초과: 옛 금액 그대로 → 1인 몫이 바뀜
+			}
+			shareChanged.add(item);
 		}
-		return new PeopleChange(perPerson, recalcs);
+		return new PeopleChange(perPerson, recalcs, shareChanged);
 	}
 
 	/**
