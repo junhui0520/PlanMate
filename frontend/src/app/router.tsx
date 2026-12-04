@@ -17,6 +17,9 @@ import MyBookmarksPage from '../features/community/pages/MyBookmarksPage';
 import SavedPlacePage from '../features/savedplace/pages/SavedPlacePage';
 import FaqPage from '../features/cs/pages/FaqPage';
 import AdminFaqPage from '../features/cs/pages/AdminFaqPage';
+import InquiryWritePage from '../features/cs/pages/InquiryWritePage';
+import InquiryListPage from '../features/cs/pages/InquiryListPage';
+import InquiryDetailPage from '../features/cs/pages/InquiryDetailPage';
 import MyPostsPage from '../features/community/pages/MyPostsPage';
 import PostCreatePage from '../features/community/pages/PostCreatePage';
 import PostDetailPage from '../features/community/pages/PostDetailPage';
@@ -98,10 +101,10 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <Navigate to="/cs/faq" replace /> },
           { path: 'faq', element: <FaqPage /> },
-          { path: 'inquiries/new', element: <RoutePlaceholder screen="E-05" title="1:1 문의하기" pageFile="cs/pages/InquiryWritePage.tsx" part="A(원래 E)" /> },
-          { path: 'inquiries', element: <RoutePlaceholder screen="E-06" title="내 문의" pageFile="cs/pages/InquiryListPage.tsx" part="A(원래 E)" /> },
-          { path: 'inquiries/:inquiryId', element: <RoutePlaceholder screen="E-07" title="내 문의 상세" pageFile="cs/pages/InquiryDetailPage.tsx" part="A(원래 E)" /> },
-          { path: 'inquiries/:inquiryId/edit', element: <RoutePlaceholder screen="E-05" title="문의 수정" pageFile="cs/pages/InquiryWritePage.tsx" part="A(원래 E)" /> },
+          { path: 'inquiries/new', element: <InquiryWritePage /> },
+          { path: 'inquiries', element: <InquiryListPage /> },
+          { path: 'inquiries/:inquiryId', element: <InquiryDetailPage /> },
+          { path: 'inquiries/:inquiryId/edit', element: <InquiryWritePage /> },
         ],
       },
     ],
