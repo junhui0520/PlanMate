@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
 import { Loading } from '../../../shared/components/Loading';
 import { useToast } from '../../../shared/hooks/useToast';
+import { takeInviteReturnPath } from '../../participant/pendingInvite';
 import {
   isSocialProvider,
   socialLoginCallback,
@@ -104,7 +105,8 @@ export function OAuthCallbackPage() {
       callbackOutcomes.delete(key);
       if (outcome.kind === 'loggedIn') {
         applyLogin(outcome.member);
-        navigate(resolveReturnTo(outcome.returnTo, outcome.member), { replace: true });
+        // 초대 화면에서 온 로그인이면 그 초대 화면으로 먼저 (COL-02-01, sessionStorage)
+        navigate(takeInviteReturnPath() ?? resolveReturnTo(outcome.returnTo, outcome.member), { replace: true });
       } else if (outcome.kind === 'signupRequired') {
         navigate('/signup/social', { replace: true });
       } else {

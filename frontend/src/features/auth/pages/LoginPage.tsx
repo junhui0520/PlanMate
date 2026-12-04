@@ -6,6 +6,7 @@ import { Button } from '../../../shared/components/Button';
 import { Input } from '../../../shared/components/Input';
 import { Loading } from '../../../shared/components/Loading';
 import { useToast } from '../../../shared/hooks/useToast';
+import { takeInviteReturnPath } from '../../participant/pendingInvite';
 import { PasswordInput } from '../components/PasswordInput';
 import { SocialLoginButtons } from '../components/SocialLoginButtons';
 import { getDefaultPath, login, resolveReturnTo, useAuth } from '../hooks/useAuth';
@@ -72,7 +73,8 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const loggedIn = await login(email, password);
-      navigate(resolveReturnTo(searchParams.get('returnTo'), loggedIn), { replace: true });
+      // 초대 화면에서 온 로그인이면 그 초대 화면으로 먼저 (COL-02-01, sessionStorage)
+      navigate(takeInviteReturnPath() ?? resolveReturnTo(searchParams.get('returnTo'), loggedIn), { replace: true });
     } catch (error) {
       setPassword('');
       setSubmitting(false);

@@ -16,7 +16,7 @@ import lombok.NoArgsConstructor;
 /**
  * TRIP_MEMBER (여행 참여자). schema.sql 그대로 전체 칼럼.
  * TRIP·MEMBER와 @ManyToOne으로 묶지 않고 ID 값만 들고 있는다 (AGENTS §6).
- * 소유자 등록(createOwner)은 B 여행 생성용으로 먼저, 초대 참여·역할 변경은 COL-02·03·05에서 추가한다.
+ * 소유자 등록(createOwner)은 B 여행 생성용, 조회 참여자 등록(createViewer)은 COL-02-02 초대 참여용. 역할 변경은 COL-03·05에서 추가한다.
  */
 @Entity
 @Table(name = "TRIP_MEMBER")
@@ -49,6 +49,15 @@ public class TripMember {
         tripMember.tripId = tripId;
         tripMember.memberId = memberId;
         tripMember.role = Role.OWNER;
+        return tripMember;
+    }
+
+    /** 초대 링크로 참여 (COL-02-02). ROLE = VIEWER, 역할 직접 입력 없음 */
+    public static TripMember createViewer(Long tripId, Long memberId) {
+        TripMember tripMember = new TripMember();
+        tripMember.tripId = tripId;
+        tripMember.memberId = memberId;
+        tripMember.role = Role.VIEWER;
         return tripMember;
     }
 }

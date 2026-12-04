@@ -41,6 +41,9 @@ public class NotificationMessageMaker {
     static final String POST_COMMENT_MESSAGE = "내 게시물에 새 댓글이 달렸어요.";
     // ADM-06-02 문의 답변 (SUP-03-02, 답변 본문·문의 제목은 붙이지 않음)
     static final String INQUIRY_ANSWERED_MESSAGE = "1:1 문의에 답변이 등록됐어요.";
+    // COL-02-02 참여 알림 (12/4 사용자 확정): 제목을 볼 수 있으면 제목 문구, 아니면 일반 문구
+    static final String TRIP_JOINED_MESSAGE = "참여하던 여행에 새 참여자가 들어왔어요.";
+    private static final String TRIP_JOINED_TITLE_FORMAT = "'%s'에 새 참여자가 들어왔어요.";
 
     // COL-06-01 일정 변경 (12/2 사용자 확정, 기능정의서는 "문구 미정"). 묶인 행이 2개 이상이면 " (n곳)"
     private static final String SCHEDULE_CHANGED_TITLE_FORMAT = "'%s' 일정이 바뀌었어요.";
@@ -68,6 +71,7 @@ public class NotificationMessageMaker {
      * - 여행 삭제: 제목이 있으면 TRP-05-01 문구(참여가 끝난 사람에게 가는 알림이라 참여 여부는 보지 않음), 없으면 일반 문구
      * - 새 댓글: 지워진 댓글·볼 수 없는 게시물이면 일반 문구, 미리보기를 못 보여 주면 제목만, 다 있으면 제목 + 미리보기
      * - 문의 답변: 항상 "1:1 문의에 답변이 등록됐어요." (다른 파트를 부르지 않음)
+     * - 참여: 지금 참여 중이고 여행이 ACTIVE이며 제목이 있으면 "'{제목}'에 새 참여자가 들어왔어요.", 아니면 일반 문구
      */
     public List<NotificationResponse> toResponses(Long memberId, List<NotificationItem> items) {
         Map<Long, Boolean> openable = new HashMap<>(); // 같은 여행은 참여·상태를 한 번만 확인
@@ -75,7 +79,7 @@ public class NotificationMessageMaker {
         Set<Long> commentIds = new LinkedHashSet<>();
         for (NotificationItem item : items) {
             switch (item.type()) {
-                case SCHEDULE_CHANGED -> {
+                case SCHEDULE_CHANGED, TRIP_JOINED -> {
                     if (item.tripId() != null
                             && openable.computeIfAbsent(item.tripId(), tripId -> canOpenTrip(memberId, tripId))) {
                         titleTripIds.add(item.tripId());
@@ -115,10 +119,11 @@ public class NotificationMessageMaker {
      *   그 밖(미리보기를 못 보여 주는 경우 포함)은 게시물로 이동 (PUB-08-05)
      * - 문의 답변: 문의가 있고 문의한 회원이 알림 받는 사람이면 내 문의 상세,
      *   아니면(문의 삭제·남의 문의·탈퇴로 비었음) "이미 삭제되었거나 볼 수 없는 내용이에요." (ADM-06-02)
+     * - 참여: 지금 참여 중이고 여행이 ACTIVE면 여행 화면, 아니면 "이미 삭제되었거나 볼 수 없는 내용이에요." (COL-02-02)
      */
     public NotificationReadResponse resolve(Long memberId, ReadTarget target) {
         return switch (target.type()) {
-            case SCHEDULE_CHANGED -> canOpenTrip(memberId, target.tripId())
+            case SCHEDULE_CHANGED, TRIP_JOINED -> canOpenTrip(memberId, target.tripId())
                     ? NotificationReadResponse.moveToTrip(target.tripId())
                     : NotificationReadResponse.notice(ErrorCode.RESOURCE_NOT_ACCESSIBLE.getMessage());
             case TRIP_DELETED -> NotificationReadResponse.notice(TRIP_DELETED_NOTICE);
@@ -166,7 +171,15 @@ public class NotificationMessageMaker {
             }
             case POST_COMMENT -> postCommentMessage(item.targetId() == null ? null : notices.get(item.targetId()));
             case INQUIRY_ANSWERED -> INQUIRY_ANSWERED_MESSAGE;
+            case TRIP_JOINED -> tripJoinedMessage(item, openable, titles);
         };
+    }
+
+    private static String tripJoinedMessage(NotificationItem item, Map<Long, Boolean> openable,
+                                            Map<Long, String> titles) {
+        String title = item.tripId() != null && Objects.equals(openable.get(item.tripId()), Boolean.TRUE)
+                ? titles.get(item.tripId()) : null;
+        return title == null ? TRIP_JOINED_MESSAGE : TRIP_JOINED_TITLE_FORMAT.formatted(title);
     }
 
     private static String scheduleChangedMessage(NotificationItem item, Map<Long, Boolean> openable,

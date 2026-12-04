@@ -10,6 +10,7 @@ import { isBlank, isReservedNickname, isValidNickname, NICKNAME_MAX_CHARS, slice
 import { EMPTY_HOME_ADDRESS, hasHomeAddress, toHomeAddressRequest } from '../../member/api/memberApi';
 import type { HomeAddressFormValue } from '../../member/api/memberApi';
 import { HomeAddressForm } from '../../member/components/HomeAddressForm';
+import { takeInviteReturnPath } from '../../participant/pendingInvite';
 import { fetchSocialSignup, socialSignup } from '../api/authApi';
 import type { SocialSignupInfo } from '../api/authApi';
 import { applyLogin, getDefaultPath, resolveReturnTo, useAuth } from '../hooks/useAuth';
@@ -196,7 +197,8 @@ export function SocialSignupPage() {
         return;
       }
       applyLogin(result.member);
-      navigate(resolveReturnTo(result.returnTo, result.member), { replace: true });
+      // 초대 화면에서 온 가입이면 그 초대 화면으로 먼저 (COL-02-01, sessionStorage)
+      navigate(takeInviteReturnPath() ?? resolveReturnTo(result.returnTo, result.member), { replace: true });
     } catch (error) {
       setSubmitting(false);
       if (isCode(error, 'SOCIAL_SIGNUP_EXPIRED')) {

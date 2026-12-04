@@ -48,6 +48,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/images/*/*").permitAll()
                         // FAQ 보기 (ADM-03-01 "로그인 없이 가능", 12/04 E 요청). 정확한 경로의 GET만. 관리(/api/admin/faqs)는 관리자만
                         .requestMatchers(HttpMethod.GET, "/api/cs/faqs").permitAll()
+                        // 초대 정보 (COL-02-01 "로그인 전 여행 제목만"). 토큰이 주소에 남지 않게 본문으로 받는 POST 하나만 연다.
+                        // 참여(/api/invites/join)는 로그인 필요
+                        .requestMatchers(HttpMethod.POST, "/api/invites/preview").permitAll()
                         // 관리자는 두 겹으로 막는다: 여기서는 세션의 권한으로 빠르게 거르고,
                         // 실제 조치 전에는 AdminAccessChecker.requireAdmin()이 DB의 SYSTEM_ROLE을 다시 확인한다
                         // (로그인 뒤 관리자 권한이 빠져도 세션 권한은 다시 로그인할 때까지 남기 때문, ACC-07-03)

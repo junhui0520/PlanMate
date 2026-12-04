@@ -1,0 +1,470 @@
+openapi: 3.1.0
+
+info:
+  title: "PlanMate 여행 참여자 API 약속 (A 파트)"
+  version: "0.1.0"
+  description: |
+    초대 링크 발급·폐기(COL-01-01·02), 초대 접속·참여(COL-02-01·02), 참여자 목록(COL-03-01) API 약속.
+    역할 변경·나가기·내보내기(COL-03-02·04)와 소유권 이전(COL-05)은 다음 단계에서 이 파일에 더한다.
+    - 기준: 세부기능정의서 v34 COL-01~03, 기준값 A-P13·A-P14·A-P15, DB설계서 v8 TRIP_INVITE·TRIP_MEMBER.
+      응답·에러·날짜·CSRF는 `contracts/common.yaml`을 따른다.
+    - POST·DELETE는 CSRF 헤더(`X-XSRF-TOKEN`)가 필요하다(client.ts가 자동으로 붙임, 비회원도 같음).
+    - 이용 제한 회원도 쓸 수 있다(커뮤니티 제한과 상관없음).
+
+    ## 초대 토큰 (A-P13·A-P14)
+    - 토큰은 32바이트 난수를 base64url(패딩 없음)로 쓴 43자다. 서버는 원문을 저장하지 않는다
+      (찾기용 SHA-256 해시 + 소유자에게 다시 보여 주기용 암호문만 저장).
+    - 토큰이 들어가는 주소는 화면 주소 `/invite/{토큰}` 하나뿐이다. API에서는 **요청 본문**으로만 주고받는다
+      (API 경로·쿼리·로그·에러 응답에 넣지 않음, AGENTS §6). 에러 응답에도 토큰을 담지 않는다.
+    - 로그인 뒤 초대 화면으로 돌아가는 것은 화면이 sessionStorage에 잠깐(30분) 두고 처리한다. 외부 return URL로 넘기지 않는다.
+
+    ## 초대 링크 규칙 (COL-01, A-P13)
+    - 여행당 링크 1개. 유효한 링크가 있으면 [초대 링크 만들기]를 다시 눌러도 같은 링크를 돌려준다.
+    - 발급부터 7일(168시간). 만료 시각 이상이면 새로 참여할 수 없다. 만료된 링크는 그대로 보여 주고(`expired`=true)
+      [초대 링크 만들기]를 누르면 이전 행을 지우고 새 링크를 만든다.
+    - 폐기하면 행을 지운다(폐기 시각·폐기한 사람은 기록하지 않음). 기존 참여자는 그대로다.
+    - 여행이 휴지통에 있으면 링크를 쓸 수 없고, 복원해도 그 링크는 되살리지 않는다(복원 때 지움).
+    - 기본 참여 역할은 항상 조회 참여자(VIEWER).
+
+    ## 참여 규칙 (COL-02-02, A-P15)
+    - 로그인만으로 자동 참여하지 않는다. 화면에서 [여행 참여하기]를 눌러야 등록된다.
+    - 이미 참여 중이면 역할을 그대로 두고 새로 등록하지 않는다(`joined`=false + 여행 ID).
+    - 나가거나 내보내진 회원도 유효한 링크로 다시 참여할 수 있다(VIEWER로 새로 시작).
+    - 참여 중인 활성 여행(소유·편집·조회, 휴지통 제외)이 이미 3개면 참여할 수 없다.
+    - 활성 참여자 최대 20명(소유자 포함, 여행 인원과 별개). 마지막 자리에 동시에 오면 한 명만 들어간다.
+    - 참여하면 소유자에게 알림 1번(`contracts/notification.yaml` TRIP_JOINED).
+
+    ## 이 파일에서 쓰는 에러 코드
+    | 상수 | HTTP 상태 | 문구 | 언제 |
+    |---|---|---|---|
+    | LOGIN_REQUIRED | 401 | 로그인이 필요해요. | 로그인 안 됨 (초대 정보 제외) |
+    | ACCOUNT_UNAVAILABLE | 403 | 이용할 수 없는 계정이에요. | 탈퇴 처리 중 회원 |
+    | CSRF_TOKEN_INVALID | 403 | 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요. | POST·DELETE에 CSRF 헤더가 없거나 맞지 않음 |
+    | INVALID_INPUT | 400 | 입력값을 확인해 주세요. | 토큰이 비었거나 100자 넘음, 본문을 읽을 수 없음 |
+    | RESOURCE_NOT_ACCESSIBLE | 404 | 이미 삭제되었거나 볼 수 없는 내용이에요. | 휴지통·없는 여행, 참여자가 아님(링크·목록) |
+    | INVITE_OWNER_ONLY | 403 | 소유자만 초대할 수 있어요. | 링크 보기·만들기를 소유자가 아닌 참여자가 함 (COL-01-01) |
+    | INVITE_CREATE_FAILED | 500 | 초대 링크를 만들지 못했어요. | 서버 암호화 키 없음·암호문을 풀 수 없음 (COL-01-01) |
+    | INVITE_REVOKE_OWNER_ONLY | 403 | 소유자만 링크를 폐기할 수 있어요. | (COL-01-02) |
+    | INVITE_ALREADY_REVOKED | 409 | 이미 만료되었거나 폐기된 링크예요. | 이미 폐기됨·만료됨·지금 링크가 아님 (COL-01-02) |
+    | INVITE_UNAVAILABLE | 404 | 초대 링크가 만료되었거나 사용할 수 없어요. 소유자에게 새 링크를 요청해 주세요. | 없는·만료·폐기된 링크, 휴지통·없는 여행 (COL-02-01·02) |
+    | INVITE_TRIP_LIMIT_EXCEEDED | 409 | 이미 여행이 3개라 참여할 수 없어요. 다른 여행을 나가거나 삭제한 뒤 참여해 주세요. | (COL-02-01) |
+    | PARTICIPANT_FULL | 409 | 여행 참여 인원이 가득 찼어요. | 활성 참여자 20명 (COL-02-02) |
+
+    ## 화면 전용 문구 (ErrorCode 없음)
+    - 링크 복사 실패: "링크를 선택해 직접 복사해 주세요." (COL-01-01)
+    - 폐기 확인 창: "링크를 폐기할까요?" (COL-01-02)
+    - 참여자 목록을 못 받음(500·네트워크): "참여자 목록을 불러오지 못했어요. 다시 시도해 주세요." (COL-03-01)
+
+servers:
+  - url: http://localhost:8080
+    description: "로컬 개발 (VITE_API_BASE_URL과 같은 값)"
+
+tags:
+  - name: participant
+    description: "초대·참여·참여자 목록 (COL-01~03)"
+
+security:
+  - sessionCookie: []
+
+paths:
+  /api/trips/{tripId}/invite:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      tags: [participant]
+      operationId: getInviteLink
+      summary: "COL-01-01 지금 초대 링크 (소유자)"
+      description: |
+        활성 여행의 소유자만. 링크가 없으면 `data`=null. 만료된 링크도 돌려주고 `expired`=true다.
+        다시 보여 주려고 서버가 암호문을 푼다(소유자 확인 뒤에만).
+        풀지 못하면(서버 비밀키가 없거나, 공용 DB에서 다른 키로 만든 링크) `inviteId`·`expiresAt`·`expired`는 그대로 주고
+        `inviteUrl`만 null이다. 화면은 링크 칸 대신 "초대 링크를 만들지 못했어요." + [링크 폐기]를 보여 준다(폐기 뒤 [초대 링크 만들기]).
+      responses:
+        '200':
+          description: "지금 링크 또는 null"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/InviteLinkResponse'
+                          - type: 'null'
+              examples:
+                링크_있음:
+                  value:
+                    success: true
+                    data:
+                      inviteId: 31
+                      inviteUrl: "http://localhost:5173/invite/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCd"
+                      expiresAt: "2026-12-11T14:05:00"
+                      expired: false
+                    message: null
+                링크_없음:
+                  value:
+                    success: true
+                    data: null
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalServerError'
+    post:
+      tags: [participant]
+      operationId: issueInviteLink
+      summary: "COL-01-01 초대 링크 만들기 (소유자)"
+      description: |
+        활성 여행의 소유자만. 본문 없음.
+        - 유효한 링크가 있으면 새로 만들지 않고 그 링크를 돌려준다(A-P13 재사용).
+        - 링크가 없거나 만료된 링크만 있으면 이전 행을 지우고 7일짜리 새 링크를 만든다.
+        - 서버 암호화 키가 없으면 500 INVITE_CREATE_FAILED(만료 링크도 지우지 않음).
+      responses:
+        '200':
+          description: "만든(또는 다시 쓰는) 링크"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InviteLinkResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalServerError'
+
+  /api/trips/{tripId}/invite/{inviteId}:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+      - name: inviteId
+        in: path
+        required: true
+        description: "폐기할 초대 ID (지금 화면에 보이는 링크)"
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    delete:
+      tags: [participant]
+      operationId: revokeInviteLink
+      summary: "COL-01-02 초대 링크 폐기 (소유자)"
+      description: |
+        활성 여행의 소유자만. 행을 지운다. 기존 참여자는 그대로다.
+        이미 폐기됐거나 만료됐거나 지금 링크가 아니면(다른 화면에서 새로 만듦) 409 INVITE_ALREADY_REVOKED.
+        폐기와 참여가 겹치면 서버가 한 건씩 처리한다(폐기가 먼저면 참여는 INVITE_UNAVAILABLE).
+      responses:
+        '200':
+          description: "폐기 완료"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+              examples:
+                폐기:
+                  value:
+                    success: true
+                    data: null
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+
+  /api/invites/preview:
+    post:
+      tags: [participant]
+      operationId: previewInvite
+      summary: "COL-02-01 초대 정보 (비회원도)"
+      description: |
+        로그인하지 않아도 부를 수 있다(CSRF 헤더는 필요). 토큰은 본문으로 보낸다.
+        - 로그인 전: `tripTitle`만, 나머지는 null(일정·참여자·위치는 주지 않음)
+        - 로그인 후: 여행 제목·도시·소유자 닉네임·참여 역할(VIEWER). 이미 참여 중이면 `joined`=true, `tripId`=여행 ID
+        - 쓸 수 없는 링크(모양이 틀림·없음·만료·폐기, 휴지통·없는 여행) → 404 INVITE_UNAVAILABLE
+      security:
+        - {}
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteTokenRequest'
+      responses:
+        '200':
+          description: "초대받은 여행 정보"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InviteInfoResponse'
+              examples:
+                로그인_전:
+                  value:
+                    success: true
+                    data:
+                      tripTitle: "도쿄 3박 4일 가족여행"
+                      cityName: null
+                      ownerNickname: null
+                      role: null
+                      joined: false
+                      tripId: null
+                    message: null
+                로그인_후:
+                  value:
+                    success: true
+                    data:
+                      tripTitle: "도쿄 3박 4일 가족여행"
+                      cityName: "도쿄"
+                      ownerNickname: "지은"
+                      role: "VIEWER"
+                      joined: false
+                      tripId: null
+                    message: null
+                이미_참여_중:
+                  value:
+                    success: true
+                    data:
+                      tripTitle: "도쿄 3박 4일 가족여행"
+                      cityName: "도쿄"
+                      ownerNickname: "지은"
+                      role: "VIEWER"
+                      joined: true
+                      tripId: 12
+                    message: null
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/invites/join:
+    post:
+      tags: [participant]
+      operationId: joinInvite
+      summary: "COL-02-02 여행 참여"
+      description: |
+        로그인 회원이 [여행 참여하기]를 누르면 부른다. 토큰은 본문으로 보낸다.
+        순서: 링크·만료·여행 활성 확인 → 이미 참여 중이면 그대로(`joined`=false) → 3개 상한 → 정원 20명 → VIEWER 등록 → 소유자 알림.
+        화면은 성공하면 `tripId` 여행 화면으로 간다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteTokenRequest'
+      responses:
+        '200':
+          description: "참여 결과"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InviteJoinResponse'
+              examples:
+                새로_참여:
+                  value:
+                    success: true
+                    data:
+                      tripId: 12
+                      joined: true
+                    message: null
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+
+  /api/trips/{tripId}/participants:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      tags: [participant]
+      operationId: getParticipants
+      summary: "COL-03-01 여행 참여자 목록"
+      description: |
+        활성 여행의 참여자(소유자·편집·조회)만. 다른 여행 목록은 볼 수 없다(404 RESOURCE_NOT_ACCESSIBLE).
+        - 탈퇴 처리 중인 회원은 숨긴다. 이메일·집 주소·제재 사유는 주지 않는다.
+        - 순서: 소유자 → 편집 → 조회, 같은 역할 안에서는 참여 순.
+        - `displayName`: 같은 닉네임이 2명 이상일 때만 참여 순 번호를 붙인다("지은 (1)", "지은 (2)"). 화면은 이 값을 보여 준다.
+      responses:
+        '200':
+          description: "참여자 목록"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ParticipantListResponse'
+              examples:
+                목록:
+                  value:
+                    success: true
+                    data:
+                      count: 3
+                      participants:
+                        - memberId: 1
+                          nickname: "지은"
+                          displayName: "지은 (1)"
+                          role: "OWNER"
+                          me: true
+                        - memberId: 2
+                          nickname: "민수"
+                          displayName: "민수"
+                          role: "EDITOR"
+                          me: false
+                        - memberId: 5
+                          nickname: "지은"
+                          displayName: "지은 (2)"
+                          role: "VIEWER"
+                          me: false
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    sessionCookie:
+      $ref: './common.yaml#/components/securitySchemes/sessionCookie'
+
+  parameters:
+    TripId:
+      name: tripId
+      in: path
+      required: true
+      description: "여행 ID"
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+
+  schemas:
+    InviteTokenRequest:
+      type: object
+      description: "초대 토큰 (InviteTokenRequest.java). 화면 주소 /invite/{토큰}의 토큰을 그대로 넣는다."
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: "초대 토큰 (보통 43자). 비었거나 100자를 넘으면 400 INVALID_INPUT, 모양이 틀리면 404 INVITE_UNAVAILABLE"
+
+    InviteLinkResponse:
+      type: object
+      description: "초대 링크 (InviteLinkResponse.java, 소유자에게만). 기본 역할은 항상 조회 참여자."
+      required: [inviteId, inviteUrl, expiresAt, expired]
+      properties:
+        inviteId:
+          $ref: './common.yaml#/components/schemas/Id'
+        inviteUrl:
+          type: [string, 'null']
+          description: "공유 주소 = 화면 주소 + /invite/{토큰}. GET에서 암호문을 풀지 못하면 null (만들기 응답은 항상 값이 있음)"
+        expiresAt:
+          $ref: './common.yaml#/components/schemas/LocalDateTime'
+        expired:
+          type: boolean
+          description: "지금(서버 시각) 만료됐는지. true면 화면이 [초대 링크 만들기]를 보여 준다"
+
+    InviteInfoResponse:
+      type: object
+      description: "초대받은 여행 정보 (InviteInfoResponse.java). 로그인 전에는 tripTitle만 채운다."
+      required: [tripTitle, cityName, ownerNickname, role, joined, tripId]
+      properties:
+        tripTitle:
+          type: string
+        cityName:
+          type: [string, "null"]
+          description: "도시 이름 (로그인 후)"
+        ownerNickname:
+          type: [string, "null"]
+          description: "소유자 닉네임 (로그인 후, 탈퇴 처리 중이면 null)"
+        role:
+          type: [string, "null"]
+          enum: [VIEWER, null]
+          description: "참여하면 받을 역할 (로그인 후 항상 VIEWER)"
+        joined:
+          type: boolean
+          description: "이미 참여 중인지 (로그인 후)"
+        tripId:
+          type: [integer, "null"]
+          format: int64
+          description: "이미 참여 중이면 여행 ID(화면이 여행으로 이동), 아니면 null"
+
+    InviteJoinResponse:
+      type: object
+      description: "참여 결과 (InviteJoinResponse.java)"
+      required: [tripId, joined]
+      properties:
+        tripId:
+          $ref: './common.yaml#/components/schemas/Id'
+        joined:
+          type: boolean
+          description: "이번에 새로 참여했으면 true, 이미 참여 중이었으면 false"
+
+    ParticipantListResponse:
+      type: object
+      description: "여행 참여자 목록 (ParticipantListResponse.java)"
+      required: [count, participants]
+      properties:
+        count:
+          type: integer
+          minimum: 1
+          description: "참여자 수 (\"참여자 4명\")"
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/ParticipantItem'
+
+    ParticipantItem:
+      type: object
+      description: "참여자 한 명 (ParticipantListResponse.Item)"
+      required: [memberId, nickname, displayName, role, me]
+      properties:
+        memberId:
+          $ref: './common.yaml#/components/schemas/Id'
+        nickname:
+          type: string
+        displayName:
+          type: string
+          description: "보여 줄 이름. 같은 닉네임이 있을 때만 \"지은 (2)\"처럼 참여 순 번호"
+        role:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+          description: "소유자 / 편집 / 조회"
+        me:
+          type: boolean
+          description: "로그인 회원 본인이면 true (화면이 \"나\" 표시)"

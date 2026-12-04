@@ -74,6 +74,16 @@ public enum ErrorCode {
     HOME_ADDRESS_NOT_LOCATED(HttpStatus.BAD_REQUEST, "주소의 위치를 찾지 못했어요. 다시 입력해 주세요."),
     // 위치 확인 호출 실패·키 없음·한도 초과. 가입 화면은 5xx로 받아 "가입을 완료하지 못했어요. 다시 시도해 주세요."를 보여 줌
     HOME_ADDRESS_SAVE_FAILED(HttpStatus.BAD_GATEWAY, "저장하지 못했어요. 다시 시도해 주세요."),
+    // COL-01-01 초대 링크 발급·다시 보여 주기 (암호화 키 없음·암호문 풀기 실패 포함)
+    INVITE_OWNER_ONLY(HttpStatus.FORBIDDEN, "소유자만 초대할 수 있어요."),
+    INVITE_CREATE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "초대 링크를 만들지 못했어요."),
+    // COL-01-02 초대 링크 폐기 (이미 폐기·만료·다른 링크면 ALREADY_REVOKED)
+    INVITE_REVOKE_OWNER_ONLY(HttpStatus.FORBIDDEN, "소유자만 링크를 폐기할 수 있어요."),
+    INVITE_ALREADY_REVOKED(HttpStatus.CONFLICT, "이미 만료되었거나 폐기된 링크예요."),
+    // COL-02-01·02 초대 접속·참여 (없는·만료·폐기된 링크, 휴지통·없는 여행은 모두 같은 문구)
+    INVITE_UNAVAILABLE(HttpStatus.NOT_FOUND, "초대 링크가 만료되었거나 사용할 수 없어요. 소유자에게 새 링크를 요청해 주세요."),
+    INVITE_TRIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "이미 여행이 3개라 참여할 수 없어요. 다른 여행을 나가거나 삭제한 뒤 참여해 주세요."),
+    PARTICIPANT_FULL(HttpStatus.CONFLICT, "여행 참여 인원이 가득 찼어요."),
 
     // ===== B 파트 (trip·schedule·collab) =====
     // TRP-01-01·03 여행 생성

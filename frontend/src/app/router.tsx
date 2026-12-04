@@ -34,6 +34,7 @@ import { PasswordResetPage } from '../features/auth/pages/PasswordResetPage';
 import { SignupPage } from '../features/auth/pages/SignupPage';
 import { SocialSignupPage } from '../features/auth/pages/SocialSignupPage';
 import { MyPage } from '../features/member/pages/MyPage';
+import { InviteJoinPage } from '../features/participant/pages/InviteJoinPage';
 import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
 import { TripListPage } from '../features/trip/pages/TripListPage';
 import { MainPage } from '../features/trip/pages/MainPage';
@@ -67,7 +68,7 @@ const router = createBrowserRouter([
       { path: 'signup/social', element: <SocialSignupPage /> },
       { path: 'password/find', element: <PasswordFindPage /> },
       { path: 'password/reset', element: <PasswordResetPage /> },
-      { path: 'invite/:token', element: <RoutePlaceholder screen="A-11·12" title="초대 참여" pageFile="participant/pages/InviteJoinPage.tsx" part="A" /> },
+      { path: 'invite/:token', element: <InviteJoinPage /> },
       { path: 'trips', element: <TripListPage /> },
       { path: 'trips/new', element: <TripCreatePage /> },
       { path: 'trips/trash', element: <TrashPage /> },
