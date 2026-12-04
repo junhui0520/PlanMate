@@ -1,7 +1,7 @@
 openapi: 3.1.0
 
 info:
-  title: "PlanMate 고객지원 API 약속 (A 파트, 원래 E)"
+  title: "PlanMate 고객지원 API 약속 (D 파트, 원래 E)"
   version: "0.1.0"
   description: |
     고객지원 API 약속. 지금은 FAQ만 있다(1:1 문의 ADM-05·06은 나중에 이 파일에 더한다).
@@ -29,6 +29,9 @@ servers:
 tags:
   - name: cs
     description: "고객지원 (ADM-03·04)"
+
+security:
+  - sessionCookie: []
 
 paths:
   /api/cs/faqs:
@@ -181,6 +184,10 @@ paths:
           $ref: './common.yaml#/components/responses/NotFound'
 
 components:
+  securitySchemes:
+    sessionCookie:
+      $ref: './common.yaml#/components/securitySchemes/sessionCookie'
+
   responses:
     AdminOnly:
       description: "관리자가 아님 (ADMIN_ONLY) \"관리자만 사용할 수 있어요.\""
