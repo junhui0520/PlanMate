@@ -226,10 +226,10 @@ export interface HomeAddress {
 
 /** 서버 PersonalTransferResponse */
 export interface PersonalTransferInfo {
-  airportCode: AirportCode | null; // 저장된 출발 공항. 없으면 null
+  airportCode: AirportCode | null; // 전에 저장한 출발 공항. 없으면 null (12/03부터 화면은 저장하지 않음)
   airportName: string | null; // "인천공항"
-  homeAddress: HomeAddress | null; // 내 정보 집 주소(A). 없으면 카드에 "출발 장소 미정"
-  airports: { code: AirportCode; name: string }[]; // 15곳, 가나다순
+  homeAddress: HomeAddress | null; // 내 정보 집 주소(A, 가입 때 필수). 출발 장소 처음 값. 옛 회원은 없을 수 있음 -> "출발 장소 미정"
+  airports: { code: AirportCode; name: string }[]; // 15곳, 가나다순. name은 "인천공항"
 }
 
 /** 길찾기 한쪽 끝 (이름·좌표) */
@@ -245,28 +245,32 @@ export interface RoutePoints {
   destination: RoutePoint;
 }
 
-/** 기능정의서 문구 (RTE-04-01·04-02·05-01) */
+/**
+ * 문구 (RTE-04-01·04-02·05-01). 기능정의서 문구 + 12/03 와이어프레임(B 하영) + 12/04 Figma 변경 목록 10번.
+ * 정의서 반영 전 문구(cardGuide·open·route·detailPlaceholder·noSave)는 확정 필요
+ */
 export const PERSONAL_TRANSFER_TEXT = {
   title: '나의 출발 안내',
   onlyMe: '나에게만 보여요',
-  originUnset: '출발 장소 미정',
-  openExternal: '외부 지도에서 길찾기',
-  openKakao: '카카오맵에서 길찾기',
+  cardGuide: '공항까지 가는 경로 확인하러 가기', // Figma 12/04 (와이어프레임은 "가는 법")
+  originUnset: '출발 장소 미정', // 집 주소가 없는 옛 회원: 창의 기본 주소 칸에 회색 글자
+  open: '확인하기',
+  route: '길찾기',
+  detailPlaceholder: '나머지 주소 (선택 입력 가능)',
+  noSave: '입력한 주소는 저장하지 않고 카카오맵으로만 넘겨요.',
   confirm: '선택한 지도 서비스에 출발·도착 위치가 전달돼요.',
   notSet: '출발 장소와 공항을 먼저 설정해 주세요.',
   openFailed: '지도 서비스를 열지 못했어요. 잠시 후 다시 시도해 주세요.',
-  saveFailed: '저장하지 못했어요. 다시 시도해 주세요.',
-  saved: '저장 완료',
 } as const;
+
+/** 출발 공항 버튼 글자: "인천공항" -> "인천", "포항경주공항" -> "포항경주" (와이어프레임) */
+export function airportShortName(name: string): string {
+  return name.endsWith('공항') && name.length > 2 ? name.slice(0, -2) : name;
+}
 
 /** RTE-04-02 나의 출발 안내 (본인 것만) */
 export function getPersonalTransfer(tripId: number): Promise<PersonalTransferInfo> {
   return api.get<PersonalTransferInfo>(`/api/trips/${tripId}/personal-transfer`);
-}
-
-/** RTE-04-01 [저장]: 출발 공항만 저장 (출발 장소는 보내지 않음) */
-export function savePersonalTransfer(tripId: number, airportCode: AirportCode): Promise<PersonalTransferInfo> {
-  return api.put<PersonalTransferInfo>(`/api/trips/${tripId}/personal-transfer`, { airportCode });
 }
 
 /**

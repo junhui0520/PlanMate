@@ -1,7 +1,9 @@
-/* RTE-04-01·04-02 나의 출발 안내 카드·설정 창. 값은 shared/styles/variables.css */
+/* RTE-04-01·04-02 나의 출발 안내 카드·창 (12/03 와이어프레임). 값은 shared/styles/variables.css */
+/* 카드: 왼쪽 제목·안내 두 줄, 오른쪽 [확인하기] */
 .personal-transfer {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
@@ -9,10 +11,11 @@
   background: var(--color-bg-sub);
 }
 
-.personal-transfer__head {
+.personal-transfer__text {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .personal-transfer__title {
@@ -21,20 +24,10 @@
   font-weight: var(--font-weight-bold);
 }
 
-.personal-transfer__only-me {
-  color: var(--color-text-sub);
-  font-size: var(--font-size-xs);
-}
-
-.personal-transfer__route {
+.personal-transfer__guide {
   margin: 0;
-  font-size: var(--font-size-md);
-}
-
-.personal-transfer__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
 }
 
 .personal-transfer__error {
@@ -43,11 +36,44 @@
   font-size: var(--font-size-sm);
 }
 
-/* 설정 창 */
+/* 나의 출발 안내 창: 제목 줄(오른쪽 X) -> 나에게만 보여요 -> 출발 장소 -> 출발 공항 */
 .personal-transfer-dialog {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.personal-transfer-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.personal-transfer-dialog__title {
+  margin: 0;
+}
+
+.personal-transfer-dialog__close {
+  padding: var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-size: var(--font-size-lg);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.personal-transfer-dialog__only-me {
+  margin: calc(var(--space-2) * -1) 0 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.personal-transfer-dialog__note {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
 }
 
 .personal-transfer-dialog__group {
@@ -71,18 +97,31 @@
   gap: var(--space-2);
 }
 
-.personal-transfer-dialog__select {
-  height: 40px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
-  color: var(--color-text);
-  font: inherit;
-  font-size: var(--font-size-md);
+/* 출발 공항 15곳: 여러 줄로 감싸는 버튼, 고른 것은 채움 */
+.personal-transfer-dialog__airports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
-.personal-transfer-dialog__select:focus-visible {
+.personal-transfer-dialog__airport {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sub);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.personal-transfer-dialog__airport--selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.personal-transfer-dialog__airport:focus-visible {
   outline: 2px solid var(--color-border-strong);
   outline-offset: 2px;
 }

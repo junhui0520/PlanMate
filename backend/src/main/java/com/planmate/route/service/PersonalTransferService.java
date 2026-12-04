@@ -42,7 +42,7 @@ import java.util.Optional;
  * - 현재 여행 참여자면 역할과 상관없이 쓸 수 있다(조회 참여자 포함). 참여 종료·휴지통이면 RESOURCE_NOT_ACCESSIBLE.
  * - 출발 공항만 저장한다. 출발 장소(주소)는 저장하지 않고 로그에도 남기지 않는다.
  * - 출발 장소 처음 값은 A의 내 정보 집 주소(ACC-05-02)를 읽기만 한다(HomeAddressService.find, 로그인 회원 본인 ID만 넘김).
- *   집 주소를 바꾸면 다음 조회부터 모든 여행에 바로 반영된다. 없으면 null = "출발 장소 미정"
+ *   집 주소를 바꾸면 다음 조회부터 모든 여행에 바로 반영된다. 없으면(옛 회원) null = "출발 장소 미정"
  *
  * 길찾기 좌표 (RTE-05-01)
  * - 출발 장소 주소 -> 카카오 '주소로 좌표 변환' 첫 결과, 출발 공항 -> 카카오 '키워드로 장소 검색'에서 이름이 정확히 같은 장소.
@@ -54,8 +54,8 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class PersonalTransferService {
 
-    /** RTE-05-01 링크에 보이는 출발 이름. 주소를 링크에 넣지 않으려고 고정 이름을 쓴다 */
-    public static final String ORIGIN_NAME = "출발 장소";
+    /** RTE-05-01 링크에 보이는 출발 이름. 개인정보 보호로 주소 대신 "집"으로 보인다(12/03 결정) */
+    public static final String ORIGIN_NAME = "집";
     /** 출발 장소 주소 최대 글자 수 (MEMBER.ADDRESS 300자보다 작게, 기본 주소만 받음) */
     public static final int ADDRESS_MAX_LENGTH = 200;
 
