@@ -42,4 +42,36 @@ public record InquiryResponse(
             return new Summary(i.getInquiryId(), i.getCategory(), i.getTitle(), statusOf(i), i.getCreatedAt());
         }
     }
+
+    /** ADM-06-01 관리자 문의 목록 한 줄: "[오류] 지도가 안 떠요 · 지은 · 10.28 · 접수". 탈퇴 회원이면 "탈퇴한 회원" */
+    public record AdminSummary(
+            Long inquiryId,
+            Inquiry.Category category,
+            String title,
+            String requesterName,
+            String status,
+            LocalDateTime createdAt) {
+
+        public static AdminSummary of(Inquiry i, String requesterName) {
+            return new AdminSummary(i.getInquiryId(), i.getCategory(), i.getTitle(), requesterName, statusOf(i),
+                    i.getCreatedAt());
+        }
+    }
+
+    /** ADM-06-02 관리자 문의 상세 (문의 + 답변 + 문의한 회원 닉네임) */
+    public record AdminDetail(
+            Long inquiryId,
+            Inquiry.Category category,
+            String title,
+            String body,
+            String status,
+            String answer,
+            String requesterName,
+            LocalDateTime createdAt) {
+
+        public static AdminDetail of(Inquiry i, String requesterName) {
+            return new AdminDetail(i.getInquiryId(), i.getCategory(), i.getTitle(), i.getBody(), statusOf(i),
+                    i.isAnswered() ? i.getAnswer() : null, requesterName, i.getCreatedAt());
+        }
+    }
 }

@@ -83,6 +83,16 @@ public class Inquiry {
         this.body = body;
     }
 
+    /**
+     * ADM-06-02 관리자 답변 등록·수정 (문의당 답변 1개, 이미 있으면 덮어씀). 답변한 관리자·시각은 저장하지 않는다.
+     * 돌려주는 값: 처음 등록이면 true (알림은 처음 등록할 때만)
+     */
+    public boolean answer(String answer) {
+        boolean first = !isAnswered();
+        this.answer = answer;
+        return first;
+    }
+
     /** 답변이 달렸는지 (ADM-05-02 "답변 완료") */
     public boolean isAnswered() {
         return answer != null && !answer.isEmpty();

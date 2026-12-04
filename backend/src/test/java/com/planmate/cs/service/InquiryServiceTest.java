@@ -1,6 +1,7 @@
 package com.planmate.cs.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -25,14 +27,19 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
+import com.planmate.common.security.AdminAccessChecker;
+import com.planmate.cs.dto.InquiryAnswerRequest;
 import com.planmate.cs.dto.InquiryRequest;
 import com.planmate.cs.dto.InquiryResponse;
 import com.planmate.cs.entity.Inquiry;
 import com.planmate.cs.entity.Inquiry.Category;
 import com.planmate.cs.repository.InquiryRepository;
+import com.planmate.cs.service.InquiryService.StatusFilter;
+import com.planmate.member.service.MemberService;
 
 /**
- * ADM-05-01 1:1 문의 등록·수정·삭제, ADM-05-02 내 문의 내역 서버 확인. DB·A 로그인 검사는 가짜(Mock).
+ * ADM-05-01 1:1 문의 등록·수정·삭제, ADM-05-02 내 문의 내역, ADM-06-01·02 관리자 목록·답변 서버 확인.
+ * DB·A 로그인·관리자 검사·닉네임은 가짜(Mock).
  */
 class InquiryServiceTest {
 
@@ -41,6 +48,8 @@ class InquiryServiceTest {
     private static final String BODY = "로그인이 자꾸 풀려요. 확인 부탁드려요.";
 
     private InquiryRepository repo;
+    private AdminAccessChecker admin;
+    private MemberService members;
     private InquiryService service;
 
     @BeforeEach
@@ -53,7 +62,9 @@ class InquiryServiceTest {
             ReflectionTestUtils.setField(i, "inquiryId", 1L);
             return i;
         });
-        service = new InquiryService(repo, account);
+        admin = mock(AdminAccessChecker.class);
+        members = mock(MemberService.class);
+        service = new InquiryService(repo, account, admin, members);
     }
 
     private static Inquiry inquiry(long id, Long requester, String answer) {
@@ -199,5 +210,95 @@ class InquiryServiceTest {
         when(repo.findById(5L)).thenReturn(Optional.of(i));
         service.delete(5L);
         verify(repo).delete(i);
+    }
+
+    // ===== ADM-06 관리자
+
+    @Test
+    void 관리자_목록은_기본_접수_오래된_순이고_닉네임과_탈퇴한_회원을_보인다() {
+        Inquiry mine = inquiry(1, ME, null);
+        Inquiry withdrawn = inquiry(2, null, null);
+        Inquiry inactive = inquiry(3, OTHER, null);
+        when(repo.findForAdmin(eq("RECEIVED"), eq(null), eq(PageRequest.of(0, 10))))
+                .thenReturn(new PageImpl<>(List.of(mine, withdrawn, inactive), PageRequest.of(0, 10), 3));
+        when(members.findNicknames(any())).thenReturn(Map.of(ME, "지은")); // OTHER는 정상 회원이 아님
+
+        PageResponse<InquiryResponse.AdminSummary> page = service.getForAdmin(null, null, null);
+        verify(admin).requireAdmin();
+        assertEquals(List.of("지은", "탈퇴한 회원", "탈퇴한 회원"),
+                page.content().stream().map(InquiryResponse.AdminSummary::requesterName).toList());
+        assertEquals(InquiryResponse.RECEIVED, page.content().get(0).status());
+    }
+
+    @Test
+    void 관리자_목록은_상태와_유형으로_거른다() {
+        when(repo.findForAdmin(eq("ANSWERED"), eq(Category.BUG), eq(PageRequest.of(2, 10))))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(2, 10), 0));
+        when(members.findNicknames(any())).thenReturn(Map.of());
+        service.getForAdmin(StatusFilter.ANSWERED, Category.BUG, 2);
+        verify(repo).findForAdmin(eq("ANSWERED"), eq(Category.BUG), eq(PageRequest.of(2, 10)));
+    }
+
+    @Test
+    void 관리자가_아니면_목록_상세_답변_모두_막는다() {
+        when(admin.requireAdmin()).thenThrow(new BusinessException(ErrorCode.ADMIN_ONLY));
+        assertCode(ErrorCode.ADMIN_ONLY, () -> service.getForAdmin(null, null, null));
+        assertCode(ErrorCode.ADMIN_ONLY, () -> service.getOneForAdmin(5L));
+        assertCode(ErrorCode.ADMIN_ONLY, () -> service.answer(5L, new InquiryAnswerRequest("확인했어요. 감사합니다.")));
+        verify(repo, never()).findById(any());
+    }
+
+    @Test
+    void 관리자는_남의_문의도_상세를_본다() {
+        when(repo.findById(5L)).thenReturn(Optional.of(inquiry(5, OTHER, null)));
+        when(members.findNickname(OTHER)).thenReturn(Optional.of("민수"));
+        InquiryResponse.AdminDetail d = service.getOneForAdmin(5L);
+        assertEquals("민수", d.requesterName());
+        assertEquals(BODY, d.body());
+        assertNull(d.answer());
+    }
+
+    @Test
+    void 답변을_등록하면_답변_완료가_되고_줄바꿈은_남기고_제어문자는_공백으로() {
+        Inquiry i = inquiry(5, OTHER, null);
+        when(repo.findById(5L)).thenReturn(Optional.of(i));
+        when(members.findNickname(OTHER)).thenReturn(Optional.empty());
+        InquiryResponse.AdminDetail d = service.answer(5L, new InquiryAnswerRequest("  확인했어요.\r\n다시\t로그인해 주세요.  "));
+        assertEquals("확인했어요.\n다시 로그인해 주세요.", d.answer());
+        assertEquals(InquiryResponse.ANSWERED, d.status());
+        assertEquals("탈퇴한 회원", d.requesterName());
+    }
+
+    @Test
+    void 이미_답변이_있으면_덮어쓴다() {
+        Inquiry i = inquiry(5, OTHER, "처음 답변입니다.");
+        when(repo.findById(5L)).thenReturn(Optional.of(i));
+        when(members.findNickname(OTHER)).thenReturn(Optional.of("민수"));
+        assertEquals("고친 답변입니다.", service.answer(5L, new InquiryAnswerRequest("고친 답변입니다.")).answer());
+        assertEquals("고친 답변입니다.", i.getAnswer());
+    }
+
+    @Test
+    void 처음_등록인지_엔티티가_알려_준다() {
+        Inquiry i = inquiry(5, OTHER, null);
+        assertTrue(i.answer("첫 답변입니다."));
+        assertFalse(i.answer("고친 답변입니다."));
+    }
+
+    @Test
+    void 답변은_공백을_뺀_5자부터_3000자까지() {
+        when(repo.findById(5L)).thenReturn(Optional.of(inquiry(5, OTHER, null)));
+        assertField("answer", "답변은 5~3,000자로 입력해 주세요.", () -> service.answer(5L, new InquiryAnswerRequest("  네네  ")));
+        assertField("answer", "답변은 5~3,000자로 입력해 주세요.",
+                () -> service.answer(5L, new InquiryAnswerRequest("가".repeat(3001))));
+        assertField("answer", "답변은 5~3,000자로 입력해 주세요.", () -> service.answer(5L, null));
+        service.answer(5L, new InquiryAnswerRequest("가".repeat(3000)));
+    }
+
+    @Test
+    void 없는_문의에_답변하면_공통_안내() {
+        when(repo.findById(5L)).thenReturn(Optional.empty());
+        assertCode(ErrorCode.RESOURCE_NOT_ACCESSIBLE,
+                () -> service.answer(5L, new InquiryAnswerRequest("확인했어요. 감사합니다.")));
     }
 }

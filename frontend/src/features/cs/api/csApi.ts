@@ -139,3 +139,53 @@ export function updateInquiry(inquiryId: number, input: InquiryInput): Promise<I
 export function deleteInquiry(inquiryId: number): Promise<void> {
   return api.delete<void>(`/api/cs/inquiries/${inquiryId}`)
 }
+
+// ===== ADM-06 관리자 문의 관리 (/api/admin/inquiries, 관리자만. 아니면 403 "관리자만 사용할 수 있어요.") =====
+
+/** 관리자 목록 상태 필터: 처음은 RECEIVED(접수=답변 전). 어느 필터든 오래된 순 */
+export type InquiryStatusFilter = 'RECEIVED' | 'ALL' | 'ANSWERED'
+
+export const INQUIRY_STATUS_FILTERS: { value: InquiryStatusFilter; label: string }[] = [
+  { value: 'RECEIVED', label: '접수' },
+  { value: 'ALL', label: '전체' },
+  { value: 'ANSWERED', label: '답변 완료' },
+]
+
+/** ADM-06-01 관리자 목록 한 줄. 탈퇴 회원이면 requesterName이 "탈퇴한 회원" */
+export interface InquiryAdminSummary {
+  inquiryId: number
+  category: InquiryCategory
+  title: string
+  requesterName: string
+  status: InquiryStatus
+  createdAt: string
+}
+
+/** ADM-06-02 관리자 상세. 본문·답변은 줄바꿈 그대로의 글자 */
+export interface InquiryAdminDetail extends InquiryAdminSummary {
+  body: string
+  answer: string | null // 답변 전이면 null
+}
+
+export const ANSWER_MIN = 5
+export const ANSWER_MAX = 3000
+export const ANSWER_LENGTH = '답변은 5~3,000자로 입력해 주세요.'
+
+// ADM-06-01 목록: 10개씩 (page는 0부터), category를 비우면 전체 유형
+export function getAdminInquiries(
+  status: InquiryStatusFilter,
+  category: InquiryCategory | null,
+  page = 0,
+): Promise<PageResponse<InquiryAdminSummary>> {
+  return api.get<PageResponse<InquiryAdminSummary>>('/api/admin/inquiries', { status, category, page })
+}
+
+// ADM-06-02 상세(남의 문의도 볼 수 있음)
+export function getAdminInquiry(inquiryId: number): Promise<InquiryAdminDetail> {
+  return api.get<InquiryAdminDetail>(`/api/admin/inquiries/${inquiryId}`)
+}
+
+// ADM-06-02 답변 등록·수정 (문의당 1개, 나중에 저장한 값으로 덮어씀)
+export function answerInquiry(inquiryId: number, answer: string): Promise<InquiryAdminDetail> {
+  return api.put<InquiryAdminDetail>(`/api/admin/inquiries/${inquiryId}/answer`, { answer })
+}
