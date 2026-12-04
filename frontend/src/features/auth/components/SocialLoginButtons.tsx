@@ -2,16 +2,24 @@ import { useEffect, useState } from 'react';
 import { ApiError } from '../../../shared/api/client';
 import { Button } from '../../../shared/components/Button';
 import { useToast } from '../../../shared/hooks/useToast';
-import { SOCIAL_PROVIDER_LABELS, socialLoginFailedMessage, startSocialLogin } from '../api/authApi';
+import { socialLoginFailedMessage, startSocialLogin } from '../api/authApi';
 import type { SocialProvider } from '../api/authApi';
 
 // 버튼 순서 (Figma A-01). Apple은 제외(11/29 결정, v34)
 const PROVIDERS: readonly SocialProvider[] = ['kakao', 'naver', 'google'];
 
-// 구글 공식 4색 "G" (Google 로그인 버튼 배포 SVG와 같은 path, 색·모양을 바꾸지 않음)
+// 버튼 글자의 제공자 이름 (Figma 4색/소셜 로그인: "Google로 시작하기", 12/4 결정).
+// 실패·취소 문구는 authApi의 SOCIAL_PROVIDER_LABELS("구글 로그인에 실패했어요")를 그대로 쓴다.
+const BUTTON_LABELS: Readonly<Record<SocialProvider, string>> = {
+  kakao: '카카오',
+  naver: '네이버',
+  google: 'Google',
+};
+
+// 구글 공식 4색 "G" (Google 로그인 버튼 배포 SVG와 같은 path, 색·모양을 바꾸지 않음). Figma 로고 자리 20
 function GoogleLogo() {
   return (
-    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
       <path
         fill="#EA4335"
         d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
@@ -88,7 +96,7 @@ export function SocialLoginButtons({ returnTo, disabled = false }: SocialLoginBu
           onClick={() => void handleStart(provider)}
         >
           <ProviderLogo provider={provider} />
-          {SOCIAL_PROVIDER_LABELS[provider]}로 시작하기
+          {BUTTON_LABELS[provider]}로 시작하기
         </Button>
       ))}
     </div>
