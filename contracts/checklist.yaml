@@ -1,0 +1,361 @@
+openapi: 3.1.0
+
+info:
+  title: "PlanMate 체크리스트 API 약속 (D 파트, 원래 E)"
+  version: "0.1.0"
+  description: |
+    체크리스트 API 약속. 공동 체크리스트(SUP-02-01·02·03)와 개인별 체크리스트(SUP-02-04).
+    기준: 세부기능정의서 v34 SUP-02-01~04, DB설계서 v8 CHECKLIST_ITEM·CHECKLIST_CHECK, 피그마 '디자인' E-02.
+    응답·에러 형식은 `contracts/common.yaml`을 따른다.
+
+    ## 권한 (A의 TripAccessChecker)
+    - 보기: 로그인 + 이 여행의 참여자(소유자·편집·조회) + 여행이 휴지통이 아님. 아니면 404 RESOURCE_NOT_ACCESSIBLE.
+      모든 참여자가 모든 참여자의 개인 체크리스트를 본다.
+    - 공동 항목 추가·수정·삭제·체크: 소유자·편집 참여자. 조회 참여자는 403 EDIT_PERMISSION_DENIED "편집 권한이 없어요."
+    - 개인 항목 추가·수정·삭제·체크: 소유자·편집 참여자이면서 항목 주인 본인. 조회 참여자는 자기 칸도 보기만(403 EDIT_PERMISSION_DENIED).
+      남의 개인 항목은 소유자라도 403 CHECKLIST_NOT_OWNER "본인 체크리스트만 바꿀 수 있어요."
+    - 저장 직전에 현재 역할을 다시 확인한다. 다른 여행 항목·없는 항목은 404 RESOURCE_NOT_ACCESSIBLE.
+
+    ## 규칙
+    - 내용 1~100자 한 줄. 제어문자(줄바꿈·탭 등) 묶음은 공백 1칸으로 바꾸고 앞뒤 공백을 지운 뒤 센다(TRP-01-01 규칙).
+      비었거나 100자를 넘으면 400 INVALID_INPUT(칸별 문구 없음, 정의서 "내용 없음: 저장하지 않음(안내 없음)"). 화면은 빈 값을 보내지 않는다.
+    - 공동 항목은 여행당 200개(409 CHECKLIST_SHARED_LIMIT "체크리스트는 최대 200개까지 만들 수 있어요."),
+      개인 항목은 1인당 200개(409 CHECKLIST_PERSONAL_LIMIT "개인 체크리스트는 200개까지 만들 수 있어요.").
+    - 정렬: 안 끝난 항목(항목 ID 순) -> 완료 항목(항목 ID 순). 끌어서 순서 바꾸기 없음.
+    - 공동 완료: memberCount = 지금 소유자·편집 참여자 수(조회 참여자 제외), checkedCount = 그중 체크 여부 Y인 사람 수,
+      completed = checkedCount가 memberCount와 같음(0명이면 완료 아님). 나간 사람·조회로 바뀐 사람의 체크는 세지 않는다.
+      공동 항목은 IS_COMPLETED를 쓰지 않고 볼 때마다 계산한다(DB설계서 v8). 참여자·역할이 바뀌면 바로 다시 계산된다.
+    - 공동 체크는 사람별(CHECKLIST_CHECK). 처음 체크하면 내 행(Y)을 만들고 끄면 N. 다른 사람 체크를 덮어쓰지 않는다.
+    - 개인 항목 체크는 CHECKLIST_ITEM.IS_COMPLETED.
+    - 동시 수정: 내용은 나중에 저장한 값으로 덮어쓴다(버전 칸 없음).
+    - 공동 삭제는 화면이 확인 창 "'{항목명}' 항목을 삭제할까요?" 뒤에 부르고, 개인 삭제는 확인 창 없이 바로 부른다.
+    - 추가·수정·삭제·체크 뒤에는 체크리스트 탭 전체(ChecklistResponse)를 돌려준다.
+    - 체크리스트는 공개·복제·AI 요청·PNG에 넣지 않는다.
+
+    ## 변경 전파 (B의 SyncService, contracts/collab.yaml)
+    - 저장이 커밋되면 이 여행 참여자에게 TRIP_CHANGED, changeType = CHECKLIST_ITEM, 대상 = 바뀐 항목 ID.
+      화면은 받으면 목록을 다시 부른다.
+
+    ## 다른 파트가 부르는 서버 함수 (com.planmate.checklist.service.ChecklistService)
+    - A: `int deletePersonalItems(Long tripId, Long memberId)` — COL-04-01 나가기·COL-04-02 내보내기 때
+      TRIP_MEMBER 삭제와 같은 트랜잭션에서 부른다. 그 여행의 그 회원 개인 항목을 모두 지우고 지운 수를 돌려준다.
+      권한 검사 없음. 다시 참여해도 복구하지 않는다. 지운 항목이 있으면 CHECKLIST_ITEM 변경을 알린다.
+    - B: `ChecklistResponse.Progress countSharedProgress(Long tripId)` → (done, total) — TRP-02-03 메인 화면
+      "체크리스트 done/total 완료". 공동 항목만, 완료 기준은 탭과 같음. 권한 검사 없음.
+      B의 MainService `TODO(A에 요청): 공동 체크리스트 완료 수 / 전체 수` 자리에서 부르면 된다.
+
+servers:
+  - url: http://localhost:8080
+    description: "로컬 개발 서버"
+
+tags:
+  - name: checklist
+    description: "체크리스트 (SUP-02)"
+
+security:
+  - sessionCookie: []
+
+paths:
+  /api/trips/{tripId}/checklist:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      tags: [checklist]
+      operationId: getChecklist
+      summary: "SUP-02-01·04 체크리스트 탭 (공동 + 참여자별 개인)"
+      description: |
+        개인 칸은 지금 참여자마다 하나(내 칸이 맨 앞). 항목이 없으면 화면이 "준비물이나 할 일을 추가해 보세요."
+        불러오기 실패는 화면이 "체크리스트를 불러오지 못했어요." [다시 시도].
+      responses:
+        '200':
+          $ref: '#/components/responses/Checklist'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/trips/{tripId}/checklist/shared:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    post:
+      tags: [checklist]
+      operationId: addSharedItem
+      summary: "SUP-02-02 공동 항목 추가 (Enter 또는 [+])"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChecklistItemRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Checklist'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+
+  /api/trips/{tripId}/checklist/personal:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    post:
+      tags: [checklist]
+      operationId: addPersonalItem
+      summary: "SUP-02-04 내 개인 항목 추가"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChecklistItemRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Checklist'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+
+  /api/trips/{tripId}/checklist/items/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+      - $ref: '#/components/parameters/ItemId'
+    put:
+      tags: [checklist]
+      operationId: updateItem
+      summary: "SUP-02-02·04 내용 수정 (내용 클릭 → Enter 저장, Esc 취소)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChecklistItemRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Checklist'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    delete:
+      tags: [checklist]
+      operationId: deleteItem
+      summary: "SUP-02-02·04 삭제 (공동은 확인 창 뒤, 개인은 바로)"
+      description: "공동 항목의 사람별 체크는 DB가 함께 지운다(ON DELETE CASCADE)."
+      responses:
+        '200':
+          $ref: '#/components/responses/Checklist'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/trips/{tripId}/checklist/items/{itemId}/check:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+      - $ref: '#/components/parameters/ItemId'
+    put:
+      tags: [checklist]
+      operationId: checkSharedItem
+      summary: "SUP-02-03 공동 항목 내 체크 켜기·끄기"
+      description: |
+        공동 항목만(개인 항목이면 400 INVALID_INPUT). 화면은 먼저 바꿔 보여 주고, 실패하면 되돌리고
+        "바꾸지 못했어요. 다시 시도해 주세요."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChecklistCheckRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Checklist'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/trips/{tripId}/checklist/items/{itemId}/complete:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+      - $ref: '#/components/parameters/ItemId'
+    put:
+      tags: [checklist]
+      operationId: completePersonalItem
+      summary: "SUP-02-04 내 개인 항목 체크 켜기·끄기"
+      description: "개인 항목만(공동 항목이면 400 INVALID_INPUT). 실패 안내는 SUP-02-03과 같음."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChecklistCheckRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Checklist'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    sessionCookie:
+      $ref: './common.yaml#/components/securitySchemes/sessionCookie'
+
+  parameters:
+    TripId:
+      name: tripId
+      in: path
+      required: true
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+    ItemId:
+      name: itemId
+      in: path
+      required: true
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+
+  responses:
+    Checklist:
+      description: "체크리스트 탭 전체"
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './common.yaml#/components/schemas/ApiResponse'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChecklistResponse'
+
+  schemas:
+    ChecklistItemRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: "한 줄 (제어문자는 공백 1칸으로 바뀜)"
+
+    ChecklistCheckRequest:
+      type: object
+      required: [checked]
+      properties:
+        checked:
+          type: boolean
+          description: "true = 체크, false = 체크 끄기"
+
+    ChecklistResponse:
+      type: object
+      required: [tripId, myMemberId, myRole, canEdit, shared, personal]
+      properties:
+        tripId:
+          $ref: './common.yaml#/components/schemas/Id'
+        myMemberId:
+          $ref: './common.yaml#/components/schemas/Id'
+        myRole:
+          type: string
+          enum: [OWNER, EDITOR, VIEWER]
+        canEdit:
+          type: boolean
+          description: "소유자·편집 참여자면 true. 조회 참여자는 체크박스·[+]·x 없음"
+        shared:
+          type: object
+          required: [doneCount, totalCount, memberCount, items]
+          properties:
+            doneCount:
+              type: integer
+              description: "카드 오른쪽 위 \"doneCount / totalCount\""
+            totalCount:
+              type: integer
+            memberCount:
+              type: integer
+              description: "지금 소유자·편집 참여자 수"
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SharedItem'
+        personal:
+          type: array
+          description: "지금 참여자마다 한 칸, 내 칸이 맨 앞 (그다음 소유자 -> 편집 -> 조회, 참여 순)"
+          items:
+            $ref: '#/components/schemas/PersonalSection'
+
+    SharedItem:
+      type: object
+      required: [itemId, content, checkedCount, memberCount, checkedByMe, completed]
+      properties:
+        itemId:
+          $ref: './common.yaml#/components/schemas/Id'
+        content:
+          type: string
+        checkedCount:
+          type: integer
+        memberCount:
+          type: integer
+        checkedByMe:
+          type: boolean
+        completed:
+          type: boolean
+
+    PersonalSection:
+      type: object
+      required: [memberId, nickname, me, doneCount, totalCount, items]
+      properties:
+        memberId:
+          $ref: './common.yaml#/components/schemas/Id'
+        nickname:
+          type: string
+        me:
+          type: boolean
+          description: "내 칸이면 true (화면이 \"(나)\" 표시)"
+        doneCount:
+          type: integer
+          description: "칸 머리 \"완료 doneCount/totalCount\""
+        totalCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonalItem'
+
+    PersonalItem:
+      type: object
+      required: [itemId, content, completed]
+      properties:
+        itemId:
+          $ref: './common.yaml#/components/schemas/Id'
+        content:
+          type: string
+        completed:
+          type: boolean

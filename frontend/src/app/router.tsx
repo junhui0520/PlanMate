@@ -16,6 +16,7 @@ import CommunityListPage from '../features/community/pages/CommunityListPage';
 import MyBookmarksPage from '../features/community/pages/MyBookmarksPage';
 import SavedPlacePage from '../features/savedplace/pages/SavedPlacePage';
 import FaqPage from '../features/cs/pages/FaqPage';
+import ChecklistPanel from '../features/checklist/components/ChecklistPanel';
 import AdminFaqPage from '../features/cs/pages/AdminFaqPage';
 import AdminInquiryPage from '../features/cs/pages/AdminInquiryPage';
 import InquiryWritePage from '../features/cs/pages/InquiryWritePage';
@@ -78,7 +79,7 @@ const router = createBrowserRouter([
         children: [
           { path: 'candidates', element: <CandidatePanel /> },
           { path: 'budget', element: <BudgetPage /> },
-          { path: 'checklist', element: <RoutePlaceholder screen="E-02" title="체크리스트 탭" pageFile="checklist/components/ChecklistPanel.tsx" part="A(원래 E)" /> },
+          { path: 'checklist', element: <ChecklistPanel /> },
         ],
       },
       { path: 'trips/:tripId/share', element: <PostCreatePage /> },

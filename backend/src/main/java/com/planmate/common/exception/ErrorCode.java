@@ -194,6 +194,10 @@ public enum ErrorCode {
     INQUIRY_TOO_FAST(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 등록해 주세요."),
     INQUIRY_ANSWERED(HttpStatus.CONFLICT, "답변이 달린 문의는 고칠 수 없어요."),
     INQUIRY_FORBIDDEN(HttpStatus.FORBIDDEN, "볼 수 없는 문의예요."),
+    // SUP-02-02·04 체크리스트 (공동 여행당 200개, 개인 1인당 200개, 개인 항목은 주인만)
+    CHECKLIST_SHARED_LIMIT(HttpStatus.CONFLICT, "체크리스트는 최대 200개까지 만들 수 있어요."),
+    CHECKLIST_PERSONAL_LIMIT(HttpStatus.CONFLICT, "개인 체크리스트는 200개까지 만들 수 있어요."),
+    CHECKLIST_NOT_OWNER(HttpStatus.FORBIDDEN, "본인 체크리스트만 바꿀 수 있어요."),
 
     ;
 

@@ -1,0 +1,304 @@
+/* SUP-02 체크리스트 탭 (피그마 '디자인' E-02). 값은 shared/styles/variables.css */
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-6) 0;
+}
+
+/* ===== 공동 체크리스트 카드 ===== */
+.checklist-shared {
+  padding: var(--space-6);
+  border-radius: var(--radius-dialog);
+  background: var(--color-bg-sub);
+}
+
+.checklist-shared__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 4px solid var(--color-border);
+}
+
+.checklist-shared__icon {
+  flex-shrink: 0;
+  color: var(--color-text-sub);
+}
+
+.checklist-shared__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.checklist-shared__title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+.checklist-shared__sub {
+  margin: 2px 0 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+/* 오른쪽 위 "2 / 6" */
+.checklist-shared__progress {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-bg);
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+}
+
+.checklist-shared__empty {
+  margin: var(--space-6) 0;
+  color: var(--color-text-sub);
+  text-align: center;
+}
+
+/* 표 머리: 항목 | 체크 인원 | 닉네임 (나) | x 자리 */
+.checklist-shared__columns,
+.checklist-item--shared {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 96px 40px;
+  align-items: center;
+  column-gap: var(--space-2);
+}
+
+.checklist-shared__columns {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.checklist-me-chip {
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  background: var(--color-primary-light);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+.checklist-shared__list,
+.checklist-person__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ===== 항목 한 줄 ===== */
+.checklist-item--shared {
+  min-height: 52px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.checklist-item__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.checklist-item__count,
+.checklist-item__box,
+.checklist-item__remove {
+  display: flex;
+  justify-content: center;
+}
+
+.checklist-item__count {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+/* 내용: 누르면 수정 입력칸 */
+.checklist-item__text {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.checklist-item__text {
+  cursor: text;
+}
+
+button.checklist-item__text:hover {
+  text-decoration: underline;
+}
+
+.checklist-item__edit {
+  flex: 1;
+  min-width: 0;
+}
+
+.checklist-item__edit .pm-field__input {
+  height: 36px;
+}
+
+.checklist-item__check {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.checklist-item__check:disabled {
+  cursor: default;
+}
+
+/* 완료: 줄긋기 없이 회색 글자 + '완료' 표시, 체크 인원은 굵게 (기능정의서 SUP-02-01) */
+.checklist-item.is-done .checklist-item__text {
+  color: var(--color-text-sub);
+}
+
+.checklist-item--shared.is-done .checklist-item__count {
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+.checklist-item__done {
+  flex-shrink: 0;
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  background: var(--color-success);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-xs);
+}
+
+/* x·+ 작은 아이콘 버튼 */
+.checklist-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-lg);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.checklist-icon-btn:hover:not(:disabled) {
+  background: var(--color-border);
+}
+
+.checklist-icon-btn:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+/* ===== 추가 입력칸 ===== */
+.checklist-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.checklist-form .pm-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.checklist-form__add {
+  flex-shrink: 0;
+  background: var(--color-border);
+}
+
+/* ===== 개인별 체크리스트 ===== */
+.checklist-personal {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.checklist-personal__title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 한 줄에 3장 */
+.checklist-personal__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.checklist-person {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-sub);
+}
+
+/*
+ * 참여자별 카드 배경색 (경비 카드와 같은 순서, 피그마 E-02 파스텔 카드).
+ * 공통 변수에 있는 연한 색은 파랑(--color-primary-light)뿐이라 나머지는 공통 변수가 생길 때까지 회색 카드.
+ * TODO(공통 변수 요청): --color-purple-light, --color-success-light, --color-warning-light, --color-danger-light
+ */
+.checklist-person--blue { background: var(--color-primary-light); }
+.checklist-person--purple { background: var(--color-bg-sub); }
+.checklist-person--green { background: var(--color-bg-sub); }
+.checklist-person--orange { background: var(--color-bg-sub); }
+.checklist-person--pink { background: var(--color-bg-sub); }
+
+/* 내 카드: 강조 파랑 테두리 (경비 내 카드와 같음) */
+.checklist-person--mine {
+  border-color: var(--color-accent);
+}
+
+.checklist-person__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.checklist-person__name {
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.checklist-person__progress {
+  flex-shrink: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.checklist-item--personal {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  font-size: var(--font-size-md);
+}
+
+.checklist-item--personal .checklist-item__main {
+  flex: 1;
+}
+
+.checklist-person .checklist-form {
+  margin-top: var(--space-2);
+}
+
+.checklist-person__readonly {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
