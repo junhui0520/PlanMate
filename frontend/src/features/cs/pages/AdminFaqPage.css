@@ -1,0 +1,120 @@
+/* ADM-04-01 FAQ 관리 (와이어프레임 E-08 목록, E-09 등록·수정). 값은 shared/styles/variables.css */
+.admin-faq {
+  max-width: 800px;
+  padding: var(--space-7) var(--space-8);
+}
+
+.admin-faq__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+
+.admin-faq__title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-xxl);
+  font-weight: var(--font-weight-bold);
+}
+
+.admin-faq__head .admin-faq__title {
+  margin: 0;
+}
+
+.admin-faq__skeleton .pm-skeleton--card > span {
+  height: 48px;
+}
+
+.admin-faq__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-md);
+}
+
+.admin-faq__table th {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-weight: var(--font-weight-bold);
+  text-align: left;
+}
+
+.admin-faq__table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+
+.admin-faq__public-col {
+  width: 160px;
+}
+
+/* 질문 글자를 누르면 수정 화면 */
+.admin-faq__question {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.admin-faq__question:hover {
+  text-decoration: underline;
+}
+
+.admin-faq__select {
+  width: 120px;
+}
+
+/* E-09 */
+.admin-faq__back {
+  margin-bottom: var(--space-2);
+}
+
+.admin-faq__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* 답변: 처음 8줄 높이 (기본 입력칸 40px 높이를 풀어 줌) */
+.admin-faq__answer {
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  line-height: var(--line-height-base);
+  font-family: inherit;
+  resize: vertical;
+}
+
+/* [공개] [비공개] 두 칸 (Figma E-09 토글) */
+.admin-faq__toggle {
+  display: inline-flex;
+  align-self: flex-start; /* 칸 묶음(pm-field) 너비만큼 늘어나지 않게 */
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-sub);
+}
+
+.admin-faq__toggle-btn {
+  padding: var(--space-1) var(--space-3);
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-sub);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.admin-faq__toggle-btn.is-on {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.admin-faq__actions {
+  display: flex;
+  justify-content: flex-end;
+}
