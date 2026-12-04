@@ -26,6 +26,10 @@
   --color-success: #2ead6b; /* 초록: 필수 방문·성공 */
   --color-warning: #f2994a; /* 주황: 시간 고정 */
   --color-on-primary: #fff;
+  --color-purple-light: #f2edff; /* 보라 연함: 참여자 카드 2번 (Figma) */
+  --color-success-light: #ebf7eb; /* 초록 연함: 참여자 카드 3번 (Figma) */
+  --color-warning-light: #fdf5e9; /* 주황 연함: 참여자 카드 4번 (Figma) */
+  --color-danger-light: #fce9ea; /* 분홍 연함: 참여자 카드 5번 (Figma) */
 
   /* 의미 변수 (기존 이름 유지, 회색 단계를 가리킨다) */
   --color-text: var(--color-gray-900);
