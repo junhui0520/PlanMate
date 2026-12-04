@@ -182,17 +182,42 @@ class ChecklistServiceTest {
     }
 
     @Test
-    void 조회_참여자는_볼_수만_있다() {
+    void 조회_참여자는_공동_항목은_보기만_하고_완료_인원에도_들지_않는다() {
         loginAs(VIEWER, Role.VIEWER);
         item(1, ItemType.SHARED, "여권", ME);
-        item(2, ItemType.PERSONAL, "우산", VIEWER);
 
-        assertFalse(service.getChecklist(TRIP).canEdit());
+        ChecklistResponse res = service.getChecklist(TRIP);
+        assertFalse(res.canEdit()); // 공동 편집 불가
+        assertEquals(2, res.shared().memberCount()); // 소유자·편집 참여자만
         assertCode(ErrorCode.EDIT_PERMISSION_DENIED, () -> service.addShared(TRIP, req("숙소 예약")));
-        assertCode(ErrorCode.EDIT_PERMISSION_DENIED, () -> service.addPersonal(TRIP, req("우산")));
         assertCode(ErrorCode.EDIT_PERMISSION_DENIED, () -> service.checkShared(TRIP, 1L, true));
-        assertCode(ErrorCode.EDIT_PERMISSION_DENIED, () -> service.completePersonal(TRIP, 2L, true));
+        assertCode(ErrorCode.EDIT_PERMISSION_DENIED, () -> service.updateContent(TRIP, 1L, req("여권 챙기기")));
+        assertCode(ErrorCode.EDIT_PERMISSION_DENIED, () -> service.delete(TRIP, 1L));
         verify(sync, never()).publishTripChange(any(), any(), any(), any());
+        verify(items, never()).delete(any());
+    }
+
+    @Test
+    void 조회_참여자도_내_개인_항목은_추가_수정_체크_삭제할_수_있다() {
+        // SUP-02-04 12/04 결정: 조회 참여자도 자기 칸은 바꿀 수 있음
+        loginAs(VIEWER, Role.VIEWER);
+        item(2, ItemType.PERSONAL, "우산", VIEWER);
+        item(3, ItemType.PERSONAL, "카메라", ME);
+
+        ChecklistResponse added = service.addPersonal(TRIP, req("선글라스"));
+        assertTrue(added.personal().get(0).me());
+        assertTrue(added.personal().get(0).items().stream().anyMatch(i -> i.content().equals("선글라스")));
+        assertEquals("접이식 우산", service.updateContent(TRIP, 2L, req("접이식 우산")).personal().get(0).items().stream()
+                .filter(i -> i.itemId() == 2L).findFirst().orElseThrow().content());
+        assertTrue(service.completePersonal(TRIP, 2L, true).personal().get(0).items().stream()
+                .filter(i -> i.itemId() == 2L).findFirst().orElseThrow().completed());
+        service.delete(TRIP, 2L);
+        verify(items).delete(stored.get(0));
+
+        // 남의 개인 항목은 여전히 못 바꿈
+        assertCode(ErrorCode.CHECKLIST_NOT_OWNER, () -> service.updateContent(TRIP, 3L, req("렌즈")));
+        assertCode(ErrorCode.CHECKLIST_NOT_OWNER, () -> service.completePersonal(TRIP, 3L, true));
+        assertCode(ErrorCode.CHECKLIST_NOT_OWNER, () -> service.delete(TRIP, 3L));
     }
 
     // ===== SUP-02-02 추가·수정·삭제

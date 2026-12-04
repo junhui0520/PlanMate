@@ -1,6 +1,7 @@
 // SUP-02 체크리스트 탭 (/trips/:tripId/checklist, 와이어프레임·피그마 '디자인' E-02)
 // - 공동 체크리스트 카드: 오른쪽 위 "완료 / 전체", 표(항목 · 체크 인원 · 내 체크 · x), 맨 아래 입력칸 (SUP-02-01·02·03)
 // - 개인별 체크리스트: 참여자마다 카드 한 장(내 카드가 맨 앞), "완료 n/m", 다른 사람 카드는 "보기만 가능" (SUP-02-04)
+// - 조회 참여자: 공동 카드는 보기만(맨 아래 "보기만 가능"), 내 개인 카드는 추가·수정·삭제·체크 가능 (12/04 결정)
 // - 체크는 화면에서 바로 바꾸고 저장. 실패하면 되돌리고 "바꾸지 못했어요. 다시 시도해 주세요."
 // - 공동 삭제는 확인 창 "'{항목명}' 항목을 삭제할까요?", 개인 삭제는 바로
 // - 다른 참여자가 바꾸면(COL-06-01, CHECKLIST_ITEM) 다시 불러옴
@@ -215,12 +216,14 @@ export default function ChecklistPanel() {
           </>
         )}
 
-        {data.canEdit && (
+        {data.canEdit ? (
           <ChecklistForm
             placeholder="준비물이나 할 일 추가"
             label="공동 체크리스트 항목"
             onAdd={(content) => run(() => addSharedItem(tripId, content))}
           />
+        ) : (
+          <p className="checklist-shared__readonly">보기만 가능</p>
         )}
       </section>
 
@@ -231,7 +234,7 @@ export default function ChecklistPanel() {
         </h2>
         <div className="checklist-personal__grid">
           {data.personal.map((section, index) => {
-            const editable = section.me && data.canEdit // 조회 참여자는 자기 칸도 보기만
+            const editable = section.me // 내 칸은 역할과 상관없이 바꿀 수 있음 (조회 참여자 포함, 12/04 결정)
             const color = CARD_COLORS[index % CARD_COLORS.length]
             return (
               <article
