@@ -319,3 +319,8 @@ span.candidate-item__star {
   width: 9.5em;
   justify-content: flex-start;
 }
+
+/* 보관함에 담긴 하트(채운 하트)는 빨간색 (12/04 B). 하트 부품은 D 것이라 후보 탭 안에서만 색을 덮는다 */
+.candidate-tab .saved-heart--on {
+  color: var(--color-danger);
+}
