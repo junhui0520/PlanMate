@@ -12,7 +12,8 @@ info:
     - 보기: 로그인 + 이 여행의 참여자(소유자·편집·조회) + 여행이 휴지통이 아님. 아니면 404 RESOURCE_NOT_ACCESSIBLE.
       모든 참여자가 모든 참여자의 개인 체크리스트를 본다.
     - 공동 항목 추가·수정·삭제·체크: 소유자·편집 참여자. 조회 참여자는 403 EDIT_PERMISSION_DENIED "편집 권한이 없어요."
-    - 개인 항목 추가·수정·삭제·체크: 소유자·편집 참여자이면서 항목 주인 본인. 조회 참여자는 자기 칸도 보기만(403 EDIT_PERMISSION_DENIED).
+    - 개인 항목 추가·수정·삭제·체크: 이 여행의 참여자(조회 참여자 포함)이면서 항목 주인 본인.
+      조회 참여자도 자기 칸은 바꿀 수 있다(12/04 결정, 정의서 v34 SUP-02-04 '조회 참여자는 자기 칸도 보기만'에서 바뀜).
       남의 개인 항목은 소유자라도 403 CHECKLIST_NOT_OWNER "본인 체크리스트만 바꿀 수 있어요."
     - 저장 직전에 현재 역할을 다시 확인한다. 다른 여행 항목·없는 항목은 404 RESOURCE_NOT_ACCESSIBLE.
 
@@ -288,7 +289,7 @@ components:
           enum: [OWNER, EDITOR, VIEWER]
         canEdit:
           type: boolean
-          description: "소유자·편집 참여자면 true. 조회 참여자는 체크박스·[+]·x 없음"
+          description: "공동 항목을 바꿀 수 있는지. 소유자·편집 참여자면 true. 조회 참여자는 공동 카드에 체크박스·[+]·x 없음(보기만). 내 개인 칸은 이 값과 상관없이 바꿀 수 있음"
         shared:
           type: object
           required: [doneCount, totalCount, memberCount, items]

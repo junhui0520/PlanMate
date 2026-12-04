@@ -293,6 +293,7 @@ button.checklist-item__text:hover {
   margin-top: var(--space-2);
 }
 
+.checklist-shared__readonly,
 .checklist-person__readonly {
   margin: var(--space-2) 0 0;
   color: var(--color-text-sub);

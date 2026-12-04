@@ -35,7 +35,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * 체크리스트 (SUP-02-01 목록, SUP-02-02 추가·수정·삭제, SUP-02-03 완료 체크, SUP-02-04 개인별 체크리스트).
  * - 보기: 이 여행의 모든 참여자(휴지통 여행은 막음). 모두가 모두의 개인 체크리스트를 본다.
- * - 공동 항목 추가·수정·삭제·체크: 소유자·편집 참여자. 개인 항목: 주인 본인(조회 참여자는 자기 칸도 보기만)
+ * - 공동 항목 추가·수정·삭제·체크: 소유자·편집 참여자. 개인 항목: 주인 본인(조회 참여자도 자기 칸은 바꿀 수 있음, 12/04 결정)
  * - 공동 완료 = 지금 소유자·편집 참여자 모두가 체크(Y). 조회 참여자·나간 사람의 체크는 세지 않는다.
  *   공동 항목은 IS_COMPLETED를 쓰지 않고 볼 때마다 계산한다(DB설계서 v8, 참여자가 바뀌어도 바로 맞음).
  * - 동시 수정은 나중에 저장한 값으로 덮어쓴다. 체크는 사람별이라 서로 덮어쓰지 않는다.
@@ -83,7 +83,7 @@ public class ChecklistService {
     @Transactional
     public ChecklistResponse addPersonal(Long tripId, ChecklistItemRequest req) {
         Long memberId = accountStatusChecker.requireLoginMemberId();
-        tripAccessChecker.requireEditor(tripId, memberId); // 조회 참여자는 자기 칸도 보기만
+        tripAccessChecker.requireParticipant(tripId, memberId); // SUP-02-04 조회 참여자도 자기 칸은 추가 가능 (12/04 결정)
         String content = cleanContent(req == null ? null : req.content());
         if (itemRepository.countByTripIdAndItemTypeAndCreatedBy(tripId, ItemType.PERSONAL, memberId) >= PERSONAL_MAX) {
             throw new BusinessException(ErrorCode.CHECKLIST_PERSONAL_LIMIT);
@@ -183,15 +183,17 @@ public class ChecklistService {
 
     /**
      * 바꿀 수 있는 항목 찾기. 다른 여행 항목·없는 항목은 RESOURCE_NOT_ACCESSIBLE.
-     * 공동: 소유자·편집 참여자 / 개인: 소유자·편집 참여자이면서 주인 본인(소유자도 남의 개인 항목은 못 바꿈)
+     * 공동: 소유자·편집 참여자 / 개인: 참여자(조회 참여자 포함, 12/04 결정)이면서 주인 본인(소유자도 남의 개인 항목은 못 바꿈)
      */
     private ChecklistItem findEditable(Long tripId, Long itemId, Long memberId) {
-        tripAccessChecker.requireEditor(tripId, memberId); // 저장 직전 현재 역할 확인 (조회 참여자 -> "편집 권한이 없어요.")
+        tripAccessChecker.requireParticipant(tripId, memberId); // 저장 직전 현재 참여 확인
         ChecklistItem item = itemRepository.findById(itemId)
                 .filter(i -> Objects.equals(i.getTripId(), tripId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
-        if (!item.isShared() && !Objects.equals(item.getCreatedBy(), memberId)) {
-            throw new BusinessException(ErrorCode.CHECKLIST_NOT_OWNER);
+        if (item.isShared()) {
+            tripAccessChecker.requireEditor(tripId, memberId); // SUP-02-02·03 조회 참여자 -> "편집 권한이 없어요."
+        } else if (!Objects.equals(item.getCreatedBy(), memberId)) {
+            throw new BusinessException(ErrorCode.CHECKLIST_NOT_OWNER); // SUP-02-04 남의 개인 항목
         }
         return item;
     }
@@ -248,7 +250,7 @@ public class ChecklistService {
             }
         }
 
-        boolean canEdit = myRole != TripMember.Role.VIEWER;
+        boolean canEdit = myRole != TripMember.Role.VIEWER; // 공동 항목 편집 가능 여부 (내 개인 칸은 누구나 바꿀 수 있음)
         return new ChecklistResponse(tripId, memberId, myRole, canEdit,
                 new ChecklistResponse.Shared(sharedDone, sharedItems.size(), editors.size(), sharedItems), personal);
     }
