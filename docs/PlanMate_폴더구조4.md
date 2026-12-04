@@ -382,9 +382,12 @@ PlanMate/
 │   │   │   │   └── SavedPlaceService.java            # 즐겨찾기 저장·삭제·목록·검색 (PLC-04-01·02)
 │   │   │   ├── repository/
 │   │   │   │   └── SavedPlaceRepository.java         # SAVED_PLACE (찜) 넣기·꺼내기
+│   │   │   ├── job/
+│   │   │   │   └── SavedPlaceLocationScheduler.java  # 매일 05:00 담은 지 30일 지난 구글 위경도 지우기 (V05)
 │   │   │   ├── dto/
 │   │   │   │   ├── SavedPlaceRequest.java            # 보관할 장소 입력값
-│   │   │   │   └── SavedPlaceResponse.java           # 보관함 장소 한 개
+│   │   │   │   ├── SavedPlaceResponse.java           # 보관함 장소 한 개
+│   │   │   │   └── SavedPlaceKeysResponse.java       # 내가 담은 장소 키 목록 (하트 표시용)
 │   │   │   └── entity/
 │   │   │       └── SavedPlace.java                   # SAVED_PLACE 테이블과 연결된 클래스
 │   │   ├── weather/                                  # [D·원래 E] 날씨 (SUP-01) - 테이블 없음
@@ -643,8 +646,10 @@ PlanMate/
 │       │   │   ├── pages/
 │       │   │   │   └── SavedPlacePage.tsx            # 내 보관함 목록·검색
 │       │   │   ├── components/
-│       │   │   │   ├── SaveButton.tsx                # 장소 즐겨찾기 버튼
+│       │   │   │   ├── SavedPlaceHeart.tsx           # 장소 즐겨찾기 하트 버튼 (C 장소 검색·상세에서 씀)
 │       │   │   │   └── SavedPlaceItem.tsx            # 보관 장소 한 개
+│       │   │   ├── hooks/
+│       │   │   │   └── useSavedPlaces.ts             # 하트 상태·담기·삭제 (C가 부름)
 │       │   │   └── api/
 │       │   │       └── savedPlaceApi.ts              # 보관함 서버 호출
 │       │   ├── weather/                              # [D·원래 E]
@@ -675,6 +680,7 @@ PlanMate/
 │       │       ├── components/
 │       │       │   ├── FaqItem.tsx                   # FAQ 한 개 (펼쳐서 보기)
 │       │       │   ├── InquiryForm.tsx               # 문의 입력
+│       │       │   ├── InquiryIcons.tsx              # 내 문의 목록 수정·삭제 아이콘
 │       │       │   └── AnswerForm.tsx                # 답변 입력
 │       │       └── api/
 │       │           └── csApi.ts                      # FAQ·문의 서버 호출
