@@ -802,7 +802,7 @@ function PopularTrips() {
         <ul className="popular__grid">
           {state.posts.map((post) => (
             <li key={post.postId}>
-              <PostCard post={post} />
+              <PostCard post={post} variant="plain" />
             </li>
           ))}
         </ul>

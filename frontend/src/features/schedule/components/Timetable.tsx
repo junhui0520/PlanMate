@@ -13,7 +13,7 @@
  *   - 새 방문시간 = 바로 앞 항목의 종료시각 / 맨 앞이면 = 바로 뒤 항목 방문시간 - 옮긴 항목 체류시간(최소 00:00)
  *   - 다른 항목 시간은 그대로(겹치면 경고). 계산한 방문시간이 23:55를 넘으면 옮기지 않고 안내
  * - 메모 (SCH-05-01): 메모 영역은 한 번에 하나만. 작성 중에 다른 카드 메모를 열면 "작성 중인 메모를 버릴까요?"
- * TODO(E에 요청): 날씨 정보 출처(SUP-01-01)도 목록 맨 아래에
+ *   맨 끝에 날씨 정보 출처 "날씨 정보: Open-Meteo" (SUP-01-01, D WEATHER_SOURCE_TEXT)
  */
 import { Fragment, useState } from 'react';
 import type { DragEvent } from 'react';
@@ -21,6 +21,7 @@ import { useToast } from '../../../shared/hooks/useToast';
 import { Button } from '../../../shared/components/Button';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { routeSourceText } from '../../route/api/routeApi';
+import { WEATHER_SOURCE_TEXT } from '../../weather/api/weatherApi';
 import type { RouteSegmentInfo } from '../../route/api/routeApi';
 import { FareInfo } from '../../route/components/FareInfo';
 import { SegmentInfo } from '../../route/components/SegmentInfo';
@@ -250,6 +251,7 @@ export function Timetable({
       {/* RTE-03-01 그날 교통비 요약 (12/02 C와 정함: 목록 맨 아래, 정보 출처 줄 바로 위) */}
       <FareInfo segments={day.segments} />
       {sourceText && <p className="timetable__source">{sourceText}</p>}
+      <p className="timetable__source">{WEATHER_SOURCE_TEXT}</p>
 
       <ConfirmDialog
         open={confirmTarget !== null}

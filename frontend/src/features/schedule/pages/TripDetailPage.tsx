@@ -35,6 +35,8 @@ import type { RouteSegmentInfo } from '../../route/api/routeApi';
 import { dayWarnings, endTimeOf, getCandidatePlaces, refreshSegment, visitPlaceName } from '../api/scheduleApi';
 import type { PlaceNameLoad, ScheduleChange, TimetableResponse, VisitItem } from '../api/scheduleApi';
 import { DayTabs } from '../components/DayTabs';
+import { WeatherWidget } from '../../weather/components/WeatherWidget';
+import { ExportPngButton } from '../../export/components/ExportPngButton';
 import { Timetable } from '../components/Timetable';
 import { VisitEditModal } from '../components/VisitEditModal';
 import { useChangedMarks, useReloadOnPeriodChange, useSchedule, useScheduleSave } from '../hooks/useSchedule';
@@ -569,9 +571,20 @@ function ScheduleTab({
           onSelect={onSelectDay}
           warningDayNos={warningDayNos}
         />
-        <p className="trip-schedule__local-time">
-          현지 시간 기준 · {trip.city.nameKo}({formatUtcOffset(trip.city.utcOffset)})
-        </p>
+        {/* 현지 시간 줄 + 오른쪽 [이미지로 저장] (SUP-04-01, D 부품, 소유자·편집 참여자만 보임. Figma B-04) */}
+        <div className="trip-schedule__day-bar">
+          <p className="trip-schedule__local-time">
+            현지 시간 기준 · {trip.city.nameKo}({formatUtcOffset(trip.city.utcOffset)})
+          </p>
+          <ExportPngButton
+            tripId={tripId}
+            dayNo={selectedDayNo}
+            canEdit={canEdit}
+            hasVisits={(day?.visits.length ?? 0) > 0}
+          />
+        </div>
+        {/* SUP-01-01 고른 날짜의 날씨 (D 부품, 날짜 탭 아래·이동수단 위. Figma B-04) */}
+        <WeatherWidget tripId={tripId} dayNo={selectedDayNo} />
         {/* RTE-01-01 기본 이동수단 (C 부품, 일정 화면 위쪽). 바꾸면 여행 정보·시간표를 다시 받는다(내게는 전파가 안 옴) */}
         <TravelModeSelector
           tripId={tripId}
@@ -583,7 +596,6 @@ function ScheduleTab({
             reload();
           }}
         />
-        {/* TODO(E에 요청): 날씨(SUP-01-01) */}
         {/* RTE-04-02 나의 출발 안내 (C 부품, 1일차 위, 본인 것만 서버가 줌) */}
         {selectedDayNo === 1 && <PersonalTransferForm tripId={tripId} />}
 

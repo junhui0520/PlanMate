@@ -1,5 +1,7 @@
 package com.planmate.trip.service;
 
+import com.planmate.checklist.dto.ChecklistResponse;
+import com.planmate.checklist.service.ChecklistService;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.participant.entity.TripMember.Role;
 import com.planmate.trip.dto.MainResponse.UpcomingTrip;
@@ -9,6 +11,7 @@ import com.planmate.trip.repository.TripRepository;
 import com.planmate.participant.service.ParticipantService;
 import com.planmate.schedule.repository.TripCandidateRepository;
 import com.planmate.schedule.repository.VisitRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -48,9 +51,17 @@ class MainServiceTest {
     private VisitRepository visitRepository;
     @Mock
     private TripCandidateRepository tripCandidateRepository;
+    @Mock
+    private ChecklistService checklistService;
 
     @InjectMocks
     private MainService mainService;
+
+    @BeforeEach
+    void 체크리스트_기본값() {
+        // 공동 체크리스트가 비어 있는 여행 (D countSharedProgress)
+        lenient().when(checklistService.countSharedProgress(any())).thenReturn(new ChecklistResponse.Progress(0, 0));
+    }
 
     private final City seoul = City.of(1835848L, "서울", "Seoul", "KR", "대한민국", "Asia/Seoul",
             new BigDecimal("37.5665000"), new BigDecimal("126.9780000"), 10349312L);
@@ -84,18 +95,21 @@ class MainServiceTest {
     }
 
     @Test
-    void 다가오는_여행_카드에_일정_수와_후보_수를_담는다() {
+    void 다가오는_여행_카드에_일정_수와_후보_수와_체크리스트_완료_수를_담는다() {
         Trip trip = trip(5L, today.plusDays(3), today.plusDays(4));
         givenTrips(trip);
         given(visitRepository.countByTripId(5L)).willReturn(4L);
         given(tripCandidateRepository.countByTripId(5L)).willReturn(12L);
+        given(checklistService.countSharedProgress(5L)).willReturn(new ChecklistResponse.Progress(2, 6));
 
         UpcomingTrip upcoming = mainService.findUpcoming(Map.of(5L, Role.OWNER));
 
         // "일정 4곳 · 후보 12곳"
         assertThat(upcoming.visitCount()).isEqualTo(4);
         assertThat(upcoming.candidateCount()).isEqualTo(12);
-        assertThat(upcoming.checklistDone()).isNull(); // A 체크리스트 전까지 없음
+        // "체크리스트 2/6 완료"
+        assertThat(upcoming.checklistDone()).isEqualTo(2);
+        assertThat(upcoming.checklistTotal()).isEqualTo(6);
     }
 
     @Test

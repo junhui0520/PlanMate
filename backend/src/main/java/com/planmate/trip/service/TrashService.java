@@ -74,7 +74,6 @@ public class TrashService {
             throw new BusinessException(ErrorCode.TRIP_DELETE_FAILED);
         }
 
-        // TODO(A에 요청): 초대 링크 사용 중단 (COL-01)
         // 소유자를 뺀 삭제 시점 참여자 전원에게 삭제 알림 (SUP-03-02, 커밋 뒤 저장. 문구는 A 알림함이 만든다:
         //  "'{여행 제목}' 여행이 삭제됐어요. 소유자가 복원해도 다시 초대받아야 참여할 수 있어요.")
         notificationService.notifyTripDeleted(tripId, memberId);

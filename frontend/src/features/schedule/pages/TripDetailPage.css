@@ -140,6 +140,15 @@
   background: var(--color-bg); /* 흰 바탕 (페이지 배경이 비치지 않게, 12/04 디자인) */
 }
 
+/* 현지 시간 줄: 왼쪽 글, 오른쪽 [이미지로 저장] */
+.trip-schedule__day-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 32px;
+}
+
 .trip-schedule__local-time {
   margin: 0;
   color: var(--color-text-sub);
