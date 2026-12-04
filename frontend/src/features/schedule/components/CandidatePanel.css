@@ -292,3 +292,9 @@ span.candidate-item__star {
   border-radius: 50%;
   background: #2f6fed; /* 파란 점. 공통 색 이름(variables.css)이 없어 임시값, 디자인 확정 때 맞춤 */
 }
+
+/* [내 보관함에서 불러오기]: 필터 줄 오른쪽 끝 */
+.candidate-tab__import.pm-btn {
+  order: 1;
+  margin-left: auto;
+}

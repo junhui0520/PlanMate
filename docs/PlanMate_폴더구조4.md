@@ -563,6 +563,7 @@ PlanMate/
 │       │   │   │   ├── VisitEditModal.tsx            # 날짜·방문시간·체류시간·고정 수정 창
 │       │   │   │   ├── CandidatePanel.tsx            # 공동 후보 목록·배치 상태
 │       │   │   │   ├── CandidateItem.tsx             # 공동 후보 한 개·필수 방문 표시
+│       │   │   │   ├── SavedPlaceImportModal.tsx     # [내 보관함에서 불러오기] 창 (PLC-05-01)
 │       │   │   │   └── MemoPanel.tsx                 # 여행 내부 메모
 │       │   │   ├── api/
 │       │   │   │   └── scheduleApi.ts                # 일정·후보·메모 서버 호출
