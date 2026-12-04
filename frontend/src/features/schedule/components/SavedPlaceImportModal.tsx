@@ -20,8 +20,8 @@ import { addCandidate } from '../api/scheduleApi';
 import type { CandidateResponse } from '../api/scheduleApi';
 import './SavedPlaceImportModal.css';
 
-const MSG_EMPTY = '이 여행 도시에 맞는 보관함 장소가 없어요.'; // 정의서에 없는 문구 (12/04 B, 확정 필요)
-const MSG_LOAD_FAILED = '보관함을 불러오지 못했어요.'; // 정의서에 없는 문구 (12/04 B, 확정 필요)
+const MSG_EMPTY = '조건에 맞는 장소가 없어요.'; // D 내 보관함 검색 결과 없음과 같은 문구 (12/04 B)
+const MSG_LOAD_FAILED = '보관함을 불러오지 못했어요.'; // D 내 보관함(PLC-04-02) 실패와 같은 문구
 const MSG_MISSING = '장소 정보를 불러오지 못했어요.'; // D 보관함 카드와 같은 문구
 
 /** 불러오기 결과: 고른 수(n)와 실제로 넣은 수(m), 중간에 멈춘 이유(서버 문구) */

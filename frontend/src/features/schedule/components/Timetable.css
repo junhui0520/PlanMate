@@ -157,7 +157,6 @@ button.visit-item__pin {
 
 .visit-item__time,
 .visit-item__name,
-.visit-item__sub,
 .visit-item__memo-preview {
   margin: 0;
   overflow: hidden;
@@ -181,11 +180,6 @@ button.visit-item__pin {
   height: 14px;
   border-radius: var(--radius-sm);
   background: var(--color-bg-sub);
-}
-
-.visit-item__sub {
-  color: var(--color-gray-600);
-  font-size: var(--font-size-xs);
 }
 
 /* 카드 바깥 아래 줄: "메모: 첫 줄"(최대 1줄) 또는 펼친 메모 영역 (Figma B-04) */
