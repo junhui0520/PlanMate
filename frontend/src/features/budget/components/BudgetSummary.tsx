@@ -2,7 +2,7 @@
 // 계산은 서버에서만 한다(BUD-03-01). 이 파일은 받은 값을 보여주기만 한다.
 import { useState } from 'react'
 import type { BudgetItem, BudgetTotal, ExcludeReason, MyShareTotal } from '../api/budgetApi.ts'
-import { formatCurrencyAmounts, formatKrwTotal, splitByRate, topicParticle } from '../utils/money.ts'
+import { currencyShortName, formatCurrencyAmounts, formatKrwTotal, splitByRate, topicParticle } from '../utils/money.ts'
 
 // BUD-03-04 제외 사유 글자
 const EXCLUDE_REASON_LABEL: Record<ExcludeReason, string> = {
@@ -11,21 +11,23 @@ const EXCLUDE_REASON_LABEL: Record<ExcludeReason, string> = {
 }
 
 /**
- * BUD-04-02 원화 합산 글자. 환율 없는 통화가 있으면 어느 통화만 원화로 계산했는지 괄호로 붙임 (12/04 결정)
- * 예: "약 13,210원 ($10.00만 원화로 계산)" / 환율 있는 통화가 하나도 없으면 "약 0원"
+ * BUD-04-02 큰 금액 줄. 환율 없는 통화가 있으면 그 금액을 앞에 그대로 두고 원화 합산을 더함 (12/04 결정)
+ * 예: "₫75,062 + 약 13,210원" / 원화로 계산한 통화가 없으면 "₫75,062" / 환율 없는 통화가 없으면 "약 13,210원"
  */
 function krwText(total: BudgetTotal, items: BudgetItem[]): string {
   const { rated, noRate } = splitByRate(total, items)
   const krw = formatKrwTotal(total.krwTotal)
-  return noRate.length > 0 && rated.length > 0 ? `${krw} (${formatCurrencyAmounts(rated)}만 원화로 계산)` : krw
+  if (noRate.length === 0) return krw
+  const kept = formatCurrencyAmounts(noRate)
+  return rated.length > 0 ? `${kept} + ${krw}` : kept
 }
 
-// "₫75,062는 환율 정보가 없어 원화 합계에서 빠졌어요" (환율 없는 통화가 없으면 null)
+// "동은 환율 정보가 없어 원화로 바꾸지 않았어요" (여러 통화면 "동·페소는 …", 환율 없는 통화가 없으면 null)
 function noRateText(total: BudgetTotal, items: BudgetItem[]): string | null {
   const { noRate } = splitByRate(total, items)
   if (noRate.length === 0) return null
-  const amounts = formatCurrencyAmounts(noRate)
-  return `${amounts}${topicParticle(amounts)} 환율 정보가 없어 원화 합계에서 빠졌어요`
+  const names = noRate.map((a) => currencyShortName(a.currency)).join('·')
+  return `${names}${topicParticle(names)} 환율 정보가 없어 원화로 바꾸지 않았어요`
 }
 
 /**

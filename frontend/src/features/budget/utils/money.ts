@@ -47,6 +47,34 @@ export function splitByRate(total: BudgetTotal, items: BudgetItem[]): { rated: C
   }
 }
 
+// 안내 줄에 쓰는 짧은 통화 이름 (은행 환율이 없는 통화 위주). 없으면 브라우저 한국어 이름(예: "몽골 투그릭"), 그것도 없으면 코드
+const SHORT_CURRENCY_NAME: Record<string, string> = {
+  VND: '동',
+  PHP: '페소',
+  TWD: '대만 달러',
+  KHR: '리엘',
+  LAK: '키프',
+  MMK: '짯',
+  NPR: '네팔 루피',
+  LKR: '스리랑카 루피',
+  MOP: '파타카',
+  TRY: '리라',
+  MXN: '멕시코 페소',
+  CZK: '코루나',
+  HUF: '포린트',
+  PLN: '즐로티',
+}
+
+export function currencyShortName(currency: string): string {
+  const short = SHORT_CURRENCY_NAME[currency] ?? UNIT_NAME[currency]
+  if (short) return short
+  try {
+    return new Intl.DisplayNames(['ko'], { type: 'currency' }).of(currency) ?? currency
+  } catch {
+    return currency
+  }
+}
+
 // 글자 끝 받침에 맞는 조사 "은/는" (숫자는 읽는 소리 기준: 2·4·5·9로 끝나면 "는")
 export function topicParticle(text: string): string {
   const last = text.trim().slice(-1)
