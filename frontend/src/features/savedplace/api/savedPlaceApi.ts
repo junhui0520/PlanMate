@@ -2,7 +2,7 @@
 // 모두 로그인 필요(401이면 client.ts가 로그인 화면으로 보냄). 실패하면 ApiError가 나가고 message에 서버 안내 문구가 들어 있다.
 // 장소 모양은 C의 공통 장소 형식(PlaceResponse) 그대로.
 // - C 하트: 이 파일 대신 hooks/useSavedPlaces.ts의 useSavedPlaces()를 쓴다(확인 창·상태 창까지 처리).
-// - B 불러오기: getTripSavedPlaces(tripId, after) — 그 여행 도시의 지도 제공자와 같은 장소만 온다.
+// - B 불러오기: getTripSavedPlaces(tripId, after) — 그 여행 도시의 지도 제공자와 같고 도시 중심 100km 안인 장소만 온다(위경도가 비워진 구글 장소는 포함).
 import { api, type PageResponse } from '../../../shared/api/client'
 import type { PlaceCategory, PlaceProvider, PlaceResponse } from '../../place/api/placeApi'
 

@@ -65,7 +65,7 @@ public class SavedPlaceController {
         return ApiResponse.ok(savedPlaceService.getMyList(region, category, q, after, page));
     }
 
-    // PLC-05-01 [내 보관함에서 불러오기]용: 여행 도시의 지도 제공자와 같은 장소만
+    // PLC-05-01 [내 보관함에서 불러오기]용: 여행 도시의 지도 제공자와 같고 도시 중심 100km 안인 장소만 (위경도 없는 구글 장소는 포함)
     @GetMapping("/api/trips/{tripId}/saved-places")
     public ApiResponse<PageResponse<SavedPlaceResponse>> getForTrip(
             @PathVariable Long tripId,
