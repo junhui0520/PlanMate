@@ -24,6 +24,7 @@ import com.planmate.cs.dto.InquiryResponse;
 import com.planmate.cs.entity.Inquiry;
 import com.planmate.cs.repository.InquiryRepository;
 import com.planmate.member.service.MemberService;
+import com.planmate.notification.service.NotificationService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -52,6 +53,7 @@ public class InquiryService {
     private final AccountStatusChecker accountStatusChecker; // A: 로그인 회원
     private final AdminAccessChecker adminAccessChecker; // A: 관리자 검사 (ADM-06)
     private final MemberService memberService; // A: 문의한 회원 닉네임 (ADM-06)
+    private final NotificationService notificationService; // A: 답변 알림 (ADM-06-02)
 
     /** ADM-06-01 상태 필터: 전체 / 접수(답변 전) / 답변 완료 */
     public enum StatusFilter { ALL, RECEIVED, ANSWERED }
@@ -148,9 +150,8 @@ public class InquiryService {
         Inquiry inquiry = find(inquiryId);
         boolean first = inquiry.answer(answer);
         if (first && inquiry.getRequesterId() != null) {
-            // TODO(A에 요청): NotificationService.notifyInquiryAnswered(requesterId, inquiryId)
-            //   "1:1 문의에 답변이 등록됐어요." (SUP-03-02, 알림에는 문의 ID만, 답변 본문은 복사하지 않음, 탈퇴 회원이면 보내지 않음)
-            //   A의 알림 종류(Notification.Type)에 문의 답변이 아직 없어 지금은 보내지 않는다.
+            // "1:1 문의에 답변이 등록됐어요." (SUP-03-02, 알림에는 문의 ID만. 탈퇴 회원·저장 실패는 A가 처리)
+            notificationService.notifyInquiryAnswered(inquiry.getRequesterId(), inquiry.getInquiryId());
         }
         return InquiryResponse.AdminDetail.of(inquiry, nameOf(inquiry.getRequesterId()));
     }
