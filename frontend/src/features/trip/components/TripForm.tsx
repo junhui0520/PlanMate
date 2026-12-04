@@ -60,6 +60,7 @@ interface TripFormProps {
   keepStart?: string | null; // 원래 시작일: 그대로 두면 시작일 범위 검사 안 함
   changed?: boolean; // 바뀐 내용이 있는지 (없으면 저장 버튼 비활성). 기본 true
   readOnly?: boolean; // 조회 참여자: 모든 칸과 버튼 비활성
+  peopleNotice?: string; // 인원 칸 아래 영향 안내 (예: "1인 기준 경비 항목 3개의 금액이 다시 계산돼요.")
   onCancel?: () => void; // 있으면 [취소]를 [저장] 왼쪽에 둔다 (수정 창 오른쪽 아래)
 }
 
@@ -103,6 +104,7 @@ export function TripForm({
   keepStart = null,
   changed = true,
   readOnly = false,
+  peopleNotice,
   onCancel,
 }: TripFormProps) {
   const toast = useToast();
@@ -163,6 +165,7 @@ export function TripForm({
         onChange={(peopleCount) => onChange({ ...value, peopleCount })}
         onBlur={() => setTouched((t) => ({ ...t, peopleCount: true }))}
         error={shownPeopleError}
+        notice={shownPeopleError ? undefined : peopleNotice}
         readOnly={readOnly}
       />
 
@@ -201,10 +204,11 @@ interface PeopleFieldProps {
   onChange: (value: string) => void;
   onBlur: () => void;
   error?: string;
+  notice?: string;
   readOnly?: boolean;
 }
 
-function PeopleField({ value, onChange, onBlur, error, readOnly = false }: PeopleFieldProps) {
+function PeopleField({ value, onChange, onBlur, error, notice, readOnly = false }: PeopleFieldProps) {
   const inputId = useId();
   const n = Number(value);
   return (
@@ -244,6 +248,7 @@ function PeopleField({ value, onChange, onBlur, error, readOnly = false }: Peopl
         </button>
       </div>
       {error && <p className="pm-field__error">{error}</p>}
+      {notice && <p className="pm-field__hint">{notice}</p>}
     </div>
   );
 }

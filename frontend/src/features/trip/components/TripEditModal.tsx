@@ -5,7 +5,7 @@
  * - 편집·조회 참여자: 여행 삭제 비활성 + "소유자만"
  * - 조회 참여자: 여행 정보 수정 칸과 [저장]도 비활성
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
 import { Button } from '../../../shared/components/Button';
@@ -15,7 +15,7 @@ import { Modal } from '../../../shared/components/Modal';
 import { useToast } from '../../../shared/hooks/useToast';
 import { replaceControlChars } from '../../../shared/utils/validation';
 import { getTimetable } from '../../schedule/api/scheduleApi';
-import { changeTripPeriod, deleteTrip, updateTripInfo } from '../api/tripApi';
+import { changeTripPeriod, deleteTrip, getPeopleChangeCount, updateTripInfo } from '../api/tripApi';
 import type { TripDetailResponse } from '../api/tripApi';
 import { PeriodChangeModal } from './PeriodChangeModal';
 import { TripForm } from './TripForm';
@@ -200,6 +200,32 @@ function TripInfoForm({ trip, onTripChange }: TripInfoFormProps) {
     replaceControlChars(value.title).trim() !== trip.title || Number(value.peopleCount) !== trip.peopleCount;
   const periodChanged = value.period.start !== trip.startDate || value.period.end !== trip.endDate;
 
+  // TRP-03-01 3) 인원을 바꾸면 영향 안내: "1인 기준 경비 항목 n개의 금액이 다시 계산돼요." (n은 D가 셈, 0개면 안내 없음)
+  const newPeople = Number(value.peopleCount);
+  const peopleTarget =
+    !readOnly && Number.isInteger(newPeople) && newPeople >= 1 && newPeople <= 20 && newPeople !== trip.peopleCount
+      ? newPeople
+      : null;
+  const [peopleChangeCount, setPeopleChangeCount] = useState<{ people: number; count: number } | null>(null);
+  useEffect(() => {
+    if (peopleTarget === null) return;
+    const controller = new AbortController();
+    // 숫자를 빠르게 바꾸는 동안은 부르지 않고 멈춘 뒤 0.3초에 한 번 (실패하면 안내만 빠짐)
+    const timer = window.setTimeout(() => {
+      getPeopleChangeCount(trip.tripId, peopleTarget, controller.signal)
+        .then((count) => setPeopleChangeCount({ people: peopleTarget, count }))
+        .catch(() => undefined);
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [trip.tripId, peopleTarget]);
+  const peopleNotice =
+    peopleTarget !== null && peopleChangeCount?.people === peopleTarget && peopleChangeCount.count > 0
+      ? `1인 기준 경비 항목 ${peopleChangeCount.count}개의 금액이 다시 계산돼요.`
+      : undefined;
+
   const handleChange = (next: TripFormValue) => {
     setValue(next);
     setServerErrors({}); // 고치기 시작하면 서버 오류 문구는 지운다
@@ -297,6 +323,7 @@ function TripInfoForm({ trip, onTripChange }: TripInfoFormProps) {
         keepStart={trip.startDate}
         changed={infoChanged || periodChanged}
         readOnly={readOnly}
+        peopleNotice={peopleNotice}
         onCancel={() => handleChange(initialValue(trip))}
       />
       {/* TRP-03-03 [취소]: 창만 닫고 기간은 그대로(입력칸의 새 기간은 남아 있어 다시 [저장]할 수 있음) */}
