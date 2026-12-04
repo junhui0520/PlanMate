@@ -18,7 +18,7 @@
 }
 
 .saved-heart--on {
-  color: var(--color-text);
+  color: var(--color-danger); /* 채운 하트 빨강 (피그마 '디자인' 아이콘/하트 채움 #e5484d) */
 }
 
 .saved-heart[aria-disabled='true'] {
