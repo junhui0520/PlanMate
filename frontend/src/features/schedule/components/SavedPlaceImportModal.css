@@ -1,0 +1,82 @@
+/* PLC-05-01 [내 보관함에서 불러오기] 창 */
+.saved-import {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: min(600px, calc(100vh - 160px));
+}
+
+.saved-import__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.saved-import__title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+}
+
+.saved-import__close {
+  border: none;
+  background: none;
+  font-size: var(--font-size-lg);
+  cursor: pointer;
+}
+
+.saved-import__count {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.saved-import__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.saved-import__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.saved-import__item.is-disabled {
+  cursor: default;
+  color: var(--color-text-sub);
+}
+
+.saved-import__body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.saved-import__name {
+  font-weight: 600;
+}
+
+.saved-import__sub {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.saved-import__added {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.saved-import__footer {
+  display: flex;
+  justify-content: flex-end;
+}

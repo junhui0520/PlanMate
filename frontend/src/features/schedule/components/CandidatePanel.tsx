@@ -53,6 +53,8 @@ import { useChangedMarks, useReloadOnPeriodChange, useScheduleSave } from '../ho
 import type { TripDetailOutletContext } from '../pages/TripDetailPage';
 import { CandidateItem } from './CandidateItem';
 import type { PlaceLoad } from './CandidateItem';
+import { SavedPlaceImportModal } from './SavedPlaceImportModal';
+import type { ImportResult } from './SavedPlaceImportModal';
 import './CandidatePanel.css';
 
 // 안내 문구 (기능정의서 PLC-05-01·02·03 그대로)
@@ -190,6 +192,21 @@ export function CandidatePanel() {
   );
   const hasUnscheduled = items.some((c) => !c.scheduled);
   const candidateByKey = useMemo(() => new Map(items.map((c) => [placeKey(c), c])), [items]); // 장소 키 -> 후보
+
+  // ===== PLC-05-01 [내 보관함에서 불러오기] =====
+  const [importOpen, setImportOpen] = useState(false);
+  const candidateKeys = useMemo(() => new Set(candidateByKey.keys()), [candidateByKey]);
+  const onImported = (result: ImportResult) => {
+    setImportOpen(false);
+    if (result.added.length > 0 || result.skipped > 0) reload(); // 새 후보(구글 장소 이름 포함)를 다시 받는다
+    if (result.stoppedMessage) {
+      toast.show({ message: result.stoppedMessage, type: 'error' }); // 개수 초과·권한 없음 등은 서버 문구 그대로
+    } else if (result.skipped > 0) {
+      toast.show({
+        message: `${result.selected}개 중 ${result.added.length}개를 추가했어요. 이미 후보인 장소는 건너뛰었어요.`,
+      });
+    }
+  };
 
   // ===== PLC-05-01 [후보에 추가] (검색 결과 카드) =====
   // 성공하면 새 후보, 실패하면 null (안내는 여기서 띄움). [일정에 추가]도 후보에 없는 장소를 이걸로 먼저 넣는다
@@ -503,6 +520,11 @@ export function CandidatePanel() {
         {results === null && (
           <div hidden={detailCandidate !== null}>
             <div className="candidate-tab__filters" role="group" aria-label="후보 필터">
+              {canEdit && (
+                <Button variant="secondary" className="candidate-tab__import" onClick={() => setImportOpen(true)}>
+                  내 보관함에서 불러오기
+                </Button>
+              )}
               {FILTERS.map((f) => (
                 <button
                   key={f.value}
@@ -574,6 +596,13 @@ export function CandidatePanel() {
         />
       </div>
 
+      <SavedPlaceImportModal
+        open={importOpen}
+        tripId={tripId}
+        candidateKeys={candidateKeys}
+        onClose={() => setImportOpen(false)}
+        onDone={onImported}
+      />
       <ConfirmDialog
         open={deleteTarget !== null}
         message={
