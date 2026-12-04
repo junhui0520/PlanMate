@@ -183,16 +183,12 @@
   background: var(--color-bg-sub);
 }
 
-/*
- * 참여자별 카드 배경색 (BudgetList.tsx CARD_COLORS 순서, 피그마 D-11 파스텔 카드).
- * 공통 변수에 있는 연한 색은 파랑(--color-primary-light)뿐이라 나머지는 공통 변수가 생길 때까지 회색 카드.
- * TODO(공통 변수 요청): --color-purple-light, --color-success-light, --color-warning-light, --color-pink-light
- */
+/* 참여자별 카드 배경색 (BudgetList.tsx CARD_COLORS 순서, 피그마 D-11 파스텔 카드): 파랑·보라·초록·주황·분홍 */
 .budget-card--blue { background: var(--color-primary-light); }
-.budget-card--purple { background: var(--color-bg-sub); }
-.budget-card--green { background: var(--color-bg-sub); }
-.budget-card--orange { background: var(--color-bg-sub); }
-.budget-card--pink { background: var(--color-bg-sub); }
+.budget-card--purple { background: var(--color-purple-light); }
+.budget-card--green { background: var(--color-success-light); }
+.budget-card--orange { background: var(--color-warning-light); }
+.budget-card--pink { background: var(--color-danger-light); }
 
 /* 내 카드: 고른 카드 테두리와 같은 강조 파랑 */
 .budget-card--mine {

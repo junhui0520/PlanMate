@@ -246,16 +246,12 @@ button.checklist-item__text:hover {
   background: var(--color-bg-sub);
 }
 
-/*
- * 참여자별 카드 배경색 (경비 카드와 같은 순서, 피그마 E-02 파스텔 카드).
- * 공통 변수에 있는 연한 색은 파랑(--color-primary-light)뿐이라 나머지는 공통 변수가 생길 때까지 회색 카드.
- * TODO(공통 변수 요청): --color-purple-light, --color-success-light, --color-warning-light, --color-danger-light
- */
+/* 참여자별 카드 배경색 (경비 카드와 같은 순서, 피그마 E-02 파스텔 카드): 파랑·보라·초록·주황·분홍 */
 .checklist-person--blue { background: var(--color-primary-light); }
-.checklist-person--purple { background: var(--color-bg-sub); }
-.checklist-person--green { background: var(--color-bg-sub); }
-.checklist-person--orange { background: var(--color-bg-sub); }
-.checklist-person--pink { background: var(--color-bg-sub); }
+.checklist-person--purple { background: var(--color-purple-light); }
+.checklist-person--green { background: var(--color-success-light); }
+.checklist-person--orange { background: var(--color-warning-light); }
+.checklist-person--pink { background: var(--color-danger-light); }
 
 /* 내 카드: 강조 파랑 테두리 (경비 내 카드와 같음) */
 .checklist-person--mine {
