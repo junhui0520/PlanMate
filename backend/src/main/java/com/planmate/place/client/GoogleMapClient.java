@@ -64,9 +64,10 @@ public class GoogleMapClient {
      * 카테고리(내부 코드)를 만들려고 types·primaryType도 받는다(목록과 같은 대응표).
      * regularOpeningHours·internationalPhoneNumber·websiteUri가 Enterprise 등급이라 Place Details Enterprise 요금이 된다.
      * 전화번호는 해외 장소라 국가 번호가 붙은 국제 형식으로 받는다.
+     * googleMapsUri(구글 지도 장소 페이지, [자세히 보기] 링크)는 Pro 등급이라 Enterprise 요청에 더해도 요금 등급은 그대로다.
      */
     static final String DETAIL_FIELD_MASK = "id,displayName,formattedAddress,location,types,primaryType,"
-            + "regularOpeningHours,internationalPhoneNumber,websiteUri";
+            + "regularOpeningHours,internationalPhoneNumber,websiteUri,googleMapsUri";
 
     // v34 PLC-01-01: 해외는 한국어 결과 요청, 한국어 이름이 없으면 현지어 그대로
     static final String LANGUAGE_KO = "ko";
@@ -345,7 +346,8 @@ public class GoogleMapClient {
             String primaryType,
             OpeningHours regularOpeningHours,
             String internationalPhoneNumber,
-            String websiteUri) {
+            String websiteUri,
+            String googleMapsUri) {
 
         public String placeName() {
             return displayName == null ? null : displayName.text();

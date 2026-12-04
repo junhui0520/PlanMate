@@ -36,7 +36,8 @@ import java.util.regex.Pattern;
  * 장소 상세 화면 (PLC-02-01). 열 때마다 제공자에서 조회하고 저장하지 않는다(장소 상세 캐시 없앰, 11/23 결정).
  * - 국내(카카오): 장소 ID로 조회하는 API가 없어 이름 + 좌표로 키워드 검색을 다시 하고, 같은 장소 ID의 응답을 쓴다
  *   (기능정의서 "검색 응답 정보 + 카카오맵 상세 링크"). 영업시간은 응답에 없어 항상 '정보 없음'.
- * - 해외(구글): Place Details (New)로 이름·주소·좌표·영업시간·전화·웹사이트(사진 제외, 11/05 결정).
+ * - 해외(구글): Place Details (New)로 이름·주소·좌표·영업시간·전화·웹사이트(사진 제외, 11/05 결정)
+ *   + 구글 지도 장소 페이지 링크(googleMapsUri, 화면 [자세히 보기], 12/03 B 요청).
  * - 권장 체류시간은 카테고리 기준값(PlaceDetailService). 숙소·교통은 표시하지 않는다.
  *
  * 권한: 검색과 같이 이 여행의 참여자(B의 TripService.getDetail로 확인).
@@ -165,7 +166,7 @@ public class PlaceDetailViewService {
                 detail.primaryType(), detail.types(), calledAt);
         return new PlaceDetailResponse(Status.OK, place, blankToNull(detail.internationalPhoneNumber()),
                 OpeningHoursText.format(detail.regularOpeningHours()), OpeningHoursText.closedDays(detail.regularOpeningHours()),
-                webUrlOf(detail.websiteUri()), null,
+                webUrlOf(detail.websiteUri()), webUrlOf(detail.googleMapsUri()),
                 stayOf(place.category()), Provider.GOOGLE);
     }
 

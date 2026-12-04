@@ -186,17 +186,21 @@ class PlaceDetailViewServiceTest {
     }
 
     private static GooglePlaceDetail tokyoTower(String website) {
+        return tokyoTower(website, "https://maps.google.com/?cid=1234567890");
+    }
+
+    private static GooglePlaceDetail tokyoTower(String website, String googleMapsUri) {
         List<Period> periods = List.of(
                 new Period(new Point(1, 9, 0), new Point(1, 23, 0)),
                 new Period(new Point(2, 9, 0), new Point(2, 23, 0)));
         return new GooglePlaceDetail("ChIJ-tokyo-tower", new LocalizedText("도쿄 타워", "ko"),
                 "일본 도쿄도 미나토구 시바코엔 4-2-8", new LatLng(35.6585805, 139.7454329),
                 List.of("tourist_attraction"), "tourist_attraction", new OpeningHours(periods),
-                "+81 3-3433-5111", website);
+                "+81 3-3433-5111", website, googleMapsUri);
     }
 
     @Test
-    void 구글은_영업시간_전화_웹사이트를_보여_주고_세션_토큰을_넘긴다() {
+    void 구글은_영업시간_전화_웹사이트_구글_지도_링크를_보여_주고_세션_토큰을_넘긴다() {
         tripIn(City.MapProvider.GOOGLE);
         given(googleMapClient.getPlaceDetail("ChIJ-tokyo-tower", "abc-123"))
                 .willReturn(DetailCall.ok(tokyoTower("https://www.tokyotower.co.jp/")));
@@ -211,7 +215,7 @@ class PlaceDetailViewServiceTest {
         assertThat(detail.openingHours()).isEqualTo("월~화 오전 09:00~오후 11:00 / 수~일 휴무");
         assertThat(detail.closedDays()).containsExactly("수", "목", "금", "토", "일");
         assertThat(detail.websiteUrl()).isEqualTo("https://www.tokyotower.co.jp/");
-        assertThat(detail.providerUrl()).isNull();
+        assertThat(detail.providerUrl()).isEqualTo("https://maps.google.com/?cid=1234567890"); // [자세히 보기]
         assertThat(detail.recommendedStayMinutes()).isEqualTo(180);
         assertThat(detail.source()).isEqualTo(Provider.GOOGLE);
         assertThat(loggedResult()).isEqualTo(Result.OK);
@@ -231,12 +235,15 @@ class PlaceDetailViewServiceTest {
     }
 
     @Test
-    void 구글_웹사이트는_http_https_주소만() {
+    void 구글_웹사이트와_구글_지도_링크는_http_https_주소만() {
         tripIn(City.MapProvider.GOOGLE);
         given(googleMapClient.getPlaceDetail("ChIJ-tokyo-tower", null))
-                .willReturn(DetailCall.ok(tokyoTower("javascript:alert(1)")));
+                .willReturn(DetailCall.ok(tokyoTower("javascript:alert(1)", "javascript:alert(2)")));
 
-        assertThat(service.getDetail(googleRequest(null), MEMBER_ID).websiteUrl()).isNull();
+        PlaceDetailResponse detail = service.getDetail(googleRequest(null), MEMBER_ID);
+
+        assertThat(detail.websiteUrl()).isNull();
+        assertThat(detail.providerUrl()).isNull();
     }
 
     @Test

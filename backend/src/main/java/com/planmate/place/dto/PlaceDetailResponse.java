@@ -11,11 +11,12 @@ import java.util.List;
  *                               카카오는 장소 ID로 조회하는 API가 없어 이름·좌표로 다시 찾는데, 못 찾으면 null(화면은 누른 장소 값을 그대로 보여 줌)
  * @param phone                  전화번호 (구글은 국가 번호가 붙은 국제 형식)
  * @param openingHours           영업시간 한 줄. 예: "월~금 오전 10:00~오후 10:00 / 토 오전 10:00~오후 08:00 / 일 휴무".
- *                               카카오는 검색 응답에 영업시간이 없어 항상 null("정보 없음 · 카카오맵에서 확인")
+ *                               카카오는 검색 응답에 영업시간이 없어 항상 null("정보 없음")
  * @param closedDays             휴무일(매주 쉬는 요일, 월요일부터). 예: ["일"]. 쉬는 요일이 없으면 빈 목록(화면 "없음"),
- *                               영업시간을 모르면 null("정보 없음"). 카카오는 항상 null("정보 없음 · 카카오맵에서 확인")
+ *                               영업시간을 모르면 null("정보 없음"). 카카오는 항상 null("정보 없음")
  * @param websiteUrl             웹사이트 (구글만, http·https 주소만)
- * @param providerUrl            제공자 상세 링크 (카카오만, [카카오맵에서 확인])
+ * @param providerUrl            제공자 장소 페이지 링크. 화면 정보 맨 아래 [자세히 보기] (12/03 B 요청).
+ *                               카카오 = 카카오맵 장소 페이지(place_url), 구글 = 구글 지도 장소 페이지(googleMapsUri). http·https 주소만
  * @param recommendedStayMinutes 권장 체류시간(분). 숙소·교통이거나 카테고리를 모르면 null(표시 안 함)
  * @param source                 정보 출처 KAKAO / GOOGLE ("정보 출처: Google")
  */

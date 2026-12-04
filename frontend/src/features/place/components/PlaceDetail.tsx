@@ -3,11 +3,13 @@
  * PlaceSearch가 검색 결과 카드를 누르면 이 패널을 연다. B의 후보·일정 카드, 지도 핀에서도 같은 패널을 쓸 수 있다.
  *
  * 기능정의서 v34 그대로
- * - 표시: 장소명·카테고리, 주소, 전화번호, 영업시간, 휴무일, 웹사이트·제공자 상세 링크, 권장 체류시간, 출처
+ * - 표시: 장소명·카테고리, 주소, 전화번호, 영업시간, 휴무일, 웹사이트, 권장 체류시간, 제공자 상세 링크, 출처
  *   지도 위치는 글자로 보여 주지 않는다. 상세를 여는 동안 지도에 이 장소 핀 하나만 넘겨 지도가 그 장소로 옮겨 간다(PlaceSearch)
- * - 없는 항목은 "정보 없음"(값을 만들어 넣지 않음). 국내(카카오)는 영업시간·휴무일이 없어 "정보 없음 · 카카오맵에서 확인"
+ * - 없는 항목은 "정보 없음"(값을 만들어 넣지 않음). 국내(카카오)는 영업시간·휴무일이 응답에 없어 "정보 없음"
+ * - 제공자 상세 링크: 정보 맨 아래 [자세히 보기] 버튼 하나 (12/03 B 요청, "카카오맵에서 확인"을 이 버튼으로 통일).
+ *   국내는 카카오맵 장소 페이지, 해외는 구글 지도 장소 페이지. 링크가 없으면 버튼을 그리지 않는다
  * - 휴무일: 매주 쉬는 요일 "일" / "월, 화". 쉬는 요일이 없으면 "없음"(정의서에 없는 문구, 확정 필요)
- * - 링크([웹사이트], [카카오맵에서 확인])는 새 탭
+ * - 링크(웹사이트, [자세히 보기])는 새 탭
  * - 하트·[후보에 추가]는 장소명 오른쪽(오른쪽 정렬, PLC-01-03): 부르는 화면이 actions로 넣는다
  * - 불러오는 중: 이름·주소를 먼저 보여 주고 나머지는 빈 줄(스켈레톤)
  * - 실패: "장소 정보를 불러오지 못했어요." [다시 시도] (이름·주소는 계속 표시) / 사라진 장소: "더 이상 확인되지 않는 장소예요."
@@ -16,7 +18,8 @@
  *
  * 모양은 와이어프레임(C 장소 상세)을 따른다: 카드 바깥 위 [← 이전], 테두리 있는 카드 안에 장소명(오른쪽 버튼),
  * 그 아래 "카테고리 · 주소" 한 줄, 항목 표. 대표 사진은 넣지 않는다(정의서: 사진 요청 안 함, 11/05 결정).
- * 와이어프레임에 없는 전화번호·휴무일은 정의서대로 두고, 항목 순서는 영업시간 · 휴무일 · 전화번호 · 권장 체류 · 링크(확정 필요)
+ * 와이어프레임에 없는 전화번호·휴무일은 정의서대로 두고, 항목 순서는 영업시간 · 휴무일 · 전화번호 · 권장 체류 · 웹사이트(확정 필요)
+ * 웹사이트 칸에는 받은 주소를 그대로 글자로 보여 준다. [자세히 보기] 버튼 모양·자리(항목 아래, 출처 위)는 확정 필요
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -45,6 +48,7 @@ const MSG_FAILED = '장소 정보를 불러오지 못했어요.';
 const MSG_GONE = '더 이상 확인되지 않는 장소예요.';
 const NO_INFO = '정보 없음';
 const NO_CLOSED_DAY = '없음'; // 쉬는 요일이 없을 때 (정의서에 없는 문구, 확정 필요)
+const MORE_LABEL = '자세히 보기'; // 제공자 상세 링크 버튼 (12/03 B 요청, 정의서 반영 전)
 
 // 받아 온 결과. forKey(장소 키 + 다시 시도 횟수)가 지금 요청과 다르면 아직 불러오는 중으로 본다
 // (부르는 화면이 다른 장소로 바꿔 끼워도 앞 장소의 값이 보이지 않게)
@@ -117,15 +121,6 @@ export function PlaceDetail({ tripId, place, sessionToken = null, actions, onBac
   const summary = [category ? PLACE_CATEGORY_LABEL[category] : null, address ?? NO_INFO]
     .filter((part) => part !== null)
     .join(' · ');
-  const isKakao = (detail?.source ?? place.provider) === 'KAKAO';
-  // 국내 영업시간·휴무일 "정보 없음" 뒤에 붙이는 링크
-  const kakaoCheck =
-    isKakao && detail?.providerUrl ? (
-      <>
-        {' · '}
-        <ExternalLink href={detail.providerUrl}>카카오맵에서 확인</ExternalLink>
-      </>
-    ) : null;
 
   return (
     <section className="place-detail" aria-label="장소 상세" aria-busy={state.status === 'loading'}>
@@ -146,11 +141,7 @@ export function PlaceDetail({ tripId, place, sessionToken = null, actions, onBac
           <dl className="place-detail__rows">
             <div className="place-detail__row">
               <dt>영업시간</dt>
-              <dd>
-                {detail.openingHours ?? NO_INFO}
-                {/* 국내: 검색 응답에 영업시간이 없어 카카오맵 링크를 같이 준다(링크가 있다고 정보를 확보한 것은 아님) */}
-                {!detail.openingHours && kakaoCheck}
-              </dd>
+              <dd>{detail.openingHours ?? NO_INFO}</dd>
             </div>
             <div className="place-detail__row">
               <dt>휴무일</dt>
@@ -160,7 +151,6 @@ export function PlaceDetail({ tripId, place, sessionToken = null, actions, onBac
                   : detail.closedDays.length === 0
                     ? NO_CLOSED_DAY
                     : detail.closedDays.join(', ')}
-                {detail.closedDays === null && kakaoCheck}
               </dd>
             </div>
             <div className="place-detail__row">
@@ -174,18 +164,22 @@ export function PlaceDetail({ tripId, place, sessionToken = null, actions, onBac
               </div>
             )}
             <div className="place-detail__row">
-              <dt>링크</dt>
-              <dd>
-                {isKakao && detail.providerUrl ? (
-                  <ExternalLink href={detail.providerUrl}>카카오맵에서 확인</ExternalLink>
-                ) : !isKakao && detail.websiteUrl ? (
-                  <ExternalLink href={detail.websiteUrl}>웹사이트</ExternalLink>
-                ) : (
-                  NO_INFO
-                )}
-              </dd>
+              <dt>웹사이트</dt>
+              <dd>{detail.websiteUrl ? <ExternalLink href={detail.websiteUrl}>{detail.websiteUrl}</ExternalLink> : NO_INFO}</dd>
             </div>
           </dl>
+        )}
+
+        {/* 정보 맨 아래 [자세히 보기]: 제공자 장소 페이지(국내 카카오맵, 해외 구글 지도)를 새 탭으로 */}
+        {detail && !gone && detail.providerUrl && (
+          <a
+            className="pm-btn pm-btn--secondary place-detail__more"
+            href={detail.providerUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {MORE_LABEL}
+          </a>
         )}
 
         {state.status === 'loading' && <Loading variant="line" count={3} />}

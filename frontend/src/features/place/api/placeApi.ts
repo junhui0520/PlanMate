@@ -116,7 +116,7 @@ export function autocompletePlaces(
  * - place: 제공자에서 다시 받은 장소. 카카오에서 다시 찾지 못하면 null -> 누른 장소 값을 그대로 보여 준다
  * - openingHours: "월~금 오전 10:00~오후 10:00 / 토 오전 10:00~오후 08:00 / 일 휴무". 카카오는 항상 null
  * - closedDays: 휴무일(매주 쉬는 요일, 월요일부터). 예: ["일"]. 쉬는 요일이 없으면 [] -> "없음", 모르면 null(카카오는 항상 null)
- * - websiteUrl(구글) / providerUrl(카카오맵 상세 링크): 새 탭으로 연다
+ * - websiteUrl(구글): 장소 웹사이트 / providerUrl: 제공자 장소 페이지(카카오맵·구글 지도), 정보 맨 아래 [자세히 보기]. 둘 다 새 탭
  * - recommendedStayMinutes: null이면 표시 안 함(숙소·교통)
  */
 export interface PlaceDetailResponse {
