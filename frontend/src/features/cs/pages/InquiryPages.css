@@ -42,8 +42,9 @@
   cursor: pointer;
 }
 
+/* 고른 유형: 선택 칩 보조 파랑 (공통 디자인 12/4) */
 .inquiry-form__chip.is-on {
-  background: var(--color-primary);
+  background: var(--color-primary-sub);
   color: var(--color-on-primary);
 }
 
@@ -72,10 +73,10 @@
   white-space: nowrap;
 }
 
-/* variables.css에 초록 값이 없어 경비 화면(budget-card--green)과 같은 임시값 */
+/* 답변 완료: 초록 바탕 + 흰 글자 (공통 디자인 --color-success) */
 .inquiry-badge--answered {
-  background: #ecf7ec;
-  color: #2e7d32;
+  background: var(--color-success);
+  color: var(--color-on-primary);
 }
 
 /* ===== E-06 목록 표 ===== */

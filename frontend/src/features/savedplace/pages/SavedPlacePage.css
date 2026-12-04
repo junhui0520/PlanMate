@@ -22,6 +22,12 @@
   gap: var(--space-1);
 }
 
+/* 고른 지역 [전체][국내][해외]: 선택 칩과 같은 보조 파랑 (공통 Button primary를 이 묶음 안에서만 덮어씀) */
+.saved-regions .pm-btn--primary:not(:disabled) {
+  border-color: var(--color-primary-sub);
+  background: var(--color-primary-sub);
+}
+
 .saved-filters__category {
   width: 150px;
 }

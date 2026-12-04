@@ -360,14 +360,12 @@ function CommonSection({
 // ---- 개인 경비 ----
 
 const PREVIEW_COUNT = 3 // BUD-01-01 3건이 넘으면 "n건 더 보기"
-const CARD_COLORS = ['blue', 'purple', 'green', 'orange', 'pink'] // 참여자 카드 배경색 (내 카드가 첫 색)
 
 function PersonalCard({
   participant,
   items,
   isMine,
   canEdit,
-  color,
   onAdd,
   onEdit,
   onDelete,
@@ -376,7 +374,6 @@ function PersonalCard({
   items: BudgetItem[]
   isMine: boolean
   canEdit: boolean
-  color: string
   onAdd: () => void
   onEdit: (item: BudgetItem) => void
   onDelete: (item: BudgetItem) => void
@@ -388,7 +385,7 @@ function PersonalCard({
   const totals = formatCurrencyTotals(items)
 
   return (
-    <article className={`budget-card budget-card--${color}${isMine ? ' budget-card--mine' : ''}`}>
+    <article className={isMine ? 'budget-card budget-card--mine' : 'budget-card'}>
       <header className="budget-card__head">
         <span className="budget-card__name">
           {participant.nickname}
@@ -502,7 +499,7 @@ function PersonalSection({
         </span>
       </h2>
       <div className="budget-cards">
-        {cards.map((p, index) => {
+        {cards.map((p) => {
           const isMine = p.memberId === data.myMemberId
           return (
             <PersonalCard
@@ -511,7 +508,6 @@ function PersonalSection({
               items={itemsOf(p.memberId)}
               isMine={isMine}
               canEdit={isMine && canEdit}
-              color={CARD_COLORS[index % CARD_COLORS.length]}
               onAdd={onAdd}
               onEdit={onEdit}
               onDelete={onDelete}

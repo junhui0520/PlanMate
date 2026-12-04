@@ -109,8 +109,9 @@
   cursor: pointer;
 }
 
+/* 고른 칸: 선택 칩 보조 파랑 (공통 디자인 12/4) */
 .admin-faq__toggle-btn.is-on {
-  background: var(--color-primary);
+  background: var(--color-primary-sub);
   color: var(--color-on-primary);
 }
 
