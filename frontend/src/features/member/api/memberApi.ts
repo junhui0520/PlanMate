@@ -1,8 +1,33 @@
 /*
  * 내 정보 서버 호출 (contracts/member.yaml). 모든 호출은 shared/api/client.ts를 거친다.
- * 지금은 집 주소(ACC-05-02)만 있다. 집 주소는 본인만 보며, 값을 로그·콘솔에 남기지 않는다.
+ * ACC-05-01 닉네임·프로필 사진, ACC-05-02 집 주소. 이메일·사진 주소·집 주소 값은 로그·콘솔에 남기지 않는다.
  */
 import { api } from '../../../shared/api/client';
+import type { MemberProvider } from '../../auth/api/authApi';
+
+/** ACC-05-01 내 정보 (MyInfoResponse). 이메일은 이메일 가입 회원만, 소셜 회원은 null. 사진이 없으면 null */
+export interface MyInfo {
+  nickname: string;
+  profileImageUrl: string | null;
+  provider: MemberProvider;
+  email: string | null;
+}
+
+/** ACC-05-01 닉네임·프로필 사진 수정값 (ProfileUpdateRequest). 보낸 값만 바뀐다 */
+export interface ProfileUpdateRequest {
+  nickname?: string;
+  profileImageUrl?: string;
+}
+
+/** ACC-05-01 내 정보 */
+export function fetchMyInfo(): Promise<MyInfo> {
+  return api.get<MyInfo>('/api/members/me');
+}
+
+/** ACC-05-01 닉네임·프로필 사진 수정. 저장된 최신 내 정보를 돌려준다(서버 message는 비어 있음) */
+export function updateProfile(request: ProfileUpdateRequest): Promise<MyInfo> {
+  return api.patch<MyInfo>('/api/members/me/profile', request);
+}
 
 /** ACC-05-02 집 주소 (HomeAddressResponse). 나머지 주소가 없으면 null */
 export interface HomeAddress {
