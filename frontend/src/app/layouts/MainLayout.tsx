@@ -111,8 +111,10 @@ export function MainLayout() {
       <header className="pm-gnb">
         <div className="pm-gnb__inner">
           <nav className="pm-gnb__nav">
+            {/* 로고: 파랑 사각형 + PlanMate (Figma 4색/GNB) */}
             <Link to="/" className="pm-gnb__logo">
-              LOGO
+              <span className="pm-gnb__logo-mark" aria-hidden="true" />
+              PlanMate
             </Link>
             {!loading && member && (
               <GnbLink to="/trips" activePrefix="/trips">
@@ -140,7 +142,7 @@ export function MainLayout() {
                 <GnbLink to="/mypage" activePrefix="/mypage">
                   내 정보
                 </GnbLink>
-                <Button variant="text" onClick={onLogout} loading={loggingOut}>
+                <Button variant="text" className="pm-gnb__logout" onClick={onLogout} loading={loggingOut}>
                   로그아웃
                 </Button>
               </>

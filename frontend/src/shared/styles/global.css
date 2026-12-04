@@ -20,7 +20,13 @@ body {
   font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
   color: var(--color-text);
-  background: var(--color-bg);
+  background: var(--color-page-bg);
+}
+
+/* 체크박스·라디오: 브라우저 기본 모양에 보조 파랑만 (Figma 체크박스, 12/4 결정) */
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--color-primary-sub);
 }
 
 button,
@@ -36,48 +42,49 @@ a {
   text-decoration: none;
 }
 
-/* ===== 버튼 (Button.tsx) ===== */
+/* ===== 버튼 (Button.tsx, Figma 4색/버튼: 높이 42·좌우 20·모서리 12·글자 15 Bold) ===== */
 .pm-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-height: 40px;
-  padding: 0 var(--space-4);
+  min-height: 42px;
+  padding: 0 var(--space-5);
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-md);
+  border-radius: var(--radius-button);
+  font-size: var(--font-size-button);
   font-weight: var(--font-weight-bold);
   cursor: pointer;
   white-space: nowrap;
 }
 
-/* 주요 버튼: 검정 채움 + 흰 글자 */
+/* 주요 버튼: 파랑 채움 + 흰 글자 */
 .pm-btn--primary {
   background: var(--color-primary);
   border-color: var(--color-primary);
   color: var(--color-on-primary);
 }
 
-/* 보조 버튼: 흰 바탕 + 검정 테두리 */
+/* 보조 버튼: 파랑 연함 채움 + 파랑 글자 (테두리 없음) */
 .pm-btn--secondary {
-  background: var(--color-bg);
-  border-color: var(--color-border-strong);
-  color: var(--color-text);
+  background: var(--color-primary-light);
+  border-color: var(--color-primary-light);
+  color: var(--color-primary);
 }
 
-/* 텍스트 버튼: 밑줄 글자 */
+/* 글자 버튼: 회색 600 Medium 14, 밑줄 없음, 여백 4 */
 .pm-btn--text {
   min-height: auto;
-  padding: 0;
+  padding: var(--space-1);
   background: none;
   border: none;
-  color: var(--color-text);
-  font-weight: var(--font-weight-regular);
-  text-decoration: underline;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
 }
 
-/* 비활성: 회색 바탕 + 회색 글자 */
+/* 비활성: 회색 100 바탕 + 회색 400 글자 */
 .pm-btn:disabled {
   background: var(--color-disabled-bg);
   border-color: var(--color-disabled-bg);
@@ -101,26 +108,35 @@ a {
   font-weight: var(--font-weight-bold);
 }
 
+/* Figma 4색/입력칸: 높이 42·모서리 10·좌우 14·글자 14, 테두리 1px 회색 300 */
 .pm-field__input {
   width: 100%;
-  height: 40px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-input);
   background: var(--color-bg);
+  font-size: var(--font-size-md);
 }
 
+.pm-field__input::placeholder {
+  color: var(--color-text-disabled);
+}
+
+/* 포커스·오류는 테두리 1.5px: 1px 테두리 + 바깥 0.5px 그림자 (칸 크기가 바뀌지 않게) */
 .pm-field__input:focus {
   outline: none;
-  border-color: var(--color-border-strong);
+  border-color: var(--color-primary-sub);
+  box-shadow: 0 0 0 0.5px var(--color-primary-sub);
 }
 
 .pm-field__input[aria-invalid='true'] {
   border-color: var(--color-danger);
+  box-shadow: 0 0 0 0.5px var(--color-danger);
 }
 
 .pm-field__input:disabled {
-  background: var(--color-bg-sub);
+  background: var(--color-disabled-bg);
   color: var(--color-text-disabled);
 }
 
@@ -152,15 +168,17 @@ a {
   background: var(--color-overlay);
 }
 
+/* Figma 4색/확인 창: 흰 바탕·모서리 20·여백 24·사이 20·그림자 */
 .pm-modal {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
   width: 480px;
   max-height: calc(100vh - var(--space-8) * 2);
   padding: var(--space-6);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-dialog);
   background: var(--color-bg);
+  box-shadow: var(--shadow-dialog);
   overflow-y: auto;
 }
 
@@ -168,8 +186,9 @@ a {
   outline: none;
 }
 
+/* 확인 창 폭 396 (Figma, 12/4 결정) */
 .pm-modal--sm {
-  width: 360px;
+  width: 396px;
 }
 
 .pm-modal--md {
@@ -196,7 +215,7 @@ a {
   gap: var(--space-2);
 }
 
-/* ===== 상태 창 (Toast.tsx): 검정 바탕 둥근 박스, 화면 아래 가운데 고정 ===== */
+/* ===== 상태 창 (Toast.tsx, Figma 4색/상태 창): 회색 900 바탕·모서리 16·여백 14/20, 최소 폭 396, 화면 아래 가운데 고정 ===== */
 .pm-toast {
   position: fixed;
   left: 50%;
@@ -204,16 +223,18 @@ a {
   z-index: var(--z-toast);
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
+  min-width: 396px;
   max-width: calc(var(--layout-min-width) - var(--space-8) * 2);
-  padding: var(--space-3) var(--space-5);
-  border-radius: var(--radius-lg);
+  padding: 14px var(--space-5);
+  border-radius: var(--radius-toast);
   background: var(--color-toast-bg);
   color: var(--color-toast-text);
   transform: translateX(-50%);
 }
 
 .pm-toast__message {
+  flex: 1 1 auto;
   font-size: var(--font-size-md);
 }
 
@@ -228,14 +249,22 @@ a {
   white-space: nowrap;
 }
 
+/* [다시 시도] 등: 강조 파랑 Bold, 밑줄 없음 */
 .pm-toast__action {
+  color: var(--color-accent);
   font-weight: var(--font-weight-bold);
-  text-decoration: underline;
+  text-decoration: none;
 }
 
 .pm-toast__close {
   display: inline-flex;
   align-items: center;
+}
+
+/* × 기호는 18 (글자로 된 닫기 버튼은 14 그대로) */
+.pm-toast__close > span[aria-hidden='true'] {
+  font-size: 18px;
+  line-height: 1;
 }
 
 /* ===== 로딩 스켈레톤 (Loading.tsx, TRP-02-01 스피너는 쓰지 않음) ===== */
@@ -259,7 +288,7 @@ a {
   background: var(--color-bg-sub);
 }
 
-/* ===== 공통 틀 (app/layouts, Figma: GNB 높이 60, 본문 가운데 정렬 최대 폭 1280, 좌측 메뉴 폭 220) ===== */
+/* ===== 공통 틀 (app/layouts, Figma 4색/GNB: 높이 64, 본문 가운데 정렬 최대 폭 1280, 좌측 메뉴 폭 220) ===== */
 .pm-layout {
   display: flex;
   flex-direction: column;
@@ -274,13 +303,14 @@ a {
   margin: 0 auto;
 }
 
+/* 본문 여백 40 (Figma A-06) */
 .pm-layout__content {
   flex: 1;
   min-width: 0;
-  padding: var(--space-6) var(--space-7);
+  padding: var(--space-8);
 }
 
-/* GNB: 아래쪽 테두리, 고정(sticky)하지 않음 */
+/* GNB: 흰 바탕 + 아래 1px 회색 100, 고정(sticky)하지 않음 */
 .pm-gnb {
   height: var(--gnb-height);
   border-bottom: 1px solid var(--color-border);
@@ -297,64 +327,96 @@ a {
   padding: 0 var(--space-7);
 }
 
+/* 로고·메뉴 사이 36 */
 .pm-gnb__nav {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: calc(var(--space-7) + var(--space-1));
 }
 
-/* LOGO: 회색 박스 + 굵은 글자 (로고 이미지는 디자인 병합 때) */
+/* 로고: 파랑 24 사각형(모서리 8) + "PlanMate" Bold 19 (로고 이미지는 받으면 바꿈) */
 .pm-gnb__logo {
   display: inline-flex;
   align-items: center;
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--color-disabled-bg);
-  font-size: var(--font-size-md);
+  gap: var(--space-2);
+  color: var(--color-text);
+  font-size: var(--font-size-logo);
   font-weight: var(--font-weight-bold);
+  letter-spacing: -0.38px;
+  line-height: 1;
 }
 
+.pm-gnb__logo-mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--color-primary);
+}
+
+/* 메뉴: Medium 15 회색 700, 현재 메뉴는 회색 900 Bold (좌측 메뉴와 같게, 12/4 결정) */
 .pm-gnb__link {
-  font-size: var(--font-size-md);
-  color: var(--color-text);
+  font-size: var(--font-size-button);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-gray-700);
 }
 
 .pm-gnb__link.is-active {
+  color: var(--color-text);
   font-weight: var(--font-weight-bold);
 }
 
+/* 오른쪽: 사이 20, 글자 Medium 14 */
 .pm-gnb__right {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
-/* 좌측 메뉴: 오른쪽 테두리, 제목 굵게, 항목은 세로 목록 */
+.pm-gnb__right .pm-gnb__link,
+.pm-gnb__member {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-gray-700);
+}
+
+.pm-gnb__right .pm-gnb__link.is-active {
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 로그아웃: 회색 500 */
+.pm-gnb__logout {
+  color: var(--color-gray-500);
+}
+
+/* 좌측 메뉴: 회색 50 바탕, 테두리 없음, 여백 24/20, 사이 16 (Figma A-06) */
 .pm-side-menu {
   display: flex;
   flex: 0 0 var(--side-menu-width);
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-4);
   width: var(--side-menu-width);
-  padding: var(--space-6) var(--space-4);
-  border-right: 1px solid var(--color-border);
+  padding: var(--space-6) var(--space-5);
+  background: var(--color-bg-sub);
 }
 
 .pm-side-menu__title {
-  padding: 0 var(--space-3) var(--space-3);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
+  line-height: normal;
 }
 
+/* 항목: Regular 15 회색 600, 현재 메뉴는 회색 900 Bold */
 .pm-side-menu__link {
   display: block;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-md);
-  color: var(--color-text);
+  font-size: var(--font-size-button);
+  line-height: normal;
+  color: var(--color-text-sub);
 }
 
 .pm-side-menu__link.is-active {
+  color: var(--color-text);
   font-weight: var(--font-weight-bold);
 }
 
@@ -508,8 +570,8 @@ a {
 }
 
 /*
- * 이메일 [아이디] @ [도메인] [드롭박스] (EmailInput.tsx, ACC-01-01·ACC-04-02, Figma A-02):
- * 아이디는 남는 너비를 채우고, @ 14 · 도메인 94 · 드롭박스 110 고정, 칸 사이 6
+ * 이메일 [아이디] @ [도메인] [드롭박스] [인증번호 받기] (EmailInput.tsx, ACC-01-01·ACC-04-02, Figma A-02 557:2636):
+ * @ 14 · 도메인 88 · 드롭박스 116 · 버튼 127 고정, 칸 사이 6, 아이디는 남는 폭(카드 480이면 111)을 채운다
  */
 .pm-auth__email {
   display: flex;
@@ -519,15 +581,31 @@ a {
   min-width: 0;
 }
 
+/* Figma 좌우 여백은 12지만 시스템 글꼴이 넓어 안내 "이메일 아이디"(약 89px)가 111 안에 들어가게 10 */
 .pm-auth__email > .pm-auth__email-id {
   flex: 1 1 0;
   min-width: 0;
+  padding: 0 10px;
 }
 
-/* Figma는 104지만 시스템 글꼴이 넓어 아이디 칸 안내 "이메일 아이디"가 잘리지 않게 94 (12/4 결정) */
+/* Figma 좌우 여백은 12지만 드롭박스 도메인 중 가장 긴 kakao.com(약 68px)이 88 안에 다 보이게 8 */
 .pm-auth__email > .pm-auth__email-domain {
-  flex: 0 0 94px;
-  width: 94px;
+  flex: 0 0 88px;
+  width: 88px;
+  padding: 0 var(--space-2);
+}
+
+.pm-auth__email > .pm-auth__select {
+  flex: 0 0 116px;
+  width: 116px;
+  padding: 0 var(--space-3);
+}
+
+/* [인증번호 받기]·[다시 받기]·[이메일 변경]: 폭 127 고정, 글자가 한 줄로 들어가게 좌우 14 */
+.pm-auth__email + .pm-btn {
+  flex: 0 0 127px;
+  width: 127px;
+  padding: 0 14px;
 }
 
 .pm-auth__at {
@@ -536,13 +614,14 @@ a {
   text-align: center;
 }
 
+/* 드롭박스: 입력칸과 같은 모양 (높이 42·모서리 10·테두리 회색 300, 포커스 보조 파랑 1.5px) */
 .pm-auth__select {
   flex: 0 0 110px;
   width: 110px;
-  height: 40px;
+  height: 42px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-input);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: var(--font-size-md);
@@ -550,11 +629,12 @@ a {
 
 .pm-auth__select:focus {
   outline: none;
-  border-color: var(--color-border-strong);
+  border-color: var(--color-primary-sub);
+  box-shadow: 0 0 0 0.5px var(--color-primary-sub);
 }
 
 .pm-auth__select:disabled {
-  background: var(--color-bg-sub);
+  background: var(--color-disabled-bg);
   color: var(--color-text-disabled);
 }
 
@@ -580,7 +660,7 @@ a {
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--color-primary);
+  accent-color: var(--color-primary-sub);
 }
 
 /* ===== 빈 상태 (EmptyState.tsx) ===== */
