@@ -24,6 +24,12 @@
   cursor: pointer;
 }
 
+/* 고른 사유: 선택 칩과 같은 보조 파랑 (공통 Button primary를 이 묶음 안에서만 덮어씀) */
+.report-modal__reasons .pm-btn--primary:not(:disabled) {
+  border-color: var(--color-primary-sub);
+  background: var(--color-primary-sub);
+}
+
 .report-modal__reasons {
   display: flex;
   flex-wrap: wrap;

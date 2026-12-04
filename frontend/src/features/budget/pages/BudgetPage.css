@@ -80,7 +80,7 @@
   font-size: var(--font-size-sm);
 }
 
-/* 분류 탭: 일차 탭과 같은 알약 모양 */
+/* 분류 탭: 일차 탭과 같은 알약 모양. 고른 탭은 보조 파랑 (공통 디자인 12/4) */
 .budget-tabs {
   display: flex;
   gap: var(--space-2);
@@ -95,8 +95,8 @@
 }
 
 .budget-tab--active {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
+  border-color: var(--color-primary-sub);
+  background: var(--color-primary-sub);
   color: var(--color-on-primary);
 }
 
@@ -168,7 +168,7 @@
   background: var(--color-bg-sub);
 }
 
-/* 개인 경비 카드 (참여자마다 배경색, 내 카드는 테두리 강조) */
+/* 개인 경비 카드 (참여자마다 연한 배경색, 내 카드는 강조 테두리) */
 .budget-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)); /* 긴 이름이 있어도 카드 3장 너비 같게 */
@@ -180,15 +180,24 @@
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
+  background: var(--color-bg-sub);
 }
 
-/* TODO(공통): variables.css에 색 토큰이 생기면 바꾼다. 피그마 D-11의 참여자별 카드 배경색(흑백 토큰에 없음) */
-.budget-card--blue { background: #eaf1fe; border-color: #c9dafb; }
-.budget-card--purple { background: #f3effe; border-color: #ddd3fb; }
-.budget-card--green { background: #ecf7ec; border-color: #cbe8cb; }
-.budget-card--orange { background: #fdf2e7; border-color: #f6dcc0; }
-.budget-card--pink { background: #fdecf2; border-color: #f7cfdd; }
-.budget-card--mine { border-color: #8fb2f5; }
+/*
+ * 참여자별 카드 배경색 (BudgetList.tsx CARD_COLORS 순서, 피그마 D-11 파스텔 카드).
+ * 공통 변수에 있는 연한 색은 파랑(--color-primary-light)뿐이라 나머지는 공통 변수가 생길 때까지 회색 카드.
+ * TODO(공통 변수 요청): --color-purple-light, --color-success-light, --color-warning-light, --color-pink-light
+ */
+.budget-card--blue { background: var(--color-primary-light); }
+.budget-card--purple { background: var(--color-bg-sub); }
+.budget-card--green { background: var(--color-bg-sub); }
+.budget-card--orange { background: var(--color-bg-sub); }
+.budget-card--pink { background: var(--color-bg-sub); }
+
+/* 내 카드: 고른 카드 테두리와 같은 강조 파랑 */
+.budget-card--mine {
+  border-color: var(--color-accent);
+}
 
 .budget-card__head {
   display: flex;
@@ -245,14 +254,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* "n건 더 보기" — TODO(공통): 색 토큰이 생기면 바꾼다. 피그마 D-11의 파란 글자(흑백 토큰에 없음) */
+/* "n건 더 보기": 공통 글자 버튼처럼 회색 600, 밑줄 없음 (공통 디자인 12/4) */
 .budget-more {
   margin-top: var(--space-1);
   padding: 0;
   border: none;
   background: none;
-  color: #2563eb;
+  color: var(--color-text-sub);
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
 }
 
 /* BUD-03-03 "경비 합계" 카드 안 내 1인 경비 */
@@ -302,15 +313,15 @@
   font-size: var(--font-size-sm);
 }
 
-/* BUD-03-04 부분 합계 안내 (밑줄 글자, 누르면 목록) */
+/* BUD-03-04 부분 합계 안내 (누르면 목록). 공통 글자 버튼처럼 회색 600, 밑줄 없음 (공통 디자인 12/4) */
 .budget-partial__toggle {
   padding: 0;
   border: none;
   background: none;
   color: var(--color-text-sub);
   font-size: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
 }
 
 .budget-partial__list {
@@ -335,17 +346,18 @@
   gap: var(--space-2);
 }
 
-/* 칸 하나: 위에 이름, 왼쪽 큰 숫자, 오른쪽 작은 "100 엔" */
+/* 칸 하나: 위에 이름, 왼쪽 큰 숫자, 오른쪽 작은 "100 엔". 테두리·포커스는 공통 입력칸과 같게 */
 .budget-rate__field {
   display: block;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-input);
   cursor: text;
 }
 
 .budget-rate__field:focus-within {
-  border-color: var(--color-border-strong);
+  border-color: var(--color-primary-sub);
+  box-shadow: 0 0 0 0.5px var(--color-primary-sub);
 }
 
 .budget-rate__field-name {
@@ -444,9 +456,10 @@
   background: var(--color-bg);
 }
 
+/* 고른 칸: 선택 칩과 같은 보조 파랑 */
 .budget-choice--on {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
+  border-color: var(--color-primary-sub);
+  background: var(--color-primary-sub);
   color: var(--color-on-primary);
 }
 
@@ -504,7 +517,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-bg);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-dialog);
 }
 
 .budget-menu__list button {
@@ -594,7 +607,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 40px;
+  min-height: 42px; /* 공통 입력칸 높이 */
 }
 
 .budget-rule__check {

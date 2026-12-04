@@ -17,9 +17,10 @@
   cursor: pointer;
 }
 
+/* 고른 일차: 보조 파랑 (공통 디자인 12/4) */
 .post-day-tab--active {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
+  border-color: var(--color-primary-sub);
+  background: var(--color-primary-sub);
   color: var(--color-on-primary);
 }
 
@@ -59,14 +60,14 @@ button.post-place {
   cursor: pointer;
 }
 
-/* 강조된 장소 카드 (지도에서도 같은 핀이 강조됨) */
+/* 강조된 장소 카드 (지도에서도 같은 핀이 강조됨): 고른 카드 테두리는 강조 파랑 */
 .post-place--highlighted {
-  border-color: var(--color-border-strong);
+  border-color: var(--color-accent);
   background: var(--color-bg-sub);
 }
 
 .post-place:focus-visible {
-  outline: 2px solid var(--color-border-strong);
+  outline: 2px solid var(--color-primary-sub);
   outline-offset: 2px;
 }
 
@@ -79,7 +80,7 @@ button.post-place {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--color-primary);
+  background: var(--color-primary-sub); /* 번호는 보조 파랑 */
   color: var(--color-on-primary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);

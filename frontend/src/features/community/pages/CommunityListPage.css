@@ -90,7 +90,7 @@
 
 .post-card:hover,
 .post-card:focus-visible {
-  border-color: var(--color-border-strong);
+  border-color: var(--color-accent); /* 카드 hover는 강조 파랑 (공통 디자인 12/4) */
 }
 
 .post-card__image {
