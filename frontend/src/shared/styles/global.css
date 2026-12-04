@@ -420,11 +420,12 @@ a {
   font-weight: var(--font-weight-bold);
 }
 
-/* ===== 로그인·가입 화면 (features/auth, Figma A-01: 가운데 정렬 카드 폭 400) ===== */
+/* ===== 로그인·가입 화면 (features/auth, Figma A-01~05·A-08: 가운데 정렬 카드 폭 400) ===== */
+/* 상단 메뉴 아래 48 = 본문 여백 40 + 8 (Figma A-01) */
 .pm-auth {
   display: flex;
   justify-content: center;
-  padding: var(--space-8) 0;
+  padding: var(--space-2) 0 var(--space-8);
 }
 
 .pm-auth__card {
@@ -435,43 +436,89 @@ a {
   max-width: var(--auth-card-width);
 }
 
+/* 제목 Bold 28 (Figma) */
 .pm-auth__title {
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-title);
   font-weight: var(--font-weight-bold);
+  letter-spacing: -0.42px;
 }
 
 .pm-auth__wide {
   width: 100%;
 }
 
+/*
+ * 입력 묶음 (공통 Input·EmailInput·PasswordInput, A 화면 안에서만): 칸 이름 13(굵기는 Bold 유지, 12/4 결정),
+ * 칸 이름↔칸 사이 6, 오류·안내 문구와 0/12를 한 줄에 (Figma A-02 닉네임). 공통 Input 구조는 그대로 둔다.
+ */
+.pm-auth .pm-field {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px var(--space-2);
+}
+
+.pm-auth .pm-field > * {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+
+.pm-auth .pm-field > .pm-field__error,
+.pm-auth .pm-field > .pm-field__hint {
+  flex: 1 1 0;
+}
+
+/* 오류와 안내가 함께 있으면 안내는 다음 줄 */
+.pm-auth .pm-field > .pm-field__error + .pm-field__hint {
+  flex-basis: 100%;
+}
+
+.pm-auth .pm-field > .pm-field__count {
+  flex: none;
+  margin-left: auto;
+}
+
+.pm-auth .pm-field__label {
+  font-size: var(--font-size-sm);
+}
+
+/* [로그인] 바로 아래 링크 줄 → 구분선 → 소셜 버튼 (Figma A-01: 4 · 0 · 10) */
 .pm-auth__links {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-sm);
+  gap: 2px;
+  margin-top: calc(var(--space-1) - var(--space-4));
+  color: var(--color-text);
+  font-size: var(--font-size-md);
 }
 
 .pm-auth__divider {
+  margin-top: calc(var(--space-4) * -1);
   border: none;
   border-top: 1px solid var(--color-border);
+}
+
+.pm-auth__divider + .pm-auth__social {
+  margin-top: calc(10px - var(--space-4));
 }
 
 .pm-auth__social {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 10px;
 }
 
 /*
- * 소셜 로그인 버튼 (SocialLoginButtons.tsx, ACC-03-01): 3개 모두 높이 40·모서리 12(카카오 가이드), 로고 + 정의서 문구.
+ * 소셜 로그인 버튼 (SocialLoginButtons.tsx, ACC-03-01, Figma 4색/소셜 로그인): 높이 48·모서리 12·로고 자리 20·사이 10.
  * 색은 각 회사 로그인 버튼 가이드 값. 회사 색이라 variables.css 토큰으로 만들지 않고 여기에만 둔다.
  * 비활성(처리 중)은 공통 .pm-btn:disabled 회색이 그대로 이긴다.
  */
 .pm-auth__social-btn {
-  gap: var(--space-2);
-  height: 40px;
-  border-radius: 12px;
+  gap: 10px;
+  height: 48px;
+  min-height: 48px;
+  border-radius: var(--radius-button);
 }
 
 /* 카카오: 바탕 #FEE500, 글자 #000000 85% (카카오 로그인 디자인 가이드) */
@@ -495,14 +542,14 @@ a {
   color: #1f1f1f;
 }
 
-/* 로고 자리 18px (카카오·네이버는 공식 파일을 받을 때까지 빈 자리) */
+/* 로고 자리 20px (Figma. 카카오·네이버는 공식 파일을 받을 때까지 빈 자리) */
 .pm-auth__social-logo {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 
 /* 칸 이름 옆 필수 표시 * (Input·EmailInput·PasswordInput의 requiredMark, ACC-01-01 가입 필수 칸) */
@@ -529,7 +576,7 @@ a {
   padding: 0;
   border: none;
   background: none;
-  color: var(--color-text);
+  color: var(--color-gray-700); /* Figma 아이콘 선 색 */
   cursor: pointer;
   transform: translateY(-50%);
 }
@@ -552,7 +599,7 @@ a {
 /* 소셜 가입 안내 상자: 회색 바탕 (Figma A-03 "이메일로 가입한 계정과는 별도 계정이에요.", ACC-03-02) */
 .pm-auth__notice {
   padding: var(--space-4);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-bg-sub);
   font-size: var(--font-size-sm);
 }
@@ -638,14 +685,14 @@ a {
   color: var(--color-text-disabled);
 }
 
-/* 필수 동의 테두리 상자 + 체크박스 (ACC-01-01) */
+/* 필수 동의 상자 + 체크박스 (ACC-01-01, Figma A-02·03: 회색 50 채움·테두리 없음·모서리 16) */
 .pm-auth__agree {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: 16px;
+  background: var(--color-bg-sub);
 }
 
 .pm-auth__check {
