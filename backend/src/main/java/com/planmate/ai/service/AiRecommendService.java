@@ -47,8 +47,9 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
- * 공동 후보로 일정 짜기 (AIT-02-01·02-02). 지금은 AI 없이 서버 기준 순서로 추천안을 만든다.
- * TODO(AI 연결 단계): 하루 순서·추천 이유를 AI(AiClient)에 묻고(AIT-01-02 허용 목록), 서버가 총 이동시간을 다시 계산해 비교한다.
+ * 공동 후보로 일정 짜기 (AIT-02-01·02-02). 하루 순서·추천 이유는 AI(AiOrderService, AIT-01-02 허용 목록)에 묻고,
+ * 총 이동시간은 서버가 다시 계산해 서버 기준 순서와 비교한다.
+ * AI 키(AI_API_KEY)가 설정되지 않은 컴퓨터에서는 AI를 부르지 않고 서버 기준 순서로 만든다(추천 이유 없음, 확정 필요).
  * 1분 간격·중복 요청 방지·실패 원인 구분은 AiRequestService(AIT-07-01)가 이 서비스를 감싸서 한다.
  *
  * 흐름
@@ -57,9 +58,10 @@ import java.util.regex.Pattern;
  * 3) 최신 여행 상태 읽기 (B): 여행 날짜·도시, 공동 후보 전체(필수 표시 포함), 지금 일정(고정 포함)
  *    - 공동 후보가 없으면 "추천할 후보 장소를 먼저 추가해 주세요."
  *    - 읽기·데이터 구성 중 예상하지 못한 오류 -> "추천 준비 중 문제가 생겼어요. 다시 시도해 주세요." (AIT-01-02)
- * 4) 계산 (AiPlanner): 날짜 배분(직선거리) -> 그날 실제 이동시간 표(RouteTravelLookup, RTE-02) -> 순서 -> 시간표·제약 검사
+ * 4) 계산 (AiPlanner): 날짜 배분(직선거리) -> 그날 실제 이동시간 표(RouteTravelLookup, RTE-02) -> 순서(AI) -> 시간표·제약 검사
+ *    - AI 실패는 추천 실패: 시간 초과·호출 한도 초과·그 밖(AiOrderService). 기존 일정은 그대로
  * 5) 추천안 + 생성 기준 상태(지금 일정의 방문 항목 ID·버전)를 돌려준다. 저장하지 않는다
- * 생성 중 단계(AIT-07-01): 1)~3) 후보 장소 확인 -> 4) 시작 이동시간 확인 -> 날마다 첫 시간표를 만든 뒤 시간표 만들기
+ * 생성 중 단계(AIT-07-01): 1)~3) 후보 장소 확인 -> 4) 시작 이동시간 확인 -> 날마다 이동시간 표를 준비한 뒤(AI에게 묻기 전) 시간표 만들기
  *
  * 계산 재료 만들기
  * - 날짜 고정·시간 고정 방문은 그 날짜·시간 그대로(고정 일정). 그 후보는 다시 배치하지 않는다
@@ -88,6 +90,7 @@ public class AiRecommendService {
     private final PlaceDetailService placeDetailService;
     private final RouteService routeService;
     private final AiConditionService aiConditionService;
+    private final AiOrderService aiOrderService;
 
     /**
      * 공동 후보로 일정 짜기. 외부 경로 응답을 기다리는 동안 DB 연결을 잡지 않도록 트랜잭션 없이 돈다
@@ -110,9 +113,33 @@ public class AiRecommendService {
         progress.accept(Step.TRAVEL);
         RouteTravelLookup lookup = new RouteTravelLookup(routeService, request.travelMode(), trip.city().timezone(),
                 input.alwaysKeys(condition), ROUTE_LOOKUP_BUDGET);
+        AiPlan.OrderAdvisor advisor = aiOrderService.isEnabled()
+                ? aiOrderService.advisor(context(trip, condition, request, input)) : null;
         Result result = AiPlanner.plan(condition, input.days(), input.places(), input.pins(), lookup,
-                () -> progress.accept(Step.SCHEDULE));
+                () -> progress.accept(Step.SCHEDULE), advisor);
         return toResponse(result, request, input);
+    }
+
+    // AI에게 보낼 이번 추천의 재료 (AIT-01-02 허용 목록: 도시 이름, 도착·출발·숙소 장소 이름, 후보 이름·카테고리)
+    private static AiOrderService.Context context(TripDetailResponse trip, Condition condition,
+                                                  AiConditionRequest request, Input input) {
+        Map<String, String> endpointNames = new HashMap<>();
+        for (AiConditionRequest.PlaceInput place : new AiConditionRequest.PlaceInput[]{
+                request.arrivalPlace(), request.departurePlace(), request.lodgingPlace()}) {
+            if (place != null && place.provider() != null && place.placeId() != null && place.placeName() != null) {
+                endpointNames.put(place.provider().name() + ":" + place.placeId().strip(), place.placeName());
+            }
+        }
+        return new AiOrderService.Context(trip.city().nameKo(), condition.mode(), condition.density(),
+                condition.activityStart(), condition.activityEnd(), condition.arrival(), condition.departure(),
+                Map.copyOf(endpointNames), candidateId -> {
+                    CandidateResponse candidate = input.candidates().get(candidateId);
+                    if (candidate == null) {
+                        return new AiOrderService.Label(null, null);
+                    }
+                    return new AiOrderService.Label(candidate.placeName(),
+                            candidate.category() == null ? null : candidate.category().name());
+                });
     }
 
     // 3) 최신 여행 상태 읽기 + 계산 재료 만들기
@@ -218,7 +245,8 @@ public class AiRecommendService {
                         Visit.PinType.valueOf(visit.pin().name()), visit.travelMinutes(), visit.travelConfirmed(),
                         place(input.candidates().get(visit.candidateId()))));
             }
-            days.add(new AiPlanResponse.Day(day.dayNo(), input.dates().get(day.dayNo()), List.copyOf(visits)));
+            days.add(new AiPlanResponse.Day(day.dayNo(), input.dates().get(day.dayNo()), List.copyOf(visits),
+                    result.reasons().get(day.dayNo())));
         }
 
         // 일정에 넣지 못한 장소 = 계산에서 못 넣은 장소 + 위치 미확인 장소. 위치 미확인 필수 장소도 '필수 누락'
@@ -245,7 +273,8 @@ public class AiRecommendService {
                 unplaced,
                 responseWarnings,
                 requiredMissing,
-                new AiPlanResponse.TravelTotal(result.defaultOrderMinutes(), result.recommendedOrderMinutes()),
+                new AiPlanResponse.TravelTotal(result.defaultOrderMinutes(), result.recommendedOrderMinutes(),
+                        result.serverOrderMinutes()),
                 input.baseline(),
                 input.repeatRemoved());
     }

@@ -36,7 +36,7 @@ class AiRequestServiceTest {
     private static final AiConditionRequest CONDITION = new AiConditionRequest(Trip.TravelMode.CAR,
             AiConditionRequest.Density.NORMAL, "09:00", "22:00", null, null, null, null, null);
     private static final AiPlanResponse PLAN = new AiPlanResponse(AiPlanResponse.Status.DONE, Trip.TravelMode.CAR,
-            List.of(), List.of(), List.of(), 0, new AiPlanResponse.TravelTotal(0, 0), List.of(), 0);
+            List.of(), List.of(), List.of(), 0, new AiPlanResponse.TravelTotal(0, 0, 0), List.of(), 0);
 
     private AiRecommendService aiRecommendService;
     private TestClock clock;

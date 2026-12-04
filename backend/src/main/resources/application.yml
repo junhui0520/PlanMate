@@ -67,3 +67,7 @@ planmate:
   place: # [C] 장소·지도 외부 API (PLC). 비어 있으면 그 제공자 호출만 실패, 앱은 정상 시작
     google-api-key: ${GOOGLE_MAPS_API_KEY:}   # 구글 서버 키 (장소 검색·자동완성·다시 조회·상세)
     kakao-rest-api-key: ${KAKAO_MAP_REST_API_KEY:}   # 카카오 지도 REST 키 (장소 검색·자동완성)
+  ai: # [C] AI 추천 (AIT-02-01 하루 순서·추천 이유). 키가 비어 있으면 AI를 부르지 않고 서버 기준 순서로 추천
+    api-key: ${AI_API_KEY:}                            # LG EXAONE API Platform 키 (발급 후 30일이면 만료)
+    base-url: ${AI_BASE_URL:}                          # 비어 있으면 https://api.exaone.ai/v1 (OpenAI 호환 주소)
+    model: ${AI_MODEL:}                                # 비어 있으면 k-exaone_v2.5

@@ -22,13 +22,15 @@ import org.junit.jupiter.api.Test;
 import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static com.planmate.ai.service.AiPlanFixtures.hm;
 import static com.planmate.ai.service.AiPlanFixtures.node;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 공동 후보로 일정 짜기 계산 전체 (AIT-02-01·02-02, AI 없이 서버 순서) */
+/** 공동 후보로 일정 짜기 계산 전체 (AIT-02-01·02-02). AI 순서는 가짜 advisor로 시험 */
 class AiPlannerTest {
 
     private static final WeeklyHours OPEN = WeeklyHours.always();
@@ -54,6 +56,88 @@ class AiPlannerTest {
 
     private static List<Long> ids(PlannedDay day) {
         return day.visits().stream().map(PlannedVisit::candidateId).toList();
+    }
+
+    // ===== AI가 정한 하루 순서 (AIT-02-01 6·7) =====
+
+    @Test
+    void AI가_정한_하루_순서를_그대로_쓰고_추천_이유와_서버_기준_순서의_총_이동시간을_남긴다() {
+        // 숙소에서 동쪽으로 1·2·3km. 서버 기준 순서는 1 -> 2 -> 3, AI는 반대로 3 -> 2 -> 1
+        List<Place> places = List.of(place(1, 0, 1000, false), place(2, 0, 2000, false), place(3, 0, 3000, false));
+        AiPlan.OrderAdvisor advisor = (requests, travel) -> {
+            // 순서는 그날 장소 목록(stops)의 번호로 답한다
+            List<AiPlan.RequestStop> stops = requests.getFirst().stops();
+            List<Integer> order = new ArrayList<>();
+            for (long id : new long[]{3, 2, 1}) {
+                for (int i = 0; i < stops.size(); i++) {
+                    if (stops.get(i).candidateId() == id) {
+                        order.add(i);
+                    }
+                }
+            }
+            return Map.of(1, new AiPlan.DayAdvice(order, "동쪽 끝부터 돌아와요."));
+        };
+
+        Result result = AiPlanner.plan(condition(Density.NORMAL), days(1), places, List.of(), lookup, () -> {
+        }, advisor);
+
+        assertThat(ids(result.days().getFirst())).containsExactly(3L, 2L, 1L);
+        assertThat(result.reasons()).containsEntry(1, "동쪽 끝부터 돌아와요.");
+        // 총 이동시간은 서버가 계산: AI 순서(3 -> 2 -> 1)가 서버 기준 순서(1 -> 2 -> 3)보다 길다
+        assertThat(result.serverOrderMinutes()).isLessThan(result.recommendedOrderMinutes());
+    }
+
+    @Test
+    void AI에게는_이동시간_표를_모두_준비한_뒤_장소가_있는_날만_한_번에_묻는다() {
+        List<Place> places = List.of(place(1, 0, 1000, true), place(2, 0, 2000, false));
+        List<List<AiPlan.DayRequest>> asked = new ArrayList<>();
+        List<Integer> preparedWhenAsked = new ArrayList<>();
+        AiPlan.OrderAdvisor advisor = (requests, travel) -> {
+            asked.add(requests);
+            preparedWhenAsked.add(lookup.prepareCalls.size());
+            return Map.of();
+        };
+
+        Result result = AiPlanner.plan(condition(Density.RELAXED), days(3), places, List.of(), lookup, () -> {
+        }, advisor);
+
+        assertThat(asked).hasSize(1);
+        assertThat(preparedWhenAsked).containsExactly(3); // 3일 모두 표를 준비한 뒤
+        List<AiPlan.DayRequest> requests = asked.getFirst();
+        assertThat(requests).isNotEmpty();
+        assertThat(requests).allSatisfy(request -> {
+            assertThat(request.stops()).isNotEmpty();
+            assertThat(request.start()).isEqualTo(lodging);
+        });
+        assertThat(requests.stream().flatMap(request -> request.stops().stream())
+                .map(AiPlan.RequestStop::candidateId).toList()).containsExactlyInAnyOrder(1L, 2L);
+        // 답하지 않은 날은 서버 기준 순서, 이유 없음
+        assertThat(result.reasons()).isEmpty();
+        assertThat(result.serverOrderMinutes()).isEqualTo(result.recommendedOrderMinutes());
+    }
+
+    @Test
+    void 순서를_정할_장소가_없으면_AI를_부르지_않는다() {
+        List<Integer> calls = new ArrayList<>();
+        AiPlan.OrderAdvisor advisor = (requests, travel) -> {
+            calls.add(1);
+            return Map.of();
+        };
+
+        Result result = AiPlanner.plan(condition(Density.NORMAL), days(2), List.of(), List.of(), lookup, () -> {
+        }, advisor);
+
+        assertThat(calls).isEmpty();
+        assertThat(result.reasons()).isEmpty();
+    }
+
+    @Test
+    void AI_순서가_그날_장소와_맞지_않으면_멈춘다() {
+        List<Place> places = List.of(place(1, 0, 1000, false), place(2, 0, 2000, false));
+        AiPlan.OrderAdvisor advisor = (requests, travel) -> Map.of(1, new AiPlan.DayAdvice(List.of(0, 0), "이유"));
+
+        assertThatThrownBy(() -> AiPlanner.plan(condition(Density.NORMAL), days(1), places, List.of(), lookup, () -> {
+        }, advisor)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

@@ -31,6 +31,7 @@ import com.planmate.trip.service.TripService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -39,7 +40,9 @@ import org.mockito.quality.Strictness;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -76,6 +79,8 @@ class AiRecommendServiceTest {
     private PlaceDetailService placeDetailService;
     @Mock
     private RouteService routeService;
+    @Mock
+    private AiOrderService aiOrderService; // 기본: AI 키 없음(isEnabled false) -> 서버 기준 순서
 
     private AiRecommendService service;
     private boolean routeFails;
@@ -83,7 +88,7 @@ class AiRecommendServiceTest {
     @BeforeEach
     void setUp() {
         service = new AiRecommendService(tripAccessChecker, tripService, candidateService, scheduleService,
-                placeDetailService, routeService, new AiConditionService());
+                placeDetailService, routeService, new AiConditionService(), aiOrderService);
         given(tripService.getDetail(TRIP_ID, MEMBER_ID)).willReturn(trip());
         given(scheduleService.readStored(TRIP_ID)).willReturn(timetable(List.of(), List.of()));
         // 권장 체류시간 기준값: 관광명소 180 / 식당 90 / 카페 60 / 모르면 60
@@ -103,6 +108,87 @@ class AiRecommendServiceTest {
             }
             return result;
         });
+    }
+
+    @Test
+    void AI_키가_있으면_AI가_정한_하루_순서와_추천_이유를_쓴다() {
+        given(candidateService.getCandidates(TRIP_ID, MEMBER_ID)).willReturn(List.of(
+                candidate(1, 0, Category.ATTRACTION, false),
+                candidate(2, 1, Category.FOOD, false),
+                candidate(3, 2, Category.CAFE, false)));
+        // AI 흉내: 그날 장소를 보낸 순서의 반대로, 이유는 "n일차 이유"
+        List<AiPlan.DayRequest> asked = new ArrayList<>();
+        given(aiOrderService.isEnabled()).willReturn(true);
+        given(aiOrderService.advisor(any())).willReturn((days, lookup) -> {
+            asked.addAll(days);
+            Map<Integer, AiPlan.DayAdvice> advice = new HashMap<>();
+            for (AiPlan.DayRequest day : days) {
+                List<Integer> order = new ArrayList<>();
+                for (int i = day.stops().size() - 1; i >= 0; i--) {
+                    order.add(i);
+                }
+                advice.put(day.dayNo(), new AiPlan.DayAdvice(order, day.dayNo() + "일차 이유"));
+            }
+            return advice;
+        });
+
+        AiPlanResponse plan = service.recommend(TRIP_ID, MEMBER_ID, condition(lodging()));
+
+        assertThat(asked).isNotEmpty();
+        for (AiPlan.DayRequest day : asked) {
+            AiPlanResponse.Day planned = plan.days().get(day.dayNo() - 1);
+            List<Long> expected = new ArrayList<>();
+            for (int i = day.stops().size() - 1; i >= 0; i--) {
+                expected.add(day.stops().get(i).candidateId());
+            }
+            assertThat(planned.visits()).extracting(visit -> visit.place().candidateId())
+                    .containsExactlyElementsOf(expected);
+            assertThat(planned.reason()).isEqualTo(day.dayNo() + "일차 이유");
+        }
+        // 서버 기준 순서의 총 이동시간도 함께 준다 (모든 구간 12분이라 순서와 상관없이 같다)
+        assertThat(plan.travelTotal().serverOrderMinutes()).isEqualTo(plan.travelTotal().recommendedOrderMinutes());
+    }
+
+    @Test
+    void AI에게는_도시_이름과_장소_이름만_보낼_재료로_넘긴다() {
+        given(candidateService.getCandidates(TRIP_ID, MEMBER_ID)).willReturn(List.of(
+                candidate(1, 0, Category.ATTRACTION, false)));
+        given(aiOrderService.isEnabled()).willReturn(true);
+        given(aiOrderService.advisor(any())).willReturn((days, lookup) -> Map.of());
+
+        service.recommend(TRIP_ID, MEMBER_ID, condition(lodging()));
+
+        ArgumentCaptor<AiOrderService.Context> captor = ArgumentCaptor.forClass(AiOrderService.Context.class);
+        verify(aiOrderService).advisor(captor.capture());
+        AiOrderService.Context context = captor.getValue();
+        assertThat(context.city()).isEqualTo("서울");
+        assertThat(context.endpointNames()).containsEntry("KAKAO:HOTEL", "숙소");
+        assertThat(context.labels().apply(1L)).isEqualTo(new AiOrderService.Label("장소1", "ATTRACTION"));
+    }
+
+    @Test
+    void AI_키가_없으면_AI를_부르지_않고_추천_이유가_없다() {
+        given(candidateService.getCandidates(TRIP_ID, MEMBER_ID)).willReturn(List.of(
+                candidate(1, 0, Category.ATTRACTION, false)));
+
+        AiPlanResponse plan = service.recommend(TRIP_ID, MEMBER_ID, condition(lodging()));
+
+        verify(aiOrderService, never()).advisor(any());
+        assertThat(plan.days()).extracting(AiPlanResponse.Day::reason).containsOnlyNulls();
+    }
+
+    @Test
+    void AI_호출이_실패하면_그_원인의_오류가_그대로_나간다() {
+        given(candidateService.getCandidates(TRIP_ID, MEMBER_ID)).willReturn(List.of(
+                candidate(1, 0, Category.ATTRACTION, false)));
+        given(aiOrderService.isEnabled()).willReturn(true);
+        given(aiOrderService.advisor(any())).willReturn((days, lookup) -> {
+            throw new BusinessException(ErrorCode.AI_TIMEOUT);
+        });
+
+        assertThatThrownBy(() -> service.recommend(TRIP_ID, MEMBER_ID, condition(lodging())))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.AI_TIMEOUT);
     }
 
     @Test

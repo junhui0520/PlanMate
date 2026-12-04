@@ -36,10 +36,10 @@ public class ApiCallLog {
 
     /**
      * 제공자. DB설계서에 허용값이 없어 구간 출처(ROUTE_SEGMENT.SOURCE)와 같은 값으로 둔다.
-     * AI 서비스는 저장소 문서(AGENTS_C.md)에 정해지면 추가한다. 그 전까지 AI 호출은 비워 둘 수 있다(칸이 NULL 허용).
+     * EXAONE = AI 추천에 쓰는 LG EXAONE API Platform (12/04 결정, AGENTS_C.md)
      */
     public enum Provider {
-        KAKAO, KAKAO_MOBILITY, GOOGLE
+        KAKAO, KAKAO_MOBILITY, GOOGLE, EXAONE
     }
 
     /** 결과 (DB설계서 v8 허용값) */
