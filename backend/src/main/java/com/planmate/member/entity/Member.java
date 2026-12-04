@@ -17,6 +17,7 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 /**
  * MEMBER (회원). schema.sql 그대로 전체 칼럼.
@@ -150,6 +151,26 @@ public class Member {
         this.zipCode = zipCode;
         this.address = address;
         this.addressDetail = addressDetail;
+    }
+
+    /**
+     * 닉네임 바꾸기 (ACC-05-01). 검사는 ProfileUpdateRequest가 한다.
+     * 같은 값이면 바꾸지 않고 수정 시각도 그대로 둔다("같은 값은 변경 없음").
+     */
+    public void changeNickname(String nickname, LocalDateTime now) {
+        if (Objects.equals(this.nickname, nickname)) return;
+        this.nickname = nickname;
+        this.updatedAt = now;
+    }
+
+    /**
+     * 프로필 사진 주소 바꾸기 (ACC-05-01). 주소·파일 확인과 옛 파일 지우기는 서비스가 한다.
+     * 같은 값이면 바꾸지 않고 수정 시각도 그대로 둔다. 사진 삭제는 없다(정의서에 없음).
+     */
+    public void changeProfileImage(String imageUrl, LocalDateTime now) {
+        if (Objects.equals(this.profileImageUrl, imageUrl)) return;
+        this.profileImageUrl = imageUrl;
+        this.updatedAt = now;
     }
 
     /** 정상 계정인지 (ACC-07-01) */
