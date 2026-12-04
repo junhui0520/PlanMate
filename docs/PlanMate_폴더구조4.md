@@ -375,7 +375,7 @@ PlanMate/
 │   │   │   └── entity/
 │   │   │       ├── BudgetItem.java                   # BUDGET_ITEM 테이블과 연결된 클래스
 │   │   │       └── ExchangeRate.java                 # EXCHANGE_RATE 테이블과 연결된 클래스
-│   │   ├── savedplace/                               # [E] 장소 보관함 (PLC-04)
+│   │   ├── savedplace/                               # [D·원래 E] 장소 보관함 (PLC-04)
 │   │   │   ├── controller/
 │   │   │   │   └── SavedPlaceController.java         # 보관함 저장·삭제·목록 요청 받기
 │   │   │   ├── service/
@@ -387,7 +387,7 @@ PlanMate/
 │   │   │   │   └── SavedPlaceResponse.java           # 보관함 장소 한 개
 │   │   │   └── entity/
 │   │   │       └── SavedPlace.java                   # SAVED_PLACE 테이블과 연결된 클래스
-│   │   ├── weather/                                  # [E] 날씨 (SUP-01) - 테이블 없음
+│   │   ├── weather/                                  # [D·원래 E] 날씨 (SUP-01) - 테이블 없음
 │   │   │   ├── controller/
 │   │   │   │   └── WeatherController.java            # 여행지 날씨 요청 받기
 │   │   │   ├── service/
@@ -396,7 +396,7 @@ PlanMate/
 │   │   │   │   └── OpenMeteoClient.java              # Open-Meteo 날씨 API 호출 (16일)
 │   │   │   └── dto/
 │   │   │       └── WeatherResponse.java              # 일자별 날씨·출처
-│   │   ├── checklist/                                # [E] 체크리스트 (SUP-02)
+│   │   ├── checklist/                                # [D·원래 E] 체크리스트 (SUP-02)
 │   │   │   ├── controller/
 │   │   │   │   └── ChecklistController.java          # 체크리스트 요청 받기
 │   │   │   ├── service/
@@ -410,7 +410,7 @@ PlanMate/
 │   │   │   └── entity/
 │   │   │       ├── ChecklistItem.java                # CHECKLIST_ITEM 테이블과 연결된 클래스
 │   │   │       └── ChecklistCheck.java               # CHECKLIST_CHECK 테이블과 연결된 클래스
-│   │   └── cs/                                       # [E] FAQ·1:1 문의 (ADM-03~06)
+│   │   └── cs/                                       # [D·원래 E] FAQ·1:1 문의 (ADM-03~06)
 │   │       ├── controller/
 │   │       │   ├── FaqController.java                # FAQ 목록·내용 (ADM-03)
 │   │       │   ├── AdminFaqController.java           # FAQ 등록·수정·공개·비공개 (ADM-04)
@@ -462,10 +462,10 @@ PlanMate/
 │   ├── route.yaml                                    # [C] 이동수단·경로·교통비·개인 출발 API
 │   ├── community.yaml                                # [D] 공개 커뮤니티 API
 │   ├── budget.yaml                                   # [D] 예상 경비·환율 API
-│   ├── savedplace.yaml                               # [E] 장소 보관함 API
-│   ├── weather.yaml                                  # [E] 날씨 API
-│   ├── checklist.yaml                                # [E] 체크리스트 API
-│   └── cs.yaml                                       # [E] FAQ·1:1 문의 API
+│   ├── savedplace.yaml                               # [D·원래 E] 장소 보관함 API
+│   ├── weather.yaml                                  # [D·원래 E] 날씨 API
+│   ├── checklist.yaml                                # [D·원래 E] 체크리스트 API
+│   └── cs.yaml                                       # [D·원래 E] FAQ·1:1 문의 API
 ├── frontend/                                         # 화면 (React + TypeScript)
 │   ├── package.json                                  # 사용할 라이브러리 목록
 │   ├── index.html                                    # 첫 화면 HTML
@@ -638,7 +638,7 @@ PlanMate/
 │       │   │   │   └── ExchangeRateWidget.tsx        # 환율 위젯
 │       │   │   └── api/
 │       │   │       └── budgetApi.ts                  # 경비·환율 서버 호출
-│       │   ├── savedplace/                           # [E]
+│       │   ├── savedplace/                           # [D·원래 E]
 │       │   │   ├── pages/
 │       │   │   │   └── SavedPlacePage.tsx            # 내 보관함 목록·검색
 │       │   │   ├── components/
@@ -646,24 +646,24 @@ PlanMate/
 │       │   │   │   └── SavedPlaceItem.tsx            # 보관 장소 한 개
 │       │   │   └── api/
 │       │   │       └── savedPlaceApi.ts              # 보관함 서버 호출
-│       │   ├── weather/                              # [E]
+│       │   ├── weather/                              # [D·원래 E]
 │       │   │   ├── components/
 │       │   │   │   └── WeatherWidget.tsx             # 일자별 날씨·출처 표시
 │       │   │   └── api/
 │       │   │       └── weatherApi.ts                 # 날씨 서버 호출
-│       │   ├── checklist/                            # [E]
+│       │   ├── checklist/                            # [D·원래 E]
 │       │   │   ├── components/
 │       │   │   │   ├── ChecklistPanel.tsx            # 공동·개인 체크리스트
 │       │   │   │   ├── ChecklistItem.tsx             # 항목 한 개·완료 체크
 │       │   │   │   └── ChecklistForm.tsx             # 항목 추가·수정
 │       │   │   └── api/
 │       │   │       └── checklistApi.ts               # 체크리스트 서버 호출
-│       │   ├── export/                               # [E] 서버 없이 화면에서 처리
+│       │   ├── export/                               # [D·원래 E] 서버 없이 화면에서 처리
 │       │   │   ├── components/
 │       │   │   │   └── ExportPngButton.tsx           # 날짜별 일정표 PNG 저장 버튼 (SUP-04)
 │       │   │   └── utils/
 │       │   │       └── exportPng.ts                  # 화면을 PNG 파일로 바꾸기 (html2canvas)
-│       │   └── cs/                                   # [E]
+│       │   └── cs/                                   # [D·원래 E]
 │       │       ├── pages/
 │       │       │   ├── FaqPage.tsx                   # FAQ 목록·내용
 │       │       │   ├── InquiryListPage.tsx           # 내 문의 내역

@@ -16,17 +16,17 @@ AI 코딩 도구가 이 레포에서 코드를 쓰기 전에 읽는 팀 공통 �
 
 ## 2. 파트 담당
 
-E 파트 기능은 A 파트 팀원이 구현한다. 그래서 담당은 A·B·C·D 네 파트다.
+E 파트 기능은 D 파트 팀원이 구현한다(2026-12-04 변경, 그전에는 A). 그래서 담당은 A·B·C·D 네 파트다.
 
 | 파트 | 백엔드 `com.planmate.` | 프론트 `src/features/` | 파트 규칙 |
 |---|---|---|---|
-| A | auth, member, participant, notification, admin, common/security, savedplace, weather, checklist, cs | auth, member, participant, notification, admin, savedplace, weather, checklist, export, cs | AGENTS_A.md |
+| A | auth, member, participant, notification, admin, common/security | auth, member, participant, notification, admin | AGENTS_A.md |
 | B | trip, schedule, collab | trip, schedule, collab | AGENTS_B.md |
 | C | place, ai, route | place, ai, route | AGENTS_C.md |
-| D | community, budget | community, budget | AGENTS_D.md |
+| D | community, budget, savedplace, weather, checklist, cs | community, budget, savedplace, weather, checklist, export, cs | AGENTS_D.md |
 | 공통 | common (security 제외), PlanMateApplication.java | app/, shared/ | 관리 담당 1명 |
 
-- savedplace, weather, checklist, export, cs는 원래 E 파트 기능이다. 지금은 A 담당이다.
+- savedplace, weather, checklist, export, cs는 원래 E 파트 기능이다. 2026-12-04부터 D 담당이다(그전에는 A).
 - `contracts/`의 yaml은 같은 이름 폴더를 맡은 파트가 쓴다. `common.yaml`은 공통 관리 담당이 쓴다.
 
 ## 3. 개발환경 버전 (모두 같은 버전)
@@ -167,7 +167,7 @@ E 파트 기능은 A 파트 팀원이 구현한다. 그래서 담당은 A·B·C�
 | ParticipantService (TRIP_MEMBER, 초대 링크) | A | B, C, D |
 | NotificationService (알림 저장) | A | 전체 |
 | MemberService (닉네임), HomeAddressService (집 주소) | A | B, C, D |
-| SavedPlaceService (내 보관함) | A (원래 E) | B, C |
+| SavedPlaceService (내 보관함) | D (원래 E) | B, C |
 | TripService (여행 생성·상태·인원), CityService (CITY) | B | C, D |
 | ScheduleSaveService (일정 저장) | B | C (AI 적용), D (복제) |
 | CandidateService (공동 후보), SyncService (변경 전파) | B | A, C, D |
@@ -193,10 +193,10 @@ E 파트 기능은 A 파트 팀원이 구현한다. 그래서 담당은 A·B·C�
 ## 10. git
 
 * main·develop에 직접 push하지 않는다. 작업 브랜치는 `이니셜/작업내용` 형식을 쓴다(영어 소문자, 단어 사이는 하이픈 `-`, 이니셜만으로 된 브랜치 금지).
-  * A 파트(+원래 E): `pjh/...` (예: `pjh/login`, `pjh/invite`, `pjh/checklist`)
+  * A 파트: `pjh/...` (예: `pjh/login`, `pjh/invite`, `pjh/profile`)
   * B 파트: `khy/...` (예: `khy/trip-create`, `khy/schedule`)
   * C 파트: `pjy/...` (예: `pjy/map-search`, `pjy/ai-recommend`)
-  * D 파트: `kjh/...` (예: `kjh/community`, `kjh/expense`)
+  * D 파트(+원래 E): `kjh/...` (예: `kjh/community`, `kjh/expense`, `kjh/checklist`)
 - 커밋 메시지: `feat:` `fix:` `docs:` `refactor:` `test:` + 한국어 설명 + 기능 ID (예: `feat: 여행 생성 API (TRP-01-03)`)
 - AI는 사람이 시킬 때만 commit·push 한다.
 - git에 올리지 않는 파일: `.env`, `application-local.yml`, `CLAUDE.local.md`, `build/`, `.gradle/`, `node_modules/`, `.idea/`
