@@ -3,8 +3,9 @@
  * 크기·간격은 Figma, 색·글자 크기는 variables.css 토큰(가장 가까운 값)을 쓴다.
  */
 
-/* ===== GNB 종 + 안 읽은 수 배지 (아이콘 오른쪽에 2px 띄워 붙음) ===== */
+/* ===== GNB 종 + 안 읽은 수 배지 (Figma 4색/GNB/회원: 배지는 종 오른쪽 위에 겹침) ===== */
 .pm-notification-bell {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -20,14 +21,24 @@
   flex: none;
 }
 
+/* 빨강 + 흰 테두리 1.5px, 지름 16, Bold 10, 종(20) 왼쪽에서 11·위로 6 (99+는 옆으로 늘어남) */
 .pm-notification-bell__badge {
-  padding: 1px 6px;
-  border-radius: 9px;
-  background: var(--color-primary);
+  position: absolute;
+  top: -6px;
+  left: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border: 1.5px solid var(--color-on-primary);
+  border-radius: 8px;
+  background: var(--color-danger);
   color: var(--color-on-primary);
-  font-size: var(--font-size-xs);
+  font-size: 10px;
   font-weight: var(--font-weight-bold);
-  line-height: 16px;
+  line-height: 1;
   white-space: nowrap;
 }
 

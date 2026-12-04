@@ -31,9 +31,10 @@ export function AdminLayout() {
       <header className="pm-gnb">
         <div className="pm-gnb__inner">
           <nav className="pm-gnb__nav">
-            {/* Figma: LOGO 누름 → 메인 · 모든 화면 공통 */}
+            {/* Figma: 로고 누름 → 메인 · 모든 화면 공통. 파랑 사각형 + PlanMate (Figma 4색/GNB) */}
             <Link to="/" className="pm-gnb__logo">
-              LOGO
+              <span className="pm-gnb__logo-mark" aria-hidden="true" />
+              PlanMate
             </Link>
             <Link
               to="/admin/members"
@@ -44,8 +45,8 @@ export function AdminLayout() {
             </Link>
           </nav>
           <div className="pm-gnb__right">
-            <span>{member ? `관리자 · ${member.nickname}` : '관리자'}</span>
-            <Button variant="text" onClick={onLogout} loading={loggingOut}>
+            <span className="pm-gnb__member">{member ? `관리자 · ${member.nickname}` : '관리자'}</span>
+            <Button variant="text" className="pm-gnb__logout" onClick={onLogout} loading={loggingOut}>
               로그아웃
             </Button>
           </div>
