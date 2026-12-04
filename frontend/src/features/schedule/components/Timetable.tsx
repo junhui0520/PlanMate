@@ -25,7 +25,7 @@ import { WEATHER_SOURCE_TEXT } from '../../weather/api/weatherApi';
 import type { RouteSegmentInfo } from '../../route/api/routeApi';
 import { FareInfo } from '../../route/components/FareInfo';
 import { SegmentInfo } from '../../route/components/SegmentInfo';
-import { dayWarnings, toMinutes, visitPlaceCategory, visitPlaceName } from '../api/scheduleApi';
+import { dayWarnings, toMinutes, visitPlaceName } from '../api/scheduleApi';
 import type { PlaceNameLoad, TimetableDay, VisitItem as Visit } from '../api/scheduleApi';
 import { MemoPanel } from './MemoPanel';
 import { VisitItem } from './VisitItem';
@@ -192,7 +192,6 @@ export function Timetable({
                 visit={visit}
                 order={index + 1}
                 placeName={visitPlaceName(visit, placeNames)}
-                placeCategory={visitPlaceCategory(visit, placeNames)}
                 placeFailed={placeNames.get(visit.candidateId)?.status === 'failed'}
                 canEdit={canEdit}
                 highlighted={highlightedId === visit.visitId}

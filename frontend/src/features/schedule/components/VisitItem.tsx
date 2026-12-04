@@ -1,7 +1,7 @@
 /*
  * 시간표의 방문 일정 한 개 (SCH-01-01 항목 표시, SCH-02-01 [...] > [삭제]).
  * - 순서 번호(= 지도 핀 번호), 고정이면 번호 왼쪽 위 압정(마우스를 올리면 '날짜 고정'·'시간 고정')
- * - "오전 10:00~오전 11:30", 장소명, 카테고리 · 체류시간 "90분"
+ * - 장소명, 그 아래 "오전 10:00~오전 11:30 · 90분" (12/04 B: Figma B-04대로 카테고리는 뺌, 정의서 SCH-01-01 수정 예정)
  * - 메모가 있으면 채운 메모 아이콘 + 카드 바깥 아래 "메모: 첫 줄" 미리보기(최대 1줄, Figma B-04)
  * - 오른쪽 [...] 메뉴: [수정] [삭제] (소유자·편집 참여자만). 고정 항목은 [삭제]를 누를 수 없음
  * - 카드를 누르면 지도에서 그 핀을 강조, 지도에서 핀을 누르면 이 카드가 테두리 강조
@@ -13,10 +13,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DragEvent, ReactNode } from 'react';
 import { formatTime } from '../../../shared/utils/date';
-import { PLACE_CATEGORY_LABEL } from '../../place/api/placeApi';
 import { endTimeOf } from '../api/scheduleApi';
 import type { VisitItem as Visit, VisitWarning } from '../api/scheduleApi';
-import type { PlaceCategory } from '../../place/api/placeApi';
 import { WarnBadge } from './WarnBadge';
 
 // 안내 문구 (기능정의서 SCH-02-01·SCH-04-02 그대로)
@@ -28,7 +26,6 @@ export interface VisitItemProps {
   visit: Visit;
   order: number; // 시간표 순서 번호 (지도 핀 번호와 같음)
   placeName: string | null; // 구글 장소는 받아 온 이름. 받는 중이면 null
-  placeCategory: PlaceCategory | null; // 구글 장소는 받아 온 카테고리
   placeFailed: boolean; // 구글 장소 이름을 받아 오지 못함
   canEdit: boolean;
   highlighted: boolean;
@@ -56,7 +53,6 @@ export function VisitItem({
   visit,
   order,
   placeName,
-  placeCategory,
   placeFailed,
   canEdit,
   highlighted,
@@ -152,14 +148,11 @@ export function VisitItem({
 
         <div className="visit-item__main" onClick={onSelect}>
           <p className="visit-item__time">
-            {formatTime(visit.startTime)}~{formatTime(endTimeOf(visit.startTime, visit.stayMinutes))}
+            {formatTime(visit.startTime)}~{formatTime(endTimeOf(visit.startTime, visit.stayMinutes))} ·{' '}
+            {visit.stayMinutes}분
           </p>
           <p className="visit-item__name">
             {placeName ?? (placeFailed ? '장소 정보를 불러오지 못했어요.' : <span className="visit-item__name--loading" aria-label="장소 정보를 불러오는 중" />)}
-          </p>
-          <p className="visit-item__sub">
-            {placeCategory && `${PLACE_CATEGORY_LABEL[placeCategory]} · `}
-            {visit.stayMinutes}분
           </p>
         </div>
 
