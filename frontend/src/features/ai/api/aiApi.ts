@@ -45,7 +45,8 @@ export interface AiPlace {
 
 /**
  * 이번 추천에만 쓰는 조건. 시각은 현지 24시간 "HH:mm"(5분 단위).
- * 첫날 도착·마지막 날 출발은 장소와 시각을 각각 비워 둘 수 있다(선택)
+ * 첫날 도착 장소·시각은 필수. 마지막 날 출발 장소·시각과 숙소는 비워 둘 수 있다(선택).
+ * 도착 장소·시각은 창을 열 때 비어 있고(null), [추천받기]를 누를 때 검사한다
  */
 export interface AiCondition {
   travelMode: TravelMode; // 이번 추천에만 사용. 여행의 기본 이동수단(RTE-01-01)은 바꾸지 않음
@@ -81,13 +82,17 @@ export const AI_CONDITION_ERROR = {
   departure: '출발 시각이 활동 시작 시각보다 빨라요.',
   /** 당일치기(1일) 여행에서 도착이 출발보다 늦거나 같을 때. 정의서에 문구가 없어 같은 형식으로 썼다(확정 필요) */
   sameDay: '출발 시각은 도착 시각보다 늦어야 해요.',
+  /** 첫날 도착 장소·시각 중 하나라도 비었을 때 (Figma 12/04 변경 목록 6번) */
+  arrivalRequired: '첫날 도착 장소와 시각을 입력해 주세요.',
 } as const;
 
-export type AiConditionField = 'activity' | 'arrival' | 'departure';
+/** arrival = 첫날 도착 시각 순서 오류, arrivalRequired = 첫날 도착 장소·시각 빈칸 (문구 한 줄) */
+export type AiConditionField = 'activity' | 'arrival' | 'arrivalRequired' | 'departure';
 export type AiConditionErrors = Partial<Record<AiConditionField, string>>;
 
 /**
  * AIT-01-01 검증 규칙. 오류가 없으면 빈 객체.
+ * - 첫날 도착 장소·시각은 필수 (하나라도 비면 "첫날 도착 장소와 시각을 입력해 주세요." 한 줄)
  * - 활동시간: 시작 < 종료
  * - 첫날 도착 시각 < 활동 종료 시각
  * - 마지막 날 출발 시각 > 활동 시작 시각
@@ -98,6 +103,9 @@ export function validateAiCondition(condition: AiCondition, dayCount: number): A
   const errors: AiConditionErrors = {};
   if (minutesOf(condition.activityStart) >= minutesOf(condition.activityEnd)) {
     errors.activity = AI_CONDITION_ERROR.activity;
+  }
+  if (condition.arrivalPlace === null || condition.arrivalTime === null) {
+    errors.arrivalRequired = AI_CONDITION_ERROR.arrivalRequired;
   }
   if (condition.arrivalTime !== null && minutesOf(condition.arrivalTime) >= minutesOf(condition.activityEnd)) {
     errors.arrival = AI_CONDITION_ERROR.arrival;
@@ -218,7 +226,7 @@ export interface AiApplyRequest {
 }
 
 /**
- * AIT-01-01 [이 조건으로 추천받기] -> AIT-02 추천안. 화면을 닫으면 signal로 요청을 버린다(AIT-07-01, 결과를 저장하지 않음).
+ * AIT-01-01 [추천받기] -> AIT-02 추천안. 화면을 닫으면 signal로 요청을 버린다(AIT-07-01, 결과를 저장하지 않음).
  * requestKey는 요청마다 새로 만든다([다시 시도]도 새 값). 같은 값은 서버가 한 번만 처리하고, 생성 중 단계 물음에도 쓴다.
  * 실패 code: INVALID_INPUT(400, fieldErrors) · EDIT_PERMISSION_DENIED(403) · AI_NO_CANDIDATES · DUPLICATE_REQUEST(409) ·
  *           AI_REQUEST_TOO_SOON(429, retryAfterSeconds) · AI_PREPARE_FAILED · AI_RECOMMEND_FAILED(500)
@@ -283,7 +291,7 @@ export function tooSoonText(seconds: number): string {
   return `1분에 한 번만 추천받을 수 있어요. ${seconds}초 뒤에 다시 시도해 주세요.`;
 }
 
-/** AIT-07-01 1분이 지나지 않았을 때 [이 조건으로 추천받기] 아래 (1초마다 줄어듦): "n초 뒤에 다시 추천받을 수 있어요" */
+/** AIT-07-01 1분이 지나지 않았을 때 [추천받기] 아래 (1초마다 줄어듦): "n초 뒤에 다시 추천받을 수 있어요" */
 export function waitText(seconds: number): string {
   return `${seconds}초 뒤에 다시 추천받을 수 있어요`;
 }

@@ -29,11 +29,11 @@ class AiConditionServiceTest {
     private final AiConditionService service = new AiConditionService();
 
     @Test
-    void 기본_조건을_계산용_값으로_바꾼다() {
-        Condition condition = service.toCondition(request("09:00", "22:00", null, null), City.MapProvider.KAKAO, 3);
+    void 기본_조건을_계산용_값으로_바꾼다_마지막_날_출발과_숙소는_비워도_된다() {
+        Condition condition = service.toCondition(request("09:00", "22:00", "10:00", null), City.MapProvider.KAKAO, 3);
 
         assertThat(condition).isEqualTo(new Condition(Mode.TRANSIT_WALK, AiPlan.Density.NORMAL, 9 * 60, 22 * 60,
-                null, null, null, null, null, null));
+                new Node("KAKAO", "gimpo", 35.5, 139.5), 10 * 60, null, null, null, null));
     }
 
     @Test
@@ -71,7 +71,7 @@ class AiConditionServiceTest {
 
     @Test
     void 활동_종료가_시작보다_늦지_않으면_종료_칸_오류() {
-        assertThat(errors(request("22:00", "22:00", null, null), 3))
+        assertThat(errors(request("22:00", "22:00", "10:00", null), 3))
                 .containsExactly(new FieldErrorData("activityEnd", AiConditionService.ACTIVITY_ORDER));
     }
 
@@ -106,13 +106,15 @@ class AiConditionServiceTest {
     }
 
     @Test
-    void 필수_칸이_비면_오류() {
+    void 필수_칸이_비면_오류_첫날_도착_장소와_시각도_필수() {
         AiConditionRequest request = new AiConditionRequest(null, null, null, "22:00", null, null, null, null, null);
 
         assertThat(errors(request, 3)).containsExactly(
                 new FieldErrorData("travelMode", INVALID),
                 new FieldErrorData("density", INVALID),
-                new FieldErrorData("activityStart", INVALID));
+                new FieldErrorData("activityStart", INVALID),
+                new FieldErrorData("arrivalTime", INVALID),
+                new FieldErrorData("arrivalPlace", INVALID));
     }
 
     @Test
@@ -122,7 +124,7 @@ class AiConditionServiceTest {
                 new BigDecimal("37.55"), new BigDecimal("126.97"), Category.TRANSPORT);
         PlaceInput zero = new PlaceInput(Provider.KAKAO, "k1", "어딘가", null, BigDecimal.ZERO, BigDecimal.ZERO, null);
         AiConditionRequest request = new AiConditionRequest(Trip.TravelMode.TRANSIT_WALK, Density.NORMAL,
-                "09:00", "22:00", google, null, noId, null, zero);
+                "09:00", "22:00", google, "10:00", noId, null, zero);
 
         assertThat(errors(request, 3)).containsExactly(
                 new FieldErrorData("arrivalPlace", INVALID),
@@ -145,9 +147,10 @@ class AiConditionServiceTest {
         throw new AssertionError("검사에 걸리지 않았어요");
     }
 
+    // 첫날 도착 장소는 필수라 김포공항으로 채운다
     private static AiConditionRequest request(String start, String end, String arrivalTime, String departureTime) {
         return new AiConditionRequest(Trip.TravelMode.TRANSIT_WALK, Density.NORMAL, start, end,
-                null, arrivalTime, null, departureTime, null);
+                place(Provider.KAKAO, "gimpo", "김포국제공항", Category.TRANSPORT), arrivalTime, null, departureTime, null);
     }
 
     private static PlaceInput place(Provider provider, String placeId, String name, Category category) {

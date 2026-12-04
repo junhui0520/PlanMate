@@ -257,7 +257,7 @@ class AiRecommendServiceTest {
         given(candidateService.getCandidates(TRIP_ID, MEMBER_ID)).willReturn(List.of(
                 candidate(1, 0, Category.CAFE, false), candidate(2, 1, Category.CAFE, false)));
         AiConditionRequest byCar = new AiConditionRequest(Trip.TravelMode.CAR, Density.NORMAL, "09:00", "22:00",
-                null, null, null, null, lodging());
+                arrival(), "09:00", null, null, lodging());
 
         AiPlanResponse plan = service.recommend(TRIP_ID, MEMBER_ID, byCar);
 
@@ -268,9 +268,16 @@ class AiRecommendServiceTest {
 
     // ===== 도우미 =====
 
+    // 첫날 도착 장소·시각은 필수 (마지막 날 출발은 비워 둠)
     private static AiConditionRequest condition(PlaceInput lodging) {
         return new AiConditionRequest(Trip.TravelMode.TRANSIT_WALK, Density.NORMAL, "09:00", "22:00",
-                null, null, null, null, lodging);
+                arrival(), "09:00", null, null, lodging);
+    }
+
+    // 첫날 도착: 서울역
+    private static PlaceInput arrival() {
+        return new PlaceInput(Provider.KAKAO, "STATION", "서울역", null, new BigDecimal("37.5547"),
+                new BigDecimal("126.9707"), Category.TRANSPORT);
     }
 
     // 서울시청 근처 숙소

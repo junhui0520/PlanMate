@@ -6,7 +6,7 @@
  *   확인 필요 경고 + "위 내용을 확인했어요" 체크(체크해야 [일정에 적용하기] 활성)
  * - 왼쪽: 일차 탭 + 추천 시간표(고정 항목만 '고정', 일정에서 빠진 항목·넣지 못한 장소는 보이지 않음)
  * - 오른쪽: 지도(추천 핀, VIEW 모드라 방문 순서대로 직선으로 이음, PLC-03)
- * - 버튼: [닫기(기존 일정 유지)] [비교하기] [일정에 적용하기]
+ * - 버튼: [취소](기존 일정 유지, Figma 12/04 변경 목록 7번) [비교하기] [일정에 적용하기]
  * TODO(AIT-04-01): 항목별 다시 추천 아이콘(고정 항목 제외). AI 연결 단계에서 더한다
  * 확정 필요: 창 제목, 안내 위치·모양, 버튼 순서(정의서 목록과 반대로 주요 버튼을 오른쪽 끝에 둠)
  */
@@ -184,7 +184,7 @@ export function AiPreview({
 
         <footer className="ai-preview__footer">
           <Button variant="secondary" onClick={onClose} disabled={applying}>
-            닫기
+            취소
           </Button>
           <Button variant="secondary" onClick={onCompare} disabled={applying}>
             비교하기

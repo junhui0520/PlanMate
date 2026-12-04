@@ -51,6 +51,8 @@ paths:
           추천안을 저장하지 않아 이전 결과를 다시 주지 않는다(common.yaml RequestKey의 '같은 결과'와 다름, 확정 필요). 실패한 값은 다시 보낼 수 있다
         - 원인을 모르는 실패: 500 AI_RECOMMEND_FAILED("추천을 만들지 못했어요. 기존 일정은 그대로예요.")
         - 조건 검사(AIT-01-01): 칸 아래 문구는 fieldErrors로 준다(field = 요청 칸 이름).
+          - 필수 칸: travelMode·density·activityStart·activityEnd·arrivalPlace·arrivalTime (마지막 날 출발 장소·시각, 숙소는 선택)
+            화면은 보내기 전에 첫날 도착 장소·시각을 검사해 "첫날 도착 장소와 시각을 입력해 주세요." 한 줄을 보인다(Figma 12/04)
           - activityEnd: "활동 종료 시각은 시작 시각보다 늦어야 해요."
           - arrivalTime: "첫날 도착 시각이 활동 종료 시각보다 늦어요."
           - departureTime: "출발 시각이 활동 시작 시각보다 빨라요." / 당일치기 "출발 시각은 도착 시각보다 늦어야 해요."(확정 필요)
@@ -73,7 +75,14 @@ paths:
                 density: "NORMAL"
                 activityStart: "09:00"
                 activityEnd: "22:00"
-                arrivalPlace: null
+                arrivalPlace:
+                  provider: "KAKAO"
+                  placeId: "kakao-1"
+                  placeName: "서울역"
+                  address: null
+                  lat: 37.5547
+                  lng: 126.9707
+                  category: "TRANSPORT"
                 arrivalTime: "10:30"
                 departurePlace:
                   provider: "KAKAO"
@@ -283,7 +292,7 @@ components:
     AiConditionRequest:
       type: object
       description: "추천 조건 (AIT-01-01). 저장하지 않고 이번 요청에만 쓴다. 시각은 현지 24시간 \"HH:mm\", 5분 단위"
-      required: [travelMode, density, activityStart, activityEnd]
+      required: [travelMode, density, activityStart, activityEnd, arrivalPlace, arrivalTime]
       properties:
         travelMode:
           $ref: '#/components/schemas/TravelMode'
@@ -296,13 +305,12 @@ components:
           type: string
           example: "22:00"
         arrivalPlace:
-          description: "첫날 도착 장소 (선택)"
-          oneOf:
-            - $ref: '#/components/schemas/AiPlaceInput'
-            - type: 'null'
+          description: "첫날 도착 장소 (필수, 비면 400 INVALID_INPUT \"입력값을 확인해 주세요.\")"
+          $ref: '#/components/schemas/AiPlaceInput'
         arrivalTime:
-          type: [string, 'null']
-          description: "첫날 도착 시각 (선택)"
+          type: string
+          description: "첫날 도착 시각 (필수, 비면 400 INVALID_INPUT \"입력값을 확인해 주세요.\")"
+          example: "10:30"
         departurePlace:
           description: "마지막 날 출발 장소 (선택)"
           oneOf:

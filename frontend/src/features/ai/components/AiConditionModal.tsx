@@ -8,12 +8,12 @@
  * - 여행 정보(도시·기간·인원)는 읽기 전용, 위쪽 요약 "후보 12곳 · 필수 3곳 · 고정 2건"
  * - 기본 이동수단 [대중교통+도보] [자동차] (처음엔 여행 값, 이번 추천에만 사용, 여행 값은 바꾸지 않음)
  * - 일정 밀도 [여유] [보통] [알참] (처음엔 보통), 고른 밀도의 안내 문구를 버튼 바로 아래
- * - 하루 활동 시작·종료 (처음엔 09:00~22:00), 첫날 도착 장소·시각, 마지막 날 출발 장소·시각, 숙소(선택)
+ * - 하루 활동 시작·종료 (처음엔 09:00~22:00), 첫날 도착 장소·시각(필수), 마지막 날 출발 장소·시각(선택), 숙소(선택)
  *   시각은 [오전/오후]·시·분 선택 목록, 장소는 장소 검색으로만
  * - 오류는 해당 칸 아래. 모순된 조건이면 추천을 요청하지 않는다
- * - 조회 참여자: 모든 칸 읽기 전용, [이 조건으로 추천받기] 없음
- * - [이 조건으로 추천받기]는 공동 후보가 1곳 이상일 때만 누를 수 있다(AIT-02-01)
- * - 1분이 지나지 않았으면(AIT-07-01) [이 조건으로 추천받기] 비활성 + 버튼 아래 "n초 뒤에 다시 추천받을 수 있어요"(1초마다 줄어듦)
+ * - 조회 참여자: 모든 칸 읽기 전용, [추천받기] 없음
+ * - [추천받기]는 공동 후보가 1곳 이상일 때만 누를 수 있다(AIT-02-01)
+ * - 1분이 지나지 않았으면(AIT-07-01) [추천받기] 비활성 + 버튼 아래 "n초 뒤에 다시 추천받을 수 있어요"(1초마다 줄어듦)
  *
  * 확정 필요(정의서에 없는 문구): 창 제목 "AI 추천 조건", 칸 이름, 여행 정보 한 줄 형식,
  *   요약을 불러오지 못했을 때 "후보 정보를 불러오지 못했어요." [다시 시도], 당일치기 도착·출발 오류 문구
@@ -44,7 +44,7 @@ import './AiConditionModal.css';
 export interface AiConditionModalProps {
   trip: TripDetailResponse;
   onClose: () => void;
-  /** [이 조건으로 추천받기]: 검사를 통과한 조건 (저장하지 않음) */
+  /** [추천받기]: 검사를 통과한 조건 (저장하지 않음) */
   onSubmit: (condition: AiCondition) => void;
   /** 처음 값. 없으면 기본값(밀도 보통, 09:00~22:00, 여행 이동수단) */
   initialCondition?: AiCondition | null;
@@ -70,7 +70,7 @@ export function AiConditionModal({ trip, onClose, onSubmit, initialCondition, wa
   const canEdit = canRequestAi(trip.myRole);
   const dayCount = trip.days.length;
   const [condition, setCondition] = useState<AiCondition>(() => initialCondition ?? defaultAiCondition(trip.travelMode));
-  const [tried, setTried] = useState(false); // [이 조건으로 추천받기]를 한 번 누른 뒤부터 오류를 바로 보여 준다
+  const [tried, setTried] = useState(false); // [추천받기]를 한 번 누른 뒤부터 오류를 바로 보여 준다
   const [summaryState, setSummaryState] = useState<SummaryState>({ status: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -135,7 +135,7 @@ export function AiConditionModal({ trip, onClose, onSubmit, initialCondition, wa
             </Button>
             {canEdit && (
               <Button onClick={submit} disabled={!hasCandidates || waitSeconds > 0}>
-                이 조건으로 추천받기
+                추천받기
               </Button>
             )}
           </div>
@@ -232,7 +232,7 @@ export function AiConditionModal({ trip, onClose, onSubmit, initialCondition, wa
           {fieldError('activity')}
         </Field>
 
-        <Field label="첫날 도착 (선택)">
+        <Field label="첫날 도착">
           <PlacePicker
             tripId={trip.tripId}
             label="첫날 도착 장소"
@@ -245,10 +245,11 @@ export function AiConditionModal({ trip, onClose, onSubmit, initialCondition, wa
             value={condition.arrivalTime}
             onChange={(value) => update({ arrivalTime: value })}
             disabled={!canEdit}
-            invalid={Boolean(errors.arrival)}
-            describedBy={errors.arrival ? errorId('arrival') : undefined}
+            invalid={Boolean(errors.arrival) || (Boolean(errors.arrivalRequired) && condition.arrivalTime === null)}
+            describedBy={errors.arrival ? errorId('arrival') : errors.arrivalRequired ? errorId('arrivalRequired') : undefined}
           />
           {fieldError('arrival')}
+          {fieldError('arrivalRequired')}
         </Field>
 
         <Field label="마지막 날 출발 (선택)">
