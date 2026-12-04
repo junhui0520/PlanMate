@@ -25,7 +25,7 @@
   position: absolute;
   top: calc(100% + var(--space-1));
   left: 0;
-  z-index: var(--z-gnb);
+  z-index: 10; /* 다른 드롭다운과 같은 값. 상단 메뉴(--z-gnb)보다 낮아 스크롤해도 메뉴 위로 올라오지 않음 */
   width: 100%;
   max-height: 280px;
   margin: 0;

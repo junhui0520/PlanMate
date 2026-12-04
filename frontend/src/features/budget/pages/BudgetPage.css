@@ -31,7 +31,7 @@
 
 .budget-aside {
   position: sticky;
-  top: var(--space-6);
+  top: calc(var(--gnb-height) + var(--space-6)); /* 고정된 상단 메뉴 아래에 붙음 */
 }
 
 /* 카드 한 덩어리 (경비 합계 / 공통 경비 / 개인 경비 / 환율) */
