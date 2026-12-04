@@ -148,7 +148,7 @@ export default function BudgetPage() {
               </div>
             ) : (
               // BUD-03-03 경비 탭 맨 위에는 내 1인 경비만
-              <MyShareSummary myShare={state.summary.myShare} />
+              <MyShareSummary myShare={state.summary.myShare} items={state.data.items} />
             )}
             <BudgetList
               data={state.data}

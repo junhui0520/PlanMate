@@ -1,13 +1,31 @@
 // BUD-03 경비 합계 표시: 내 1인 경비(맨 위 "경비 합계" 카드), 공통 경비 합계([전체] 탭 아래), 부분 합계 안내
 // 계산은 서버에서만 한다(BUD-03-01). 이 파일은 받은 값을 보여주기만 한다.
 import { useState } from 'react'
-import type { BudgetTotal, ExcludeReason, MyShareTotal } from '../api/budgetApi.ts'
-import { formatCurrencyAmounts, formatKrwTotal } from '../utils/money.ts'
+import type { BudgetItem, BudgetTotal, ExcludeReason, MyShareTotal } from '../api/budgetApi.ts'
+import { formatCurrencyAmounts, formatKrwTotal, splitByRate, topicParticle } from '../utils/money.ts'
 
 // BUD-03-04 제외 사유 글자
 const EXCLUDE_REASON_LABEL: Record<ExcludeReason, string> = {
   PRICE_UNKNOWN: '가격 미확인',
   NO_RATE: '환율 없음',
+}
+
+/**
+ * BUD-04-02 원화 합산 글자. 환율 없는 통화가 있으면 어느 통화만 원화로 계산했는지 괄호로 붙임 (12/04 결정)
+ * 예: "약 13,210원 ($10.00만 원화로 계산)" / 환율 있는 통화가 하나도 없으면 "약 0원"
+ */
+function krwText(total: BudgetTotal, items: BudgetItem[]): string {
+  const { rated, noRate } = splitByRate(total, items)
+  const krw = formatKrwTotal(total.krwTotal)
+  return noRate.length > 0 && rated.length > 0 ? `${krw} (${formatCurrencyAmounts(rated)}만 원화로 계산)` : krw
+}
+
+// "₫75,062는 환율 정보가 없어 원화 합계에서 빠졌어요" (환율 없는 통화가 없으면 null)
+function noRateText(total: BudgetTotal, items: BudgetItem[]): string | null {
+  const { noRate } = splitByRate(total, items)
+  if (noRate.length === 0) return null
+  const amounts = formatCurrencyAmounts(noRate)
+  return `${amounts}${topicParticle(amounts)} 환율 정보가 없어 원화 합계에서 빠졌어요`
 }
 
 /**
@@ -57,7 +75,7 @@ function PartialNotice({
 }
 
 // BUD-03-03 경비 탭 맨 위 "경비 합계" 카드: 내 1인 경비만 (다른 참여자 것은 보여주지 않음, 적용 환율 표시 없음)
-export function MyShareSummary({ myShare }: { myShare: MyShareTotal }) {
+export function MyShareSummary({ myShare, items }: { myShare: MyShareTotal; items: BudgetItem[] }) {
   const commonShare = formatCurrencyAmounts(myShare.commonShare)
   const personal = formatCurrencyAmounts(myShare.personal)
   const breakdown = [
@@ -72,10 +90,11 @@ export function MyShareSummary({ myShare }: { myShare: MyShareTotal }) {
       <h2 className="budget-section__title">경비 합계</h2>
       <div className="budget-myshare" aria-label="내 1인 경비">
         <div className="budget-myshare__label">내 1인 경비</div>
-        <div className="budget-myshare__krw">{formatKrwTotal(myShare.krwTotal)}</div>
+        <div className="budget-myshare__krw">{krwText(myShare, items)}</div>
         {myShare.byCurrency.length > 0 && (
           <div className="budget-myshare__currency">= {formatCurrencyAmounts(myShare.byCurrency)}</div>
         )}
+        {noRateText(myShare, items) && <div className="budget-norate">{noRateText(myShare, items)}</div>}
         {breakdown && <div className="budget-myshare__breakdown">{breakdown}</div>}
         <PartialNotice total={myShare} className="budget-myshare__partial" />
       </div>
@@ -84,14 +103,15 @@ export function MyShareSummary({ myShare }: { myShare: MyShareTotal }) {
 }
 
 // BUD-03-01 공통 경비 [전체] 탭 맨 오른쪽 아래: 원화 합산 + 아래 줄 통화별 합계(·부분 합계)
-export function CommonTotal({ total }: { total: BudgetTotal }) {
+export function CommonTotal({ total, items }: { total: BudgetTotal; items: BudgetItem[] }) {
   const currencyLine =
     total.byCurrency.length > 0 ? `= ${formatCurrencyAmounts(total.byCurrency)}` : undefined
 
   return (
     <div className="budget-common-total">
-      <div className="budget-common-total__krw">공통 경비 합계 {formatKrwTotal(total.krwTotal)}</div>
+      <div className="budget-common-total__krw">공통 경비 합계 {krwText(total, items)}</div>
       <PartialNotice total={total} lead={currencyLine} className="budget-common-total__currency" />
+      {noRateText(total, items) && <div className="budget-norate">{noRateText(total, items)}</div>}
     </div>
   )
 }
