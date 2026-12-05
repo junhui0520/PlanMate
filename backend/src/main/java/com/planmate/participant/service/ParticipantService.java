@@ -1,16 +1,20 @@
 package com.planmate.participant.service;
 
+import com.planmate.collab.dto.SyncMessage.ChangeType;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
+import com.planmate.notification.service.NotificationService;
 import com.planmate.participant.dto.ParticipantListResponse;
 import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
 import com.planmate.participant.repository.TripInviteRepository;
 import com.planmate.participant.repository.TripMemberRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +32,8 @@ import java.util.stream.Collectors;
  * 다른 파트는 TRIP_MEMBER를 직접 조회하지 않고 이 서비스를 부른다 (AGENTS §6·§8).
  * 다른 파트 연동 함수 7개: B 여행 생성·목록·상세·복원·휴지통 자동 삭제용 ①~⑥,
  * 참여자 목록 ⑦(COL-03-01, D 경비 카드 주인·B 여행 정보). 참여자 목록 화면은 findParticipantList(COL-03-01).
- * 초대 링크·참여 등록은 InviteService. 역할 변경·나가기·내보내기·소유권 이전은 COL 2·3단계에서 추가한다.
+ * 역할 변경(COL-03-02)은 changeRole. 초대 링크·참여 등록은 InviteService, 나가기·내보내기는 ParticipantLeaveService.
+ * 소유권 이전은 COL 3단계에서 추가한다.
  * 여행 상태(활성·휴지통)는 보지 않는다 — 상태는 B의 TRIP, 권한 판정은 TripAccessChecker.
  */
 @Service
@@ -39,6 +44,14 @@ public class ParticipantService {
     private final MemberRepository memberRepository;
     private final TripInviteRepository tripInviteRepository; // 복원 때 초대 링크 삭제 (COL-01-02)
     private final TripAccessChecker tripAccessChecker; // COL-03-01 참여자 목록 접근 검사
+    private final NotificationService notificationService; // COL-03-02 역할 변경 알림 (SUP-03)
+    private final SyncService syncService; // COL-03-02 열린 화면 갱신 (B)
+    /*
+     * 복원(⑤) 때 빠지는 참여자의 개인 자료 삭제 (A-U03). ParticipantLeaveService는 D의 Checklist·BudgetService를 쓰는데
+     * 그 둘이 이 서비스를 주입받아서, 바로 주입하면 순환 의존이 된다. 그래서 TripAccessChecker의
+     * ObjectProvider<TripStatusReader>와 같은 방식으로 쓸 때 꺼낸다(B 코드 수정 없음).
+     */
+    private final ObjectProvider<ParticipantLeaveService> participantLeaveServiceProvider;
 
     /**
      * ① 만든 사람을 소유자로 등록 (TRP-01-03 여행 생성, B).
@@ -104,10 +117,11 @@ public class ParticipantService {
     /**
      * ⑤ 소유자 행만 남기고 다른 참여 관계를 모두 지운다 (TRP-05-03 여행 복원, B). 지운 행 수를 돌려준다.
      * 다시 참여하려면 새 초대 링크 (11/06 결정). B의 복원 트랜잭션 안에서 부른다.
+     * 빠지는 참여자의 개인 경비(D)·개인 체크리스트(D)·개인 출발 정보(C)도 같은 트랜잭션에서 먼저 지운다(A-U03, 나가기와 같음).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int deleteParticipantsExceptOwner(Long tripId) {
-        // TODO(COL-04): 빠진 참여자의 개인 자료(개인 경비 D·개인 체크리스트 D·개인 출발 정보 C)도 지운다 — 2단계(나가기·내보내기)에서 같이 만든다
+        participantLeaveServiceProvider.getObject().deletePersonalDataExceptOwner(tripId);
         // COL-01-02 휴지통 이동 때 폐기된 링크는 복원해도 되살리지 않는다: 휴지통 동안 막아 둔 링크를 여기서 지운다
         tripInviteRepository.deleteByTripId(tripId);
         return tripMemberRepository.deleteByTripIdAndRoleNot(tripId, TripMember.Role.OWNER);
@@ -168,5 +182,40 @@ public class ParticipantService {
                         displayNames.get(row.memberId()), row.role(), row.memberId().equals(memberId)))
                 .toList();
         return new ParticipantListResponse(items.size(), items);
+    }
+
+    /**
+     * COL-03-02 역할 변경 (현재 소유자만, 대상은 편집 ↔ 조회).
+     * - 소유자가 아니면(소유권이 넘어간 오래된 화면 등) PARTICIPANT_STATE_CHANGED (활성 여행 참여자가 아니면 RESOURCE_NOT_ACCESSIBLE)
+     * - OWNER로 바꾸기·소유자 자신 바꾸기는 ROLE_OWNER_VIA_TRANSFER (소유권은 COL-05로만)
+     * - 대상이 없거나(나감·내보내짐) 탈퇴 처리 중이면 PARTICIPANT_STATE_CHANGED
+     * - 같은 역할이면 아무것도 하지 않는다(알림 없음)
+     * 잠금 순서: 소유자 행 → 대상 행 (내보내기와 같음). 바꾼 사람·시각은 기록하지 않는다.
+     * 바뀌면 대상에게 "여행의 참여 권한이 변경됐어요." 알림, 열린 여행 화면에는 TRIP_INFO를 보내 내 역할을 다시 읽게 한다
+     * (역할 전용 변경 종류가 없어 B 수정 없이 TRIP_INFO를 쓴다, 12/5 결정). 서버 권한은 저장 즉시 바뀐다.
+     */
+    @Transactional
+    public void changeRole(Long tripId, Long targetMemberId, TripMember.Role newRole, Long ownerId) {
+        tripAccessChecker.requireOwner(tripId, ownerId, ErrorCode.PARTICIPANT_STATE_CHANGED);
+        if (newRole == TripMember.Role.OWNER || ownerId.equals(targetMemberId)) {
+            throw new BusinessException(ErrorCode.ROLE_OWNER_VIA_TRANSFER);
+        }
+        tripMemberRepository.findByTripIdAndRoleForUpdate(tripId, TripMember.Role.OWNER) // 1) 소유자 행
+                .filter(owner -> owner.getMemberId().equals(ownerId))
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARTICIPANT_STATE_CHANGED));
+        TripMember target = tripMemberRepository.findByTripIdAndMemberIdForUpdate(tripId, targetMemberId) // 2) 대상 행
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARTICIPANT_STATE_CHANGED));
+        boolean active = memberRepository.findById(targetMemberId).map(Member::isActive).orElse(false);
+        if (!active) {
+            throw new BusinessException(ErrorCode.PARTICIPANT_STATE_CHANGED);
+        }
+        if (target.getRole() == newRole) {
+            return;
+        }
+        // TODO(COL-05-03): 편집 → 조회로 바뀐 회원이 대상인 대기 중 소유권 이전을 무효(INVALID)로 — 3단계에서 붙인다
+        target.changeRole(newRole);
+        tripMemberRepository.flush();
+        notificationService.notifyRoleChanged(tripId, targetMemberId);
+        syncService.publishTripChange(tripId, ChangeType.TRIP_INFO, List.of(tripId), ownerId);
     }
 }

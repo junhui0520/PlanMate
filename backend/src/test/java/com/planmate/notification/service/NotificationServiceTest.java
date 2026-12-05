@@ -223,6 +223,38 @@ class NotificationServiceTest {
         then(transactionManager).shouldHaveNoInteractions();
     }
 
+    // ===== COL-03-02 역할 변경 · COL-04-02 내보내기 =====
+
+    @Test
+    void 역할_변경과_내보내기_알림은_대상_본인에게_여행을_대상으로_보낸다() {
+        givenMember(VIEWER_ID, true);
+
+        notificationService.notifyRoleChanged(TRIP_ID, VIEWER_ID);
+        notificationService.notifyKicked(TRIP_ID, VIEWER_ID);
+
+        List<Notification> saved = savedNotifications(2);
+        assertThat(saved).extracting(Notification::getType).containsExactly(Type.ROLE_CHANGED, Type.TRIP_KICKED);
+        assertThat(saved).allSatisfy(n -> {
+            assertThat(n.getReceiverId()).isEqualTo(VIEWER_ID);
+            assertThat(n.getTargetType()).isEqualTo(TargetType.TRIP);
+            assertThat(n.getTargetId()).isEqualTo(TRIP_ID);
+            assertThat(n.getTripId()).isEqualTo(TRIP_ID);
+        });
+    }
+
+    @Test
+    void 값이_없거나_대상이_탈퇴_처리_중이면_역할_변경_내보내기_알림이_없다() {
+        givenMember(VIEWER_ID, false);
+
+        notificationService.notifyRoleChanged(null, VIEWER_ID);
+        notificationService.notifyKicked(TRIP_ID, null);
+        notificationService.notifyRoleChanged(TRIP_ID, VIEWER_ID);
+        notificationService.notifyKicked(TRIP_ID, VIEWER_ID);
+
+        then(notificationRepository).shouldHaveNoInteractions();
+        then(transactionManager).shouldHaveNoInteractions();
+    }
+
     // ===== COL-02-02 참여 =====
 
     @Test

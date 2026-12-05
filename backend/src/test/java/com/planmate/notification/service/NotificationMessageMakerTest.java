@@ -312,6 +312,33 @@ class NotificationMessageMakerTest {
                 .isEqualTo(new NotificationReadResponse(null, null, NOT_ACCESSIBLE));
     }
 
+    // ===== 역할 변경 (COL-03-02) · 내보내기 (COL-04-02) =====
+
+    @Test
+    void 역할_변경과_내보내기는_고정_문구이고_다른_파트를_부르지_않는다() {
+        assertThat(messages(
+                new NotificationItem(6L, Type.ROLE_CHANGED, TargetType.TRIP, TRIP_ID, TRIP_ID, false, T, 1),
+                new NotificationItem(7L, Type.TRIP_KICKED, TargetType.TRIP, TRIP_ID, TRIP_ID, false, T, 1)))
+                .containsExactly("여행의 참여 권한이 변경됐어요.", "참여하던 여행에서 내보내졌어요.");
+        then(participantService).shouldHaveNoInteractions();
+        then(tripService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 역할_변경을_누르면_참여_중이고_활성이면_여행_화면_내보내기는_항상_안내() {
+        givenOpenable(TRIP_ID);
+        given(participantService.findRole(OTHER_TRIP_ID, MEMBER_ID)).willReturn(Optional.empty());
+
+        assertThat(messageMaker.resolve(MEMBER_ID, readTarget(Type.ROLE_CHANGED, TargetType.TRIP, TRIP_ID, TRIP_ID)))
+                .isEqualTo(new NotificationReadResponse("TRIP", TRIP_ID, null));
+        assertThat(messageMaker.resolve(MEMBER_ID,
+                readTarget(Type.ROLE_CHANGED, TargetType.TRIP, OTHER_TRIP_ID, OTHER_TRIP_ID)))
+                .isEqualTo(new NotificationReadResponse(null, null, NOT_ACCESSIBLE));
+        // 내보내진 뒤 다시 참여했더라도 내보내기 알림은 여행으로 보내지 않는다
+        assertThat(messageMaker.resolve(MEMBER_ID, readTarget(Type.TRIP_KICKED, TargetType.TRIP, TRIP_ID, TRIP_ID)))
+                .isEqualTo(new NotificationReadResponse(null, null, NOT_ACCESSIBLE));
+    }
+
     // ===== 문의 답변 (ADM-06-02) =====
 
     @Test

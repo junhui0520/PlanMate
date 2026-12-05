@@ -1,10 +1,13 @@
 package com.planmate.participant.service;
 
+import com.planmate.collab.dto.SyncMessage.ChangeType;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
 import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
+import com.planmate.notification.service.NotificationService;
 import com.planmate.participant.dto.ParticipantListResponse;
 import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
@@ -13,9 +16,11 @@ import com.planmate.participant.repository.TripMemberRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -48,6 +55,18 @@ class ParticipantServiceTest {
 
     @Mock
     private TripAccessChecker tripAccessChecker;
+
+    @Mock
+    private NotificationService notificationService;
+
+    @Mock
+    private SyncService syncService;
+
+    @Mock
+    private ObjectProvider<ParticipantLeaveService> participantLeaveServiceProvider;
+
+    @Mock
+    private ParticipantLeaveService participantLeaveService;
 
     @InjectMocks
     private ParticipantService participantService;
@@ -164,6 +183,7 @@ class ParticipantServiceTest {
 
     @Test
     void deleteParticipantsExceptOwner_OWNER를_빼고_지운_수를_그대로_돌려준다() {
+        given(participantLeaveServiceProvider.getObject()).willReturn(participantLeaveService);
         given(tripMemberRepository.deleteByTripIdAndRoleNot(10L, TripMember.Role.OWNER)).willReturn(2);
 
         assertThat(participantService.deleteParticipantsExceptOwner(10L)).isEqualTo(2);
@@ -172,9 +192,23 @@ class ParticipantServiceTest {
 
     @Test
     void deleteParticipantsExceptOwner_복원하면_휴지통_전_초대_링크도_지운다() {
+        given(participantLeaveServiceProvider.getObject()).willReturn(participantLeaveService);
+
         participantService.deleteParticipantsExceptOwner(10L);
 
         verify(tripInviteRepository).deleteByTripId(10L); // COL-01-02 복원해도 되살리지 않음
+    }
+
+    @Test
+    void deleteParticipantsExceptOwner_빠지는_참여자의_개인_자료를_행보다_먼저_지운다() {
+        given(participantLeaveServiceProvider.getObject()).willReturn(participantLeaveService);
+
+        participantService.deleteParticipantsExceptOwner(10L);
+
+        // A-U03: 개인 경비·개인 체크리스트·개인 출발 정보 → 그다음 참여 행
+        InOrder order = inOrder(participantLeaveService, tripMemberRepository);
+        order.verify(participantLeaveService).deletePersonalDataExceptOwner(10L);
+        order.verify(tripMemberRepository).deleteByTripIdAndRoleNot(10L, TripMember.Role.OWNER);
     }
 
     // ===== f) findTripIdsOwnedByWithdrawnMembers (TRP-05-04)
@@ -262,6 +296,88 @@ class ParticipantServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.RESOURCE_NOT_ACCESSIBLE);
         verify(tripMemberRepository, never()).findParticipants(any(), any());
+    }
+
+    // ===== g-3) changeRole (COL-03-02)
+
+    @Test
+    void changeRole_조회를_편집으로_바꾸고_대상_알림과_TRIP_INFO를_보낸다() {
+        TripMember target = tripMember(10L, 7L, TripMember.Role.VIEWER);
+        givenOwnerLocked(10L, 1L);
+        given(tripMemberRepository.findByTripIdAndMemberIdForUpdate(10L, 7L)).willReturn(Optional.of(target));
+        given(memberRepository.findById(7L)).willReturn(Optional.of(member(Member.Status.ACTIVE)));
+
+        participantService.changeRole(10L, 7L, TripMember.Role.EDITOR, 1L);
+
+        assertThat(target.getRole()).isEqualTo(TripMember.Role.EDITOR);
+        verify(tripAccessChecker).requireOwner(10L, 1L, ErrorCode.PARTICIPANT_STATE_CHANGED);
+        verify(notificationService).notifyRoleChanged(10L, 7L);
+        verify(syncService).publishTripChange(10L, ChangeType.TRIP_INFO, List.of(10L), 1L);
+        // 잠금 순서: 소유자 행 → 대상 행
+        InOrder order = inOrder(tripMemberRepository);
+        order.verify(tripMemberRepository).findByTripIdAndRoleForUpdate(10L, TripMember.Role.OWNER);
+        order.verify(tripMemberRepository).findByTripIdAndMemberIdForUpdate(10L, 7L);
+    }
+
+    @Test
+    void changeRole_같은_역할이면_알림도_전파도_없다() {
+        givenOwnerLocked(10L, 1L);
+        given(tripMemberRepository.findByTripIdAndMemberIdForUpdate(10L, 7L))
+                .willReturn(Optional.of(tripMember(10L, 7L, TripMember.Role.EDITOR)));
+        given(memberRepository.findById(7L)).willReturn(Optional.of(member(Member.Status.ACTIVE)));
+
+        participantService.changeRole(10L, 7L, TripMember.Role.EDITOR, 1L);
+
+        verifyNoInteractions(notificationService, syncService);
+    }
+
+    @Test
+    void changeRole_OWNER로_바꾸거나_소유자_자신이면_ROLE_OWNER_VIA_TRANSFER() {
+        assertThatThrownBy(() -> participantService.changeRole(10L, 7L, TripMember.Role.OWNER, 1L))
+                .extracting("errorCode").isEqualTo(ErrorCode.ROLE_OWNER_VIA_TRANSFER);
+        assertThatThrownBy(() -> participantService.changeRole(10L, 1L, TripMember.Role.VIEWER, 1L))
+                .extracting("errorCode").isEqualTo(ErrorCode.ROLE_OWNER_VIA_TRANSFER);
+        verify(tripMemberRepository, never()).findByTripIdAndRoleForUpdate(any(), any());
+    }
+
+    @Test
+    void changeRole_소유자가_아니면_PARTICIPANT_STATE_CHANGED() {
+        willThrow(new BusinessException(ErrorCode.PARTICIPANT_STATE_CHANGED))
+                .given(tripAccessChecker).requireOwner(10L, 2L, ErrorCode.PARTICIPANT_STATE_CHANGED);
+
+        assertThatThrownBy(() -> participantService.changeRole(10L, 7L, TripMember.Role.EDITOR, 2L))
+                .extracting("errorCode").isEqualTo(ErrorCode.PARTICIPANT_STATE_CHANGED);
+        verify(tripMemberRepository, never()).findByTripIdAndMemberIdForUpdate(any(), any());
+    }
+
+    @Test
+    void changeRole_잠그는_사이_소유권이_넘어갔으면_PARTICIPANT_STATE_CHANGED() {
+        given(tripMemberRepository.findByTripIdAndRoleForUpdate(10L, TripMember.Role.OWNER))
+                .willReturn(Optional.of(tripMember(10L, 9L, TripMember.Role.OWNER)));
+
+        assertThatThrownBy(() -> participantService.changeRole(10L, 7L, TripMember.Role.EDITOR, 1L))
+                .extracting("errorCode").isEqualTo(ErrorCode.PARTICIPANT_STATE_CHANGED);
+    }
+
+    @Test
+    void changeRole_대상이_없거나_탈퇴_처리_중이면_PARTICIPANT_STATE_CHANGED() {
+        givenOwnerLocked(10L, 1L);
+        given(tripMemberRepository.findByTripIdAndMemberIdForUpdate(10L, 7L)).willReturn(Optional.empty());
+        assertThatThrownBy(() -> participantService.changeRole(10L, 7L, TripMember.Role.EDITOR, 1L))
+                .extracting("errorCode").isEqualTo(ErrorCode.PARTICIPANT_STATE_CHANGED);
+
+        TripMember withdrawn = tripMember(10L, 8L, TripMember.Role.VIEWER);
+        given(tripMemberRepository.findByTripIdAndMemberIdForUpdate(10L, 8L)).willReturn(Optional.of(withdrawn));
+        given(memberRepository.findById(8L)).willReturn(Optional.of(member(Member.Status.WITHDRAWN)));
+        assertThatThrownBy(() -> participantService.changeRole(10L, 8L, TripMember.Role.EDITOR, 1L))
+                .extracting("errorCode").isEqualTo(ErrorCode.PARTICIPANT_STATE_CHANGED);
+        assertThat(withdrawn.getRole()).isEqualTo(TripMember.Role.VIEWER);
+        verifyNoInteractions(notificationService, syncService);
+    }
+
+    private void givenOwnerLocked(Long tripId, Long ownerId) {
+        given(tripMemberRepository.findByTripIdAndRoleForUpdate(tripId, TripMember.Role.OWNER))
+                .willReturn(Optional.of(tripMember(tripId, ownerId, TripMember.Role.OWNER)));
     }
 
     // ===== h) 트랜잭션 조건

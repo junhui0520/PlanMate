@@ -76,6 +76,25 @@ export function fetchParticipants(tripId: number): Promise<ParticipantList> {
   return api.get<ParticipantList>(`/api/trips/${tripId}/participants`);
 }
 
+/** COL-03-02 역할 변경 (소유자, 편집 ↔ 조회) → 바뀐 참여자 목록 */
+export function changeParticipantRole(
+  tripId: number,
+  memberId: number,
+  role: Exclude<TripRole, 'OWNER'>,
+): Promise<ParticipantList> {
+  return api.patch<ParticipantList>(`/api/trips/${tripId}/participants/${memberId}/role`, { role });
+}
+
+/** COL-04-02 내보내기 (소유자) → 바뀐 참여자 목록 */
+export function kickParticipant(tripId: number, memberId: number): Promise<ParticipantList> {
+  return api.delete<ParticipantList>(`/api/trips/${tripId}/participants/${memberId}`);
+}
+
+/** COL-04-01 여행 나가기 (편집·조회 참여자 본인) */
+export function leaveTrip(tripId: number): Promise<void> {
+  return api.delete<void>(`/api/trips/${tripId}/participants/me`);
+}
+
 /** 역할 이름 (COL-03-01 "소유자/편집/조회") */
 export const ROLE_LABELS: Readonly<Record<TripRole, string>> = {
   OWNER: '소유자',

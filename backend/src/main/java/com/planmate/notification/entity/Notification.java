@@ -49,7 +49,11 @@ public class Notification {
         /** ADM-06-02 1:1 문의 최초 답변 (수정 답변은 다시 안 보냄) */
         INQUIRY_ANSWERED,
         /** COL-02-02 새 참여자가 초대 링크로 참여 (받는 사람: 소유자) */
-        TRIP_JOINED
+        TRIP_JOINED,
+        /** COL-03-02 여행 역할 변경 (받는 사람: 대상 본인) */
+        ROLE_CHANGED,
+        /** COL-04-02 여행에서 내보내짐 (받는 사람: 대상 본인) */
+        TRIP_KICKED
     }
 
     /** 대상 종류 (SUP-03-03). 일정 변경 알림은 VISIT / CANDIDATE (COL-06-01), 문의 답변은 INQUIRY (ADM-06-02) */
