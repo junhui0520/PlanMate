@@ -37,6 +37,7 @@ import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.AdminAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.community.dto.AdminCommentDeletedResponse;
+import com.planmate.community.dto.CommentAdminPreviewResponse;
 import com.planmate.community.dto.CommentNotice;
 import com.planmate.community.dto.CommentRequest;
 import com.planmate.community.dto.CommentResponse;
@@ -531,5 +532,31 @@ class PostCommentServiceTest {
 
         assertFalse(r.containsKey(2L));
         assertEquals("남은 댓글", r.get(1L).preview());
+    }
+
+    // ===== ADM-02-02 관리자 신고 상세의 댓글 지금 내용 (권한은 A) =====
+
+    @Test
+    void 관리자_댓글_미리보기는_내용_게시물_제목_작성자와_작성_시각_수정됨을_주고_없으면_빈_값() {
+        PostComment c = comment(31, OTHER);
+        ReflectionTestUtils.setField(c, "isEdited", true);
+        PublicPost p = BeanUtils.instantiateClass(PublicPost.class);
+        ReflectionTestUtils.setField(p, "postId", POST);
+        ReflectionTestUtils.setField(p, "postTitle", "도쿄 3일");
+        when(comments.findById(31L)).thenReturn(Optional.of(c));
+        when(comments.findById(404L)).thenReturn(Optional.empty());
+        when(posts.findById(POST)).thenReturn(Optional.of(p));
+        when(nicknames.nameOf(OTHER)).thenReturn("나그네");
+
+        CommentAdminPreviewResponse res = service.previewForAdmin(31L).orElseThrow();
+
+        assertEquals("댓글 31", res.content());
+        assertEquals(POST, res.postId());
+        assertEquals("도쿄 3일", res.postTitle());
+        assertEquals(OTHER, res.authorId());
+        assertEquals("나그네", res.authorNickname());
+        assertEquals(LocalDateTime.of(2026, 11, 1, 0, 0).plusMinutes(31), res.createdAt());
+        assertEquals(true, res.edited());
+        assertEquals(Optional.empty(), service.previewForAdmin(404L));
     }
 }

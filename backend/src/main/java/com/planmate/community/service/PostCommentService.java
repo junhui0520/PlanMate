@@ -22,6 +22,7 @@ import com.planmate.common.security.AdminAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.community.dto.AdminCommentDeletedResponse;
 import com.planmate.community.dto.CommentNotice;
+import com.planmate.community.dto.CommentAdminPreviewResponse;
 import com.planmate.community.dto.CommentRequest;
 import com.planmate.community.dto.CommentResponse;
 import com.planmate.community.entity.PostComment;
@@ -54,6 +55,19 @@ public class PostCommentService {
     private final AdminAccessChecker adminAccessChecker; // A: 관리자 다시 확인
     private final CommunityNicknames communityNicknames; // A: 작성자 닉네임·탈퇴 처리 중 회원
     private final NotificationService notificationService; // A: 새 댓글 알림 저장 (SUP-03-02)
+
+    /**
+     * ADM-02-02 관리자 신고 상세의 댓글 지금 내용 (A가 부름, 권한 검사는 A).
+     * 게시물 공개 여부와 관계없이 보여 준다. 댓글이 지워졌으면 빈 값 → A가 "삭제된 대상".
+     */
+    @Transactional(readOnly = true)
+    public Optional<CommentAdminPreviewResponse> previewForAdmin(Long commentId) {
+        return postCommentRepository.findById(commentId)
+                .map(c -> new CommentAdminPreviewResponse(c.getCommentId(), c.getContent(), c.getPostId(),
+                        publicPostRepository.findById(c.getPostId()).map(PublicPost::getPostTitle).orElse(null),
+                        c.getAuthorId(), communityNicknames.nameOf(c.getAuthorId()), c.getCreatedAt(),
+                        Boolean.TRUE.equals(c.getIsEdited())));
+    }
 
     /**
      * PUB-08-02 댓글 목록: 작성 시각 오래된 순 20개, 마지막 댓글(after) 다음부터 이어 받기.

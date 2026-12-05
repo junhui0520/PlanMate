@@ -88,6 +88,13 @@ public class Report {
         return report;
     }
 
+    /** ADM-02-03 처리 완료: 접수(RECEIVED) → 처리 완료(DONE). 이미 처리 완료면 그대로 둔다. 처리 결과·이력은 A의 REPORT_ACTION */
+    public void complete() {
+        if (status == Status.RECEIVED) {
+            status = Status.DONE;
+        }
+    }
+
     private static Report receive(TargetType targetType, Long reporterId, Reason reason, String detail) {
         Report report = new Report();
         report.targetType = targetType;

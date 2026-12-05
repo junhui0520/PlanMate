@@ -38,6 +38,7 @@ import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.TripStatusReader;
 import com.planmate.common.security.TripStatusReader.TripStatus;
 import com.planmate.community.dto.CityOptionResponse;
+import com.planmate.community.dto.PostAdminPreviewResponse;
 import com.planmate.community.dto.PostDetailResponse;
 import com.planmate.community.dto.PostListResponse;
 import com.planmate.community.dto.PostSearchRequest;
@@ -557,5 +558,29 @@ class PublicPostQueryServiceTest {
         when(repository.findOpenTripIds("%")).thenReturn(List.of());
 
         assertTrue(service.getCityOptions().isEmpty());
+    }
+
+    // ===== ADM-02-02 관리자 신고 상세의 게시물 지금 내용 (권한은 A) =====
+
+    @Test
+    void 관리자_게시물_미리보기는_비공개_관리자_비공개도_보여_주고_없으면_빈_값() {
+        PublicPost hidden = post(5, 0, false, true, 77L);
+        ReflectionTestUtils.setField(hidden, "postImageUrl", "/api/images/post/a.jpg");
+        ReflectionTestUtils.setField(hidden, "updatedAt", LocalDateTime.of(2026, 12, 1, 10, 0));
+        when(repository.findById(5L)).thenReturn(Optional.of(hidden));
+        when(repository.findById(404L)).thenReturn(Optional.empty());
+        when(nicknames.nameOf(77L)).thenReturn("여행자");
+
+        PostAdminPreviewResponse res = service.previewForAdmin(5L).orElseThrow();
+
+        assertEquals("여행 5", res.title());
+        assertEquals("소개 5", res.intro());
+        assertEquals("/api/images/post/a.jpg", res.imageUrl());
+        assertEquals(77L, res.authorId());
+        assertEquals("여행자", res.authorNickname());
+        assertEquals(false, res.isPublic());
+        assertEquals(true, res.adminHidden());
+        assertEquals(LocalDateTime.of(2026, 12, 1, 10, 0), res.updatedAt());
+        assertEquals(Optional.empty(), service.previewForAdmin(404L));
     }
 }
