@@ -106,7 +106,7 @@ public class PublicPostController {
         return ApiResponse.ok();
     }
 
-    // 게시글 삭제 (정의서에 없는 새 기능, 12/04 팀 합의). 작성자 본인만, 되돌릴 수 없음 (응답 data 없음)
+    // PUB-02-06 내 게시글 삭제. 작성자 본인만, 되돌릴 수 없음 (응답 data 없음)
     @DeleteMapping("/api/community/posts/{postId}")
     public ApiResponse<Void> deletePost(@PathVariable Long postId) {
         publicPostService.delete(postId);
