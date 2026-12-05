@@ -1,0 +1,45 @@
+/* A-25 회원 탈퇴 최종 확인 창 (Figma 557:9262). 값은 shared/styles/variables.css */
+.withdraw-confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.withdraw-confirm__icon {
+  align-self: center;
+  color: var(--color-gray-800);
+}
+
+.withdraw-confirm__title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.withdraw-confirm__body {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+}
+
+/* [탈퇴]: 빨강 가득 찬 폭 (Figma '탈퇴 (빨강)') */
+.withdraw-confirm .pm-btn.withdraw-confirm__submit {
+  width: 100%;
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  color: var(--color-on-primary);
+}
+
+.withdraw-confirm .pm-btn.withdraw-confirm__submit:disabled {
+  border-color: var(--color-disabled-bg);
+  background: var(--color-disabled-bg);
+  color: var(--color-text-disabled);
+}
+
+.withdraw-confirm__cancel {
+  align-self: center;
+}

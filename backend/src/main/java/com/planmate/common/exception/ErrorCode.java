@@ -100,6 +100,11 @@ public enum ErrorCode {
     TRANSFER_ROLE_CHANGED(HttpStatus.CONFLICT, "참여 권한이 바뀌어 이전할 수 없어요."),
     // COL-05-03 취소·거절이 수락·만료와 겹침 (ACC-06-01 [요청 취소]도 같은 문구)
     TRANSFER_ALREADY_RESOLVED(HttpStatus.CONFLICT, "이미 처리된 이전 요청이에요. 최신 상태를 확인해 주세요."),
+    // ACC-06-01·03 탈퇴 (소유 여행 미처리 / 보낸 이전 대기 / 같은 회원 탈퇴가 겹침 / 정리 실패로 되돌림)
+    WITHDRAWAL_TRIPS_UNRESOLVED(HttpStatus.CONFLICT, "아직 처리하지 않은 소유 여행이 있어요."),
+    WITHDRAWAL_TRANSFER_PENDING(HttpStatus.CONFLICT, "소유권 이전이 아직 완료되지 않았어요."),
+    WITHDRAWAL_IN_PROGRESS(HttpStatus.CONFLICT, "탈퇴 처리를 진행 중이에요."),
+    WITHDRAWAL_INCOMPLETE(HttpStatus.INTERNAL_SERVER_ERROR, "탈퇴 처리가 아직 완료되지 않았어요. 처리를 확인하고 있어요."),
 
     // ===== B 파트 (trip·schedule·collab) =====
     // TRP-01-01·03 여행 생성

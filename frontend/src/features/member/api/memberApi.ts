@@ -78,3 +78,39 @@ export function fetchHomeAddress(): Promise<HomeAddress | null> {
 export function saveHomeAddress(request: HomeAddressRequest): Promise<HomeAddress> {
   return api.put<HomeAddress>('/api/members/me/home-address', request);
 }
+
+// ===== ACC-06-01·03 회원 탈퇴 =====
+
+/** '이전 대기 중' 카드의 요청 ([요청 취소] = participantApi.cancelOwnershipTransfer(requestId)) */
+export interface WithdrawalPendingTransfer {
+  requestId: number;
+  toNickname: string | null;
+  expiresAt: string;
+}
+
+/** 내가 소유한 여행 한 개 (A-09 카드) */
+export interface WithdrawalTrip {
+  tripId: number;
+  title: string;
+  status: 'ACTIVE' | 'TRASHED'; // 활성 / 휴지통
+  participantCount: number; // 나를 뺀 여행 참여자 수. 0이면 "여행 참여자 없음"
+  pendingTransfer: WithdrawalPendingTransfer | null;
+}
+
+/** ACC-06-01 탈퇴 영향 (활성 먼저, 그다음 휴지통) */
+export interface WithdrawalImpact {
+  trips: WithdrawalTrip[];
+}
+
+/** ACC-06-01 내가 소유한 여행과 처리 상태: GET /api/members/me/withdrawal */
+export function getWithdrawalImpact(): Promise<WithdrawalImpact> {
+  return api.get<WithdrawalImpact>('/api/members/me/withdrawal');
+}
+
+/**
+ * ACC-06-03 탈퇴 확정: POST /api/members/me/withdrawal.
+ * 성공하면 서버가 이 기기를 포함한 모든 로그인을 끝낸다(화면은 로그인 상태를 비우고 메인으로).
+ */
+export function withdraw(confirmText: string, deleteTripIds: number[]): Promise<void> {
+  return api.post<void>('/api/members/me/withdrawal', { confirmText, deleteTripIds });
+}

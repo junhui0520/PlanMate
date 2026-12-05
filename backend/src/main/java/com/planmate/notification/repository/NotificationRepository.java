@@ -67,6 +67,11 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     int updateReadUntil(@Param("receiverId") Long receiverId, @Param("read") Boolean read,
                         @Param("until") LocalDateTime until);
 
+    /** 이 회원이 받은 알림 일괄 삭제 (ACC-06-03 탈퇴: 알림은 바로 지우고 복원하지 않음, 12/1 결정). 지운 행 수 */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from Notification n where n.receiverId = :receiverId")
+    int deleteByReceiverId(@Param("receiverId") Long receiverId);
+
     /** 이 여행의 알림 일괄 삭제 (TRP-05-04 영구 삭제 전). 지운 행 수 */
     @Modifying(flushAutomatically = true)
     @Query("delete from Notification n where n.tripId = :tripId")

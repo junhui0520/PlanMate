@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 /** OWNERSHIP_TRANSFER (소유권 이전 요청) 넣기·꺼내기 */
@@ -38,6 +39,19 @@ public interface OwnershipTransferRepository extends JpaRepository<OwnershipTran
             + " and t.status = com.planmate.participant.entity.OwnershipTransfer.Status.PENDING"
             + " and (t.fromId = :memberId or t.toId = :memberId)")
     int invalidatePendingOf(@Param("tripId") Long tripId, @Param("memberId") Long memberId, @Param("now") LocalDateTime now);
+
+    /** ACC-06-01·03 이 회원이 보낸 대기 요청 (모든 여행). 쓸 수 있는지는 OwnershipService가 판정 */
+    List<OwnershipTransfer> findByFromIdAndStatus(Long fromId, OwnershipTransfer.Status status);
+
+    /**
+     * ACC-06-03 탈퇴: 이 회원이 요청자·대상자인 대기 요청을 모든 여행에서 INVALID로 (A-P17 탈퇴 시 무효). 바꾼 행 수.
+     * 탈퇴 트랜잭션에서 회원 행·여행 행(휴지통 이동)을 잠근 뒤, 공개 게시물 행보다 먼저 부른다(수락과 같은 순서).
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update OwnershipTransfer t set t.status = com.planmate.participant.entity.OwnershipTransfer.Status.INVALID,"
+            + " t.resolvedAt = :now where t.status = com.planmate.participant.entity.OwnershipTransfer.Status.PENDING"
+            + " and (t.fromId = :memberId or t.toId = :memberId)")
+    int invalidateAllPendingOfMember(@Param("memberId") Long memberId, @Param("now") LocalDateTime now);
 
     /** COL-05-03 무효: 이 여행의 대기 요청을 모두 INVALID로 (TRP-05-03 복원 때 소유자 외 참여자가 빠짐). 바꾼 행 수 */
     @Modifying(flushAutomatically = true)

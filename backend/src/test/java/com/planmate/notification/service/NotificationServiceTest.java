@@ -223,6 +223,17 @@ class NotificationServiceTest {
         then(transactionManager).shouldHaveNoInteractions();
     }
 
+    // ===== ACC-06-03 탈퇴 =====
+
+    @Test
+    void 탈퇴하면_받은_알림을_모두_지우고_null이면_아무것도_안_한다() {
+        given(notificationRepository.deleteByReceiverId(VIEWER_ID)).willReturn(3);
+
+        assertThat(notificationService.deleteAllOf(VIEWER_ID)).isEqualTo(3);
+        assertThat(notificationService.deleteAllOf(null)).isZero();
+        then(notificationRepository).should().deleteByReceiverId(VIEWER_ID);
+    }
+
     // ===== COL-03-02 역할 변경 · COL-04-02 내보내기 =====
 
     @Test

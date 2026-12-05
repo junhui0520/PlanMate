@@ -34,6 +34,7 @@ import { PasswordResetPage } from '../features/auth/pages/PasswordResetPage';
 import { SignupPage } from '../features/auth/pages/SignupPage';
 import { SocialSignupPage } from '../features/auth/pages/SocialSignupPage';
 import { MyPage } from '../features/member/pages/MyPage';
+import { WithdrawalPage } from '../features/member/pages/WithdrawalPage';
 import { InviteJoinPage } from '../features/participant/pages/InviteJoinPage';
 import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
 import { TripListPage } from '../features/trip/pages/TripListPage';
@@ -92,7 +93,7 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <MyPage /> },
           { path: 'password', element: <PasswordChangePage /> },
-          { path: 'withdrawal', element: <RoutePlaceholder screen="A-09" title="회원 탈퇴" pageFile="member/pages/WithdrawalPage.tsx" part="A" /> },
+          { path: 'withdrawal', element: <WithdrawalPage /> },
           { path: 'saved-places', element: <SavedPlacePage /> },
           { path: 'bookmarks', element: <MyBookmarksPage /> },
           { path: 'posts', element: <MyPostsPage /> },
