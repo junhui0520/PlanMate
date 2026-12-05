@@ -35,6 +35,8 @@ import { SignupPage } from '../features/auth/pages/SignupPage';
 import { SocialSignupPage } from '../features/auth/pages/SocialSignupPage';
 import { MyPage } from '../features/member/pages/MyPage';
 import { WithdrawalPage } from '../features/member/pages/WithdrawalPage';
+import { AdminMemberPage } from '../features/admin/pages/AdminMemberPage';
+import { AdminMemberDetailPage } from '../features/admin/pages/AdminMemberDetailPage';
 import { InviteJoinPage } from '../features/participant/pages/InviteJoinPage';
 import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
 import { TripListPage } from '../features/trip/pages/TripListPage';
@@ -118,8 +120,8 @@ const router = createBrowserRouter([
     element: <AdminLayout />,
     children: [
       { index: true, element: <Navigate to="/admin/members" replace /> },
-      { path: 'members', element: <RoutePlaceholder screen="A-18" title="회원 목록" pageFile="admin/pages/AdminMemberPage.tsx" part="A" /> },
-      { path: 'members/:memberId', element: <RoutePlaceholder screen="A-19" title="회원 상세" pageFile="admin/pages/AdminMemberDetailPage.tsx" part="A" /> },
+      { path: 'members', element: <AdminMemberPage /> },
+      { path: 'members/:memberId', element: <AdminMemberDetailPage /> },
       { path: 'reports', element: <RoutePlaceholder screen="A-22" title="신고 목록" pageFile="admin/pages/AdminReportPage.tsx" part="A" /> },
       { path: 'reports/:reportId', element: <RoutePlaceholder screen="A-23·24" title="신고 상세·처리" pageFile="admin/pages/AdminReportDetailPage.tsx" part="A" /> },
       { path: 'faqs', element: <AdminFaqPage /> },
