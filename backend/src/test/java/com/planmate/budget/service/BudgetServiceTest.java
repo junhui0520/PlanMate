@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +43,7 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.TripAccessChecker;
+import com.planmate.member.service.MemberService;
 import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
 import com.planmate.participant.service.ParticipantService;
@@ -64,6 +66,7 @@ class BudgetServiceTest {
 	private SyncService syncService;
 	private BudgetService service;
 	private ParticipantService participantService;
+	private MemberService memberService;
 
 	@BeforeEach
 	void setUp() {
@@ -91,7 +94,11 @@ class BudgetServiceTest {
 		participantService = mock(ParticipantService.class);
 		when(participantService.findParticipants(TRIP)).thenReturn(List.of(
 				new ParticipantResponse(ME, "나그네", TripMember.Role.EDITOR)));
-		service = new BudgetService(repository, rates, account, tripAccess, tripService, syncService, participantService);
+		// 가짜 A 탈퇴 처리 중 회원 (기본: 없음, ACC-06-03)
+		memberService = mock(MemberService.class);
+		when(memberService.findWithdrawnMemberIds()).thenReturn(Set.of());
+		service = new BudgetService(repository, rates, account, tripAccess, tripService, syncService, participantService,
+				memberService);
 	}
 
 	// 나를 조회 참여자로: requireEditor가 넘겨받은 기능별 문구로 거부한다 (진짜 TripAccessChecker와 같은 동작)
@@ -558,6 +565,26 @@ class BudgetServiceTest {
 		service.getBudgetList(TRIP);
 
 		verify(tripAccess).requireParticipant(TRIP, ME);
+	}
+
+	// ---- ACC-06-03 탈퇴 처리 중 회원의 개인 경비는 다른 사람에게 보이지 않게 ----
+
+	@Test
+	void 목록에서_탈퇴_처리_중_회원의_개인_경비는_빼고_공통_경비는_남긴다() {
+		Long withdrawn = 3L;
+		BudgetItem myPersonal = existing(21L, Scope.PERSONAL, TRIP, ME, AmountSource.MANUAL);
+		BudgetItem otherPersonal = existing(22L, Scope.PERSONAL, TRIP, OTHER, AmountSource.MANUAL);
+		BudgetItem withdrawnPersonal = existing(23L, Scope.PERSONAL, TRIP, withdrawn, AmountSource.MANUAL);
+		BudgetItem withdrawnCommon = existing(24L, Scope.COMMON, TRIP, withdrawn, AmountSource.MANUAL);
+		when(repository.findByTripIdOrderByItemIdAsc(TRIP))
+				.thenReturn(List.of(myPersonal, otherPersonal, withdrawnPersonal, withdrawnCommon));
+		when(memberService.findWithdrawnMemberIds()).thenReturn(Set.of(withdrawn));
+
+		List<Long> shown = service.getBudgetList(TRIP).items().stream().map(BudgetItemResponse::itemId).toList();
+
+		assertEquals(List.of(21L, 22L, 24L), shown); // 탈퇴 회원 개인 경비(23)만 빠짐, 공통(24)은 남음
+		verify(repository, never()).delete(any(BudgetItem.class)); // 안 보이게만, 지우지 않음
+		verify(repository, never()).deleteAll(any());
 	}
 
 	@Test
