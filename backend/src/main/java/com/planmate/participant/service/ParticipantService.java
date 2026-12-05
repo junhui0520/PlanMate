@@ -83,7 +83,7 @@ public class ParticipantService {
     public void lockForTripCount(Long memberId) {
         Member member = memberRepository.findByIdForUpdate(memberId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.LOGIN_REQUIRED));
-        // TODO(ACC-06-03): 탈퇴 확정도 같은 MEMBER 행을 잠그면 탈퇴와 여행 생성·복원·참여가 완전히 줄을 선다 — ACC-06 때 맞춤
+        // ACC-06-03 탈퇴 확정(WithdrawalService)도 같은 MEMBER 행을 먼저 잠가서 탈퇴와 여행 생성·복원·참여·이전 요청·수락이 줄을 선다
         if (!member.isActive()) {
             throw new BusinessException(ErrorCode.ACCOUNT_UNAVAILABLE);
         }

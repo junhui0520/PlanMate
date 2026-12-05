@@ -5,6 +5,7 @@ import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
+import com.planmate.common.security.TripStatusReader;
 import com.planmate.community.service.PublicPostService;
 import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
@@ -60,6 +61,8 @@ class OwnershipServiceTest {
     @Mock private TripAccessChecker tripAccessChecker;
     @Mock private PublicPostService publicPostService;
     @Mock private SyncService syncService;
+    @Mock private ParticipantService participantService;
+    @Mock private TripStatusReader tripStatusReader;
 
     @InjectMocks
     private OwnershipService ownershipService;
@@ -78,7 +81,8 @@ class OwnershipServiceTest {
 
         verify(tripAccessChecker).requireOwner(TRIP_ID, OWNER_ID, ErrorCode.PARTICIPANT_STATE_CHANGED);
         ArgumentCaptor<OwnershipTransfer> saved = ArgumentCaptor.forClass(OwnershipTransfer.class);
-        InOrder order = inOrder(tripMemberRepository, ownershipTransferRepository);
+        InOrder order = inOrder(participantService, tripMemberRepository, ownershipTransferRepository);
+        order.verify(participantService).lockForTripCount(OWNER_ID); // ACC-06-03 요청자 회원 행이 맨 먼저
         order.verify(tripMemberRepository).findByTripIdAndRoleForUpdate(TRIP_ID, TripMember.Role.OWNER);
         order.verify(tripMemberRepository).findByTripIdAndMemberIdForUpdate(TRIP_ID, EDITOR_ID);
         order.verify(ownershipTransferRepository).findByTripIdAndStatusForUpdate(TRIP_ID, OwnershipTransfer.Status.PENDING);
@@ -234,7 +238,9 @@ class OwnershipServiceTest {
         assertThat(target.getRole()).isEqualTo(TripMember.Role.OWNER);
         assertThat(pending.getStatus()).isEqualTo(OwnershipTransfer.Status.ACCEPTED);
         assertThat(pending.getResolvedAt()).isNotNull();
-        InOrder order = inOrder(tripAccessChecker, tripMemberRepository, ownershipTransferRepository, publicPostService, syncService);
+        InOrder order = inOrder(participantService, tripAccessChecker, tripMemberRepository, ownershipTransferRepository,
+                publicPostService, syncService);
+        order.verify(participantService).lockForTripCount(EDITOR_ID); // ACC-06-03 수락자 회원 행이 맨 먼저
         order.verify(tripAccessChecker).requireParticipant(TRIP_ID, EDITOR_ID);
         order.verify(tripMemberRepository).findByTripIdAndRoleForUpdate(TRIP_ID, TripMember.Role.OWNER);
         order.verify(tripMemberRepository).findByTripIdAndMemberIdForUpdate(TRIP_ID, EDITOR_ID);
@@ -324,6 +330,32 @@ class OwnershipServiceTest {
             assertThatThrownBy(() -> ownershipService.reject(REQUEST_ID, EDITOR_ID))
                     .extracting("errorCode").isEqualTo(ErrorCode.TRANSFER_ALREADY_RESOLVED);
         }
+    }
+
+    // ===== ACC-06 탈퇴용
+
+    @Test
+    void 탈퇴_중인_요청자는_요청하지_못하고_탈퇴_회원에게는_요청할_수_없다() {
+        willThrow(new BusinessException(ErrorCode.ACCOUNT_UNAVAILABLE)).given(participantService).lockForTripCount(OWNER_ID);
+        assertThatThrownBy(() -> ownershipService.request(TRIP_ID, EDITOR_ID, OWNER_ID))
+                .extracting("errorCode").isEqualTo(ErrorCode.ACCOUNT_UNAVAILABLE);
+        verifyNoInteractions(ownershipTransferRepository);
+    }
+
+    @Test
+    void 보낸_쓸_수_있는_대기_요청만_여행별로_준다() {
+        OwnershipTransfer usable = transfer(LocalDateTime.now().minusHours(1));
+        OwnershipTransfer onTrashed = OwnershipTransfer.create(15L, OWNER_ID, EDITOR_ID, LocalDateTime.now().minusHours(1));
+        OwnershipTransfer expired = OwnershipTransfer.create(16L, OWNER_ID, EDITOR_ID, LocalDateTime.now().minusHours(49));
+        given(ownershipTransferRepository.findByFromIdAndStatus(OWNER_ID, OwnershipTransfer.Status.PENDING))
+                .willReturn(List.of(usable, onTrashed, expired));
+        given(tripStatusReader.findStatus(TRIP_ID)).willReturn(Optional.of(TripStatusReader.TripStatus.ACTIVE));
+        given(tripStatusReader.findStatus(15L)).willReturn(Optional.of(TripStatusReader.TripStatus.TRASHED));
+        given(tripStatusReader.findStatus(16L)).willReturn(Optional.of(TripStatusReader.TripStatus.ACTIVE));
+        givenMembers(tripMember(OWNER_ID, TripMember.Role.OWNER), tripMember(EDITOR_ID, TripMember.Role.EDITOR));
+        givenActive(OWNER_ID, EDITOR_ID);
+
+        assertThat(ownershipService.findUsableSentBy(OWNER_ID)).containsOnlyKeys(TRIP_ID);
     }
 
     // ===== 준비

@@ -173,6 +173,21 @@ public class Member {
         this.updatedAt = now;
     }
 
+    /**
+     * 탈퇴 확정 (ACC-06-03): 상태 WITHDRAWN(2주 보관 중)·삭제 시각 기록, 집 주소 세 칸 비우기(본인 위치 정보 삭제, ACC-05-02).
+     * 이미 탈퇴 처리 중이면 사용자 동작으로 생길 수 없는 상태(서비스가 먼저 막음).
+     */
+    public void withdraw(LocalDateTime now) {
+        if (status != Status.ACTIVE) {
+            throw new IllegalStateException("정상 회원만 탈퇴할 수 있다");
+        }
+        this.status = Status.WITHDRAWN;
+        this.deletedAt = now;
+        this.zipCode = null;
+        this.address = null;
+        this.addressDetail = null;
+    }
+
     /** 정상 계정인지 (ACC-07-01) */
     public boolean isActive() {
         return status == Status.ACTIVE;

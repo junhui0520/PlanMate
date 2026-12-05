@@ -4,12 +4,13 @@ info:
   title: "PlanMate 회원 API 약속 (A 파트)"
   version: "0.2.0"
   description: |
-    내 정보 API 약속. 내 정보 조회, 닉네임·프로필 사진 수정(ACC-05-01), 집 주소 조회·등록·수정(ACC-05-02).
-    - 기준: 세부기능정의서 v34 ACC-05-01·ACC-05-02 + 팀 회의 결정(집 주소 필수, 삭제 없음),
-      DB설계서 v8 MEMBER.NICKNAME·PROFILE_IMAGE_URL·UPDATED_AT·ZIP_CODE·ADDRESS·ADDRESS_DETAIL.
+    내 정보 API 약속. 내 정보 조회, 닉네임·프로필 사진 수정(ACC-05-01), 집 주소 조회·등록·수정(ACC-05-02),
+    회원 탈퇴 영향 조회·탈퇴 확정(ACC-06-01·03).
+    - 기준: 세부기능정의서 v35 ACC-05-01·02·ACC-06-01·03 + 팀 회의 결정(집 주소 필수, 삭제 없음 — 탈퇴 때만 비움),
+      DB설계서 v9 MEMBER(NICKNAME·PROFILE_IMAGE_URL·UPDATED_AT·ZIP_CODE·ADDRESS·ADDRESS_DETAIL·STATUS·DELETED_AT)·WITHDRAWAL_JOB.
       응답·에러·날짜·CSRF는 `contracts/common.yaml`을 따른다. 사진 올리기는 `contracts/image.yaml`.
     - 로그인 회원 본인만 쓴다. 이용 제한 회원도 쓸 수 있다(이용 제한은 커뮤니티에만 적용). 회원은 로그인 세션으로만 정한다.
-    - PUT·PATCH는 CSRF 헤더(`X-XSRF-TOKEN`)가 필요하다(client.ts가 자동으로 붙임).
+    - POST·PUT·PATCH는 CSRF 헤더(`X-XSRF-TOKEN`)가 필요하다(client.ts가 자동으로 붙임).
     - 집 주소는 본인만 볼 수 있고 관리자도 볼 수 없다. 서버는 주소·이메일·사진 주소를 로그에 남기지 않는다.
 
     ## 내 정보·프로필 (ACC-05-01)
@@ -32,6 +33,18 @@ info:
     - 저장 전에 기본 주소의 위치를 확인한다(C 주소 변환). 위치 확인은 저장 트랜잭션 밖에서 하고, 좌표는 저장하지 않는다.
       지금은 C 주소 위치 확인 함수가 연결되기 전이라 위치 확인 없이 통과한다(연결되면 HOME_ADDRESS_NOT_LOCATED·HOME_ADDRESS_SAVE_FAILED가 난다).
 
+    ## 회원 탈퇴 (ACC-06-01·03, A-F06·A-U02)
+    - 단계: 내 정보 [회원 탈퇴] → 소유 여행 정리(이전 또는 삭제 선택) → [다음] → 최종 확인 창('탈퇴하는 것에 동의합니다.' 입력) → [탈퇴].
+      본인 재확인(비밀번호·소셜 재인증) 없음. 이용 제한 회원도 탈퇴할 수 있다.
+    - 소유 여행(활성·휴지통)은 모두 처리해야 한다: 활성 여행은 소유권 이전 완료(COL-05, 대기 중은 처리로 보지 않음) 또는 [삭제] 선택,
+      휴지통 여행은 [삭제] 선택. [삭제]는 고르기만 하고 실제 삭제는 [탈퇴] 때 한다(12/6 결정).
+    - 탈퇴 확정은 한 번에 처리한다(실패하면 모두 되돌리고 WITHDRAWAL_INCOMPLETE, 다시 시도할 수 있음):
+      회원 WITHDRAWN·삭제 시각 기록·집 주소 비움 / [삭제]를 고른 활성 소유 여행은 휴지통으로(참여자 접근 종료·삭제 알림, 7일 자동 삭제에서 빠지고 2주 뒤 함께 삭제)
+      / 대기 소유권 이전 요청 무효 / 좋아요·북마크·보관함·받은 알림·개인 출발 정보 삭제(복원 없음, 12/1 결정) / 본인 공개 게시물 비공개
+      / 탈퇴 처리 작업(WITHDRAWAL_JOB) 기록. 다른 사람 여행의 참여자 행·댓글·문의는 2주 보관(참여자 목록·댓글에서는 숨김).
+    - 성공하면 이 기기와 다른 기기의 로그인·실시간 연결이 모두 끝난다. 화면은 "탈퇴가 완료됐어요." 안내 후 메인 화면(비회원)으로 간다.
+    - 2주 안 재가입 복원(A-U02)·2주 뒤 삭제·소셜 연결 해제(ACC-06-04)는 다음 단계에서 이 파일에 더한다.
+
     ## 이 파일에서 쓰는 에러 코드
     | 상수 | HTTP 상태 | 문구 | 언제 |
     |---|---|---|---|
@@ -41,6 +54,10 @@ info:
     | INVALID_INPUT | 400 | 입력값을 확인해 주세요. | 집 주소 입력 오류(아래 필드 오류), 본문을 읽을 수 없음 |
     | HOME_ADDRESS_NOT_LOCATED | 400 | 주소의 위치를 찾지 못했어요. 다시 입력해 주세요. | 기본 주소의 위치를 못 찾음 (ACC-05-02) |
     | HOME_ADDRESS_SAVE_FAILED | 502 | 저장하지 못했어요. 다시 시도해 주세요. | 위치 확인 호출 실패·키 없음·한도 초과 (ACC-05-02) |
+    | WITHDRAWAL_TRIPS_UNRESOLVED | 409 | 아직 처리하지 않은 소유 여행이 있어요. | [삭제]를 고르지 않았고 이전도 끝나지 않은 소유 여행이 있음 (ACC-06-01) |
+    | WITHDRAWAL_TRANSFER_PENDING | 409 | 소유권 이전이 아직 완료되지 않았어요. | 내가 보낸 소유권 이전 요청이 대기 중 (ACC-06-01) |
+    | WITHDRAWAL_IN_PROGRESS | 409 | 탈퇴 처리를 진행 중이에요. | 같은 회원의 탈퇴 요청이 겹침 (ACC-06-03) |
+    | WITHDRAWAL_INCOMPLETE | 500 | 탈퇴 처리가 아직 완료되지 않았어요. 처리를 확인하고 있어요. | 정리 중 실패해 모두 되돌림, 다시 시도 가능 (ACC-06-03) |
 
     ## 필드 오류 (INVALID_INPUT의 fieldErrors, PATCH /api/members/me/profile)
     | field | 문구 | 화면 칸 |
@@ -61,9 +78,19 @@ info:
     가입(`contracts/auth.yaml`)에서는 같은 칸이 `homeAddress.zipCode`·`homeAddress.address`·`homeAddress.addressDetail`,
     집 주소 자체가 없으면 `homeAddress`("집 주소를 입력해 주세요.")로 나온다.
 
+    ## 필드 오류 (INVALID_INPUT의 fieldErrors, POST /api/members/me/withdrawal)
+    | field | 문구 | 화면 칸 |
+    |---|---|---|
+    | confirmText | 확인 문구를 입력해 주세요. ('탈퇴하는 것에 동의합니다.'와 다르거나 비었음, Figma A-25) | 최종 확인 창 입력칸 |
+
     ## 화면 전용 문구 (ErrorCode 없음)
     - 닉네임 저장 성공: "닉네임 변경 완료" (ACC-05-01, 서버 message는 null)
     - 집 주소 저장 성공: "저장 완료" (Figma A-07, 서버 message는 null)
+    - 탈퇴 [삭제] 확인 창: "'{여행명}' 여행을 삭제할까요? 탈퇴할 때 함께 삭제되고, 공동 일정도 같이 삭제돼요. 여행 참여자 {n}명도 이 여행을 볼 수 없게 돼요."
+      (참여자 0명이면 마지막 문장 없음, 12/6 사용자 확정). 고른 카드는 배지 "삭제 예정" + [선택 취소]
+    - 이전 대기 카드: 배지 "이전 대기 중" + "소유권 이전 수락을 기다리고 있어요" + [요청 취소] (ACC-06-01, `contracts/participant.yaml` 취소 API)
+    - 최종 확인 창: 제목 "정말 탈퇴하시겠어요?"(Figma A-25), 본문 "탈퇴는 되돌릴 수 없어요. 탈퇴 후 2주 동안 정보를 보관하고, 2주가 지나면 여행을 포함한 모든 정보가 삭제돼요. 탈퇴하려면 아래 칸에 '탈퇴하는 것에 동의합니다.'를 입력하세요." (ACC-06-03)
+    - 탈퇴 완료: "탈퇴가 완료됐어요." (ACC-06-03, 성공 3초) 후 메인 화면
 
 servers:
   - url: http://localhost:8080
@@ -310,12 +337,156 @@ paths:
         '502':
           $ref: '#/components/responses/HomeAddressSaveFailed'
 
+  /api/members/me/withdrawal:
+    get:
+      tags: [member]
+      operationId: getWithdrawalImpact
+      summary: "ACC-06-01 탈퇴 영향 조회 (내가 소유한 여행)"
+      description: |
+        로그인 회원 본인. 내가 소유한 여행(활성·휴지통)과 여행별 참여자 수(나·탈퇴 처리 중 회원 제외),
+        내가 보낸 쓸 수 있는 소유권 이전 대기 요청을 준다. 활성 여행 먼저, 같은 상태에서는 여행 ID 순. 소유 여행이 없으면 빈 목록.
+      responses:
+        '200':
+          description: "소유 여행 목록"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/WithdrawalImpactResponse'
+              examples:
+                소유_여행:
+                  value:
+                    success: true
+                    data:
+                      trips:
+                        - tripId: 21
+                          title: "도쿄 3박 4일 가족여행"
+                          status: "ACTIVE"
+                          participantCount: 3
+                          pendingTransfer: null
+                        - tripId: 22
+                          title: "부산 2박 3일"
+                          status: "ACTIVE"
+                          participantCount: 2
+                          pendingTransfer:
+                            requestId: 70
+                            toNickname: "민수"
+                            expiresAt: "2026-12-08T10:00:00"
+                        - tripId: 23
+                          title: "오사카 당일치기"
+                          status: "TRASHED"
+                          participantCount: 0
+                          pendingTransfer: null
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [member]
+      operationId: withdraw
+      summary: "ACC-06-03 탈퇴 확정"
+      description: |
+        로그인 회원 본인. `confirmText`가 '탈퇴하는 것에 동의합니다.'와 정확히 같아야 한다(아니면 400 INVALID_INPUT, 필드 오류 confirmText).
+        서버가 소유 여행을 다시 검사한다: 보낸 이전 대기가 있으면 409 WITHDRAWAL_TRANSFER_PENDING,
+        [삭제]를 고르지 않은 소유 여행이 있으면 409 WITHDRAWAL_TRIPS_UNRESOLVED(`deleteTripIds`에 남의 여행이 있으면 무시).
+        겹친 요청은 409 WITHDRAWAL_IN_PROGRESS, 정리 중 실패는 모두 되돌리고 500 WITHDRAWAL_INCOMPLETE.
+        성공하면 이 기기를 포함한 모든 로그인과 실시간 연결이 끝난다(응답 뒤 다른 API는 401).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WithdrawalRequest'
+            example:
+              confirmText: "탈퇴하는 것에 동의합니다."
+              deleteTripIds: [21, 23]
+      responses:
+        '200':
+          description: "탈퇴 완료 (data 없음)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+              examples:
+                완료:
+                  value:
+                    success: true
+                    data: null
+                    message: null
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalServerError'
+
 components:
   securitySchemes:
     sessionCookie:
       $ref: './common.yaml#/components/securitySchemes/sessionCookie'
 
   schemas:
+    WithdrawalRequest:
+      type: object
+      description: "탈퇴 확정 (WithdrawalRequest.java)"
+      required: [confirmText]
+      properties:
+        confirmText:
+          type: string
+          description: "최종 확인 창 입력값. '탈퇴하는 것에 동의합니다.'와 정확히 같아야 함"
+        deleteTripIds:
+          type: [array, 'null']
+          maxItems: 100
+          description: "[삭제]를 고른 소유 여행 ID (활성·휴지통). 없으면 빈 목록"
+          items:
+            $ref: './common.yaml#/components/schemas/Id'
+
+    WithdrawalImpactResponse:
+      type: object
+      description: "탈퇴 영향 (WithdrawalImpactResponse.java)"
+      required: [trips]
+      properties:
+        trips:
+          type: array
+          items:
+            type: object
+            required: [tripId, title, status, participantCount, pendingTransfer]
+            properties:
+              tripId:
+                $ref: './common.yaml#/components/schemas/Id'
+              title:
+                type: string
+              status:
+                type: string
+                enum: [ACTIVE, TRASHED]
+                description: "활성 / 휴지통"
+              participantCount:
+                type: integer
+                minimum: 0
+                description: "나를 뺀 여행 참여자 수. 0이면 \"여행 참여자 없음\""
+              pendingTransfer:
+                description: "내가 보낸 소유권 이전 대기 요청 (없으면 null) → '이전 대기 중' 카드"
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    required: [requestId, toNickname, expiresAt]
+                    properties:
+                      requestId:
+                        $ref: './common.yaml#/components/schemas/Id'
+                      toNickname:
+                        type: [string, 'null']
+                      expiresAt:
+                        $ref: './common.yaml#/components/schemas/LocalDateTime'
+
     MyInfoResponse:
       type: object
       description: "ACC-05-01 내 정보(MyInfoResponse.java)"

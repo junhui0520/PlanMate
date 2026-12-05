@@ -262,6 +262,18 @@ public class NotificationService {
     }
 
     /**
+     * ACC-06-03 탈퇴: 이 회원이 받은 알림을 모두 지운다(복원 없음, 12/1 결정). A 탈퇴 처리 트랜잭션 안에서 부른다.
+     * memberId가 null이면 0. 지운 행 수를 돌려준다.
+     */
+    @Transactional
+    public int deleteAllOf(Long memberId) {
+        if (memberId == null) {
+            return 0;
+        }
+        return notificationRepository.deleteByReceiverId(memberId);
+    }
+
+    /**
      * COL-06-01 바뀐 항목 점: 이 회원의 이 여행 안 읽은 일정 변경 알림 대상(VISIT·CANDIDATE + ID).
      * 보관 기간(30일) 안의 알림만. 읽음 처리하면 점이 사라진다. null 인자면 빈 목록.
      */
