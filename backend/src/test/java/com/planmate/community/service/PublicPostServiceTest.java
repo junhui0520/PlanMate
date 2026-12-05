@@ -523,7 +523,7 @@ class PublicPostServiceTest {
         verify(images, never()).deleteAfterCommit(any());
     }
 
-    // ---- 게시글 삭제 (정의서에 없는 새 기능, 12/04) ----
+    // ---- PUB-02-06 내 게시글 삭제 ----
 
     @Test
     void 작성자는_게시물을_지운다_공개_비공개_관리자_비공개_모두() {
