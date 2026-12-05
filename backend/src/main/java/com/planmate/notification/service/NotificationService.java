@@ -195,6 +195,38 @@ public class NotificationService {
     }
 
     /**
+     * COL-03-02 역할 변경 알림 (A-P24 역할 → 대상). A ParticipantService.changeRole 트랜잭션 안에서 부른다.
+     * 받는 사람: 역할이 바뀐 회원 한 명. 대상은 TRIP·tripId. 여러 번 바꿔도 같은 한 줄을 안 읽음·지금 시각으로 갱신한다.
+     */
+    public void notifyRoleChanged(Long tripId, Long targetMemberId) {
+        notifyTripMember(Type.ROLE_CHANGED, tripId, targetMemberId);
+    }
+
+    /**
+     * COL-04-02 내보내기 알림 (A-P24 퇴장 → 대상). A ParticipantLeaveService.kick 트랜잭션 안에서 부른다.
+     * 받는 사람: 내보내진 회원 한 명. 대상은 TRIP·tripId. 문구에 여행 제목을 넣지 않는다(비공개 제목을 새로 보여 주지 않음).
+     */
+    public void notifyKicked(Long tripId, Long targetMemberId) {
+        notifyTripMember(Type.TRIP_KICKED, tripId, targetMemberId);
+    }
+
+    // 여행 대상 알림 한 명 (값이 null이거나 받는 회원이 없거나 탈퇴 처리 중이면 보내지 않음)
+    private void notifyTripMember(Type type, Long tripId, Long receiverId) {
+        if (tripId == null || receiverId == null) {
+            return;
+        }
+        try {
+            boolean active = memberRepository.findById(receiverId).map(Member::isActive).orElse(false);
+            if (!active) {
+                return;
+            }
+            saveAfterCommit(type, List.of(new Draft(receiverId, type, TargetType.TRIP, tripId, tripId)));
+        } catch (RuntimeException e) {
+            logFailure(type, 1, e);
+        }
+    }
+
+    /**
      * ADM-06-02 1:1 문의 최초 답변 알림 (SUP-03-02·03). D가 답변 저장(InquiryService.answer) 트랜잭션 안에서,
      * 처음 등록할 때만 부른다(수정 답변은 부르지 않음).
      * 받는 사람: 문의한 회원 한 명. 대상은 INQUIRY·inquiryId, 여행 ID 없음. 답변 본문·제목은 저장하지 않는다.

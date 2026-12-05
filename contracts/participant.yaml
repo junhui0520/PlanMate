@@ -4,11 +4,11 @@ info:
   title: "PlanMate 여행 참여자 API 약속 (A 파트)"
   version: "0.1.0"
   description: |
-    초대 링크 발급·폐기(COL-01-01·02), 초대 접속·참여(COL-02-01·02), 참여자 목록(COL-03-01) API 약속.
-    역할 변경·나가기·내보내기(COL-03-02·04)와 소유권 이전(COL-05)은 다음 단계에서 이 파일에 더한다.
-    - 기준: 세부기능정의서 v34 COL-01~03, 기준값 A-P13·A-P14·A-P15, DB설계서 v8 TRIP_INVITE·TRIP_MEMBER.
+    초대 링크 발급·폐기(COL-01-01·02), 초대 접속·참여(COL-02-01·02), 참여자 목록·역할 변경(COL-03-01·02),
+    나가기·내보내기(COL-04-01·02) API 약속. 소유권 이전(COL-05)은 다음 단계에서 이 파일에 더한다.
+    - 기준: 세부기능정의서 v34 COL-01~04, 기준값 A-P13~A-P16·A-P24·A-U03, DB설계서 v8 TRIP_INVITE·TRIP_MEMBER.
       응답·에러·날짜·CSRF는 `contracts/common.yaml`을 따른다.
-    - POST·DELETE는 CSRF 헤더(`X-XSRF-TOKEN`)가 필요하다(client.ts가 자동으로 붙임, 비회원도 같음).
+    - POST·PATCH·DELETE는 CSRF 헤더(`X-XSRF-TOKEN`)가 필요하다(client.ts가 자동으로 붙임, 비회원도 같음).
     - 이용 제한 회원도 쓸 수 있다(커뮤니티 제한과 상관없음).
 
     ## 초대 토큰 (A-P13·A-P14)
@@ -49,11 +49,23 @@ info:
     | INVITE_UNAVAILABLE | 404 | 초대 링크가 만료되었거나 사용할 수 없어요. 소유자에게 새 링크를 요청해 주세요. | 없는·만료·폐기된 링크, 휴지통·없는 여행 (COL-02-01·02) |
     | INVITE_TRIP_LIMIT_EXCEEDED | 409 | 이미 여행이 3개라 참여할 수 없어요. 다른 여행을 나가거나 삭제한 뒤 참여해 주세요. | (COL-02-01) |
     | PARTICIPANT_FULL | 409 | 여행 참여 인원이 가득 찼어요. | 활성 참여자 20명 (COL-02-02) |
+    | ROLE_OWNER_VIA_TRANSFER | 400 | 소유권은 이전 메뉴에서 변경해 주세요. | OWNER로 바꾸기·소유자 자신 바꾸기 (COL-03-02) |
+    | PARTICIPANT_STATE_CHANGED | 409 | 참여자 상태가 바뀌었어요. 목록을 다시 확인해 주세요. | 역할 변경을 소유자가 아닌 사람이 함·대상이 없음·탈퇴 처리 중 (COL-03-02) |
+    | OWNER_CANNOT_LEAVE | 409 | 소유자는 먼저 소유권을 이전하거나 여행을 삭제해 주세요. | 소유자가 나가기·소유자 자신 내보내기 (COL-04-01·02) |
+    | KICK_OWNER_ONLY | 403 | 소유자만 참여자를 내보낼 수 있어요. | (COL-04-02) |
+    | PARTICIPANT_ALREADY_LEFT | 409 | 이미 참여가 종료된 회원이에요. | 대상이 이미 나감·내보내짐·탈퇴 처리 중 (COL-04-02) |
+
+    ## 역할 변경·나가기·내보내기 (COL-03-02, COL-04-01·02, A-U03, A-P16)
+    - 잠금 순서: 역할 변경·내보내기 = 소유자 행 → 대상 행, 나가기 = 내 행만. 같은 대상에 겹친 요청은 한 건씩 처리한다.
+    - 참여 종료(나가기·내보내기) 때 같은 처리 안에서 개인 경비(D)·개인 체크리스트(D)·개인 출발 정보(C)를 지운다.
+      다시 참여해도 복구하지 않는다. 여행 복원(TRP-05-03) 때 빠지는 참여자의 개인 자료도 같이 지운다.
 
     ## 화면 전용 문구 (ErrorCode 없음)
     - 링크 복사 실패: "링크를 선택해 직접 복사해 주세요." (COL-01-01)
     - 폐기 확인 창: "링크를 폐기할까요?" (COL-01-02)
     - 참여자 목록을 못 받음(500·네트워크): "참여자 목록을 불러오지 못했어요. 다시 시도해 주세요." (COL-03-01)
+    - 나가기 확인 창: "나가면 이 여행을 볼 수 없어요. 작성한 공동 내용은 남아요." (COL-04-01)
+    - 내보내기 확인 창: "{닉네임}님을 내보낼까요? {닉네임}님의 개인 경비·개인 체크리스트·출발 정보는 삭제되고, 다른 기록은 남아요." (COL-04-02)
 
 servers:
   - url: http://localhost:8080
@@ -61,7 +73,7 @@ servers:
 
 tags:
   - name: participant
-    description: "초대·참여·참여자 목록 (COL-01~03)"
+    description: "초대·참여·참여자 목록·역할 변경·나가기·내보내기 (COL-01~04)"
 
 security:
   - sessionCookie: []
@@ -357,6 +369,125 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
 
+  /api/trips/{tripId}/participants/{memberId}/role:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+      - $ref: '#/components/parameters/TargetMemberId'
+    patch:
+      tags: [participant]
+      operationId: changeParticipantRole
+      summary: "COL-03-02 참여자 역할 변경 (소유자)"
+      description: |
+        현재 소유자만. 대상은 편집(EDITOR) ↔ 조회(VIEWER). 저장하자마자 서버 권한이 바뀐다(오래된 화면으로 저장해도 막힘).
+        - OWNER로 바꾸기·소유자 자신 바꾸기 → 400 ROLE_OWNER_VIA_TRANSFER (소유권은 이전 메뉴, COL-05)
+        - 소유자가 아님(소유권이 넘어간 오래된 화면 등)·대상이 없음(나감·내보내짐)·탈퇴 처리 중 → 409 PARTICIPANT_STATE_CHANGED
+        - 같은 역할이면 아무것도 바꾸지 않고 목록만 돌려준다(알림 없음).
+        - 바뀌면 대상에게 알림 1번(`contracts/notification.yaml` ROLE_CHANGED, "여행의 참여 권한이 변경됐어요.").
+          열린 여행 화면에는 실시간 TRIP_CHANGED(changeType TRIP_INFO)를 보내 내 역할을 다시 읽게 한다(contracts/collab.yaml).
+        - 바꾼 사람·시각은 기록하지 않는다. 동시에 같은 대상을 바꾸거나 내보내면 한 건씩 처리한다.
+        성공하면 바뀐 참여자 목록(COL-03-01과 같은 모양)을 돌려준다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParticipantRoleRequest'
+            example:
+              role: "EDITOR"
+      responses:
+        '200':
+          description: "바뀐 참여자 목록"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ParticipantListResponse'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+
+  /api/trips/{tripId}/participants/me:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    delete:
+      tags: [participant]
+      operationId: leaveTrip
+      summary: "COL-04-01 여행 나가기 (편집·조회 참여자 본인)"
+      description: |
+        편집·조회 참여자 본인만. 소유자는 409 OWNER_CANNOT_LEAVE(화면도 서버를 부르지 않고 같은 문구를 보여 줌).
+        같은 처리 안에서 참여 행 + 이 여행의 내 개인 경비·개인 체크리스트·개인 출발 정보를 지운다(A-U03).
+        일정·후보·메모·공통 경비·공동 체크리스트 등 공동 내용은 남는다. 다시 참여하면 조회로 새로 시작하고 지운 자료는 돌아오지 않는다.
+        열어 둔 다른 화면(탭)에는 실시간 TRIP_ACCESS_ENDED를 보낸다. 알림은 없다. 화면은 성공하면 내 여행 목록(/trips)으로 간다.
+        이미 나갔거나 휴지통·없는 여행이면 404 RESOURCE_NOT_ACCESSIBLE.
+      responses:
+        '200':
+          description: "나가기 완료"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ApiResponse'
+              examples:
+                나가기:
+                  value:
+                    success: true
+                    data: null
+                    message: null
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+
+  /api/trips/{tripId}/participants/{memberId}:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+      - $ref: '#/components/parameters/TargetMemberId'
+    delete:
+      tags: [participant]
+      operationId: kickParticipant
+      summary: "COL-04-02 참여자 내보내기 (소유자)"
+      description: |
+        현재 소유자만(시스템 관리자라도 소유자가 아니면 403 KICK_OWNER_ONLY). 소유자 자신은 409 OWNER_CANNOT_LEAVE.
+        대상이 이미 없거나(나감·내보내짐) 탈퇴 처리 중이면 409 PARTICIPANT_ALREADY_LEFT.
+        같은 처리 안에서 대상의 참여 행 + 개인 경비·개인 체크리스트·개인 출발 정보를 지우고 나머지 기록은 남긴다(A-U03).
+        재참여는 막지 않는다(유효한 링크로 조회부터, A-P16). 내보낸 사람·시각·내보낸 회원 목록은 기록하지 않는다.
+        대상의 열린 화면에는 실시간 TRIP_ACCESS_ENDED, 대상에게 알림 1번(`contracts/notification.yaml` TRIP_KICKED, 제목 없음).
+        성공하면 바뀐 참여자 목록을 돌려준다.
+      responses:
+        '200':
+          description: "바뀐 참여자 목록"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ParticipantListResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+
 components:
   securitySchemes:
     sessionCookie:
@@ -370,8 +501,25 @@ components:
       description: "여행 ID"
       schema:
         $ref: './common.yaml#/components/schemas/Id'
+    TargetMemberId:
+      name: memberId
+      in: path
+      required: true
+      description: "대상 회원 ID (참여자 목록의 memberId)"
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
 
   schemas:
+    ParticipantRoleRequest:
+      type: object
+      description: "역할 변경 (ParticipantRoleRequest.java). 없거나 모르는 값이면 400 INVALID_INPUT, OWNER면 400 ROLE_OWNER_VIA_TRANSFER"
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [EDITOR, VIEWER]
+          description: "편집 / 조회"
+
     InviteTokenRequest:
       type: object
       description: "초대 토큰 (InviteTokenRequest.java). 화면 주소 /invite/{토큰}의 토큰을 그대로 넣는다."

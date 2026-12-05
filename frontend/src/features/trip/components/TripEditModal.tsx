@@ -11,6 +11,7 @@ import { ApiError } from '../../../shared/api/client';
 import { Button } from '../../../shared/components/Button';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { ParticipantPanel } from '../../participant/components/ParticipantPanel';
+import { LeaveTripButton } from '../../participant/components/LeaveTripButton';
 import { Modal } from '../../../shared/components/Modal';
 import { useToast } from '../../../shared/hooks/useToast';
 import { replaceControlChars } from '../../../shared/utils/validation';
@@ -138,10 +139,8 @@ export function TripEditModal({ open, trip, onClose, onTripChange }: TripEditMod
                   </div>
                   <div className="trip-settings__row">
                     <p>나가면 이 여행을 볼 수 없어요. 작성한 공동 내용은 남아요.</p>
-                    {/* TODO(A): 여행 나가기 (COL-04-01) */}
-                    <Button variant="secondary" disabled>
-                      여행 나가기
-                    </Button>
+                    {/* 여행 나가기 (A, COL-04-01): 소유자는 누르면 안내만 */}
+                    <LeaveTripButton tripId={trip.tripId} myRole={trip.myRole} />
                   </div>
                 </section>
               </div>

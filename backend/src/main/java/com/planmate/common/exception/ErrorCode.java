@@ -84,6 +84,14 @@ public enum ErrorCode {
     INVITE_UNAVAILABLE(HttpStatus.NOT_FOUND, "초대 링크가 만료되었거나 사용할 수 없어요. 소유자에게 새 링크를 요청해 주세요."),
     INVITE_TRIP_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "이미 여행이 3개라 참여할 수 없어요. 다른 여행을 나가거나 삭제한 뒤 참여해 주세요."),
     PARTICIPANT_FULL(HttpStatus.CONFLICT, "여행 참여 인원이 가득 찼어요."),
+    // COL-03-02 역할 변경 (OWNER로 바꾸기·소유자 자신 바꾸기 / 소유자가 아니거나 대상이 없음·바뀜·탈퇴 처리 중)
+    ROLE_OWNER_VIA_TRANSFER(HttpStatus.BAD_REQUEST, "소유권은 이전 메뉴에서 변경해 주세요."),
+    PARTICIPANT_STATE_CHANGED(HttpStatus.CONFLICT, "참여자 상태가 바뀌었어요. 목록을 다시 확인해 주세요."),
+    // COL-04-01 나가기 (소유자는 나갈 수 없음, COL-04-02 소유자 자신 내보내기도 같은 문구)
+    OWNER_CANNOT_LEAVE(HttpStatus.CONFLICT, "소유자는 먼저 소유권을 이전하거나 여행을 삭제해 주세요."),
+    // COL-04-02 내보내기
+    KICK_OWNER_ONLY(HttpStatus.FORBIDDEN, "소유자만 참여자를 내보낼 수 있어요."),
+    PARTICIPANT_ALREADY_LEFT(HttpStatus.CONFLICT, "이미 참여가 종료된 회원이에요."),
 
     // ===== B 파트 (trip·schedule·collab) =====
     // TRP-01-01·03 여행 생성

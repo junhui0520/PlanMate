@@ -33,6 +33,14 @@ public interface TripMemberRepository extends JpaRepository<TripMember, Long> {
     @Query("select tm from TripMember tm where tm.tripId = :tripId and tm.role = :role")
     Optional<TripMember> findByTripIdAndRoleForUpdate(@Param("tripId") Long tripId, @Param("role") TripMember.Role role);
 
+    /** 이 여행의 이 회원 행을 잠금 (COL-03-02 역할 변경·COL-04 나가기·내보내기: 같은 대상에 겹친 요청은 한 건씩) */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select tm from TripMember tm where tm.tripId = :tripId and tm.memberId = :memberId")
+    Optional<TripMember> findByTripIdAndMemberIdForUpdate(@Param("tripId") Long tripId, @Param("memberId") Long memberId);
+
+    /** 이 여행의 이 역할을 뺀 참여 관계 (TRP-05-03 복원 때 빠질 참여자의 개인 자료를 먼저 지우려고) */
+    List<TripMember> findByTripIdAndRoleNot(Long tripId, TripMember.Role role);
+
     /** 이 여행의 참여자 수, 이 계정 상태인 회원만 (COL-02-02 정원 20명: 탈퇴 처리 중 회원은 세지 않음) */
     @Query("select count(tm) from TripMember tm join Member m on m.memberId = tm.memberId"
             + " where tm.tripId = :tripId and m.status = :status")

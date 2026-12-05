@@ -16,7 +16,8 @@ import lombok.NoArgsConstructor;
 /**
  * TRIP_MEMBER (여행 참여자). schema.sql 그대로 전체 칼럼.
  * TRIP·MEMBER와 @ManyToOne으로 묶지 않고 ID 값만 들고 있는다 (AGENTS §6).
- * 소유자 등록(createOwner)은 B 여행 생성용, 조회 참여자 등록(createViewer)은 COL-02-02 초대 참여용. 역할 변경은 COL-03·05에서 추가한다.
+ * 소유자 등록(createOwner)은 B 여행 생성용, 조회 참여자 등록(createViewer)은 COL-02-02 초대 참여용,
+ * 편집 ↔ 조회 변경(changeRole)은 COL-03-02용. 소유권 교체는 COL-05(3단계)에서 추가한다.
  */
 @Entity
 @Table(name = "TRIP_MEMBER")
@@ -59,5 +60,16 @@ public class TripMember {
         tripMember.memberId = memberId;
         tripMember.role = Role.VIEWER;
         return tripMember;
+    }
+
+    /**
+     * COL-03-02 역할 변경 (편집 ↔ 조회). OWNER로 바꾸거나 OWNER를 바꾸는 것은 소유권 이전(COL-05)으로만.
+     * 바꾼 사람·시각은 기록하지 않는다(정의서).
+     */
+    public void changeRole(Role newRole) {
+        if (newRole == Role.OWNER || role == Role.OWNER) {
+            throw new IllegalStateException("OWNER 역할은 소유권 이전으로만 바뀐다");
+        }
+        this.role = newRole;
     }
 }
