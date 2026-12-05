@@ -11,6 +11,8 @@ import com.planmate.notification.service.NotificationService;
 import com.planmate.participant.dto.ParticipantListResponse;
 import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
+import com.planmate.common.util.DateTimeUtil;
+import com.planmate.participant.repository.OwnershipTransferRepository;
 import com.planmate.participant.repository.TripInviteRepository;
 import com.planmate.participant.repository.TripMemberRepository;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +35,7 @@ import java.util.stream.Collectors;
  * 다른 파트 연동 함수 7개: B 여행 생성·목록·상세·복원·휴지통 자동 삭제용 ①~⑥,
  * 참여자 목록 ⑦(COL-03-01, D 경비 카드 주인·B 여행 정보). 참여자 목록 화면은 findParticipantList(COL-03-01).
  * 역할 변경(COL-03-02)은 changeRole. 초대 링크·참여 등록은 InviteService, 나가기·내보내기는 ParticipantLeaveService.
- * 소유권 이전은 COL 3단계에서 추가한다.
+ * 소유권 이전(COL-05)은 OwnershipService. 이 서비스는 대기 이전의 무효 처리만 한다.
  * 여행 상태(활성·휴지통)는 보지 않는다 — 상태는 B의 TRIP, 권한 판정은 TripAccessChecker.
  */
 @Service
@@ -43,6 +45,8 @@ public class ParticipantService {
     private final TripMemberRepository tripMemberRepository;
     private final MemberRepository memberRepository;
     private final TripInviteRepository tripInviteRepository; // 복원 때 초대 링크 삭제 (COL-01-02)
+    // COL-05-03 무효 처리 (편집 → 조회·복원). OwnershipService는 D를 부르므로 주입받지 않고 A 테이블을 바로 쓴다
+    private final OwnershipTransferRepository ownershipTransferRepository;
     private final TripAccessChecker tripAccessChecker; // COL-03-01 참여자 목록 접근 검사
     private final NotificationService notificationService; // COL-03-02 역할 변경 알림 (SUP-03)
     private final SyncService syncService; // COL-03-02 열린 화면 갱신 (B)
@@ -124,7 +128,10 @@ public class ParticipantService {
         participantLeaveServiceProvider.getObject().deletePersonalDataExceptOwner(tripId);
         // COL-01-02 휴지통 이동 때 폐기된 링크는 복원해도 되살리지 않는다: 휴지통 동안 막아 둔 링크를 여기서 지운다
         tripInviteRepository.deleteByTripId(tripId);
-        return tripMemberRepository.deleteByTripIdAndRoleNot(tripId, TripMember.Role.OWNER);
+        int deleted = tripMemberRepository.deleteByTripIdAndRoleNot(tripId, TripMember.Role.OWNER);
+        // COL-05-03 여행 삭제·참여 상실: 휴지통 전에 남은 대기 소유권 이전은 대상이 빠지므로 무효로
+        ownershipTransferRepository.invalidateAllPending(tripId, DateTimeUtil.now());
+        return deleted;
     }
 
     /**
@@ -212,9 +219,12 @@ public class ParticipantService {
         if (target.getRole() == newRole) {
             return;
         }
-        // TODO(COL-05-03): 편집 → 조회로 바뀐 회원이 대상인 대기 중 소유권 이전을 무효(INVALID)로 — 3단계에서 붙인다
         target.changeRole(newRole);
         tripMemberRepository.flush();
+        if (newRole == TripMember.Role.VIEWER) {
+            // COL-05-03 역할 상실: 이 회원이 대상인 대기 소유권 이전을 무효로 (요청 행은 잠금 순서 맨 마지막)
+            ownershipTransferRepository.invalidatePendingOf(tripId, targetMemberId, DateTimeUtil.now());
+        }
         notificationService.notifyRoleChanged(tripId, targetMemberId);
         syncService.publishTripChange(tripId, ChangeType.TRIP_INFO, List.of(tripId), ownerId);
     }

@@ -10,6 +10,8 @@ import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
 import com.planmate.notification.service.NotificationService;
 import com.planmate.participant.entity.TripMember;
+import com.planmate.common.util.DateTimeUtil;
+import com.planmate.participant.repository.OwnershipTransferRepository;
 import com.planmate.participant.repository.TripMemberRepository;
 import com.planmate.route.service.PersonalTransferService;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +38,8 @@ import java.util.List;
 public class ParticipantLeaveService {
 
     private final TripMemberRepository tripMemberRepository;
+    // COL-05-03 무효 처리. OwnershipService는 D를 부르므로 주입받지 않고 A 테이블을 바로 쓴다
+    private final OwnershipTransferRepository ownershipTransferRepository;
     private final MemberRepository memberRepository;
     private final TripAccessChecker tripAccessChecker;
     private final ChecklistService checklistService; // D: 개인 체크리스트 삭제
@@ -102,10 +106,11 @@ public class ParticipantLeaveService {
     private void endParticipation(TripMember member) {
         Long tripId = member.getTripId();
         Long memberId = member.getMemberId();
-        // TODO(COL-05-03): 이 회원이 대상인 대기 중 소유권 이전을 무효(INVALID)로 — 3단계에서 붙인다
         deletePersonalData(tripId, memberId);
         tripMemberRepository.delete(member);
         tripMemberRepository.flush();
+        // COL-05-03 참여 상실: 이 회원이 요청자·대상자인 대기 소유권 이전을 무효로 (요청 행은 잠금 순서 맨 마지막)
+        ownershipTransferRepository.invalidatePendingOf(tripId, memberId, DateTimeUtil.now());
         syncService.disconnectFromTrip(tripId, memberId);
     }
 

@@ -11,6 +11,7 @@ import com.planmate.notification.service.NotificationService;
 import com.planmate.participant.dto.ParticipantListResponse;
 import com.planmate.participant.dto.ParticipantResponse;
 import com.planmate.participant.entity.TripMember;
+import com.planmate.participant.repository.OwnershipTransferRepository;
 import com.planmate.participant.repository.TripInviteRepository;
 import com.planmate.participant.repository.TripMemberRepository;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
@@ -52,6 +54,9 @@ class ParticipantServiceTest {
 
     @Mock
     private TripInviteRepository tripInviteRepository;
+
+    @Mock
+    private OwnershipTransferRepository ownershipTransferRepository;
 
     @Mock
     private TripAccessChecker tripAccessChecker;
@@ -206,9 +211,11 @@ class ParticipantServiceTest {
         participantService.deleteParticipantsExceptOwner(10L);
 
         // A-U03: 개인 경비·개인 체크리스트·개인 출발 정보 → 그다음 참여 행
-        InOrder order = inOrder(participantLeaveService, tripMemberRepository);
+        InOrder order = inOrder(participantLeaveService, tripMemberRepository, ownershipTransferRepository);
         order.verify(participantLeaveService).deletePersonalDataExceptOwner(10L);
         order.verify(tripMemberRepository).deleteByTripIdAndRoleNot(10L, TripMember.Role.OWNER);
+        // COL-05-03 복원 때 남은 대기 소유권 이전은 무효
+        order.verify(ownershipTransferRepository).invalidateAllPending(eq(10L), any());
     }
 
     // ===== f) findTripIdsOwnedByWithdrawnMembers (TRP-05-04)
@@ -317,6 +324,25 @@ class ParticipantServiceTest {
         InOrder order = inOrder(tripMemberRepository);
         order.verify(tripMemberRepository).findByTripIdAndRoleForUpdate(10L, TripMember.Role.OWNER);
         order.verify(tripMemberRepository).findByTripIdAndMemberIdForUpdate(10L, 7L);
+        // 편집이 되는 쪽은 대기 소유권 이전을 건드리지 않는다
+        verifyNoInteractions(ownershipTransferRepository);
+    }
+
+    @Test
+    void changeRole_편집에서_조회로_바뀌면_대상의_대기_소유권_이전을_무효로() {
+        TripMember target = tripMember(10L, 7L, TripMember.Role.EDITOR);
+        givenOwnerLocked(10L, 1L);
+        given(tripMemberRepository.findByTripIdAndMemberIdForUpdate(10L, 7L)).willReturn(Optional.of(target));
+        given(memberRepository.findById(7L)).willReturn(Optional.of(member(Member.Status.ACTIVE)));
+
+        participantService.changeRole(10L, 7L, TripMember.Role.VIEWER, 1L);
+
+        assertThat(target.getRole()).isEqualTo(TripMember.Role.VIEWER);
+        // 잠금 순서: 소유자 행 → 대상 행 → (역할 저장) → 요청 행
+        InOrder order = inOrder(tripMemberRepository, ownershipTransferRepository);
+        order.verify(tripMemberRepository).findByTripIdAndMemberIdForUpdate(10L, 7L);
+        order.verify(tripMemberRepository).flush();
+        order.verify(ownershipTransferRepository).invalidatePendingOf(eq(10L), eq(7L), any());
     }
 
     @Test

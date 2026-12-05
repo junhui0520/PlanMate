@@ -4,7 +4,8 @@
  * 이름은 displayName(같은 닉네임이 있을 때만 "지은 (2)")을 보여 주고, 본인 줄에는 "나" 표시.
  * - 내가 소유자면(목록의 내 줄 기준) 편집·조회 참여자 줄에 역할 드롭박스(편집/조회)와 [⋯] → [내보내기]
  * - 편집·조회 참여자에게는 역할 칩만
- * 역할 변경·내보내기는 성공하면 서버가 돌려준 새 목록으로 바꾼다(성공 안내 없음). 소유권 이전 메뉴는 3단계(COL-05).
+ * 역할 변경·내보내기는 성공하면 서버가 돌려준 새 목록으로 바꾼다(성공 안내 없음).
+ * 편집 참여자 줄의 [⋯]에는 [소유권 이전 요청](COL-05-01, 확인 창 뒤 요청 → 이전 요청 카드는 ParticipantPanel이 보여 줌).
  */
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../shared/api/client';
@@ -12,7 +13,13 @@ import { Button } from '../../../shared/components/Button';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { Loading } from '../../../shared/components/Loading';
 import { useToast } from '../../../shared/hooks/useToast';
-import { changeParticipantRole, fetchParticipants, kickParticipant, ROLE_LABELS } from '../api/participantApi';
+import {
+  changeParticipantRole,
+  fetchParticipants,
+  kickParticipant,
+  requestOwnershipTransfer,
+  ROLE_LABELS,
+} from '../api/participantApi';
 import type { ParticipantItem, ParticipantList as ParticipantListData, TripRole } from '../api/participantApi';
 import './ParticipantList.css';
 
@@ -21,8 +28,12 @@ const MSG_LOAD_FAILED = '참여자 목록을 불러오지 못했어요. 다시 �
 const MSG_REQUEST_FAILED = '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
 const msgKickConfirm = (name: string) =>
   `${name}님을 내보낼까요? ${name}님의 개인 경비·개인 체크리스트·출발 정보는 삭제되고, 다른 기록은 남아요.`;
+// COL-05-01 이전 영향 안내 (12/5 사용자 확정)
+const msgTransferConfirm = (name: string) =>
+  `${name}님에게 소유권 이전을 요청할까요? 수락하면 ${name}님이 소유자가 되고 나는 편집 참여자가 돼요. ` +
+  '공개 게시물이 있으면 작성자도 바뀌어요. 48시간 안에 수락하지 않으면 요청이 만료돼요.';
 // 실패하면 목록을 다시 읽어야 하는 코드(대상이 바뀜·이미 나감·내가 소유자가 아님)
-const RELOAD_CODES = ['PARTICIPANT_STATE_CHANGED', 'PARTICIPANT_ALREADY_LEFT', 'KICK_OWNER_ONLY'];
+const RELOAD_CODES = ['PARTICIPANT_STATE_CHANGED', 'PARTICIPANT_ALREADY_LEFT', 'KICK_OWNER_ONLY', 'TRANSFER_EDITOR_ONLY'];
 
 type ListState = { kind: 'loading' } | { kind: 'ready'; data: ParticipantListData } | { kind: 'failed'; message: string };
 type EditableRole = Exclude<TripRole, 'OWNER'>;
@@ -38,9 +49,10 @@ const AVATAR_COLORS = [
 
 export interface ParticipantListProps {
   tripId: number;
+  onTransferChanged?: () => void; // COL-05-01 이전 요청을 보냈거나 이미 있음 → 이전 요청 카드를 다시 읽게
 }
 
-export function ParticipantList({ tripId }: ParticipantListProps) {
+export function ParticipantList({ tripId, onTransferChanged }: ParticipantListProps) {
   const toast = useToast();
   const [state, setState] = useState<ListState>({ kind: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);
@@ -48,6 +60,8 @@ export function ParticipantList({ tripId }: ParticipantListProps) {
   const [menuMemberId, setMenuMemberId] = useState<number | null>(null); // [⋯] 메뉴가 열린 줄
   const [kickTarget, setKickTarget] = useState<ParticipantItem | null>(null); // 내보내기 확인 창
   const [kicking, setKicking] = useState(false);
+  const [transferTarget, setTransferTarget] = useState<ParticipantItem | null>(null); // 소유권 이전 요청 확인 창
+  const [requesting, setRequesting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -108,6 +122,22 @@ export function ParticipantList({ tripId }: ParticipantListProps) {
     }
   };
 
+  // COL-05-01 확인 창 [요청]: 성공하면 이전 요청 카드(A-13)가 나타난다. 이미 대기 요청이 있으면 안내 후 카드를 다시 읽는다
+  const confirmTransfer = async () => {
+    if (!transferTarget) return;
+    setRequesting(true);
+    try {
+      await requestOwnershipTransfer(tripId, transferTarget.memberId);
+      onTransferChanged?.();
+    } catch (error) {
+      showError(error);
+      if (error instanceof ApiError && error.code === 'TRANSFER_PENDING_EXISTS') onTransferChanged?.();
+    } finally {
+      setRequesting(false);
+      setTransferTarget(null);
+    }
+  };
+
   if (state.kind === 'loading') {
     return (
       <div className="participant-list" aria-busy="true">
@@ -163,6 +193,15 @@ export function ParticipantList({ tripId }: ParticipantListProps) {
                       setMenuMemberId(null);
                       setKickTarget(participant);
                     }}
+                    // COL-05-01 대상은 지금 편집 참여자만
+                    onRequestTransfer={
+                      participant.role === 'EDITOR'
+                        ? () => {
+                            setMenuMemberId(null);
+                            setTransferTarget(participant);
+                          }
+                        : undefined
+                    }
                   />
                 </div>
               ) : (
@@ -182,6 +221,14 @@ export function ParticipantList({ tripId }: ParticipantListProps) {
         confirmLoading={kicking}
         onConfirm={() => void confirmKick()}
         onCancel={() => setKickTarget(null)}
+      />
+      <ConfirmDialog
+        open={transferTarget !== null}
+        message={transferTarget ? msgTransferConfirm(transferTarget.displayName) : ''}
+        confirmLabel="요청"
+        confirmLoading={requesting}
+        onConfirm={() => void confirmTransfer()}
+        onCancel={() => setTransferTarget(null)}
       />
     </div>
   );
@@ -217,17 +264,19 @@ function RoleSelect({
   );
 }
 
-// [⋯] 메뉴 (Figma A-13: 회색 작은 네모 → 아래에 [내보내기]). 바깥을 누르거나 Esc면 닫힌다
+// [⋯] 메뉴 (Figma A-13: 회색 작은 네모 → 아래에 [내보내기] [소유권 이전 요청]). 바깥을 누르거나 Esc면 닫힌다
 function MoreMenu({
   name,
   open,
   onToggle,
   onKick,
+  onRequestTransfer,
 }: {
   name: string;
   open: boolean;
   onToggle: (open: boolean) => void;
   onKick: () => void;
+  onRequestTransfer?: () => void; // 편집 참여자 줄에만
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -264,6 +313,11 @@ function MoreMenu({
           <button type="button" role="menuitem" className="participant-list__menu-item" onClick={onKick}>
             내보내기
           </button>
+          {onRequestTransfer && (
+            <button type="button" role="menuitem" className="participant-list__menu-item" onClick={onRequestTransfer}>
+              소유권 이전 요청
+            </button>
+          )}
         </div>
       )}
     </div>

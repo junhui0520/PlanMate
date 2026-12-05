@@ -95,6 +95,42 @@ export function leaveTrip(tripId: number): Promise<void> {
   return api.delete<void>(`/api/trips/${tripId}/participants/me`);
 }
 
+/** COL-05 지금 대기 중인 소유권 이전 요청 (요청자·대상자에게만) */
+export interface OwnershipTransfer {
+  requestId: number;
+  fromMemberId: number | null;
+  fromNickname: string | null; // A-14 "지은 → 나"
+  toMemberId: number | null;
+  toNickname: string | null; // A-13 "대상 민수"
+  expiresAt: string; // "2026-12-07T14:05:00" (요청 + 48시간)
+  direction: 'SENT' | 'RECEIVED'; // SENT = 내가 보냄(A-13 [취소]), RECEIVED = 내가 받음(A-14 [거절] [수락])
+}
+
+/** 지금 대기 요청. 없거나 내 요청이 아니면 null */
+export function fetchOwnershipTransfer(tripId: number): Promise<OwnershipTransfer | null> {
+  return api.get<OwnershipTransfer | null>(`/api/trips/${tripId}/ownership-transfer`);
+}
+
+/** COL-05-01 소유권 이전 요청 (소유자, 대상은 지금 편집 참여자) */
+export function requestOwnershipTransfer(tripId: number, targetMemberId: number): Promise<OwnershipTransfer> {
+  return api.post<OwnershipTransfer>(`/api/trips/${tripId}/ownership-transfer`, { targetMemberId });
+}
+
+/** COL-05-02 수락 (요청 대상자) */
+export function acceptOwnershipTransfer(requestId: number): Promise<void> {
+  return api.post<void>(`/api/ownership-transfers/${requestId}/accept`);
+}
+
+/** COL-05-03 거절 (요청 대상자) */
+export function rejectOwnershipTransfer(requestId: number): Promise<void> {
+  return api.post<void>(`/api/ownership-transfers/${requestId}/reject`);
+}
+
+/** COL-05-03 요청 취소 (요청한 소유자, ACC-06-01 [요청 취소]도 같음) */
+export function cancelOwnershipTransfer(requestId: number): Promise<void> {
+  return api.post<void>(`/api/ownership-transfers/${requestId}/cancel`);
+}
+
 /** 역할 이름 (COL-03-01 "소유자/편집/조회") */
 export const ROLE_LABELS: Readonly<Record<TripRole, string>> = {
   OWNER: '소유자',
