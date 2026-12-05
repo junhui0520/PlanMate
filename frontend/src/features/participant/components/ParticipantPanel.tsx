@@ -1,11 +1,14 @@
 /*
  * 여행 설정 창 [참여자 관리] 내용 (A-13 소유자 · A-14 편집·조회 참여자). B의 TripEditModal이 이 부품 하나를 넣는다.
- * - 소유자: 초대 링크(COL-01-01·02) + 참여자 목록(COL-03-01, 역할 변경 COL-03-02·내보내기 COL-04-02 포함)
- * - 편집·조회 참여자: 참여자 목록만 (역할 칩)
- * 소유권 이전 요청 카드(COL-05)는 3단계에서 붙인다.
+ * - 소유자: 초대 링크(COL-01-01·02) + 참여자 목록(COL-03-01, 역할 변경 COL-03-02·내보내기 COL-04-02·이전 요청 COL-05-01)
+ *   + 보낸 이전 요청 카드(A-13, 목록 아래)
+ * - 편집·조회 참여자: 받은 이전 요청 카드(A-14, 목록 위) + 참여자 목록 (역할 칩)
+ * 이전 요청 카드는 대기 중일 때만 보인다. 역할이 바뀌면(이전 수락 등) 목록을 다시 읽는다(key = 내 역할).
  */
 import type { TripRole } from '../api/participantApi';
+import { useOwnershipTransfer } from '../hooks/useOwnershipTransfer';
 import { InviteLinkBox } from './InviteLinkBox';
+import { OwnershipTransferCard } from './OwnershipTransferCard';
 import { ParticipantList } from './ParticipantList';
 import './ParticipantPanel.css';
 
@@ -15,8 +18,15 @@ export interface ParticipantPanelProps {
 }
 
 export function ParticipantPanel({ tripId, myRole }: ParticipantPanelProps) {
+  const { transfer, reload, clear } = useOwnershipTransfer(tripId);
+
   return (
     <div className="participant-panel">
+      {transfer?.direction === 'RECEIVED' && (
+        <section className="participant-panel__section">
+          <OwnershipTransferCard transfer={transfer} onDone={clear} onFailed={reload} />
+        </section>
+      )}
       {myRole === 'OWNER' && (
         <section className="participant-panel__section">
           <h3 className="participant-panel__title">초대 링크</h3>
@@ -24,8 +34,13 @@ export function ParticipantPanel({ tripId, myRole }: ParticipantPanelProps) {
         </section>
       )}
       <section className="participant-panel__section">
-        <ParticipantList tripId={tripId} />
+        <ParticipantList key={myRole} tripId={tripId} onTransferChanged={reload} />
       </section>
+      {transfer?.direction === 'SENT' && (
+        <section className="participant-panel__section">
+          <OwnershipTransferCard transfer={transfer} onDone={clear} onFailed={reload} />
+        </section>
+      )}
     </div>
   );
 }

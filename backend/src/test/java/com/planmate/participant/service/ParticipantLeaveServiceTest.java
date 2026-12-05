@@ -10,6 +10,7 @@ import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
 import com.planmate.notification.service.NotificationService;
 import com.planmate.participant.entity.TripMember;
+import com.planmate.participant.repository.OwnershipTransferRepository;
 import com.planmate.participant.repository.TripMemberRepository;
 import com.planmate.route.service.PersonalTransferService;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
@@ -44,6 +46,7 @@ class ParticipantLeaveServiceTest {
     private static final Long MEMBER_ID = 7L;
 
     @Mock private TripMemberRepository tripMemberRepository;
+    @Mock private OwnershipTransferRepository ownershipTransferRepository;
     @Mock private MemberRepository memberRepository;
     @Mock private TripAccessChecker tripAccessChecker;
     @Mock private ChecklistService checklistService;
@@ -65,11 +68,14 @@ class ParticipantLeaveServiceTest {
 
         participantLeaveService.leave(TRIP_ID, MEMBER_ID);
 
-        InOrder order = inOrder(checklistService, budgetService, personalTransferService, tripMemberRepository, syncService);
+        InOrder order = inOrder(checklistService, budgetService, personalTransferService, tripMemberRepository,
+                ownershipTransferRepository, syncService);
         order.verify(checklistService).deletePersonalItems(TRIP_ID, MEMBER_ID);
         order.verify(budgetService).deletePersonalItems(TRIP_ID, MEMBER_ID);
         order.verify(personalTransferService).deleteForMember(TRIP_ID, MEMBER_ID);
         order.verify(tripMemberRepository).delete(me);
+        // COL-05-03 참여 상실: 이 회원이 요청자·대상자인 대기 소유권 이전 무효 (요청 행은 마지막)
+        order.verify(ownershipTransferRepository).invalidatePendingOf(eq(TRIP_ID), eq(MEMBER_ID), any());
         order.verify(syncService).disconnectFromTrip(TRIP_ID, MEMBER_ID);
         verifyNoInteractions(notificationService); // 나가기는 알림 없음
         // 내 행만 잠근다 (소유자 행은 잠그지 않음)
@@ -128,6 +134,7 @@ class ParticipantLeaveServiceTest {
         order.verify(tripMemberRepository).delete(target);
         order.verify(syncService).disconnectFromTrip(TRIP_ID, MEMBER_ID);
         order.verify(notificationService).notifyKicked(TRIP_ID, MEMBER_ID);
+        verify(ownershipTransferRepository).invalidatePendingOf(eq(TRIP_ID), eq(MEMBER_ID), any());
     }
 
     @Test

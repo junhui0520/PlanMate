@@ -92,6 +92,14 @@ public enum ErrorCode {
     // COL-04-02 내보내기
     KICK_OWNER_ONLY(HttpStatus.FORBIDDEN, "소유자만 참여자를 내보낼 수 있어요."),
     PARTICIPANT_ALREADY_LEFT(HttpStatus.CONFLICT, "이미 참여가 종료된 회원이에요."),
+    // COL-05-01 소유권 이전 요청 (대상은 지금 편집 참여자, 여행당 대기 1건)
+    TRANSFER_EDITOR_ONLY(HttpStatus.BAD_REQUEST, "편집 참여자에게만 소유권을 이전할 수 있어요."),
+    TRANSFER_PENDING_EXISTS(HttpStatus.CONFLICT, "진행 중인 이전 요청이 있어요."),
+    // COL-05-02 수락 (만료·취소 / 역할·참여가 바뀜)
+    TRANSFER_EXPIRED(HttpStatus.CONFLICT, "이전 요청이 만료되었거나 취소됐어요."),
+    TRANSFER_ROLE_CHANGED(HttpStatus.CONFLICT, "참여 권한이 바뀌어 이전할 수 없어요."),
+    // COL-05-03 취소·거절이 수락·만료와 겹침 (ACC-06-01 [요청 취소]도 같은 문구)
+    TRANSFER_ALREADY_RESOLVED(HttpStatus.CONFLICT, "이미 처리된 이전 요청이에요. 최신 상태를 확인해 주세요."),
 
     // ===== B 파트 (trip·schedule·collab) =====
     // TRP-01-01·03 여행 생성

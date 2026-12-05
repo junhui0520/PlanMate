@@ -28,6 +28,7 @@ import type { MapPin, MapSegment } from '../../place/components/MapView';
 import { formatUtcOffset, getTripDetail, getTripShareStatus } from '../../trip/api/tripApi';
 import type { TravelMode, TripDetailResponse } from '../../trip/api/tripApi';
 import { TripEditModal } from '../../trip/components/TripEditModal';
+import { ReceivedTransferCard } from '../../participant/components/OwnershipTransferCard';
 import { toMapSegment } from '../../route/api/routeApi';
 import { PersonalTransferForm } from '../../route/components/PersonalTransferForm';
 import { TravelModeSelector } from '../../route/components/TravelModeSelector';
@@ -255,6 +256,7 @@ export function TripDetailPage() {
               </Button>
             </div>
           )}
+          <ReceivedTransferCard tripId={trip.tripId} />
           <header className="trip-detail__header">
             <div className="trip-detail__heading">
               <h1 className="trip-detail__title">{trip.title}</h1>
