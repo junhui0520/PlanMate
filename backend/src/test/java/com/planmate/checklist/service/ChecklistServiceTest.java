@@ -158,6 +158,26 @@ class ChecklistServiceTest {
     }
 
     @Test
+    void 탈퇴_처리_중_회원은_칸도_없고_공동_체크_인원에도_들지_않는다() {
+        // ACC-06-03: A 참여자 목록(findParticipants)이 정상 회원만 주므로 탈퇴 처리 중 회원(WITHDRAWN)은 빠진다. 행은 지우지 않음
+        Long withdrawn = 99L;
+        item(1, ItemType.SHARED, "여권", ME);
+        item(2, ItemType.PERSONAL, "탈퇴 회원 우산", withdrawn);
+        check(1, ME, true);
+        check(1, EDITOR, true);
+        check(1, withdrawn, true); // 세지 않음
+
+        ChecklistResponse res = service.getChecklist(TRIP);
+
+        assertEquals(2, res.shared().memberCount());
+        assertEquals(2, res.shared().items().get(0).checkedCount());
+        assertTrue(res.shared().items().get(0).completed());
+        assertTrue(res.personal().stream().noneMatch(p -> p.memberId().equals(withdrawn)));
+        verify(items, never()).delete(any());
+        verify(items, never()).deleteAll(any());
+    }
+
+    @Test
     void 개인_체크리스트는_참여자마다_한_칸이고_내_칸이_맨_앞이며_완료는_아래로() {
         loginAs(EDITOR, Role.EDITOR);
         ChecklistItem done = item(1, ItemType.PERSONAL, "보조배터리", EDITOR);

@@ -21,8 +21,6 @@ import { isBlank, replaceControlChars } from '../../../shared/utils/validation'
 import { formatCurrencyAmounts, roundToCurrency } from '../utils/money.ts'
 import { CommonTotal } from './BudgetSummary.tsx'
 
-// ACC-06-03 탈퇴 처리 중이라 참여자 목록에 없는 개인 경비 주인 표시
-const WITHDRAWN_NICKNAME = '탈퇴한 회원'
 
 // BUD-01-01 개인 경비 카드 머리의 통화별 합계. 예: ¥3,000 + 52,000원 (원화는 맨 뒤)
 function formatCurrencyTotals(items: BudgetItem[]): string {
@@ -481,15 +479,17 @@ function PersonalSection({
 
   // 내 카드가 맨 앞, 다른 참여자는 개인 경비가 있을 때만 카드 표시
   // 참여자 닉네임(participants)은 서버가 A의 참여자 목록(정상 회원만)으로 채운다.
-  //   목록에 없는 개인 경비 주인은 탈퇴 처리 중 회원이라 "탈퇴한 회원"(나가기·내보내기는 개인 경비를 바로 지움, ACC-06-03).
+  //   탈퇴 처리 중 회원의 개인 경비는 서버가 보내지 않는다(ACC-06-03). 참여자 목록에 없는 주인의 카드는 만들지 않는다.
   //   내 카드는 혹시 목록에 없을 때를 대비해 로그인 정보(useAuth)의 닉네임으로 보여 준다.
   const { member } = useAuth()
-  const named = (memberId: number): BudgetParticipant =>
-    data.participants.find((p) => p.memberId === memberId) ??
-    { memberId, nickname: memberId === data.myMemberId ? (member?.nickname ?? '') : WITHDRAWN_NICKNAME }
-  const me = named(data.myMemberId)
+  const me: BudgetParticipant =
+    data.participants.find((p) => p.memberId === data.myMemberId) ??
+    { memberId: data.myMemberId, nickname: member?.nickname ?? '' }
   const otherIds = [...new Set(personalItems.map((i) => i.createdBy).filter((id): id is number => id !== null))]
-  const others = otherIds.filter((id) => id !== data.myMemberId).map(named)
+  const others = otherIds
+    .filter((id) => id !== data.myMemberId)
+    .map((id) => data.participants.find((p) => p.memberId === id))
+    .filter((p): p is BudgetParticipant => p !== undefined)
   const cards = [me, ...others]
   const myTotal = formatCurrencyAmounts(myPersonal) // 서버가 계산한 내 개인 경비 합계(BUD-03-03)
 
