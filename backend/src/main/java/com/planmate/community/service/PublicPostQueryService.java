@@ -22,6 +22,7 @@ import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.TripStatusReader;
 import com.planmate.common.security.TripStatusReader.TripStatus;
 import com.planmate.community.dto.CityOptionResponse;
+import com.planmate.community.dto.PostAdminPreviewResponse;
 import com.planmate.community.dto.PostDetailResponse;
 import com.planmate.community.dto.PostListResponse;
 import com.planmate.community.dto.PostSearchRequest;
@@ -59,6 +60,19 @@ public class PublicPostQueryService {
     private final CommunityNicknames communityNicknames; // A: 작성자 닉네임 (없으면 "탈퇴한 회원")
 
     private enum Sort { LATEST, LIKES }
+
+    /**
+     * ADM-02-02 관리자 신고 상세의 게시물 지금 내용 (A가 부름, 권한 검사는 A).
+     * 공개·비공개·관리자 비공개·원래 여행 휴지통과 관계없이 보여 준다. 게시물이 지워졌으면 빈 값 → A가 "삭제된 대상".
+     */
+    @Transactional(readOnly = true)
+    public Optional<PostAdminPreviewResponse> previewForAdmin(Long postId) {
+        return publicPostRepository.findById(postId)
+                .map(p -> new PostAdminPreviewResponse(p.getPostId(), p.getPostTitle(), p.getPostIntro(),
+                        p.getPostImageUrl(), p.getAuthorId(), communityNicknames.nameOf(p.getAuthorId()),
+                        Boolean.TRUE.equals(p.getIsPublic()), Boolean.TRUE.equals(p.getAdminHidden()),
+                        p.getUpdatedAt()));
+    }
 
     /**
      * PUB-03-01·02·03 공개 목록 10개.

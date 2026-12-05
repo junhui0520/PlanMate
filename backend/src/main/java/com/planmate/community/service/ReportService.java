@@ -1,11 +1,15 @@
 package com.planmate.community.service;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
+import com.planmate.community.dto.ReportAdminResponse;
 import com.planmate.community.dto.ReportRequest;
 import com.planmate.community.dto.ReportResponse;
 import com.planmate.community.entity.PostComment;
@@ -21,13 +25,14 @@ import lombok.RequiredArgsConstructor;
  * 신고 접수·관리자 검토로 전달 (PUB-09). 저장(상태 '접수')하면 A의 관리자 신고 목록(ADM-02)에 나온다.
  * 신고 수만으로 자동 숨김 없음(숨김은 관리자 판단). 1:1 문의와 따로 둔다.
  * 권한: 로그인한 정상 회원(이용 제한 회원 불가). 내 게시물·내 댓글은 신고할 수 없다(화면은 버튼 숨김).
- * TODO(A와 맞추기): 관리자 쪽(신고 목록·상세·처리 완료로 바꾸기)은 A 몫(ADM-02)이라 여기서 만들지 않았다. 필요한 함수는 A와 이름을 맞춘 뒤 더한다.
+ * 관리자 쪽(ADM-02)은 A가 화면·권한·알림·처리 이력을 맡고, D는 목록(findForAdmin)·처리 직전 잠금(lockForAdmin)만 준다.
  */
 @Service
 @RequiredArgsConstructor
 public class ReportService {
 
     static final int DETAIL_MAX = 300; // PUB-09-01 기타 상세 내용 1~300자
+    static final int ADMIN_PAGE_SIZE = 20; // ADM-02-01 접수 오래된 순 20개씩
 
     private final ReportRepository reportRepository;
     private final PublicPostRepository publicPostRepository;
@@ -76,6 +81,31 @@ public class ReportService {
         }
         Report saved = reportRepository.save(Report.ofComment(commentId, memberId, req.reason(), detail));
         return new ReportResponse(saved.getReportId());
+    }
+
+    // ===== A의 관리자 신고 관리(ADM-02)가 부르는 함수. 권한 검사(AdminAccessChecker)와 알림은 A가 한다 =====
+
+    /**
+     * ADM-02-01 관리자 신고 목록: 접수 오래된 순 20개씩(같은 시각이면 신고 ID 순).
+     * status가 비면 접수(RECEIVED), targetType·reason이 비면 전체. page는 0부터, 비었거나 음수면 0.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<ReportAdminResponse> findForAdmin(Report.Status status, Report.TargetType targetType,
+            Report.Reason reason, Integer page) {
+        int p = page == null || page < 0 ? 0 : page;
+        Page<Report> result = reportRepository.findForAdmin(status == null ? Report.Status.RECEIVED : status,
+                targetType, reason, PageRequest.of(p, ADMIN_PAGE_SIZE));
+        return PageResponse.from(result, ReportAdminResponse::from);
+    }
+
+    /**
+     * ADM-02-03 처리 직전 신고 행 잠금. 부르는 쪽 트랜잭션이 끝날 때까지 다른 처리가 기다린다.
+     * 없으면 "이미 삭제되었거나 볼 수 없는 내용이에요."(RESOURCE_NOT_ACCESSIBLE). 처리 완료로 바꾸기는 Report.complete().
+     */
+    @Transactional
+    public Report lockForAdmin(Long reportId) {
+        return reportRepository.findByIdForUpdate(reportId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
     }
 
     // 공개 게시물을 잠가서 가져온다. 없거나 볼 수 없으면 "이미 삭제되었거나 볼 수 없는 내용이에요."

@@ -4,12 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -17,11 +20,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.BeanUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
+import com.planmate.community.dto.ReportAdminResponse;
 import com.planmate.community.dto.ReportRequest;
 import com.planmate.community.entity.PostComment;
 import com.planmate.community.entity.PublicPost;
@@ -220,5 +229,62 @@ class ReportServiceTest {
         service.reportPost(POST, new ReportRequest(Reason.SPAM, null));
 
         assertEquals(null, post.getAdminHidden()); // 관리자 숨김 값을 건드리지 않음
+    }
+
+    // ===== ADM-02 관리자 신고 관리가 부르는 함수 (권한·알림은 A) =====
+
+    @Test
+    void 관리자_목록은_상태가_비면_접수만_오래된_순_20개이고_page가_비거나_음수면_0() {
+        Report r = Report.ofPost(POST, ME, Reason.ETC, "광고 같아요");
+        ReflectionTestUtils.setField(r, "reportId", 301L);
+        when(reports.findForAdmin(eq(Report.Status.RECEIVED), isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(r), PageRequest.of(0, 20), 1));
+
+        PageResponse<ReportAdminResponse> res = service.findForAdmin(null, null, null, -1);
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(reports).findForAdmin(eq(Report.Status.RECEIVED), isNull(), isNull(), pageable.capture());
+        assertEquals(0, pageable.getValue().getPageNumber());
+        assertEquals(20, pageable.getValue().getPageSize());
+        assertEquals(1, res.content().size());
+        ReportAdminResponse row = res.content().get(0);
+        assertEquals(301L, row.reportId());
+        assertEquals(Report.TargetType.POST, row.targetType());
+        assertEquals(POST, row.postId());
+        assertEquals(ME, row.reporterId());
+        assertEquals("광고 같아요", row.detail());
+        assertEquals(Report.Status.RECEIVED, row.status());
+    }
+
+    @Test
+    void 관리자_목록은_상태_대상_종류_사유_필터와_page를_그대로_넘긴다() {
+        when(reports.findForAdmin(any(), any(), any(), any(Pageable.class))).thenReturn(Page.empty());
+
+        service.findForAdmin(Report.Status.DONE, Report.TargetType.COMMENT, Reason.ABUSE, 2);
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(reports).findForAdmin(eq(Report.Status.DONE), eq(Report.TargetType.COMMENT), eq(Reason.ABUSE),
+                pageable.capture());
+        assertEquals(2, pageable.getValue().getPageNumber());
+    }
+
+    @Test
+    void 처리_직전_잠금은_신고를_잠가_돌려주고_없으면_볼_수_없는_내용() {
+        Report r = Report.ofComment(COMMENT, ME, Reason.SPAM, null);
+        when(reports.findByIdForUpdate(301L)).thenReturn(Optional.of(r));
+        when(reports.findByIdForUpdate(404L)).thenReturn(Optional.empty());
+
+        assertEquals(r, service.lockForAdmin(301L));
+        assertError(ErrorCode.RESOURCE_NOT_ACCESSIBLE, () -> service.lockForAdmin(404L));
+    }
+
+    @Test
+    void 처리_완료는_접수를_DONE으로_바꾸고_이미_완료면_그대로() {
+        Report r = Report.ofPost(POST, ME, Reason.SPAM, null);
+
+        r.complete();
+        assertEquals(Report.Status.DONE, r.getStatus());
+        r.complete();
+        assertEquals(Report.Status.DONE, r.getStatus());
     }
 }
