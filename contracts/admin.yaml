@@ -1,0 +1,382 @@
+openapi: 3.1.0
+
+info:
+  title: "PlanMate 관리자 운영 API 약속 (A 파트)"
+  version: "0.1.0"
+  description: |
+    관리자 회원 목록·상세(여행·일정 조회)·회원 정보 열람 기록(ADM-01-01), 관리자 쪽 조치 이력 표시(ADM-01-04) API 약속.
+    이용 제한 설정·해제·본인 재확인(ADM-01-02·03, ACC-07-03)과 신고 처리(ADM-02)는 다음 단계에서 이 파일에 더한다.
+    - 기준: 세부기능정의서 v35 ADM-01-01·04·ACC-07-03, 기준값 A-P19, DB설계서 v9 MEMBER·MEMBER_RESTRICTION·MEMBER_VIEW_LOG.
+      응답·에러·날짜는 `contracts/common.yaml`을 따른다.
+    - 관리자(MEMBER.SYSTEM_ROLE = ADMIN)만 쓴다. 주소 단계(/api/admin/**)와 서비스에서 DB의 관리자 역할을 두 번 확인한다.
+    - 관리자 목록을 일반 사용자 검색 API로 재사용하지 않는다.
+    - 비밀번호 해시·외부 토큰·집 주소·개인 출발 정보는 주지 않는다. 이메일은 상세 머리에 마스킹해서만 준다.
+    - 탈퇴 처리 중(WITHDRAWN) 회원은 목록·상세에서 뺀다(직접 열면 404).
+
+    ## 회원 정보 열람 기록 (MEMBER_VIEW_LOG)
+    - 회원 상세(GET /api/admin/members/{memberId})를 열 때마다 1행(관리자 ID·회원 ID·시각). 고치거나 지우는 API는 없다.
+    - 일정 보기(…/schedule)는 기록하지 않는다.
+
+    ## 조치 이력 (ADM-01-04)
+    - 이용 제한 행 1개 → '이용 제한' 줄(일시 = 시작 시각, 사유 + 관리자 메모, 기간 = 시작 ~ 종료).
+      관리자가 일찍 해제했으면(해제 사유가 있는 행) '관리자 해제' 줄이 하나 더(일시 = 해제 시각 = 그 행의 종료 시각, 사유 = 해제 사유, 기간 "-").
+    - 기간이 끝나 저절로 풀린 제한은 줄을 만들지 않고 상태로만 보인다. 최신순. 신고 조치 줄은 3단계(ADM-02)에서 더한다.
+    - 사유 코드: SPAM(스팸·광고)·IMPERSONATION(사칭)·ABUSE(욕설·괴롭힘)·PRIVACY(개인정보 무단 게시)·NICKNAME(부적절한 닉네임)·
+      OBSCENE(음란·불쾌한 내용)·DISRUPTION(서비스 방해)·ETC(기타)
+
+    ## 이 파일에서 쓰는 에러 코드
+    | 상수 | HTTP 상태 | 문구 | 언제 |
+    |---|---|---|---|
+    | LOGIN_REQUIRED | 401 | 로그인이 필요해요. | 로그인 안 됨 |
+    | ADMIN_ONLY | 403 | 관리자만 사용할 수 있어요. | 관리자가 아님 (ACC-07-03) |
+    | ACCOUNT_UNAVAILABLE | 403 | 이용할 수 없는 계정이에요. | 탈퇴 처리 중 관리자 |
+    | INVALID_INPUT | 400 | 입력값을 확인해 주세요. | 검색어 100자 초과(필드 오류 keyword), 모르는 가입 유형·제한 상태, 음수 페이지 |
+    | RESOURCE_NOT_ACCESSIBLE | 404 | 이미 삭제되었거나 볼 수 없는 내용이에요. | 없는 회원·탈퇴 처리 중 회원, 그 회원이 참여하지 않은 여행 |
+
+    ## 화면 전용 문구 (ErrorCode 없음)
+    - 검색 결과 없음: "일치하는 회원이 없어요." (ADM-01-01)
+    - 목록 불러오기 실패(500·네트워크): "회원 목록을 불러오지 못했어요." (ADM-01-01)
+    - 상세(조치 이력 포함) 불러오기 실패(500·네트워크): "조치 이력을 불러오지 못했어요." (ADM-01-04)
+    - 여행 공개 상태: PUBLIC = "공개", NONE·PRIVATE = "비공개", ADMIN_HIDDEN = "관리자 비공개" (12/6 결정)
+    - 조치 이력 기간: "11.09 오후 02:00 ~ 11.16 오후 02:00 (KST)", 관리자 해제 줄은 "-" (12/6 결정)
+
+servers:
+  - url: http://localhost:8080
+    description: "로컬 개발 (VITE_API_BASE_URL과 같은 값)"
+
+tags:
+  - name: admin
+    description: "관리자 회원 조회 (ADM-01-01·04)"
+
+security:
+  - sessionCookie: []
+
+paths:
+  /api/admin/members:
+    get:
+      tags: [admin]
+      operationId: searchAdminMembers
+      summary: "ADM-01-01 관리자 회원 목록"
+      description: |
+        가입일 최신순(같으면 회원 ID 큰 순) 20명씩. 검색어·가입 유형·제한 상태 중 아무것도 정하지 않으면 전체.
+        - 검색어(앞뒤 공백 제거, 1~100자): 숫자만이면 회원 ID 일치 또는 닉네임 포함(Long 범위를 넘으면 닉네임만),
+          '@'가 있으면 가입·로그인과 같은 정규화(앞뒤 공백 제거·소문자)를 한 이메일과 정확히 일치, 그 밖은 닉네임 포함(영문 대소문자 무시).
+        - 제한 상태는 지금 서버 시각으로 판정한다(종료 시각이 지나면 정상).
+        - 목록에 이메일 칸은 없다.
+      parameters:
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+          description: "회원 ID·닉네임·이메일 검색 (앞뒤 공백을 지운 뒤 100자 초과면 400)"
+        - name: provider
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [EMAIL, KAKAO, NAVER, GOOGLE]
+          description: "가입 유형 (없으면 전체)"
+        - name: restriction
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ALL, RESTRICTED, NORMAL]
+            default: ALL
+          description: "제한 상태: 전체 / 제한 중 / 정상"
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: "페이지 (0부터)"
+      responses:
+        '200':
+          description: "회원 목록 한 페이지"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [content, page, size, totalElements, totalPages, hasNext]
+                        properties:
+                          content:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/AdminMemberResponse'
+                          page:
+                            type: integer
+                          size:
+                            type: integer
+                          totalElements:
+                            type: integer
+                            format: int64
+                          totalPages:
+                            type: integer
+                          hasNext:
+                            type: boolean
+              examples:
+                목록:
+                  value:
+                    success: true
+                    data:
+                      content:
+                        - memberId: 10023
+                          nickname: "지은"
+                          provider: "EMAIL"
+                          joinedAt: "2026-03-02T10:00:00"
+                          restricted: true
+                      page: 0
+                      size: 20
+                      totalElements: 1
+                      totalPages: 1
+                      hasNext: false
+                    message: null
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /api/admin/members/{memberId}:
+    parameters:
+      - $ref: '#/components/parameters/MemberId'
+    get:
+      tags: [admin]
+      operationId: getAdminMemberDetail
+      summary: "ADM-01-01·04 관리자 회원 상세 (열람 기록 1행)"
+      description: |
+        머리(닉네임·회원 ID·가입 유형·마스킹 이메일·가입일), 지금 커뮤니티 이용 제한 상태, 조치 이력(최신순),
+        지금 참여 관계가 있는 여행(활성·휴지통, 비공개 포함; 활성 먼저, 같은 상태에서는 시작일 최신순).
+        열 때마다 MEMBER_VIEW_LOG에 1행을 남긴다.
+      responses:
+        '200':
+          description: "회원 상세"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminMemberDetailResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/admin/members/{memberId}/trips/{tripId}/schedule:
+    parameters:
+      - $ref: '#/components/parameters/MemberId'
+      - name: tripId
+        in: path
+        required: true
+        description: "여행 ID (상세 여행 목록의 tripId)"
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    get:
+      tags: [admin]
+      operationId: getAdminMemberTripSchedule
+      summary: "ADM-01-01 회원이 참여한 여행의 일정 (조회만)"
+      description: |
+        그 회원이 지금 그 여행의 참여자일 때만(아니면 404). 휴지통 여행도 볼 수 있다. 편집 기능은 없고 열람 기록도 남기지 않는다.
+        공개 일정과 같은 값이라 메모·실제 날짜·필수 방문·고정 상태는 없다(`contracts/community.yaml`의 PublicDay와 같은 모양).
+      responses:
+        '200':
+          description: "일정"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminTripScheduleResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    sessionCookie:
+      $ref: './common.yaml#/components/securitySchemes/sessionCookie'
+
+  parameters:
+    MemberId:
+      name: memberId
+      in: path
+      required: true
+      description: "회원 ID"
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+
+  schemas:
+    Provider:
+      type: string
+      enum: [EMAIL, KAKAO, NAVER, GOOGLE]
+      description: "가입 유형 (화면: 이메일·카카오·네이버·구글)"
+
+    ReasonCode:
+      type: string
+      enum: [SPAM, IMPERSONATION, ABUSE, PRIVACY, NICKNAME, OBSCENE, DISRUPTION, ETC]
+      description: "이용 제한 사유 (맨 위 '조치 이력'의 화면 이름)"
+
+    AdminMemberResponse:
+      type: object
+      description: "관리자 회원 목록 한 줄 (AdminMemberResponse.java)"
+      required: [memberId, nickname, provider, joinedAt, restricted]
+      properties:
+        memberId:
+          $ref: './common.yaml#/components/schemas/Id'
+        nickname:
+          type: string
+        provider:
+          $ref: '#/components/schemas/Provider'
+        joinedAt:
+          $ref: './common.yaml#/components/schemas/LocalDateTime'
+        restricted:
+          type: boolean
+          description: "지금 커뮤니티 이용 제한 중이면 true (\"제한 중\"), 아니면 \"정상\""
+
+    AdminMemberDetailResponse:
+      type: object
+      description: "관리자 회원 상세 (AdminMemberDetailResponse.java)"
+      required: [memberId, nickname, provider, maskedEmail, joinedAt, restriction, actions, trips]
+      properties:
+        memberId:
+          $ref: './common.yaml#/components/schemas/Id'
+        nickname:
+          type: string
+        provider:
+          $ref: '#/components/schemas/Provider'
+        maskedEmail:
+          type: [string, 'null']
+          description: "마스킹한 이메일 \"ji***@gmail.com\"(아이디 2자 이하면 앞 1자). 이메일이 없으면 null → 화면 \"-\""
+        joinedAt:
+          $ref: './common.yaml#/components/schemas/LocalDateTime'
+        restriction:
+          type: object
+          required: [restricted, current]
+          properties:
+            restricted:
+              type: boolean
+            current:
+              description: "지금 적용 중인 제한 (정상이면 null)"
+              oneOf:
+                - type: 'null'
+                - type: object
+                  required: [reasonCode, startsAt, endsAt]
+                  properties:
+                    reasonCode:
+                      $ref: '#/components/schemas/ReasonCode'
+                    startsAt:
+                      $ref: './common.yaml#/components/schemas/LocalDateTime'
+                    endsAt:
+                      type: [string, 'null']
+                      description: "종료 시각 (없으면 null)"
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActionLogResponse'
+        trips:
+          type: array
+          items:
+            type: object
+            required: [tripId, title, role, status, shareStatus, startDate, endDate]
+            properties:
+              tripId:
+                $ref: './common.yaml#/components/schemas/Id'
+              title:
+                type: [string, 'null']
+              role:
+                type: string
+                enum: [OWNER, EDITOR, VIEWER]
+                description: "소유자 / 편집 / 조회"
+              status:
+                type: string
+                enum: [ACTIVE, TRASHED]
+                description: "활성 / 휴지통"
+              shareStatus:
+                type: string
+                enum: [NONE, PUBLIC, PRIVATE, ADMIN_HIDDEN]
+                description: "PUBLIC = 공개, NONE·PRIVATE = 비공개, ADMIN_HIDDEN = 관리자 비공개"
+              startDate:
+                type: string
+                format: date
+              endDate:
+                type: string
+                format: date
+
+    ActionLogResponse:
+      type: object
+      description: "조치 이력 한 줄 (ActionLogResponse.java)"
+      required: [at, action, reasonCode, adminNote, revokeReason, startsAt, endsAt, adminNickname]
+      properties:
+        at:
+          $ref: './common.yaml#/components/schemas/LocalDateTime'
+        action:
+          type: string
+          enum: [RESTRICT, REVOKE]
+          description: "이용 제한 / 관리자 해제"
+        reasonCode:
+          description: "이용 제한 사유 (관리자 해제 줄은 null)"
+          oneOf:
+            - $ref: '#/components/schemas/ReasonCode'
+            - type: 'null'
+        adminNote:
+          type: [string, 'null']
+          description: "관리자 메모 (이용 제한 줄만, 사유 칸 아래 회색)"
+        revokeReason:
+          type: [string, 'null']
+          description: "해제 사유 (관리자 해제 줄만)"
+        startsAt:
+          type: [string, 'null']
+          description: "기간 시작 (관리자 해제 줄은 null → \"-\")"
+        endsAt:
+          type: [string, 'null']
+          description: "기간 끝 (해제됐으면 해제 시각, 종료 시각이 없으면 null)"
+        adminNickname:
+          type: [string, 'null']
+          description: "조치한 관리자 닉네임 (지워졌거나 탈퇴 처리 중이면 null → \"-\")"
+
+    AdminTripScheduleResponse:
+      type: object
+      description: "회원이 참여한 여행의 일정 (AdminTripScheduleResponse.java)"
+      required: [tripId, title, mapProvider, days]
+      properties:
+        tripId:
+          $ref: './common.yaml#/components/schemas/Id'
+        title:
+          type: [string, 'null']
+        mapProvider:
+          type: string
+          enum: [KAKAO, GOOGLE]
+        days:
+          type: array
+          description: "N일차 순서 (contracts/community.yaml PublicDay와 같은 모양)"
+          items:
+            type: object
+            required: [dayNo, places]
+            properties:
+              dayNo:
+                type: integer
+              places:
+                type: array
+                items:
+                  type: object

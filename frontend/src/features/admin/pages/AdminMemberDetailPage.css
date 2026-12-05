@@ -1,0 +1,123 @@
+/* A-19 관리자 회원 상세 (Figma 557:9896). 값은 shared/styles/variables.css */
+.admin-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 1000px;
+}
+
+.admin-detail__back {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+  text-decoration: none;
+}
+
+.admin-detail__name {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-bold);
+}
+
+.admin-detail__meta {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+/* 커뮤니티 이용 제한 카드 (회색) */
+.admin-detail__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-self: flex-start;
+  min-width: 360px;
+  padding: var(--space-4);
+  border-radius: var(--radius-input);
+  background: var(--color-bg-sub);
+}
+
+.admin-detail__card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.admin-detail__card-title {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.admin-detail__card-line {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.admin-detail__status {
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  background: var(--color-gray-100);
+  color: var(--color-gray-700);
+  font-size: var(--font-size-xs);
+}
+
+.admin-detail__status.is-restricted {
+  background: var(--color-primary-sub);
+  color: var(--color-on-primary);
+}
+
+.admin-detail__subtitle {
+  margin: var(--space-3) 0 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 표: 머리는 흰 바탕, 줄은 회색 바탕 (Figma) */
+.admin-detail__table {
+  width: 100%;
+  overflow: hidden;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-sub);
+  font-size: var(--font-size-sm);
+}
+
+.admin-detail__table th {
+  padding: var(--space-3);
+  background: var(--color-bg);
+  font-weight: var(--font-weight-bold);
+  text-align: left;
+}
+
+.admin-detail__table td {
+  padding: var(--space-3);
+  vertical-align: top;
+}
+
+/* 이용 제한 줄의 관리자 메모: 사유 아래 회색 */
+.admin-detail__note {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-text-disabled);
+  font-size: var(--font-size-xs);
+}
+
+.admin-detail__trips tbody tr:not(.admin-detail__schedule-row) {
+  cursor: pointer;
+}
+
+.admin-detail__trips tbody tr:not(.admin-detail__schedule-row):hover,
+.admin-detail__trips tbody tr.is-open {
+  background: var(--color-gray-100);
+}
+
+.admin-detail__schedule-row td {
+  background: var(--color-bg);
+}
+
+.admin-detail__muted {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}

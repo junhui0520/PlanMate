@@ -1,0 +1,104 @@
+/* A-18 관리자 회원 목록 (Figma 557:9787). 값은 shared/styles/variables.css */
+.admin-members {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 1000px;
+}
+
+.admin-members__title {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 검색 한 줄 + 가입 유형 + 제한 상태 + 검색 버튼(오른쪽 하나) */
+.admin-members__search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.admin-members__search .pm-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-members__select {
+  height: 40px;
+  min-width: 180px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-input);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-size-md);
+}
+
+.admin-members .pm-btn.admin-members__search-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 40px;
+  padding: 0;
+}
+
+.admin-members__sort {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+}
+
+/* 표: 머리는 흰 바탕, 줄은 회색 바탕 (Figma) */
+.admin-members__table {
+  width: 100%;
+  overflow: hidden;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-sub);
+  font-size: var(--font-size-sm);
+}
+
+.admin-members__table th {
+  padding: var(--space-3);
+  background: var(--color-bg);
+  font-weight: var(--font-weight-bold);
+  text-align: left;
+}
+
+.admin-members__table td {
+  padding: var(--space-3);
+}
+
+.admin-members__table tbody tr {
+  cursor: pointer;
+}
+
+.admin-members__table tbody tr:hover,
+.admin-members__table tbody tr:focus-visible {
+  background: var(--color-gray-100);
+  outline: none;
+}
+
+.admin-members__chip,
+.admin-members__status {
+  display: inline-block;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-gray-100);
+  color: var(--color-gray-700);
+  font-size: var(--font-size-xs);
+}
+
+.admin-members__status {
+  border-radius: 999px;
+}
+
+.admin-members__status.is-restricted {
+  background: var(--color-primary-sub);
+  color: var(--color-on-primary);
+}
