@@ -44,8 +44,7 @@ import lombok.RequiredArgsConstructor;
  * 권한: 로그인한 정상 회원(이용 제한 회원 불가).
  * 순서: 원래 여행 시간표 읽기(B) → 새 여행 만들기(B TripService) → 장소를 공동 후보로 추가(B CandidateService)
  *       → 방문을 시간표에 배치(B ScheduleSaveService, ADD). 모두 한 트랜잭션이라 중간에 실패하면 새 여행도 남지 않는다.
- * TODO(C·B): 새 여행 구간 경로 조회(RTE-02-01 RouteService.requestSegments)는 B 일정 저장이 C 구간 조회를 부르게 되면
- *            그쪽에서 함께 된다(B ScheduleSaveService의 TODO). D가 따로 부르지 않는다.
+ *       새 여행 구간 경로 조회(RTE-02-01)는 B 일정 저장이 C RouteService.requestSegments를 부르며 함께 된다(D가 따로 부르지 않음).
  */
 @Service
 @RequiredArgsConstructor

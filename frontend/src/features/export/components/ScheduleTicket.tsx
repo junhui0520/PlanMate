@@ -3,7 +3,7 @@
 // - 가운데: DAY 탭(고른 날만 채움) · 장소 카드(시각·이름·머문 시간·고정·메모) · 카드 사이 이동 줄(미확인은 주황 점선)
 // - 아래: TOTAL TRIP TIME(머문 시간 · 이동 시간) · DAY n 도장 · 바코드 모양 장식 · "즐거운 여행 되세요!" · 현지 시간 기준 문구
 // - 빼는 것(정의서): 집<->공항, 경비, 참여자 이름, 환율, 교통비, 날씨, 지도
-// - 머문 시간·확인 필요 n은 정의서(체류시간·경고 제외)와 다르지만 시안대로 넣음(12/04 결정)
+// - 확인 필요 n = 미확인 구간 수(TOTAL과 같음)
 import { forwardRef } from 'react'
 import { formatDateShort } from '../../../shared/utils/date'
 import { formatUtcOffset } from '../../trip/api/tripApi'

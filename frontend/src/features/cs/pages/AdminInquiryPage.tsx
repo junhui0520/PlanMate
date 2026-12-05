@@ -4,7 +4,7 @@
 //     한 줄 "[유형] 제목 · 닉네임 · 10.28 · 상태" (탈퇴 회원은 "탈퇴한 회원")
 //   - 상세(E-11): 유형 · 제목 · 상태 · 닉네임 · 등록일 · 본문, 답변이 없으면 입력칸 + [등록],
 //     있으면 답변 + [답변 수정] → 입력칸 + [저장]. 성공하면 "등록 완료"
-// 새로고침하면 목록으로 돌아온다. 답변 알림은 서버가 처음 등록할 때만 남긴다(A의 NotificationService, 아직 TODO).
+// 새로고침하면 목록으로 돌아온다. 답변 알림은 서버가 처음 등록할 때만 남긴다(A의 NotificationService).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../../shared/api/client'
 import { Button } from '../../../shared/components/Button'
