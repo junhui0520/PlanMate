@@ -1,7 +1,7 @@
 # PlanMate 폴더 구조
 
-기준: 세부기능정의서 v34 (세부 기능 142개), DB설계서 v8 (테이블 38개)
-화면 기준: Figma 최종 와이어프레임 다섯번째 페이지 (기능정의서 v28 기준으로 그려짐, 다르면 v34 우선)
+기준: 세부기능정의서 v35 (세부 기능 143개), DB설계서 v9 (테이블 39개)
+화면 기준: Figma 최종 와이어프레임 다섯번째 페이지 (기능정의서 v28 기준으로 그려짐, 다르면 v35 우선)
 백엔드 Spring Boot + JPA + Oracle, 프론트 React + TypeScript
 
 ```
@@ -113,17 +113,22 @@ PlanMate/
 │   │   │   │   └── OwnershipController.java          # 소유권 이전 요청·수락·취소 (COL-05)
 │   │   │   ├── service/
 │   │   │   │   ├── InviteService.java                # 초대 링크 발급·폐기·참여 등록
-│   │   │   │   ├── ParticipantService.java           # 참여자 조회·역할 변경·나가기·내보내기
+│   │   │   │   ├── InviteTokenCodec.java             # 초대 토큰 만들기·해시·암호화 (COL-01)
+│   │   │   │   ├── ParticipantService.java           # 참여자 조회·역할 변경 (다른 파트 연동 함수)
+│   │   │   │   ├── ParticipantLeaveService.java      # 나가기·내보내기·복원 때 개인 자료 삭제 (COL-04)
 │   │   │   │   └── OwnershipService.java             # 소유권 이전 요청·수락·거절·만료
 │   │   │   ├── repository/
 │   │   │   │   ├── TripInviteRepository.java         # TRIP_INVITE (초대 링크) 넣기·꺼내기
 │   │   │   │   ├── TripMemberRepository.java         # TRIP_MEMBER (여행 참여자) 넣기·꺼내기
 │   │   │   │   └── OwnershipTransferRepository.java  # OWNERSHIP_TRANSFER (소유권 이전 요청) 넣기·꺼내기
 │   │   │   ├── dto/
+│   │   │   │   ├── InviteTokenRequest.java           # 초대 토큰 입력값 (요청 본문으로만 받음)
 │   │   │   │   ├── InviteLinkResponse.java           # 초대 링크 결과
 │   │   │   │   ├── InviteInfoResponse.java           # 초대받은 여행 정보 (참여 확인 화면용)
+│   │   │   │   ├── InviteJoinResponse.java           # 참여 결과
 │   │   │   │   ├── ParticipantResponse.java          # 참여자 한 명 정보
-│   │   │   │   ├── RoleChangeRequest.java            # 역할 변경 입력값
+│   │   │   │   ├── ParticipantListResponse.java      # 참여자 목록 (참여자 관리 화면용)
+│   │   │   │   ├── ParticipantRoleRequest.java       # 역할 변경 입력값
 │   │   │   │   ├── OwnershipTransferRequest.java     # 소유권 이전 요청 입력값
 │   │   │   │   └── OwnershipTransferResponse.java    # 소유권 이전 요청 상태
 │   │   │   └── entity/
@@ -515,9 +520,12 @@ PlanMate/
 │       │   │   ├── components/
 │       │   │   │   ├── InviteLinkBox.tsx             # 초대 링크 발급·복사·폐기
 │       │   │   │   ├── ParticipantList.tsx           # 참여자 목록·역할 변경·내보내기
+│       │   │   │   ├── ParticipantPanel.tsx          # 여행 설정 창 [참여자 관리] 내용 (초대 링크 + 참여자 목록)
+│       │   │   │   ├── LeaveTripButton.tsx           # 여행 설정 창 [여행 나가기] 버튼·확인 창
 │       │   │   │   └── OwnershipTransferModal.tsx    # 소유권 이전 요청 창
-│       │   │   └── api/
-│       │   │       └── participantApi.ts             # 초대·참여자·소유권 서버 호출
+│       │   │   ├── api/
+│       │   │   │   └── participantApi.ts             # 초대·참여자·소유권 서버 호출
+│       │   │   └── pendingInvite.ts                  # 로그인 뒤 초대 화면으로 돌아오기 (sessionStorage)
 │       │   ├── notification/                         # [A]
 │       │   │   ├── components/
 │       │   │   │   ├── NotificationBell.tsx          # 상단 알림 아이콘·안 읽은 개수 배지
