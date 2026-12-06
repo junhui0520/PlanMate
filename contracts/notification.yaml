@@ -29,6 +29,13 @@ info:
     | TRIP_KICKED | 항상(제목을 넣지 않음, COL-04-02, 받는 사람은 내보내진 본인) | 참여하던 여행에서 내보내졌어요. |
     | COMMUNITY_RESTRICTED | 항상(사유·기간은 붙이지 않음, ADM-01-02, 받는 사람은 제한된 본인, 12/6 결정) | 커뮤니티 이용이 제한됐어요. 커뮤니티에서 사유와 기간을 확인해 주세요. |
     | RESTRICTION_REVOKED | 항상(ADM-01-03 관리자 해제, 받는 사람은 본인, 기간 만료는 알림 없음, 12/6 결정) | 커뮤니티 이용 제한이 해제됐어요. |
+    | REPORT_RESULT | 그 신고의 처리 결과가 HIDE·DELETE (ADM-02-03, 받는 사람은 신고자, 12/6 결정) | 신고하신 내용을 검토해 조치했어요. |
+    | REPORT_RESULT | 처리 결과가 DISMISS(기각) | 신고하신 내용을 검토했어요. 운영 정책 위반은 확인되지 않았어요. |
+    | REPORT_RESULT | 처리 결과가 GONE(대상 없음으로 종료) | 신고하신 내용은 이미 삭제되어 처리를 마쳤어요. |
+    | REPORT_RESULT | 처리 기록을 찾지 못함(신고가 지워짐 등) | 신고하신 내용의 처리를 마쳤어요. |
+    | POST_ADMIN_HIDDEN | 항상(ADM-02-03, 받는 사람은 게시물 작성자, 정의서 문구) | 관리자에 의해 비공개 처리되었습니다. |
+    | POST_ADMIN_UNHIDDEN | 항상(ADM-02-04, 받는 사람은 게시물 작성자, 12/6 결정) | 게시물의 관리자 비공개가 해제됐어요. |
+    | COMMENT_ADMIN_DELETED | 항상(ADM-02-03, 받는 사람은 댓글 작성자, 내용은 넣지 않음, 12/6 결정) | 작성한 댓글이 관리자에 의해 삭제됐어요. |
 
     ## 보관 기간 (SUP-03-01·02)
     - 만든 시각이 지금으로부터 30일 안인 알림만 목록·안 읽은 수·읽음에 쓴다. 하루 1번 지우는 작업이 늦어도 같다.
@@ -220,6 +227,11 @@ paths:
           - TRIP_KICKED (COL-04-02): 다시 참여했더라도 이동 없이 `notice`="이미 삭제되었거나 볼 수 없는 내용이에요."
           - INQUIRY_ANSWERED (ADM-06-02): 문의가 있고 문의한 회원이 나면 `moveTo`="INQUIRY", `moveId`=문의 ID.
             아니면(문의 삭제·남의 문의·탈퇴로 문의한 회원이 비었음) `moveTo`=null, `notice`="이미 삭제되었거나 볼 수 없는 내용이에요."
+          - REPORT_RESULT·COMMENT_ADMIN_DELETED (ADM-02-03): 이동 없음(`moveTo`·`moveId`·`notice` 모두 null, 읽음만).
+          - POST_ADMIN_HIDDEN (ADM-02-03): 이동 없음(모두 null). 작성자도 관리자 비공개 게시물 상세를 볼 수 없다.
+          - POST_ADMIN_UNHIDDEN (ADM-02-04): 게시물이 지금 공개이고 관리자 비공개가 아니면 `moveTo`="POST", `moveId`=게시물 ID,
+            아니면(소유자 비공개 유지·다시 관리자 비공개·지워짐) 이동 없음(모두 null).
+            원래 여행이 휴지통이면 상세 화면이 "볼 수 없는 게시물이에요."를 보여 준다.
           - COMMUNITY_RESTRICTED·RESTRICTION_REVOKED (ADM-01-02·03): 항상 `moveTo`="COMMUNITY", `moveId`=null
             (커뮤니티 목록, 제한 중이면 맨 위 안내 띠에 사유·기간).
         - 화면은 `notice`가 있으면 안내를 보여 주고, `moveTo`가 있으면 그 화면으로 간다.
@@ -360,8 +372,9 @@ components:
         type:
           type: string
           enum: [SCHEDULE_CHANGED, TRIP_DELETED, POST_COMMENT, INQUIRY_ANSWERED, TRIP_JOINED, ROLE_CHANGED, TRIP_KICKED,
-                 COMMUNITY_RESTRICTED, RESTRICTION_REVOKED]
-          description: "알림 종류. 신고 결과 등은 그 기능을 만들 때 늘어난다."
+                 COMMUNITY_RESTRICTED, RESTRICTION_REVOKED, REPORT_RESULT, POST_ADMIN_HIDDEN, POST_ADMIN_UNHIDDEN,
+                 COMMENT_ADMIN_DELETED]
+          description: "알림 종류 (맨 위 '알림 문구' 표)"
         message:
           type: string
           description: "보여 줄 문구 (보여 줄 때 서버가 만든 것, 맨 위 '알림 문구' 표)"

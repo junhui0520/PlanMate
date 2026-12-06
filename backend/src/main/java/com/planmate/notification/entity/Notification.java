@@ -57,14 +57,23 @@ public class Notification {
         /** ADM-01-02 커뮤니티 이용 제한 (받는 사람: 대상 본인) */
         COMMUNITY_RESTRICTED,
         /** ADM-01-03 이용 제한 관리자 해제 (받는 사람: 대상 본인, 기간 만료는 알림 없음) */
-        RESTRICTION_REVOKED
+        RESTRICTION_REVOKED,
+        /** ADM-02-03 신고 처리 결과 (받는 사람: 신고자) */
+        REPORT_RESULT,
+        /** ADM-02-03 게시물 관리자 비공개 (받는 사람: 게시물 작성자) */
+        POST_ADMIN_HIDDEN,
+        /** ADM-02-04 게시물 관리자 비공개 해제 (받는 사람: 게시물 작성자) */
+        POST_ADMIN_UNHIDDEN,
+        /** ADM-02-03 댓글 관리자 삭제 (받는 사람: 댓글 작성자) */
+        COMMENT_ADMIN_DELETED
     }
 
     /**
      * 대상 종류 (SUP-03-03). 일정 변경 알림은 VISIT / CANDIDATE (COL-06-01), 문의 답변은 INQUIRY (ADM-06-02),
-     * 이용 제한·해제는 RESTRICTION (ADM-01-02·03, 대상 ID = 제한 ID)
+     * 이용 제한·해제는 RESTRICTION (ADM-01-02·03, 대상 ID = 제한 ID),
+     * 신고 결과는 REPORT(신고 ID), 게시물 관리자 비공개·해제는 POST(게시물 ID), 댓글 관리자 삭제는 COMMENT(지워진 댓글 ID) (ADM-02)
      */
-    public enum TargetType { VISIT, CANDIDATE, TRIP, COMMENT, INQUIRY, RESTRICTION }
+    public enum TargetType { VISIT, CANDIDATE, TRIP, COMMENT, INQUIRY, RESTRICTION, REPORT, POST }
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "SEQ_NOTIFICATION_GENERATOR")

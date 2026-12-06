@@ -1,5 +1,7 @@
 package com.planmate.community.service;
 
+import java.util.Optional;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -96,6 +98,15 @@ public class ReportService {
         Page<Report> result = reportRepository.findForAdmin(status == null ? Report.Status.RECEIVED : status,
                 targetType, reason, PageRequest.of(p, ADMIN_PAGE_SIZE));
         return PageResponse.from(result, ReportAdminResponse::from);
+    }
+
+    /**
+     * ADM-02-02 관리자 신고 상세 한 건 (A ADM-02-02가 부름). 잠그지 않고 읽기만 한다.
+     * 권한 검사 없음(A가 AdminAccessChecker로 한다). 없으면 빈 값.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ReportAdminResponse> findOneForAdmin(Long reportId) {
+        return reportRepository.findById(reportId).map(ReportAdminResponse::from);
     }
 
     /**

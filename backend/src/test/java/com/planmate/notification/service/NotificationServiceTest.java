@@ -375,6 +375,42 @@ class NotificationServiceTest {
         then(transactionManager).shouldHaveNoInteractions();
     }
 
+    // ===== ADM-02-03·04 신고 결과·관리자 조치 =====
+
+    @Test
+    void 신고_결과와_관리자_조치_알림은_받는_사람에게_여행_ID_없이_대상_ID로_보낸다() {
+        givenMember(VIEWER_ID, true);
+
+        notificationService.notifyReportResult(VIEWER_ID, 31L);
+        notificationService.notifyPostAdminHidden(VIEWER_ID, 9L);
+        notificationService.notifyPostAdminUnhidden(VIEWER_ID, 9L);
+        notificationService.notifyCommentAdminDeleted(VIEWER_ID, 55L);
+
+        List<Notification> saved = savedNotifications(4);
+        assertThat(saved).extracting(Notification::getType).containsExactly(Type.REPORT_RESULT,
+                Type.POST_ADMIN_HIDDEN, Type.POST_ADMIN_UNHIDDEN, Type.COMMENT_ADMIN_DELETED);
+        assertThat(saved).extracting(Notification::getTargetType).containsExactly(TargetType.REPORT,
+                TargetType.POST, TargetType.POST, TargetType.COMMENT);
+        assertThat(saved).extracting(Notification::getTargetId).containsExactly(31L, 9L, 9L, 55L);
+        assertThat(saved).allSatisfy(n -> {
+            assertThat(n.getReceiverId()).isEqualTo(VIEWER_ID);
+            assertThat(n.getTripId()).isNull();
+        });
+    }
+
+    @Test
+    void 받는_사람이_없거나_탈퇴_처리_중이거나_값이_비면_신고_알림이_없다() {
+        givenMember(VIEWER_ID, false);
+
+        notificationService.notifyReportResult(VIEWER_ID, 31L);
+        notificationService.notifyPostAdminHidden(null, 9L); // 작성자 탈퇴로 비었음
+        notificationService.notifyCommentAdminDeleted(VIEWER_ID, null);
+        notificationService.notifyPostAdminUnhidden(null, null);
+
+        then(notificationRepository).shouldHaveNoInteractions();
+        then(transactionManager).shouldHaveNoInteractions();
+    }
+
     // ===== SUP-03-02 같은 알림 갱신 =====
 
     @Test

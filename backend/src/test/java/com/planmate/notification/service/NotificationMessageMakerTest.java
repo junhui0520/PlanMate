@@ -1,9 +1,13 @@
 package com.planmate.notification.service;
 
+import com.planmate.admin.entity.ReportAction;
+import com.planmate.admin.repository.ReportActionRepository;
 import com.planmate.common.security.TripStatusReader;
 import com.planmate.common.security.TripStatusReader.TripStatus;
 import com.planmate.community.dto.CommentNotice;
+import com.planmate.community.dto.PostAdminPreviewResponse;
 import com.planmate.community.service.PostCommentService;
+import com.planmate.community.service.PublicPostQueryService;
 import com.planmate.cs.service.InquiryService;
 import com.planmate.notification.dto.NotificationReadResponse;
 import com.planmate.notification.dto.NotificationResponse;
@@ -55,6 +59,10 @@ class NotificationMessageMakerTest {
     private PostCommentService postCommentService;
     @Mock
     private InquiryService inquiryService;
+    @Mock
+    private ReportActionRepository reportActionRepository;
+    @Mock
+    private PublicPostQueryService publicPostQueryService;
 
     @InjectMocks
     private NotificationMessageMaker messageMaker;
@@ -400,7 +408,85 @@ class NotificationMessageMakerTest {
                 readTarget(Type.RESTRICTION_REVOKED, TargetType.RESTRICTION, 31L, null))).isEqualTo(community);
     }
 
+    // ===== 신고 처리 (ADM-02-03·04) =====
+
+    @Test
+    void 신고_결과_문구는_그_신고의_처리_결과로_고르고_한_번에_읽는다() {
+        given(reportActionRepository.findByReportIdIn(any())).willReturn(List.of(
+                reportAction(1L, 41L, ReportAction.Decision.HIDE),
+                reportAction(2L, 42L, ReportAction.Decision.DELETE),
+                reportAction(3L, 43L, ReportAction.Decision.DISMISS),
+                reportAction(4L, 44L, ReportAction.Decision.GONE),
+                reportAction(5L, 45L, ReportAction.Decision.GONE),
+                reportAction(6L, 45L, ReportAction.Decision.DISMISS))); // 같은 신고에 여러 행이면 나중 행
+
+        assertThat(messages(reportResult(11L, 41L), reportResult(12L, 42L), reportResult(13L, 43L),
+                reportResult(14L, 44L), reportResult(15L, 45L), reportResult(16L, 46L))).containsExactly(
+                "신고하신 내용을 검토해 조치했어요.",
+                "신고하신 내용을 검토해 조치했어요.",
+                "신고하신 내용을 검토했어요. 운영 정책 위반은 확인되지 않았어요.",
+                "신고하신 내용은 이미 삭제되어 처리를 마쳤어요.",
+                "신고하신 내용을 검토했어요. 운영 정책 위반은 확인되지 않았어요.",
+                "신고하신 내용의 처리를 마쳤어요."); // 처리 기록 없음
+        then(reportActionRepository).should(org.mockito.Mockito.times(1)).findByReportIdIn(any());
+    }
+
+    @Test
+    void 관리자_비공개_해제_댓글_삭제는_고정_문구이고_신고가_없으면_처리_결과를_읽지_않는다() {
+        assertThat(messages(
+                new NotificationItem(21L, Type.POST_ADMIN_HIDDEN, TargetType.POST, POST_ID, null, false, T, 1),
+                new NotificationItem(22L, Type.POST_ADMIN_UNHIDDEN, TargetType.POST, POST_ID, null, false, T, 1),
+                new NotificationItem(23L, Type.COMMENT_ADMIN_DELETED, TargetType.COMMENT, COMMENT_ID, null, false, T, 1)))
+                .containsExactly("관리자에 의해 비공개 처리되었습니다.", "게시물의 관리자 비공개가 해제됐어요.",
+                        "작성한 댓글이 관리자에 의해 삭제됐어요.");
+        then(reportActionRepository).shouldHaveNoInteractions();
+        then(postCommentService).shouldHaveNoInteractions(); // 관리자 삭제 댓글은 새 댓글 미리보기를 읽지 않는다
+        then(publicPostQueryService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 신고_결과_비공개_댓글_삭제를_누르면_이동_없음() {
+        NotificationReadResponse none = new NotificationReadResponse(null, null, null);
+        assertThat(messageMaker.resolve(MEMBER_ID, new ReadTarget(Type.REPORT_RESULT, TargetType.REPORT, 41L, null)))
+                .isEqualTo(none);
+        assertThat(messageMaker.resolve(MEMBER_ID, new ReadTarget(Type.POST_ADMIN_HIDDEN, TargetType.POST, POST_ID, null)))
+                .isEqualTo(none);
+        assertThat(messageMaker.resolve(MEMBER_ID,
+                new ReadTarget(Type.COMMENT_ADMIN_DELETED, TargetType.COMMENT, COMMENT_ID, null))).isEqualTo(none);
+        then(publicPostQueryService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 해제_알림은_지금_공개이고_관리자_비공개가_아니면_게시물로_아니면_이동_없음() {
+        ReadTarget target = new ReadTarget(Type.POST_ADMIN_UNHIDDEN, TargetType.POST, POST_ID, null);
+        given(publicPostQueryService.previewForAdmin(POST_ID)).willReturn(Optional.of(postPreview(true, false)));
+        assertThat(messageMaker.resolve(MEMBER_ID, target)).isEqualTo(new NotificationReadResponse("POST", POST_ID, null));
+
+        NotificationReadResponse none = new NotificationReadResponse(null, null, null);
+        given(publicPostQueryService.previewForAdmin(POST_ID)).willReturn(Optional.of(postPreview(false, false))); // 소유자 비공개 유지
+        assertThat(messageMaker.resolve(MEMBER_ID, target)).isEqualTo(none);
+        given(publicPostQueryService.previewForAdmin(POST_ID)).willReturn(Optional.of(postPreview(true, true))); // 다시 관리자 비공개
+        assertThat(messageMaker.resolve(MEMBER_ID, target)).isEqualTo(none);
+        given(publicPostQueryService.previewForAdmin(POST_ID)).willReturn(Optional.empty()); // 지워짐
+        assertThat(messageMaker.resolve(MEMBER_ID, target)).isEqualTo(none);
+    }
+
     // ===== 도우미 =====
+
+    private static NotificationItem reportResult(Long id, Long reportId) {
+        return new NotificationItem(id, Type.REPORT_RESULT, TargetType.REPORT, reportId, null, false, T, 1);
+    }
+
+    private static ReportAction reportAction(Long actionId, Long reportId, ReportAction.Decision decision) {
+        ReportAction action = ReportAction.ofReport(reportId, ReportAction.TargetType.POST, POST_ID, null, decision,
+                "사유", 1L, T);
+        org.springframework.test.util.ReflectionTestUtils.setField(action, "actionId", actionId);
+        return action;
+    }
+
+    private static PostAdminPreviewResponse postPreview(boolean isPublic, boolean adminHidden) {
+        return new PostAdminPreviewResponse(POST_ID, "제목", null, null, MEMBER_ID, "닉네임", isPublic, adminHidden, null);
+    }
 
     private static NotificationItem tripJoined(Long id, Long tripId) {
         return new NotificationItem(id, Type.TRIP_JOINED, TargetType.TRIP, tripId, tripId, false, T, 1);
