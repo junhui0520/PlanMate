@@ -2,6 +2,7 @@ package com.planmate.trip.entity;
 
 import com.planmate.common.util.DateTimeUtil;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -13,7 +14,9 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.type.YesNoConverter;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -85,6 +88,12 @@ public class Trip {
     @Column(name = "DELETED_AT")
     private LocalDateTime deletedAt;
 
+    // 회원 탈퇴로 지운 여행인지 (ACC-06-03). 상태는 TRASHED 그대로 두어 참여자 접근·공개 게시물·초대는 휴지통과 같이 막히고,
+    // 휴지통 목록·비우기·복원·개별 영구 삭제에서는 빠진다. 2주 안에 재가입하면 TrashService.restoreForWithdrawal로 되살린다
+    @Convert(converter = YesNoConverter.class)
+    @Column(name = "WITHDRAWAL_DELETED", nullable = false, length = 1)
+    private Boolean withdrawalDeleted;
+
     private Trip(String title, Long cityId, LocalDate startDate, LocalDate endDate,
                  Integer peopleCount, TravelMode travelMode, Long createdBy) {
         this.title = title;
@@ -94,6 +103,7 @@ public class Trip {
         this.peopleCount = peopleCount;
         this.travelMode = travelMode;
         this.status = Status.ACTIVE;
+        this.withdrawalDeleted = false;
         this.createdBy = createdBy;
         this.createdAt = DateTimeUtil.now();
     }
@@ -136,13 +146,39 @@ public class Trip {
     public void moveToTrash(LocalDateTime deletedAt, Long updatedBy) {
         this.status = Status.TRASHED;
         this.deletedAt = deletedAt;
+        this.withdrawalDeleted = false;
         this.updatedBy = updatedBy;
     }
 
-    /** TRP-05-03 휴지통에서 복원: 다시 활성, 삭제 시각은 비운다 */
+    /**
+     * ACC-06-03 회원 탈퇴로 삭제: 휴지통과 같은 TRASHED 상태 + 탈퇴 삭제 표시.
+     * 휴지통 목록에는 보이지 않고, 7일 자동 삭제는 소유자가 탈퇴 처리 중인 동안 빠진다(TrashService.purgeExpired).
+     */
+    public void deleteForWithdrawal(LocalDateTime deletedAt, Long updatedBy) {
+        this.status = Status.TRASHED;
+        this.deletedAt = deletedAt;
+        this.withdrawalDeleted = true;
+        this.updatedBy = updatedBy;
+    }
+
+    /** TRP-05-03 휴지통에서 복원, ACC-06 재가입 복원: 다시 활성, 삭제 시각·탈퇴 삭제 표시는 비운다 */
     public void restore(Long updatedBy) {
         this.status = Status.ACTIVE;
         this.deletedAt = null;
+        this.withdrawalDeleted = false;
         this.updatedBy = updatedBy;
+    }
+
+    /**
+     * ACC-06 재가입: 탈퇴 전에 이미 휴지통에 있던 여행의 삭제 시각을 탈퇴 기간만큼 뒤로 미룬다.
+     * 영구 삭제 예정 시각(삭제 시각 + 7일)도 같이 밀려서, 탈퇴할 때 남아 있던 보관 기간이 그대로 남는다.
+     */
+    public void postponeDeletedAt(Duration period) {
+        this.deletedAt = this.deletedAt.plus(period);
+    }
+
+    /** 회원 탈퇴로 지운 여행인지 (휴지통 목록·복원·영구 삭제에서 뺄 때 쓴다) */
+    public boolean isWithdrawalDeleted() {
+        return Boolean.TRUE.equals(withdrawalDeleted);
     }
 }

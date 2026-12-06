@@ -22,8 +22,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.lang.reflect.Method;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -43,7 +47,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
 /**
- * TRP-05-01 휴지통 이동, 05-02 휴지통 목록, 05-03 복원, 05-04·05 영구 삭제 확인.
+ * TRP-05-01 휴지통 이동, 05-02 휴지통 목록, 05-03 복원, 05-04·05 영구 삭제, ACC-06 탈퇴용 삭제·재가입 복원·영구 삭제 확인.
  */
 @ExtendWith(MockitoExtension.class)
 class TrashServiceTest {
@@ -352,6 +356,147 @@ class TrashServiceTest {
         assertError(() -> trashService.purgeTrip(TRIP_ID, OWNER_ID), ErrorCode.TRIP_PURGE_FAILED);
     }
 
+    // ===== ACC-06 탈퇴용 삭제·재가입 복원·영구 삭제 =====
+
+    @Test
+    void 탈퇴로_지우면_휴지통_상태에_탈퇴_삭제_표시가_남고_일반_삭제_알림은_없다() {
+        Trip trip = trip(TRIP_ID);
+        given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(trip));
+        LocalDateTime before = LocalDateTime.now();
+
+        trashService.deleteForWithdrawal(TRIP_ID, OWNER_ID);
+
+        assertThat(trip.getStatus()).isEqualTo(Trip.Status.TRASHED); // 참여자 접근·공개·초대는 휴지통과 같이 막힘
+        assertThat(trip.isWithdrawalDeleted()).isTrue();
+        assertThat(trip.getDeletedAt()).isAfterOrEqualTo(before);
+        then(tripAccessChecker).should().requireOwner(TRIP_ID, OWNER_ID, ErrorCode.TRIP_DELETE_OWNER_ONLY);
+        then(syncService).should().endTripAccess(TRIP_ID, OWNER_ID);
+        then(notificationService).should(never()).notifyTripDeleted(anyLong(), anyLong());
+    }
+
+    @Test
+    void 탈퇴_삭제는_부르는_쪽_트랜잭션이_있어야_한다() throws NoSuchMethodException {
+        assertMandatory(TrashService.class.getMethod("deleteForWithdrawal", Long.class, Long.class));
+        assertMandatory(TrashService.class.getMethod("restoreForWithdrawal", Long.class));
+        assertMandatory(TrashService.class.getMethod("purgeForWithdrawal", Long.class));
+        assertMandatory(TrashService.class.getMethod("resumeTrashAfterRejoin", Long.class, LocalDateTime.class));
+    }
+
+    @Test
+    void 탈퇴로_지운_여행은_휴지통_목록에_나오지_않는다() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 8, 12, 0);
+        given(tripRepository.findByTripIdInAndStatusOrderByDeletedAtDesc(Set.of(11L, 12L), Trip.Status.TRASHED))
+                .willReturn(List.of(withdrawalDeleted(11L, now.minusDays(1)), trashed(12L, now.minusDays(2))));
+        given(cityService.getCity(SEOUL_ID)).willReturn(seoul);
+
+        List<TrashListResponse> list = trashService.listTrash(Set.of(11L, 12L), now);
+
+        assertThat(list).extracting(TrashListResponse::tripId).containsExactly(12L);
+    }
+
+    @Test
+    void 탈퇴로_지운_여행은_휴지통_복원_개별_영구_삭제가_안_된다() {
+        given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(withdrawalDeleted(TRIP_ID, LocalDateTime.now())));
+
+        assertError(() -> trashService.restore(TRIP_ID, OWNER_ID), ErrorCode.RESOURCE_NOT_ACCESSIBLE);
+        assertError(() -> trashService.purgeTrip(TRIP_ID, OWNER_ID), ErrorCode.RESOURCE_NOT_ACCESSIBLE);
+        then(participantService).should(never()).deleteParticipantsExceptOwner(anyLong());
+        then(tripRepository).should(never()).deleteByTripIdAndStatus(anyLong(), any());
+    }
+
+    @Test
+    void 휴지통을_비울_때_탈퇴로_지운_여행은_빼고_지운다() {
+        given(participantService.findMyTripRoles(OWNER_ID)).willReturn(Map.of(11L, Role.OWNER, 12L, Role.OWNER));
+        given(tripRepository.findByTripIdInAndStatusOrderByDeletedAtDesc(Set.of(11L, 12L), Trip.Status.TRASHED))
+                .willReturn(List.of(withdrawalDeleted(11L, LocalDateTime.now()), trashed(12L, LocalDateTime.now())));
+        given(tripRepository.deleteByTripIdAndStatus(12L, Trip.Status.TRASHED)).willReturn(1);
+
+        trashService.emptyTrash(OWNER_ID);
+
+        then(tripRepository).should().deleteByTripIdAndStatus(12L, Trip.Status.TRASHED);
+        then(tripRepository).should(never()).deleteByTripIdAndStatus(11L, Trip.Status.TRASHED);
+    }
+
+    @Test
+    void 재가입하면_탈퇴로_지운_여행만_되살리고_참여자는_연결을_끊는다() {
+        LocalDateTime now = LocalDateTime.now();
+        Trip withdrawn = withdrawalDeleted(11L, now.minusDays(10));
+        Trip trashedBefore = trashed(12L, now.minusDays(12)); // 탈퇴 전에 이미 휴지통에 있던 여행
+        given(participantService.findMyTripRoles(OWNER_ID))
+                .willReturn(Map.of(11L, Role.OWNER, 12L, Role.OWNER, 13L, Role.EDITOR));
+        given(tripRepository.findByTripIdInAndStatusOrderByDeletedAtDesc(Set.of(11L, 12L), Trip.Status.TRASHED))
+                .willReturn(List.of(withdrawn, trashedBefore));
+
+        List<Long> restored = trashService.restoreForWithdrawal(OWNER_ID);
+
+        assertThat(restored).containsExactly(11L);
+        assertThat(withdrawn.getStatus()).isEqualTo(Trip.Status.ACTIVE);
+        assertThat(withdrawn.getDeletedAt()).isNull();
+        assertThat(withdrawn.isWithdrawalDeleted()).isFalse();
+        assertThat(trashedBefore.getStatus()).isEqualTo(Trip.Status.TRASHED);
+        then(participantService).should().deleteParticipantsExceptOwner(11L);
+        then(participantService).should(never()).deleteParticipantsExceptOwner(12L);
+        then(tripService).should(never()).countActiveTrips(anyLong()); // 탈퇴 전 상태로 돌아가는 것이라 개수 검사 없음
+    }
+
+    @Test
+    void 소유한_여행이_없으면_되살릴_것도_지울_것도_없다() {
+        given(participantService.findMyTripRoles(OWNER_ID)).willReturn(Map.of(13L, Role.VIEWER));
+
+        assertThat(trashService.restoreForWithdrawal(OWNER_ID)).isEmpty();
+        assertThat(trashService.purgeForWithdrawal(OWNER_ID)).isEmpty();
+        then(tripRepository).should(never()).findByTripIdInAndStatusOrderByDeletedAtDesc(any(), any());
+    }
+
+    @Test
+    void 탈퇴_2주_뒤에는_탈퇴_삭제_여행과_탈퇴_전_휴지통_여행을_모두_영구_삭제한다() {
+        LocalDateTime now = LocalDateTime.now();
+        given(participantService.findMyTripRoles(OWNER_ID)).willReturn(Map.of(11L, Role.OWNER, 12L, Role.OWNER));
+        given(tripRepository.findByTripIdInAndStatusOrderByDeletedAtDesc(Set.of(11L, 12L), Trip.Status.TRASHED))
+                .willReturn(List.of(trashed(12L, now.minusDays(3)), withdrawalDeleted(11L, now.minusDays(14))));
+        given(tripRepository.deleteByTripIdAndStatus(anyLong(), any())).willReturn(1);
+
+        List<Long> purged = trashService.purgeForWithdrawal(OWNER_ID);
+
+        assertThat(purged).containsExactly(11L, 12L);
+        InOrder order = inOrder(notificationService, tripRepository);
+        order.verify(notificationService).deleteByTripId(11L); // 여행 행보다 알림 먼저
+        order.verify(tripRepository).deleteByTripIdAndStatus(11L, Trip.Status.TRASHED);
+        order.verify(notificationService).deleteByTripId(12L);
+        order.verify(tripRepository).deleteByTripIdAndStatus(12L, Trip.Status.TRASHED);
+        then(purgeLogRepository).should(times(2)).save(any(PurgeLog.class));
+        then(transactionManager).shouldHaveNoInteractions(); // 여행마다 따로 저장하지 않고 부르는 쪽 트랜잭션에서
+    }
+
+    @Test
+    void 탈퇴_영구_삭제_중_실패하면_오류를_그대로_넘겨_부르는_쪽이_모두_되돌린다() {
+        given(participantService.findMyTripRoles(OWNER_ID)).willReturn(Map.of(11L, Role.OWNER));
+        given(tripRepository.findByTripIdInAndStatusOrderByDeletedAtDesc(Set.of(11L), Trip.Status.TRASHED))
+                .willReturn(List.of(withdrawalDeleted(11L, LocalDateTime.now())));
+        willThrow(new IllegalStateException("DB")).given(tripRepository).deleteByTripIdAndStatus(11L, Trip.Status.TRASHED);
+
+        assertThatThrownBy(() -> trashService.purgeForWithdrawal(OWNER_ID)).isInstanceOf(IllegalStateException.class);
+        then(purgeLogRepository).should(never()).save(any());
+    }
+
+    @Test
+    void 재가입하면_탈퇴_전_휴지통_여행은_탈퇴_기간만큼_삭제_시각을_미뤄_남은_날이_그대로다() {
+        LocalDateTime withdrawnAt = LocalDateTime.now().minusDays(10);
+        Trip trashedBefore = trashed(12L, withdrawnAt.minusDays(3)); // 탈퇴 때 4일 남음
+        Trip withdrawn = withdrawalDeleted(11L, withdrawnAt);
+        given(participantService.findMyTripRoles(OWNER_ID)).willReturn(Map.of(11L, Role.OWNER, 12L, Role.OWNER));
+        given(tripRepository.findByTripIdInAndStatusOrderByDeletedAtDesc(Set.of(11L, 12L), Trip.Status.TRASHED))
+                .willReturn(List.of(withdrawn, trashedBefore));
+
+        List<Long> resumed = trashService.resumeTrashAfterRejoin(OWNER_ID, withdrawnAt);
+
+        assertThat(resumed).containsExactly(12L);
+        // 영구 삭제 예정 시각까지 다시 약 4일 남는다
+        Duration left = Duration.between(LocalDateTime.now(), TrashService.purgeAt(trashedBefore));
+        assertThat(left).isBetween(Duration.ofDays(4).minusMinutes(1), Duration.ofDays(4).plusMinutes(1));
+        assertThat(withdrawn.getDeletedAt()).isEqualTo(withdrawnAt); // 탈퇴로 지운 여행은 건드리지 않음
+    }
+
     // ===== 도우미 =====
 
     private Trip trip(Long tripId) {
@@ -365,6 +510,19 @@ class TrashServiceTest {
         Trip trip = trip(tripId);
         trip.moveToTrash(deletedAt, OWNER_ID);
         return trip;
+    }
+
+    // 탈퇴로 지운 여행 (deletedAt에 삭제)
+    private Trip withdrawalDeleted(Long tripId, LocalDateTime deletedAt) {
+        Trip trip = trip(tripId);
+        trip.deleteForWithdrawal(deletedAt, OWNER_ID);
+        return trip;
+    }
+
+    private void assertMandatory(Method method) {
+        Transactional tx = method.getAnnotation(Transactional.class);
+        assertThat(tx).isNotNull();
+        assertThat(tx.propagation()).isEqualTo(Propagation.MANDATORY);
     }
 
     // 저장한 영구 삭제 기록 (1개)
