@@ -1,57 +1,88 @@
 /* ADM-05-01·02 1:1 문의 (와이어프레임 E-05 작성, E-06 내 문의, E-07 상세). 값은 shared/styles/variables.css */
+/* 디자인2 E-05·E-06·E-07: 옆 메뉴 오른쪽 860 폭, 제목 34 */
 .inquiry-page {
-  max-width: 800px;
-  padding: var(--space-7) var(--space-8);
-}
-
-.inquiry-page--wide {
-  max-width: 960px;
+  padding: var(--space-4) var(--space-8) var(--space-8) 0;
 }
 
 .inquiry-page__title {
-  margin: 0 0 var(--space-4);
-  font-size: var(--font-size-xxl);
+  margin: 0 0 16px;
+  font-size: 34px;
+  font-weight: var(--font-weight-bold);
+  line-height: normal;
+}
+
+/* "← 내 문의" 파랑 글자 */
+.inquiry-page .inquiry-page__back {
+  height: auto;
+  margin-bottom: 16px;
+  padding: 2px;
+  color: var(--color-primary);
+  font-size: var(--font-size-md);
   font-weight: var(--font-weight-bold);
 }
 
-.inquiry-page__back {
-  margin-bottom: var(--space-2);
-}
-
-/* ===== E-05 입력 창 ===== */
+/* ===== E-05 입력: 흰 조각(r28) 안에 유형·제목·본문 ===== */
 .inquiry-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 14px;
+  padding: 32px;
+  border-radius: 28px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
+}
+
+.inquiry-form .pm-field {
+  margin: 0;
+}
+
+.inquiry-form .pm-field__label {
+  margin-bottom: 14px;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.inquiry-form .pm-field__input {
+  height: 44px;
+  font-size: var(--font-size-button);
 }
 
 .inquiry-form__chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
+/* 유형 알약: 흰 바탕 + 회색 테두리, 고른 것은 보조 파랑 */
 .inquiry-form__chip {
-  padding: var(--space-1) var(--space-3);
-  border: none;
-  border-radius: var(--radius-md);
-  background: var(--color-bg-sub);
+  height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
   color: var(--color-text);
   font: inherit;
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
-/* 고른 유형: 선택 칩 보조 파랑 (공통 디자인 12/4) */
+.inquiry-form__chip:hover {
+  border-color: var(--color-gray-300);
+}
+
 .inquiry-form__chip.is-on {
+  border-color: var(--color-primary-sub);
   background: var(--color-primary-sub);
   color: var(--color-on-primary);
 }
 
-/* 본문: 처음 8줄 높이 (기본 입력칸 40px 높이를 풀어 줌) */
-.inquiry-form__body {
+/* 본문: 처음 8줄 높이 (기본 입력칸 높이를 풀어 줌) */
+.inquiry-form .inquiry-form__body {
   height: auto;
-  padding: var(--space-2) var(--space-3);
+  min-height: 216px;
+  padding: 14px 16px;
   line-height: var(--line-height-base);
   font-family: inherit;
   resize: vertical;
@@ -62,14 +93,17 @@
   justify-content: flex-end;
 }
 
-/* ===== 배지 (기준값 '문의 상태 배지 색': 접수 회색 / 답변 완료 초록) ===== */
+/* ===== 배지 알약 (기준값 '문의 상태 배지 색': 접수 회색 / 답변 완료 초록) ===== */
 .inquiry-badge {
   display: inline-block;
-  padding: 2px var(--space-2);
-  border-radius: 999px;
-  background: var(--color-bg-sub);
+  flex: none;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
   color: var(--color-text-sub);
   font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  line-height: 14px;
   white-space: nowrap;
 }
 
@@ -79,28 +113,47 @@
   color: var(--color-on-primary);
 }
 
-/* ===== E-06 목록 표 ===== */
+/* ===== E-06 목록: 줄마다 흰 알약 (표 머리줄은 작은 회색 글자) ===== */
 .inquiry-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0 14px;
+  margin-top: -14px;
   font-size: var(--font-size-md);
 }
 
 .inquiry-table th {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border);
-  font-weight: var(--font-weight-bold);
+  padding: 0 22px;
+  color: var(--color-text-disabled);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
   text-align: left;
 }
 
+.inquiry-table tbody tr {
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-pill);
+}
+
 .inquiry-table td {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border);
+  height: 54px;
+  padding: 0 14px 0 0;
+  background: var(--color-bg);
   vertical-align: middle;
 }
 
+.inquiry-table td:first-child {
+  padding-left: 22px;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+}
+
+.inquiry-table td:last-child {
+  padding-right: 22px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+}
+
 .inquiry-table__category {
-  width: 120px;
+  width: 130px;
 }
 
 .inquiry-table__status {
@@ -108,7 +161,7 @@
 }
 
 .inquiry-table__time {
-  width: 180px;
+  width: 190px;
 }
 
 /* 제목 글자를 누르면 상세 */
@@ -118,6 +171,8 @@
   background: transparent;
   color: var(--color-text);
   font: inherit;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
   text-align: left;
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -130,30 +185,29 @@
 .inquiry-table__manage {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
+  color: var(--color-gray-500);
+  font-size: var(--font-size-sm);
 }
 
-.inquiry-table__manage > span {
-  min-width: 64px;
-}
-
-/* Figma E-06: 흰 네모 버튼 안 아이콘 (삭제는 빨강) */
+/* 흰 동그라미 아이콘 버튼 (삭제는 빨강) */
 .inquiry-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-pill);
   background: var(--color-bg);
   color: var(--color-text);
   cursor: pointer;
 }
 
 .inquiry-icon-btn:hover {
-  background: var(--color-bg-sub);
+  background: var(--color-gray-50);
 }
 
 .inquiry-icon-btn--danger {
@@ -164,7 +218,14 @@
   height: 1px;
 }
 
-/* ===== E-07 상세 ===== */
+/* ===== E-07 상세 (관리자 화면도 같은 이름을 써서 내 문의 화면 안에서만 흰 조각) ===== */
+.inquiry-page .inquiry-detail {
+  padding: 32px;
+  border-radius: 28px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
+}
+
 .inquiry-detail__head {
   display: flex;
   align-items: flex-start;
@@ -187,16 +248,35 @@
   overflow-wrap: anywhere;
 }
 
+.inquiry-page .inquiry-detail__title {
+  font-size: var(--font-size-title);
+}
+
 .inquiry-detail__actions {
   display: flex;
   flex-shrink: 0;
   gap: var(--space-2);
 }
 
+.inquiry-detail__actions .pm-btn {
+  font-size: var(--font-size-sm);
+}
+
+/* [삭제]: 빨간 글자 + 연한 빨강 테두리 */
+.inquiry-detail__actions .inquiry-detail__delete:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-danger) 30%, var(--color-bg));
+  color: var(--color-danger);
+}
+
 .inquiry-detail__time {
   margin: var(--space-2) 0 var(--space-4);
   color: var(--color-text-sub);
   font-size: var(--font-size-sm);
+}
+
+.inquiry-page .inquiry-detail__time {
+  margin: 14px 0;
+  color: var(--color-gray-500);
 }
 
 /* 본문·답변: 줄바꿈 그대로 */
@@ -214,6 +294,13 @@
   font-size: var(--font-size-md);
 }
 
+/* 내 문의 상세: 본문은 흰 조각 안 그냥 글자 */
+.inquiry-page .inquiry-detail__body {
+  padding: 0;
+  background: none;
+  font-size: var(--font-size-lg);
+}
+
 .inquiry-detail__answer {
   margin-top: var(--space-4);
   padding: var(--space-3) var(--space-4);
@@ -222,8 +309,24 @@
   font-size: var(--font-size-md);
 }
 
+/* 내 문의 상세: 관리자 답변은 흰 조각 아래 회색 상자 */
+.inquiry-page .inquiry-detail__answer {
+  margin: 32px -32px -32px;
+  padding: 20px 32px 24px;
+  border: none;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0 0 28px 28px;
+  background: var(--color-gray-50);
+  font-size: var(--font-size-button);
+}
+
 .inquiry-detail__answer-title {
   margin: 0 0 var(--space-2);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-bold);
+}
+
+.inquiry-page .inquiry-detail__answer-title {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-button);
 }
