@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, Outlet, useLocation, useMatches } from 'react-router';
 import { Button } from '../../shared/components/Button';
 import { useAuth, useLogoutButton, useUnauthorizedRedirect } from '../../features/auth/hooks/useAuth';
+import { AuthBackground } from '../../features/auth/components/AuthBackground';
 import { NotificationBell } from '../../features/notification/components/NotificationBell';
 import { Footer } from './Footer';
 import type { FooterVariant } from './Footer';
@@ -38,6 +39,9 @@ const CS_MENU: SideMenuItem[] = [
 
 // 그라데이션 푸터를 쓰는 화면: 메인·인증·초대·커뮤니티 (디자인2). 나머지 작업 화면은 흰 푸터
 const SKY_FOOTER_PREFIXES = ['/login', '/signup', '/password', '/invite', '/community'];
+
+// 점 세계지도 배경을 까는 화면: 로그인·가입·비밀번호 찾기 (디자인2 A-01~A-05). 내 정보의 비밀번호 변경은 제외
+const AUTH_BACKGROUND_PATHS = ['/login', '/signup', '/signup/social', '/password/find', '/password/reset'];
 
 function footerVariantOf(pathname: string): FooterVariant {
   if (pathname === '/') return 'sky';
@@ -118,9 +122,10 @@ export function MainLayout() {
     .map((match) => match.handle)
     .filter(isMainLayoutHandle)
     .at(-1)?.sideMenu;
+  const hasAuthBackground = AUTH_BACKGROUND_PATHS.includes(pathname);
 
   return (
-    <div className="pm-layout">
+    <div className={hasAuthBackground ? 'pm-layout pm-layout--auth-bg' : 'pm-layout'}>
       <header className="pm-gnb">
         <div className="pm-gnb__inner">
           <nav className="pm-gnb__nav">
@@ -172,6 +177,7 @@ export function MainLayout() {
           </div>
         </div>
       </header>
+      {hasAuthBackground && <AuthBackground />}
       <div className="pm-layout__body">
         {sideMenu === 'mypage' && <SideMenu title="마이페이지" items={MYPAGE_MENU} />}
         {sideMenu === 'cs' && <SideMenu title="고객센터" items={CS_MENU} />}

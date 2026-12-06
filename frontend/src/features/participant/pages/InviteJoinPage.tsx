@@ -6,7 +6,7 @@
  * - 이미 참여 중이면 바로 그 여행 화면으로.
  * 토큰은 화면 주소에만 있고, 서버에는 요청 본문으로 보낸다. 토큰을 로그·콘솔에 남기지 않는다.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
 import { EmptyState } from '../../../shared/components/EmptyState';
@@ -24,6 +24,15 @@ const MSG_REQUEST_FAILED = '요청을 처리하지 못했어요. 잠시 후 다�
 const MSG_GUEST_HINT = '로그인하면 이 초대 화면으로 돌아와요. 일정과 참여자는 참여한 뒤에 볼 수 있어요.';
 const MSG_MEMBER_HINT = '조회 참여자는 일정을 볼 수만 있어요. 편집 권한은 소유자가 바꿔 줄 수 있어요.';
 const MSG_LOCKED = '로그인 후 보여요';
+
+// 티켓 찢기 (디자인2 A-12): 절취선이 위에서부터 찢어짐(0.35초씩 3번) -> 두 조각이 양쪽으로 날아감(0.7초) -> 여행 화면
+const TEAR_MS = 1050;
+const FLY_MS = 700;
+type TearPhase = 'idle' | 'tearing' | 'flying';
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+}
 
 // 초대 정보 읽기 결과. key는 어느 로그인 상태로 읽었는지(로그인 전 'guest', 후 회원 ID)
 type PreviewState =
@@ -45,6 +54,14 @@ export function InviteJoinPage() {
   const [joining, setJoining] = useState(false);
   // 참여 중 초대가 막히면(폐기·만료) 카드 대신 안내를 보여 준다
   const [joinBlocked, setJoinBlocked] = useState<string | null>(null);
+  const [tear, setTear] = useState<TearPhase>('idle');
+  const tearTimers = useRef<number[]>([]);
+
+  // 화면을 떠나면 찢기 예약을 지운다
+  useEffect(() => {
+    const timers = tearTimers.current;
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, []);
 
   const viewerKey = member ? String(member.memberId) : 'guest';
 
@@ -71,13 +88,23 @@ export function InviteJoinPage() {
     navigate('/login');
   };
 
-  // COL-02-02 [여행 참여하기]: 성공하면 여행 화면으로 (안내 문구 없음)
+  // COL-02-02 [여행 참여하기]: 성공하면 티켓 찢기 뒤 여행 화면으로 (안내 문구 없음).
+  // 찢기는 참여 성공 뒤에만 나온다(실패하면 티켓은 그대로). 움직임 줄이기를 켠 사용자는 바로 이동
   const join = async () => {
     if (joining) return;
     setJoining(true);
     try {
       const result = await joinInvite(token);
-      navigate(`/trips/${result.tripId}`, { replace: true });
+      const goTrip = () => navigate(`/trips/${result.tripId}`, { replace: true });
+      if (prefersReducedMotion()) {
+        goTrip();
+        return;
+      }
+      setTear('tearing');
+      tearTimers.current.push(
+        window.setTimeout(() => setTear('flying'), TEAR_MS),
+        window.setTimeout(goTrip, TEAR_MS + FLY_MS),
+      );
     } catch (error) {
       setJoining(false);
       if (error instanceof ApiError && error.status === 401) return; // 로그인 화면으로 보내는 건 useAuth가 한다
@@ -120,7 +147,12 @@ export function InviteJoinPage() {
 
   return (
     <div className="invite-page">
-      <section className="invite-ticket" aria-label="여행 초대">
+      <section
+        className={tear === 'idle' ? 'invite-ticket' : `invite-ticket invite-ticket--${tear}`}
+        aria-label="여행 초대"
+      >
+        {/* 찢긴 틈: 절취선 자리에 들쭉날쭉한 흰 종이 속살 (찢는 동안만) */}
+        {tear !== 'idle' && <span className="invite-ticket__tear" aria-hidden="true" />}
         <div className="invite-ticket__main">
           <div className="invite-ticket__top">
             <span className="invite-ticket__logo-mark" aria-hidden="true" />

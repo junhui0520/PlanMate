@@ -3,12 +3,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 화면 전체를 파랑 연함으로: 레이아웃 본문 여백(.pm-layout__content padding --space-8)만큼 바깥으로 넓힌다 */
+  /* 화면 가운데에 티켓: 레이아웃 본문 여백(.pm-layout__content padding --space-8)만큼 바깥으로 넓힌다 */
   margin: calc(-1 * var(--space-8));
   min-height: calc(100vh - var(--gnb-height));
   padding: var(--space-8) var(--space-5);
-  background: var(--color-primary-light);
-  box-sizing: border-box;
+  overflow: hidden; /* 날아가는 티켓 조각이 화면 밖으로 나가도 가로 스크롤이 생기지 않게 */
+  box-sizing: border-box; /* 바탕은 화면 기본색 (디자인2 A-11·A-12) */
 }
 
 .invite-page__loading {
@@ -208,4 +208,89 @@
 .invite-ticket__action:disabled {
   cursor: default;
   opacity: 0.7;
+}
+
+/* ===== 티켓 찢기 (디자인2 A-12, 참여 성공 뒤) =====
+ * 1) 찢김 1.05초: 절취선이 위에서부터 0.35초씩 3번 찢어져 내려가고, 본권은 뒤로(어두워짐) 꼬리표는 앞으로(밝아지고 그림자 짙어짐)
+ *    휘어진다. 바깥 끝은 평평하게(본권은 왼쪽, 꼬리표는 오른쪽 끝을 기준으로 돎)
+ * 2) 날아감 0.7초: 본권은 왼쪽 위, 꼬리표는 오른쪽 위로 빙그르 날아가며 사라진다
+ */
+.invite-ticket {
+  position: relative;
+  perspective: 1200px;
+}
+
+.invite-ticket__main {
+  transform-origin: 0 50%;
+  transition:
+    transform 1.05s ease-out,
+    filter 1.05s ease-out;
+}
+
+.invite-ticket__stub {
+  transform-origin: 100% 50%;
+  transition:
+    transform 1.05s ease-out,
+    filter 1.05s ease-out;
+}
+
+.invite-ticket--tearing .invite-ticket__main {
+  transform: rotate(-2deg) rotateY(4deg);
+  filter: brightness(0.94);
+}
+
+.invite-ticket--tearing .invite-ticket__stub {
+  transform: translateY(-14px) rotate(2deg) rotateY(-6deg);
+  filter: brightness(1.06) drop-shadow(0 18px 26px rgba(15, 27, 38, 0.22));
+}
+
+/* 찢긴 틈: 18px 흰 띠, 양쪽 가장자리를 들쭉날쭉하게 자른다. 위에서부터 3번에 나눠 내려간다 */
+.invite-ticket__tear {
+  position: absolute;
+  top: 0;
+  left: 539px;
+  z-index: 2;
+  width: 18px;
+  height: 100%;
+  background:
+    repeating-linear-gradient(170deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 4px),
+    var(--color-bg);
+  clip-path: polygon(
+    40% 0, 62% 4%, 48% 9%, 70% 14%, 52% 19%, 74% 25%, 55% 31%, 72% 37%, 50% 43%, 68% 49%, 47% 55%, 70% 61%,
+    52% 67%, 73% 73%, 49% 79%, 69% 85%, 51% 91%, 66% 96%, 55% 100%,
+    32% 100%, 46% 95%, 28% 89%, 44% 83%, 25% 77%, 43% 71%, 27% 65%, 45% 59%, 30% 53%, 48% 47%, 26% 41%,
+    44% 35%, 29% 29%, 46% 23%, 24% 17%, 42% 11%, 27% 5%
+  );
+  transform-origin: 50% 0;
+  animation: invite-tear 1.05s steps(3, end) forwards;
+}
+
+@keyframes invite-tear {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.invite-ticket--flying .invite-ticket__tear {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.invite-ticket--flying .invite-ticket__main {
+  transform: translate(-600px, -560px) rotate(-24deg);
+  opacity: 0;
+  transition:
+    transform 0.7s cubic-bezier(0.5, 0, 0.75, 0.4),
+    opacity 0.7s ease-in;
+}
+
+.invite-ticket--flying .invite-ticket__stub {
+  transform: translate(600px, -600px) rotate(26deg);
+  opacity: 0;
+  transition:
+    transform 0.7s cubic-bezier(0.5, 0, 0.75, 0.4),
+    opacity 0.7s ease-in;
 }

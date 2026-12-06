@@ -1,0 +1,45 @@
+/* 로그인·가입 배경 (디자인2 A-01~A-05). 메뉴 아래 화면 폭 전체, 높이 820. 아래쪽은 바탕색으로 흐려진다 */
+.auth-bg {
+  position: absolute;
+  top: var(--gnb-height);
+  left: 0;
+  right: 0;
+  z-index: 0;
+  height: 820px;
+  overflow: hidden;
+  background: #eef4fa; /* 지도 판 연한 하늘색 (Figma) */
+  pointer-events: none;
+}
+
+.auth-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 70%, var(--color-page-bg) 100%);
+}
+
+.auth-bg__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.auth-bg__dots {
+  stroke: #c6d7e8;
+  stroke-width: 11;
+  stroke-linecap: round;
+}
+
+.auth-bg__trail {
+  fill: var(--color-primary);
+}
+
+/* 앞 겹(핀·점선·비행기): 로그인 칸 위로 지나간다. 바탕·흐림 없이, 누르기는 아래로 통과 */
+.auth-bg--front {
+  z-index: 2;
+  background: none;
+}
+
+.auth-bg--front::after {
+  content: none;
+}
