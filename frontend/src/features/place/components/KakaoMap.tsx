@@ -158,6 +158,7 @@ export function KakaoMap({ mode, center, zoom, pins, segments, selectedDay, high
           position: new maps.LatLng(group.lat, group.lng),
           zIndex: highlighted ? 20 : 10,
           clickable: true,
+          yAnchor: 1, // 물방울 핀 꼬리 끝이 좌표 자리 (디자인2)
         }),
       );
     }
@@ -175,6 +176,7 @@ export function KakaoMap({ mode, center, zoom, pins, segments, selectedDay, high
           position: new maps.LatLng(pin.lat as number, pin.lng as number),
           zIndex: highlighted ? 20 : 10,
           clickable: true,
+          yAnchor: 1, // 물방울 핀 꼬리 끝이 좌표 자리 (디자인2)
         }),
       );
     }

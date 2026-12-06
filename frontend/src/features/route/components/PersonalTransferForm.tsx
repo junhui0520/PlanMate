@@ -87,7 +87,7 @@ export function PersonalTransferForm({ tripId }: PersonalTransferFormProps) {
         <h3 className="personal-transfer__title">{PERSONAL_TRANSFER_TEXT.title}</h3>
         <p className="personal-transfer__guide">{PERSONAL_TRANSFER_TEXT.cardGuide}</p>
       </div>
-      <Button variant="text" onClick={() => setDialogOpen(true)}>
+      <Button variant="text" className="personal-transfer__open" onClick={() => setDialogOpen(true)}>
         {PERSONAL_TRANSFER_TEXT.open}
       </Button>
       {dialogOpen && (
@@ -144,9 +144,10 @@ function PersonalTransferDialog({ tripId, info, onClose }: PersonalTransferDialo
       }
     >
       <div className="personal-transfer-dialog">
-        <div className="personal-transfer-dialog__head">
-          <h2 className="pm-modal__title personal-transfer-dialog__title">{PERSONAL_TRANSFER_TEXT.title}</h2>
-          <button type="button" className="personal-transfer-dialog__close" onClick={onClose} aria-label="닫기">
+        {/* 제목 줄·닫기는 공통 창 모양 (디자인2) */}
+        <div className="pm-modal__head">
+          <h2 className="pm-modal__title">{PERSONAL_TRANSFER_TEXT.title}</h2>
+          <button type="button" className="pm-modal__close" onClick={onClose} aria-label="닫기">
             <span aria-hidden="true">×</span>
           </button>
         </div>

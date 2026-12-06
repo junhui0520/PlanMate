@@ -58,23 +58,29 @@ export function TravelModeSelector({ tripId, travelMode, canEdit, onChanged }: T
 
   return (
     <div className="travel-mode" role="group" aria-label="이동수단">
-      {TRAVEL_MODE_TEXT.options.map((option) => {
-        const selected = option.mode === travelMode;
-        return (
-          <button
-            key={option.mode}
-            type="button"
-            className={`travel-mode__option${selected ? ' travel-mode__option--selected' : ''}`}
-            aria-pressed={selected}
-            disabled={!canEdit || changing !== null}
-            onClick={() => {
-              if (!selected) setTarget(option.mode);
-            }}
-          >
-            {changing === option.mode ? TRAVEL_MODE_TEXT.changing : option.label}
-          </button>
-        );
-      })}
+      {/* 디자인2 B-03: 앞에 "이동수단" 글자 + 회색 알약 안 두 버튼 (읽어 주기는 group 이름으로 충분해서 숨김) */}
+      <span className="travel-mode__label" aria-hidden="true">
+        이동수단
+      </span>
+      <div className="travel-mode__pills">
+        {TRAVEL_MODE_TEXT.options.map((option) => {
+          const selected = option.mode === travelMode;
+          return (
+            <button
+              key={option.mode}
+              type="button"
+              className={`travel-mode__option${selected ? ' travel-mode__option--selected' : ''}`}
+              aria-pressed={selected}
+              disabled={!canEdit || changing !== null}
+              onClick={() => {
+                if (!selected) setTarget(option.mode);
+              }}
+            >
+              {changing === option.mode ? TRAVEL_MODE_TEXT.changing : option.label}
+            </button>
+          );
+        })}
+      </div>
       <ConfirmDialog
         open={target !== null}
         message={TRAVEL_MODE_TEXT.confirm}

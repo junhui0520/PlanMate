@@ -1,14 +1,13 @@
 /* RTE-04-01·04-02 나의 출발 안내 카드·창 (12/03 와이어프레임). 값은 shared/styles/variables.css */
-/* 카드: 왼쪽 제목·안내 두 줄, 오른쪽 [확인하기] */
+/* 카드: 왼쪽 제목·안내 두 줄, 오른쪽 [확인하기]. 디자인2 B-03: 연파랑 조각, 제목·버튼 파랑 */
 .personal-transfer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-sub);
+  padding: 14px 20px;
+  border-radius: var(--radius-card);
+  background: var(--color-primary-light);
 }
 
 .personal-transfer__text {
@@ -20,7 +19,13 @@
 
 .personal-transfer__title {
   margin: 0;
+  color: var(--color-primary);
   font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.personal-transfer__open {
+  color: var(--color-primary);
   font-weight: var(--font-weight-bold);
 }
 
@@ -43,29 +48,8 @@
   gap: var(--space-4);
 }
 
-.personal-transfer-dialog__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.personal-transfer-dialog__title {
-  margin: 0;
-}
-
-.personal-transfer-dialog__close {
-  padding: var(--space-1);
-  border: 0;
-  background: none;
-  color: var(--color-text);
-  font-size: var(--font-size-lg);
-  line-height: 1;
-  cursor: pointer;
-}
-
 .personal-transfer-dialog__only-me {
-  margin: calc(var(--space-2) * -1) 0 0;
+  margin: calc(var(--space-2) * -1) 0 0; /* 제목 바로 아래 */
   color: var(--color-text-sub);
   font-size: var(--font-size-sm);
 }
@@ -105,10 +89,10 @@
 }
 
 .personal-transfer-dialog__airport {
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-sub);
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill); /* 디자인2 알약 */
+  background: var(--color-input-bg);
   color: var(--color-text);
   font: inherit;
   font-size: var(--font-size-sm);
@@ -116,8 +100,8 @@
 }
 
 .personal-transfer-dialog__airport--selected {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
+  border-color: var(--color-primary-sub);
+  background: var(--color-primary-sub);
   color: var(--color-on-primary);
 }
 
