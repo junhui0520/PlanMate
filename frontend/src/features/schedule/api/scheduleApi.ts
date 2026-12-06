@@ -231,6 +231,9 @@ export function visitPlaceName(visit: VisitItem, placeNames: Map<number, PlaceNa
 export const ACTIVITY_START = '09:00';
 export const ACTIVITY_END = '22:00';
 
+/** 겹침 봐주는 시간(분): 이 시간 이하로 겹치면 경고 없음 (12/7 결정, 서버 ScheduleWarningService와 같은 값) */
+export const OVERLAP_ALLOWED_MINUTES = 5;
+
 export type VisitWarningKind = 'OVERLAP' | 'TRAVEL_SHORT' | 'TRAVEL_UNKNOWN' | 'OUTSIDE_ACTIVITY' | 'MIDNIGHT';
 
 export interface VisitWarning {
@@ -268,7 +271,8 @@ const MSG_OUTSIDE_ACTIVITY = `활동시간(${formatClock(toMinutes(ACTIVITY_STAR
 
 /**
  * 그날 방문들의 경고 (방문 항목 ID -> 경고 목록). visits는 시간표 순서(방문시간 -> 추가 순서).
- * - 겹침: 두 항목의 [방문시간, 종료시각)이 1분 이상 겹침 (A 10:00~11:00, B 11:00 -> 겹침 아님 / 10:55 -> 겹침)
+ * - 겹침: 두 항목의 [방문시간, 종료시각)이 5분 넘게 겹침 (12/7 결정. A 10:00~11:00, B 10:55 -> 겹침 아님 / 10:50 -> 겹침)
+ *   서버 ScheduleWarningService(공유 막기)와 같은 기준이다. 한쪽을 바꾸면 다른 쪽도 같이 바꾼다
  * - 이동시간 부족: 앞 종료 + 조회된 이동시간 > 다음 방문시간 (확인된 구간만)
  * - 이동시간 미확인: 그 구간이 '미확인'이면 다음 항목에 표시 (충돌 없음으로 표시하지 않음). '경로 확인 중'은 표시 안 함
  * - 활동시간 초과: 항목 일부라도 09:00~22:00 밖
@@ -289,7 +293,7 @@ export function dayWarnings(visits: WarningVisit[], segments: RouteSegmentInfo[]
     visits.forEach((other, otherIndex) => {
       if (otherIndex === index) return;
       const [otherStart, otherEnd] = range(other);
-      if (Math.min(end, otherEnd) - Math.max(start, otherStart) >= 1) {
+      if (Math.min(end, otherEnd) - Math.max(start, otherStart) > OVERLAP_ALLOWED_MINUTES) {
         add(visit.visitId, { kind: 'OVERLAP', message: MSG_OVERLAP(otherStart, otherEnd, other.placeName) });
       }
     });
