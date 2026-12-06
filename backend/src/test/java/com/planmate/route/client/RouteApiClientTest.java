@@ -441,6 +441,82 @@ class RouteApiClientTest {
         assertThat(call.body().source()).isEqualTo(Source.GOOGLE);
     }
 
+    // 일본처럼 대중교통 정보가 없는 곳: TRANSIT으로 물으면 걷는 단계만 온다(12/07 후쿠오카에서 확인)
+    private static final String GOOGLE_WALK_ONLY = """
+            { "routes": [ { "distanceMeters": 2150, "duration": "2129s",
+                            "polyline": { "encodedPolyline": "_p~iF~ps|U" },
+                            "legs": [ { "steps": [ {}, {}, {} ] } ] } ] }
+            """;
+
+    @Test
+    void 구글_대중교통이_걷기만_오면_자동차로_다시_불러_예상으로_쓴다() {
+        server.expect(requestTo(GOOGLE_URL))
+                .andExpect(jsonPath("$.travelMode").value("TRANSIT"))
+                .andRespond(withSuccess(GOOGLE_WALK_ONLY, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(GOOGLE_URL))
+                .andExpect(jsonPath("$.travelMode").value("DRIVE"))
+                .andExpect(jsonPath("$.departureTime").doesNotExist())
+                .andRespond(withSuccess("""
+                        { "routes": [ { "distanceMeters": 2600, "duration": "541s",
+                                        "polyline": { "encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@" } } ] }
+                        """, MediaType.APPLICATION_JSON));
+
+        ProviderCall<RouteResult> call = findGoogle(TravelMode.TRANSIT_WALK, null, TOKYO);
+
+        server.verify();
+        RouteResult result = call.body();
+        assertThat(result.durationMin()).isEqualTo(10); // 걷기 2129초(36분)가 아니라 자동차 541초 -> 10분
+        assertThat(result.distanceM()).isEqualTo(2600L);
+        assertThat(result.path()).hasSize(3); // 자동차 경로선
+        assertThat(result.transitSummary()).isEqualTo(RouteApiClient.CAR_ESTIMATE_SUMMARY);
+        assertThat(result.fareAmount()).isNull(); // 요금 미확인
+        assertThat(result.fareBasis()).isNull();
+        assertThat(result.departTimeApplied()).isFalse(); // 화면 '(예상)'
+        assertThat(result.source()).isEqualTo(Source.GOOGLE);
+        assertThat(result.apiCalls()).isEqualTo(2);
+    }
+
+    @Test
+    void 구글_대중교통이_걷기만_오고_자동차_경로도_없으면_미확인() {
+        server.expect(requestTo(GOOGLE_URL)).andRespond(withSuccess(GOOGLE_WALK_ONLY, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(GOOGLE_URL)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+        ProviderCall<RouteResult> call = findGoogle(TravelMode.TRANSIT_WALK, null, TOKYO);
+
+        server.verify();
+        assertThat(call.succeeded()).isTrue();
+        assertThat(call.body().durationMin()).isNull();
+        assertThat(call.body().apiCalls()).isEqualTo(2);
+    }
+
+    @Test
+    void 구글_대중교통이_걷기만_오고_자동차_호출이_한도_초과면_한도_초과() {
+        server.expect(requestTo(GOOGLE_URL)).andRespond(withSuccess(GOOGLE_WALK_ONLY, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(GOOGLE_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+        ProviderCall<RouteResult> call = findGoogle(TravelMode.TRANSIT_WALK, null, TOKYO);
+
+        server.verify();
+        assertThat(call.succeeded()).isFalse();
+        assertThat(call.rateLimited()).isTrue();
+    }
+
+    @Test
+    void 걷기만_온_경로인지_가린다() {
+        RouteApiClient.GoogleStep walk = new RouteApiClient.GoogleStep(null);
+        RouteApiClient.GoogleStep ride = new RouteApiClient.GoogleStep(new RouteApiClient.GoogleTransitDetails(
+                new RouteApiClient.GoogleTransitLine("공항선", "K", null)));
+        assertThat(RouteApiClient.isWalkOnly(googleRoute("600s", List.of(walk, walk)))).isTrue();
+        assertThat(RouteApiClient.isWalkOnly(googleRoute("600s", List.of(walk, ride, walk)))).isFalse();
+        assertThat(RouteApiClient.isWalkOnly(googleRoute(null, List.of(walk)))).isFalse(); // 시간 없음 = 경로 없음 처리
+        assertThat(RouteApiClient.isWalkOnly(new RouteApiClient.GoogleRoutesResponse(null))).isFalse();
+    }
+
+    private static RouteApiClient.GoogleRoutesResponse googleRoute(String duration, List<RouteApiClient.GoogleStep> steps) {
+        return new RouteApiClient.GoogleRoutesResponse(List.of(new RouteApiClient.GoogleRoute(duration, 1000, null,
+                List.of(new RouteApiClient.GoogleLeg(steps)), null)));
+    }
+
     @Test
     void 구글_호출_한도_초과와_권한_오류를_나눈다() {
         server.expect(requestTo(GOOGLE_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));

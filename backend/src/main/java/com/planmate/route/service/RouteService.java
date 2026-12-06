@@ -447,12 +447,13 @@ public class RouteService implements DisposableBean {
         long responseMs = (System.nanoTime() - startNanos) / 1_000_000L;
 
         if (call == null || !call.succeeded()) {
-            recordCall(callLogProvider(key), ApiCallLog.Result.FAIL, responseMs, calledAt);
+            recordCall(callLogProvider(key), ApiCallLog.Result.FAIL, 1, responseMs, calledAt);
             return call == null ? ProviderCall.failed() : call;
         }
         RouteResult found = call.body();
+        // 해외 대중교통이 걷기만 와서 자동차로 다시 부른 구간은 호출 2번(found.apiCalls())
         recordCall(sourceOrDefault(found, key), found.durationMin() == null ? ApiCallLog.Result.EMPTY : ApiCallLog.Result.OK,
-                responseMs, calledAt);
+                found.apiCalls(), responseMs, calledAt);
         return call;
     }
 
@@ -700,9 +701,10 @@ public class RouteService implements DisposableBean {
         return value == null || value.isBlank();
     }
 
-    private void recordCall(ApiCallLog.Provider provider, ApiCallLog.Result result, long responseMs,
+    private void recordCall(ApiCallLog.Provider provider, ApiCallLog.Result result, int callCount, long responseMs,
                             LocalDateTime calledAt) {
-        apiCallLogRepository.save(ApiCallLog.record(CallType.ROUTE, provider, result, null, 1, responseMs, calledAt));
+        apiCallLogRepository.save(ApiCallLog.record(CallType.ROUTE, provider, result, null, callCount, responseMs,
+                calledAt));
     }
 
     // 결과에 출처가 있으면 그것, 없으면 제공자·이동수단으로 정한 출처
