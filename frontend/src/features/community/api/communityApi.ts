@@ -356,7 +356,13 @@ export function reportComment(commentId: number, req: ReportRequest): Promise<{ 
   return api.post<{ reportId: number }>(`/api/community/comments/${commentId}/reports`, req)
 }
 
-/** 실패 안내 문구: 서버가 보낸 규칙 위반 문구(이용 제한·소유자 아님 등)가 있으면 그 문구, 없으면 기능의 실패 문구 */
+/**
+ * 실패 안내 문구: 서버가 보낸 규칙 위반 문구(이용 제한·소유자 아님 등)가 있으면 그 문구, 없으면 기능의 실패 문구.
+ * PUB-01-01·02·03 겹침·자정 넘김으로 공유 불가(POST_SCHEDULE_WARNING, 12/07)는 일차를 넣은 문장이
+ * fieldErrors[0].message에 온다("2·4일차 일정에 겹치거나 자정을 넘는 방문이 있어 공유할 수 없어요. …").
+ */
 export function failMessage(e: unknown, fallback: string): string {
-  return e instanceof ApiError && e.code !== null && e.message ? e.message : fallback
+  if (!(e instanceof ApiError) || e.code === null) return fallback
+  if (e.code === 'POST_SCHEDULE_WARNING' && e.fieldErrors[0]?.message) return e.fieldErrors[0].message
+  return e.message || fallback
 }

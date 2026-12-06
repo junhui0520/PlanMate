@@ -56,7 +56,9 @@ import com.planmate.community.repository.PostCommentRepository;
 import com.planmate.community.repository.PublicPostRepository;
 import com.planmate.community.dto.PostDetailResponse;
 import com.planmate.place.dto.PlaceResponse;
+import com.planmate.schedule.dto.ShareBlockingWarning;
 import com.planmate.schedule.dto.TimetableResponse;
+import com.planmate.schedule.service.ScheduleWarningService;
 import com.planmate.schedule.entity.Visit;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.service.TripService;
@@ -83,6 +85,7 @@ class PublicPostServiceTest {
     private CommunityNicknames nicknames;
     private ImageStorage images;
     private PostImageService postImages;
+    private ScheduleWarningService scheduleWarnings;
     private PublicPostService service;
 
     @BeforeEach
@@ -115,8 +118,10 @@ class PublicPostServiceTest {
         postImages = mock(PostImageService.class); // 기본: 검사 통과, 저장하면 새 주소
         when(postImages.check(any())).thenReturn(new PostImageService.CheckedImage(new byte[] {1}, "image/png"));
         when(postImages.save(anyLong(), any())).thenAnswer(inv -> NEW_URL_PREFIX + inv.getArgument(0) + "/image?v=1");
+        scheduleWarnings = mock(ScheduleWarningService.class); // 기본: 공유를 막는 경고 없음 (B)
+        when(scheduleWarnings.findShareBlockingWarning(TRIP)).thenReturn(ShareBlockingWarning.of(List.of()));
         service = new PublicPostService(posts, account, tripAccess, tripStatus, tripService, duplicate, query, comments, admin,
-                scheduleReader, nicknames, postImages, images);
+                scheduleReader, nicknames, postImages, scheduleWarnings, images);
     }
 
     // 원래 여행 시간표 (B): 2일. withVisit이면 1일차에 카카오 장소 방문 1개(메모 있음)
@@ -596,6 +601,109 @@ class PublicPostServiceTest {
         assertEquals(IMG_A, p.getPostImageUrl());
         verify(postImages, never()).save(any(), any());
         verify(images, never()).deleteAfterCommit(any());
+    }
+
+    // ---- PUB-01-01·02·03 겹침·자정 넘김 경고가 있으면 공유 불가 (12/07 B·D 결정) ----
+
+    private static final String BLOCKED_2_4 =
+            "2·4일차 일정에 겹치거나 자정을 넘는 방문이 있어 공유할 수 없어요. 일정을 고친 뒤 다시 시도해 주세요.";
+
+    private void blockDays(Integer... days) {
+        when(scheduleWarnings.findShareBlockingWarning(TRIP)).thenReturn(ShareBlockingWarning.of(List.of(days)));
+    }
+
+    private static void assertBlocked(String message, Executable action) {
+        BusinessException e = assertThrows(BusinessException.class, action);
+        assertEquals(ErrorCode.POST_SCHEDULE_WARNING, e.getErrorCode());
+        assertEquals(1, e.getFieldErrors().size());
+        assertEquals("dayNos", e.getFieldErrors().get(0).field());
+        assertEquals(message, e.getFieldErrors().get(0).message());
+    }
+
+    @Test
+    void 경고가_있으면_게시하지_않고_일차를_넣은_문구로_막는다() {
+        blockDays(2, 4);
+
+        assertBlocked(BLOCKED_2_4, () -> service.publish(TRIP, create("도쿄", null), null));
+        verify(posts, never()).saveAndFlush(any(PublicPost.class));
+        verify(duplicate, never()).record(any(), any(), any());
+        verify(postImages, never()).save(any(), any());
+    }
+
+    @Test
+    void 비공개였던_게시물을_다시_공개할_때도_막는다() {
+        PublicPost p = existing(7, false, false);
+        when(posts.findByTripId(TRIP)).thenReturn(Optional.of(p));
+        blockDays(3);
+
+        assertBlocked("3일차 일정에 겹치거나 자정을 넘는 방문이 있어 공유할 수 없어요. 일정을 고친 뒤 다시 시도해 주세요.",
+                () -> service.publish(TRIP, create("다시 올린 제목", null), null));
+        assertFalse(p.getIsPublic());
+        assertEquals("예전 제목", p.getPostTitle());
+    }
+
+    @Test
+    void 미리보기도_막는다() {
+        blockDays(2, 4);
+        when(tripService.findBasicInfo(TRIP)).thenReturn(Optional.of(new TripBasicInfo(2, LocalDate.of(2026, 11, 20),
+                LocalDate.of(2026, 11, 21), "KR", 1L, "서울", "KAKAO", "CAR")));
+
+        assertBlocked(BLOCKED_2_4, () -> service.getPreview(TRIP));
+    }
+
+    @Test
+    void 공유_창을_열기_전_상태_확인에서_처음_게시_다시_공개면_막는다() {
+        blockDays(2, 4);
+        assertBlocked(BLOCKED_2_4, () -> service.getShareStatus(TRIP)); // 게시물 없음
+
+        when(posts.findByTripId(TRIP)).thenReturn(Optional.of(existing(7, false, false)));
+        assertBlocked(BLOCKED_2_4, () -> service.getShareStatus(TRIP)); // 비공개
+    }
+
+    @Test
+    void 공개_중이나_관리자_비공개면_그_안내가_먼저_경고는_보지_않는다() {
+        blockDays(2);
+        when(posts.findByTripId(TRIP)).thenReturn(Optional.of(existing(7, true, false)));
+        assertEquals(PostShareStatusResponse.Status.PUBLIC, service.getShareStatus(TRIP).status());
+
+        when(posts.findByTripId(TRIP)).thenReturn(Optional.of(existing(8, false, true)));
+        assertEquals(PostShareStatusResponse.Status.ADMIN_HIDDEN, service.getShareStatus(TRIP).status());
+        verify(scheduleWarnings, never()).findShareBlockingWarning(any());
+    }
+
+    @Test
+    void 권한_검사가_먼저_소유자_아님_이용_제한_휴지통이면_경고를_부르지_않는다() {
+        blockDays(2);
+        doThrow(new BusinessException(ErrorCode.POST_OWNER_ONLY)).when(tripAccess)
+                .requireOwner(TRIP, ME, ErrorCode.POST_OWNER_ONLY);
+        assertError(ErrorCode.POST_OWNER_ONLY, () -> service.publish(TRIP, create("제목", null), null));
+        assertError(ErrorCode.POST_OWNER_ONLY, () -> service.getShareStatus(TRIP));
+
+        doThrow(new BusinessException(ErrorCode.POST_RESTRICTED)).when(account)
+                .requireCommunityWritable(ME, ErrorCode.POST_RESTRICTED);
+        assertError(ErrorCode.POST_RESTRICTED, () -> service.publish(TRIP, create("제목", null), null));
+
+        when(tripStatus.findStatus(TRIP)).thenReturn(Optional.of(TripStatus.TRASHED));
+        assertError(ErrorCode.POST_RESTRICTED, () -> service.publish(TRIP, create("제목", null), null));
+        verify(scheduleWarnings, never()).findShareBlockingWarning(any());
+    }
+
+    @Test
+    void 경고가_없으면_그대로_게시한다_제목_소개_수정은_경고를_보지_않는다() {
+        assertEquals(7L, service.publish(TRIP, create("도쿄", null), null).postId());
+        verify(scheduleWarnings).findShareBlockingWarning(TRIP);
+
+        blockDays(2);
+        when(posts.findById(7L)).thenReturn(Optional.of(existing(7, true, false)));
+        service.updateInfo(7L, new PostUpdateRequest("고친 제목", null, null), null); // 다시 공개만 막음 (12/07 결정)
+        verify(scheduleWarnings).findShareBlockingWarning(TRIP); // 위 게시 때 1번뿐
+    }
+
+    @Test
+    void 일차가_하나면_그_일차만_비어_있으면_일차_없는_문구() {
+        assertEquals("5일차 일정에 겹치거나 자정을 넘는 방문이 있어 공유할 수 없어요. 일정을 고친 뒤 다시 시도해 주세요.",
+                PublicPostService.shareBlockedMessage(List.of(5)));
+        assertEquals(ErrorCode.POST_SCHEDULE_WARNING.getMessage(), PublicPostService.shareBlockedMessage(List.of()));
     }
 
     // ---- PUB-02-06 내 게시글 삭제 ----

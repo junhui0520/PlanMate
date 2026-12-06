@@ -223,6 +223,9 @@ public enum ErrorCode {
     POST_TRIP_TRASHED(HttpStatus.CONFLICT, "휴지통에 있는 여행은 게시할 수 없어요."),
     // PUB-01-02·03 시간표에 방문 일정이 하나도 없으면 공유 불가
     POST_SCHEDULE_EMPTY(HttpStatus.CONFLICT, "일정을 추가한 뒤 공유할 수 있어요."),
+    // PUB-01-01·02·03 겹침(5분 초과)·자정 넘김 방문이 있으면 공유 불가 (12/07 B·D 결정, B ScheduleWarningService).
+    // 일차를 넣은 문장("2·4일차 일정에 …")은 fieldErrors[0](field "dayNos")에 담는다
+    POST_SCHEDULE_WARNING(HttpStatus.CONFLICT, "일정에 겹치거나 자정을 넘는 방문이 있어 공유할 수 없어요. 일정을 고친 뒤 다시 시도해 주세요."),
     // PUB-02-03 관리자가 비공개로 바꾼 게시물은 소유자가 다시 공유할 수 없음
     POST_ADMIN_HIDDEN(HttpStatus.FORBIDDEN, "관리자가 비공개로 바꾼 게시물이라 다시 공유할 수 없어요."),
     // PUB-08-01·03·04 공개 댓글

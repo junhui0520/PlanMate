@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
@@ -17,6 +18,7 @@ import com.planmate.common.duplicate.RequestLog;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.file.ImageStorage;
+import com.planmate.common.response.ApiResponse.FieldErrorData;
 import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.AdminAccessChecker;
@@ -35,7 +37,9 @@ import com.planmate.community.dto.PostUpdateRequest;
 import com.planmate.community.entity.PublicPost;
 import com.planmate.community.repository.PostCommentRepository;
 import com.planmate.community.repository.PublicPostRepository;
+import com.planmate.schedule.dto.ShareBlockingWarning;
 import com.planmate.schedule.dto.TimetableResponse;
+import com.planmate.schedule.service.ScheduleWarningService;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.service.TripService;
 
@@ -69,6 +73,7 @@ public class PublicPostService {
     private final PublicScheduleReader publicScheduleReader; // 원래 여행의 현재 일정 중 공개 허용 값 (B 시간표)
     private final CommunityNicknames communityNicknames; // A: 작성자 닉네임·탈퇴 처리 중 회원
     private final PostImageService postImageService; // 대표 사진 DB 저장·교체·삭제
+    private final ScheduleWarningService scheduleWarningService; // B: 공유를 막는 경고(겹침·자정 넘김) 확인
     private final ImageStorage imageStorage; // 공통: 예전 방식 사진 파일 지우기 (새 주소는 그냥 넘어감)
 
     /**
@@ -91,7 +96,14 @@ public class PublicPostService {
     public PostShareStatusResponse getShareStatus(Long tripId) {
         Long memberId = accountStatusChecker.requireLoginMemberId();
         tripAccessChecker.requireOwner(tripId, memberId, ErrorCode.POST_OWNER_ONLY);
-        return findShareStatus(tripId);
+        PostShareStatusResponse status = findShareStatus(tripId);
+        // [공유하기]를 누르면 공유 창을 열기 전에 알려 준다: 처음 게시·다시 공개할 수 있는 상태일 때만
+        // (공개 중·관리자 비공개면 그 안내가 먼저)
+        if (status.status() == PostShareStatusResponse.Status.NONE
+                || status.status() == PostShareStatusResponse.Status.PRIVATE) {
+            requireNoBlockingWarning(tripId);
+        }
+        return status;
     }
 
     /**
@@ -107,6 +119,7 @@ public class PublicPostService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
         TimetableResponse timetable = publicScheduleReader.readTimetable(tripId);
         requireVisits(timetable);
+        requireNoBlockingWarning(tripId);
         return new PostPreviewResponse(trip.cityName(), trip.mapProvider(), PublicPostQueryService.daysOf(trip),
                 communityNicknames.nameOf(memberId), publicScheduleReader.toPublic(timetable));
     }
@@ -132,6 +145,7 @@ public class PublicPostService {
         PostImageAction imageAction = imageActionOf(req.imageAction(), image);
         PostImageService.CheckedImage checked = checkImage(imageAction, image);
         requireVisits(publicScheduleReader.readTimetable(tripId));
+        requireNoBlockingWarning(tripId); // 처음 게시·다시 공개 모두 (권한 검사 뒤)
 
         Optional<PublicPost> existing = publicPostRepository.findByTripId(tripId);
         PublicPost post;
@@ -389,6 +403,25 @@ public class PublicPostService {
         if (oldImage != null && !oldImage.equals(newImage)) {
             imageStorage.deleteAfterCommit(oldImage);
         }
+    }
+
+    /**
+     * PUB-01-01·02·03 겹침(5분 초과)·자정 넘김 방문이 있으면 공유할 수 없음 (12/07 B·D 결정).
+     * 판단은 B의 ScheduleWarningService. 권한·여행 상태 검사를 마친 뒤에 부른다.
+     * 응답 message는 ErrorCode 문구, fieldErrors[0].message는 일차를 넣은 문장("2·4일차 일정에 …").
+     */
+    private void requireNoBlockingWarning(Long tripId) {
+        ShareBlockingWarning warning = scheduleWarningService.findShareBlockingWarning(tripId);
+        if (warning == null || !warning.blocked()) return;
+        throw new BusinessException(ErrorCode.POST_SCHEDULE_WARNING,
+                List.of(new FieldErrorData("dayNos", shareBlockedMessage(warning.dayNos()))));
+    }
+
+    // "2·4일차 일정에 겹치거나 자정을 넘는 방문이 있어 공유할 수 없어요. 일정을 고친 뒤 다시 시도해 주세요."
+    static String shareBlockedMessage(List<Integer> dayNos) {
+        if (dayNos == null || dayNos.isEmpty()) return ErrorCode.POST_SCHEDULE_WARNING.getMessage();
+        String days = dayNos.stream().map(String::valueOf).collect(Collectors.joining("·"));
+        return days + "일차 " + ErrorCode.POST_SCHEDULE_WARNING.getMessage();
     }
 
     // PUB-01-02·03 방문 일정이 하나도 없으면 공유할 수 없음
