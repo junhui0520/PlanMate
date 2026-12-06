@@ -9,15 +9,14 @@ import type { MemberProvider } from '../../auth/api/authApi';
 /** ACC-05-01 내 정보 (MyInfoResponse). 이메일은 이메일 가입 회원만, 소셜 회원은 null. 사진이 없으면 null */
 export interface MyInfo {
   nickname: string;
-  profileImageUrl: string | null;
+  profileImageUrl: string | null; // "/api/members/me/profile-image?v=..." (12/07 DB 저장). <img src>에는 toImageSrc
   provider: MemberProvider;
   email: string | null;
 }
 
-/** ACC-05-01 닉네임·프로필 사진 수정값 (ProfileUpdateRequest). 보낸 값만 바뀐다 */
+/** ACC-05-01 닉네임 수정값 (ProfileUpdateRequest) */
 export interface ProfileUpdateRequest {
-  nickname?: string;
-  profileImageUrl?: string;
+  nickname: string;
 }
 
 /** ACC-05-01 내 정보 */
@@ -25,9 +24,19 @@ export function fetchMyInfo(): Promise<MyInfo> {
   return api.get<MyInfo>('/api/members/me');
 }
 
-/** ACC-05-01 닉네임·프로필 사진 수정. 저장된 최신 내 정보를 돌려준다(서버 message는 비어 있음) */
+/** ACC-05-01 닉네임 수정. 저장된 최신 내 정보를 돌려준다(서버 message는 비어 있음) */
 export function updateProfile(request: ProfileUpdateRequest): Promise<MyInfo> {
   return api.patch<MyInfo>('/api/members/me/profile', request);
+}
+
+/**
+ * ACC-05-01 프로필 사진 올리기·바꾸기: PUT /api/members/me/profile-image (multipart, 파일 칸 image).
+ * 서버 DB에 저장하고 새 주소(?v=가 바뀜)가 담긴 최신 내 정보를 돌려준다. 성공 문구 없음
+ */
+export function uploadProfileImage(file: File): Promise<MyInfo> {
+  const form = new FormData();
+  form.append('image', file);
+  return api.put<MyInfo>('/api/members/me/profile-image', form);
 }
 
 /** ACC-05-02 집 주소 (HomeAddressResponse). 나머지 주소가 없으면 null */

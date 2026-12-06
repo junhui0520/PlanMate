@@ -1,7 +1,8 @@
 /*
  * ACC-05-01 닉네임·프로필 사진 수정 (Figma A-06 557:8571). 내 정보(MyPage)의 첫 두 줄.
  * - 프로필 사진: 원형 56, 없으면 기본 사람 아이콘 + [사진 변경]. 고르면 바로 올리고 저장해 화면에 반영(성공 문구 없음, Figma에 없음)
- *   흐름: checkImageFile로 먼저 막기 → uploadImage(file, 'profile') → PATCH profileImageUrl. 옛 사진은 서버가 지운다.
+ *   흐름: checkImageFile로 먼저 막기 → uploadProfileImage(file)로 서버 DB에 저장(12/07) → 받은 내 정보로 화면 갱신.
+ *   사진 주소의 ?v=가 바뀌어 새 사진이 바로 보인다. 올리는 중에는 [사진 변경]이 눌리지 않는다.
  * - 닉네임: 보기(값 + [수정]) / 수정(현재 값이 채워진 한 줄 입력·0/12 + [취소][저장], 12/4 결정)
  *   검사는 가입 화면과 같다(칸을 떠날 때·저장 때, 오류가 보이는 동안은 입력할 때마다). 오류는 칸 아래.
  *   성공하면 "닉네임 변경 완료" + 로그인 상태의 닉네임도 갱신(GNB·관리자 화면에 바로 반영).
@@ -11,13 +12,13 @@
 import { useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { ApiError, toImageSrc } from '../../../shared/api/client';
-import { checkImageFile, IMAGE_ACCEPT, uploadImage } from '../../../shared/api/imageApi';
+import { checkImageFile, IMAGE_ACCEPT } from '../../../shared/api/imageApi';
 import { Button } from '../../../shared/components/Button';
 import { Input } from '../../../shared/components/Input';
 import { useToast } from '../../../shared/hooks/useToast';
 import { isReservedNickname, isValidNickname } from '../../../shared/utils/validation';
 import { applyLogin, useAuth } from '../../auth/hooks/useAuth';
-import { updateProfile } from '../api/memberApi';
+import { updateProfile, uploadProfileImage } from '../api/memberApi';
 import type { MyInfo } from '../api/memberApi';
 import './ProfileForm.css';
 
@@ -105,8 +106,7 @@ export function ProfileForm({ info, onUpdated }: ProfileFormProps) {
     }
     setUploading(true);
     try {
-      const imageUrl = await uploadImage(file, 'profile');
-      const next = await updateProfile({ profileImageUrl: imageUrl });
+      const next = await uploadProfileImage(file);
       onUpdated(next); // 사진만 바뀐다. 입력 중인 닉네임(draft)은 그대로
     } catch (error) {
       if (!isUnauthorized(error)) toast.show({ message: failMessage(error), type: 'error' });
