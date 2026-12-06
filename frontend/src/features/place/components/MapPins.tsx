@@ -161,7 +161,22 @@ export function createVisitPinElement(
     star.setAttribute('aria-hidden', 'true');
     pinEl.appendChild(star);
   }
-  return pinEl;
+  return wrapDrop(pinEl, dayColor(group.day), highlighted);
+}
+
+/**
+ * 물방울 모양 핀 (디자인2 B-03·B-06): 동그라미 아래에 뾰족한 꼬리를 붙인다. 꼬리 끝이 좌표 자리
+ * (구글은 기본 앵커 = 아래 가운데, 카카오는 yAnchor 1). 색은 지금 그대로(일차 색·흰 원, 12/07 하영 결정)
+ */
+function wrapDrop(bubble: HTMLElement, tailColor: string, highlighted: boolean): HTMLElement {
+  const drop = document.createElement('div');
+  drop.className = highlighted ? 'map-pin-drop map-pin-drop--highlighted' : 'map-pin-drop';
+  drop.style.setProperty('--map-pin-tail', tailColor);
+  const tail = document.createElement('span');
+  tail.className = 'map-pin-drop__tail';
+  tail.setAttribute('aria-hidden', 'true');
+  drop.append(bubble, tail);
+  return drop;
 }
 
 /** 검색 결과·후보 핀의 읽어 주는 이름. 예: "경복궁 (필수 방문 후보)" */
@@ -195,7 +210,7 @@ export function createPlacePinElement(
       onSelect(pin);
     });
   }
-  return pinEl;
+  return wrapDrop(pinEl, 'var(--color-bg)', highlighted);
 }
 
 /** 정보창 요소 (핀 위에 뜨는 말풍선) */

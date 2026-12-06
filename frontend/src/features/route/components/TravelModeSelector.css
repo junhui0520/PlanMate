@@ -1,28 +1,40 @@
-/* RTE-01-01 기본 이동수단 버튼 두 개 (일정 화면 위쪽). 값은 shared/styles/variables.css */
+/* RTE-01-01 기본 이동수단 버튼 두 개 (일정 화면 위쪽, 디자인2 B-03). 값은 shared/styles/variables.css */
 .travel-mode {
   display: inline-flex;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  overflow: hidden;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.travel-mode__label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-sub);
+}
+
+/* 회색 알약 안에 두 버튼 */
+.travel-mode__pills {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-100);
 }
 
 .travel-mode__option {
-  padding: var(--space-1) var(--space-3);
+  padding: 6px 14px;
   border: 0;
-  background: var(--color-bg);
+  border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--color-text);
   font: inherit;
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
   cursor: pointer;
 }
 
-.travel-mode__option + .travel-mode__option {
-  border-left: 1px solid var(--color-border-strong);
-}
-
-/* 선택된 쪽: 채움 */
+/* 선택된 쪽: 보조 파랑 알약 */
 .travel-mode__option--selected {
-  background: var(--color-primary);
+  background: var(--color-primary-sub);
   color: var(--color-on-primary);
 }
 
@@ -35,6 +47,6 @@
 }
 
 .travel-mode__option:focus-visible {
-  outline: 2px solid var(--color-border-strong);
-  outline-offset: -3px;
+  outline: 2px solid var(--color-primary-sub);
+  outline-offset: 2px;
 }

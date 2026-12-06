@@ -31,6 +31,29 @@
 }
 
 /* ===== 핀 (PLC-03-02) ===== */
+/* 물방울 모양 (디자인2): 동그라미(.map-pin) + 아래 꼬리. 꼬리 끝이 좌표 자리. 그림자는 전체에 */
+.map-pin-drop {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  filter: drop-shadow(0 6px 7px rgba(0, 0, 0, 0.2));
+  transform-origin: 50% 100%;
+}
+
+.map-pin-drop__tail {
+  width: 0;
+  height: 0;
+  margin-top: -2px; /* 동그라미 테두리와 겹쳐 이어 보이게 */
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 10px solid var(--map-pin-tail);
+}
+
+/* 강조된 핀: 꼬리 끝을 기준으로 크게 */
+.map-pin-drop--highlighted {
+  transform: scale(1.25);
+}
+
 .map-pin {
   display: inline-flex;
   align-items: center;
@@ -39,10 +62,10 @@
   min-width: 28px;
   height: 28px;
   padding: 0 var(--space-1);
-  border: 2px solid var(--color-bg);
+  border: 1.5px solid var(--color-bg);
   border-radius: 14px;
   font-family: var(--font-family);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-sm); /* 13 Bold (디자인2) */
   font-weight: var(--font-weight-bold);
   line-height: 1;
   cursor: pointer;
@@ -92,9 +115,8 @@
   color: var(--color-text);
 }
 
-/* 강조된 핀: 크기를 키우고 테두리 표시 */
+/* 강조된 핀: 테두리 표시 (크게 하는 것은 .map-pin-drop--highlighted) */
 .map-pin--highlighted {
-  transform: scale(1.25);
   border-color: var(--color-border-strong);
 }
 
@@ -106,10 +128,10 @@
 
 /* 정보창: "카페 A · 오전 10:00~오전 11:30" (핀 위에 뜸) */
 .map-info {
-  transform: translateY(-20px);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  transform: translateY(-44px); /* 물방울 핀(높이 36) 위 */
+  padding: 6px 12px;
+  border-radius: var(--radius-pill); /* 디자인2 흰 알약 */
+  box-shadow: var(--shadow-pill);
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-family);
@@ -117,14 +139,15 @@
   white-space: nowrap;
 }
 
-/* 경로선 점선 가운데 라벨 (PLC-03-03): "경로 미확인" / "경로 확인 중..." */
+/* 경로선 점선 가운데 라벨 (PLC-03-03): "경로 미확인" / "경로 확인 중..." (디자인2 흰 알약) */
 .map-segment-label {
-  padding: 2px var(--space-2);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
   background: var(--color-bg);
+  box-shadow: var(--shadow-pill);
   color: var(--color-text-sub);
   font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
   pointer-events: none;
 }

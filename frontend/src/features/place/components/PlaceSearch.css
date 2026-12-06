@@ -19,20 +19,34 @@
   min-width: 0;
 }
 
-/* 오른쪽 X 버튼 자리만큼 글자를 비운다 */
+/* 디자인2 B-06: 흰 알약 + 그림자. 왼쪽 돋보기, 오른쪽 X 버튼 자리만큼 글자를 비운다 */
 .place-search__input {
+  height: 44px;
+  padding-left: 40px;
   padding-right: calc(var(--space-3) + 28px);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-pill);
+}
+
+.place-search__icon {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 1;
+  color: var(--color-text-sub);
+  pointer-events: none;
 }
 
 .place-search__clear {
   position: absolute;
-  top: 6px;
-  right: var(--space-2);
+  top: 8px;
+  right: var(--space-3);
   width: 28px;
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 50%;
   background: none;
   color: var(--color-text-sub);
   font-size: var(--font-size-lg);
@@ -44,24 +58,25 @@
   background: var(--color-bg-sub);
 }
 
-/* 자동완성 목록 (CitySearch와 같은 모양) */
+/* 자동완성 목록 (CitySearch와 같은 모양: 흰 조각 + 그림자) */
 .place-search__suggestions {
   position: absolute;
-  top: calc(100% + var(--space-1));
+  top: calc(100% + var(--space-2));
   left: 0;
   right: 0;
   z-index: 10;
   margin: 0;
-  padding: var(--space-1) 0;
+  padding: var(--space-2) 0;
+  overflow: hidden;
   list-style: none;
   background: var(--color-bg);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-piece);
 }
 
 .place-search__option,
 .place-search__status {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-5);
   font-size: var(--font-size-md);
 }
 
@@ -74,7 +89,7 @@
 
 .place-search__option:hover,
 .place-search__option.is-active {
-  background: var(--color-bg-sub);
+  background: var(--color-primary-light);
 }
 
 .place-search__option-address,
@@ -83,10 +98,11 @@
   font-size: var(--font-size-sm);
 }
 
-/* 결과 카드 목록 */
+/* 결과 카드 목록: 디자인2 흰 조각 카드 (모서리 20 + 그림자) */
 .place-search__results {
   display: flex;
   flex-direction: column;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -95,7 +111,9 @@
 .place-search__card {
   display: flex;
   flex-direction: column;
-  border-bottom: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-card);
 }
 
 /* 카드 윗줄: 사진 자리·장소명·주소 + 오른쪽 위 하트 */
@@ -108,7 +126,7 @@
 
 /* 지도에서 누른 핀의 카드 */
 .place-search__card.is-highlighted {
-  background: var(--color-bg-sub);
+  background: var(--color-primary-light);
 }
 
 .place-search__card-main {
@@ -117,8 +135,9 @@
   align-items: flex-start;
   gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-3) var(--space-2);
+  padding: var(--space-3) var(--space-4);
   border: 0;
+  border-radius: var(--radius-card);
   background: none;
   color: inherit;
   font: inherit;
@@ -139,8 +158,8 @@
   justify-content: center;
   width: 56px;
   height: 56px;
-  border-radius: var(--radius-md);
-  background: var(--color-bg-sub);
+  border-radius: var(--radius-input);
+  background: var(--color-input-bg);
   color: var(--color-text-sub);
   font-size: var(--font-size-xs);
 }
@@ -175,7 +194,7 @@
 .place-search__favorite {
   display: flex;
   flex-shrink: 0;
-  padding: var(--space-3) var(--space-2) 0 0;
+  padding: var(--space-3) var(--space-4) 0 0;
 }
 
 /* 버튼: 장소명·주소 아래 줄 오른쪽 */
@@ -184,7 +203,7 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-1);
-  padding: 0 var(--space-2) var(--space-3);
+  padding: 0 var(--space-4) var(--space-3);
 }
 
 /* 목록 끝 표시 (다음 10개 불러오기). 불러오는 중이면 빈 카드 3개 */

@@ -343,6 +343,21 @@ export function PlaceSearch({
     <div className="place-search">
       <div className="place-search__bar">
         <div className="place-search__field">
+          {/* 디자인2 B-06: 흰 알약 검색칸 왼쪽 돋보기 (그림이라 읽어 주지 않음) */}
+          <svg
+            className="place-search__icon"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-4-4" />
+          </svg>
           <Input
             ref={inputRef}
             className="place-search__input"

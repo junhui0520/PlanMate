@@ -33,10 +33,23 @@
   font-size: var(--font-size-xs);
 }
 
-/* 미확인: 0분처럼 보이지 않게 기울여 구분 */
-.segment-info--unknown .segment-info__line,
+/* 확인 중: 기울여 구분 */
 .segment-info--checking .segment-info__line {
   font-style: italic;
+}
+
+/* 미확인: 0분처럼 보이지 않게 주황 글씨 (디자인2 B-03 "이동시간 미확인") */
+.segment-info--unknown .segment-info__line {
+  color: var(--color-warning);
+  font-weight: var(--font-weight-medium);
+}
+
+/* [다시 조회]: 줄 오른쪽 끝, 파랑 굵은 글씨 (디자인2) */
+.segment-info__refetch {
+  margin-left: auto;
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
 }
 
 .segment-info__detail {
@@ -56,15 +69,21 @@
   font-size: var(--font-size-xs);
 }
 
-/* RTE-03-01 일차 교통비 요약 (FareInfo, 시간표 목록 맨 아래) */
+/* RTE-03-01 일차 교통비 요약 (FareInfo, 시간표 목록 맨 아래). 디자인2: 흰 조각 + 굵은 글씨 */
 .fare-info {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  margin-top: var(--space-3);
+  padding: 16px 20px;
+  border-radius: var(--radius-card);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-card);
 }
 
 .fare-info__line {
   margin: 0;
   color: var(--color-text);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
 }

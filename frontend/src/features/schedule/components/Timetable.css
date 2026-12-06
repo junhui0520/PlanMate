@@ -24,9 +24,11 @@
   margin: 0;
 }
 
-/* 카드 사이 다음 장소까지 이동 정보 (C SegmentInfo) */
+/* 카드 사이 다음 장소까지 이동 정보 (C SegmentInfo). 디자인2: 왼쪽 세로 점선 + 글씨, [다시 조회]는 오른쪽 끝 */
 .timetable__segment {
-  padding-left: calc(var(--space-3) + 12px); /* 순서 번호 가운데 아래쯤 */
+  margin-left: 44px; /* 순서 번호 가운데 아래쯤 */
+  padding: 4px 0 4px 14px;
+  border-left: 2px dotted var(--color-border-strong);
 }
 
 /* 목록 맨 아래 정보 출처 "경로 정보: 카카오맵" */
