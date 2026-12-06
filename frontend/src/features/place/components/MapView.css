@@ -128,7 +128,7 @@
 
 /* 정보창: "카페 A · 오전 10:00~오전 11:30" (핀 위에 뜸) */
 .map-info {
-  transform: translateY(-44px); /* 물방울 핀(높이 36) 위 */
+  transform: translateY(-54px); /* 물방울 핀(높이 38, 강조되면 1.25배 = 48) 위로 띄워 핀을 가리지 않게 */
   padding: 6px 12px;
   border-radius: var(--radius-pill); /* 디자인2 흰 알약 */
   box-shadow: var(--shadow-pill);

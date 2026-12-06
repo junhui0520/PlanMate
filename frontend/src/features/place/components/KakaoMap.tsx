@@ -40,6 +40,7 @@ import type { MapPin, MapViewProps, PlacePin, VisitPin } from './MapView';
 const KAKAO_CITY_LEVEL = 7; // 핀이 없을 때 도시 중심 (zoom 속성이 없을 때)
 const KAKAO_SINGLE_PIN_LEVEL = 3; // 핀이 1개일 때 (카카오 기본값과 같음)
 const FIT_PADDING = 40; // 핀 2개 이상일 때 여백(px)
+const FIT_PADDING_TOP = 64; // 위쪽은 물방울 핀 높이(강조 48)만큼 더 둬서 맨 위 핀 머리가 잘리지 않게
 
 type KakaoMapProps = Omit<MapViewProps, 'provider'>;
 
@@ -303,7 +304,7 @@ function fitToPins(
     if (points.length >= 2) {
       const bounds = new maps.LatLngBounds();
       for (const point of points) bounds.extend(new maps.LatLng(point.lat, point.lng));
-      map.setBounds(bounds, FIT_PADDING, FIT_PADDING, FIT_PADDING, FIT_PADDING);
+      map.setBounds(bounds, FIT_PADDING_TOP, FIT_PADDING, FIT_PADDING, FIT_PADDING); // 위·오른쪽·아래·왼쪽
     } else if (points.length === 1) {
       map.setLevel(KAKAO_SINGLE_PIN_LEVEL);
       map.setCenter(new maps.LatLng(points[0].lat, points[0].lng));
