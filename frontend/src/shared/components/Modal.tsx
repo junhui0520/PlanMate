@@ -7,7 +7,8 @@ export interface ModalProps {
   title?: string;
   children: ReactNode;
   footer?: ReactNode;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg'; // sm·md = 폭 520·높이는 내용에 맞춤, lg = 600×680·내용만 스크롤 (디자인2)
+  onClose?: () => void; // 넘기면 제목 줄 오른쪽 끝에 [×] 닫기 버튼 (디자인2 창 머리)
 }
 
 // 열린 팝업 수. 팝업 안에서 팝업을 열었다가 둘이 한꺼번에 닫혀도(뒤로가기 등)
@@ -33,9 +34,9 @@ function unlockBodyScroll() {
 /**
  * 공통 팝업 창. document.body에 그리고 배경을 어둡게 한다.
  * 열려 있는 동안 body 스크롤 잠금, 열릴 때 창 안으로 포커스 이동.
- * ESC·배경 클릭으로 닫지 않는다(문서에 없음). 닫기는 footer 버튼으로만.
+ * ESC·배경 클릭으로 닫지 않는다(문서에 없음). 닫기는 footer 버튼이나, onClose를 넘긴 창의 [×]로만.
  */
-export function Modal({ open, title, children, footer, size = 'md' }: ModalProps) {
+export function Modal({ open, title, children, footer, size = 'md', onClose }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -58,10 +59,19 @@ export function Modal({ open, title, children, footer, size = 'md' }: ModalProps
         aria-labelledby={title ? titleId : undefined}
         tabIndex={-1}
       >
-        {title && (
-          <h2 id={titleId} className="pm-modal__title">
-            {title}
-          </h2>
+        {(title || onClose) && (
+          <div className="pm-modal__head">
+            {title && (
+              <h2 id={titleId} className="pm-modal__title">
+                {title}
+              </h2>
+            )}
+            {onClose && (
+              <button type="button" className="pm-modal__close" aria-label="닫기" onClick={onClose}>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+          </div>
         )}
         <div className="pm-modal__body">{children}</div>
         {footer && <div className="pm-modal__footer">{footer}</div>}

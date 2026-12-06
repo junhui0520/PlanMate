@@ -1,6 +1,7 @@
 import { Link, Outlet, useLocation } from 'react-router';
 import { Button } from '../../shared/components/Button';
 import { useAuth, useLogoutButton, useUnauthorizedRedirect } from '../../features/auth/hooks/useAuth';
+import { Footer } from './Footer';
 import { SideMenu } from './MainLayout';
 import type { SideMenuItem } from './MainLayout';
 
@@ -13,7 +14,7 @@ const ADMIN_MENU: SideMenuItem[] = [
 ];
 
 /**
- * 관리자 화면 공통 틀: 관리자 GNB + 관리자 메뉴 + 본문.
+ * 관리자 화면 공통 틀: 관리자 GNB + 관리자 메뉴 + 본문 + 흰 푸터.
  * 보호는 서버(ADMIN_ONLY·LOGIN_REQUIRED) + 첫 API 응답으로(결정 8, 라우트 보호 없음) (ACC-07-03)
  */
 export function AdminLayout() {
@@ -58,6 +59,8 @@ export function AdminLayout() {
           <Outlet />
         </main>
       </div>
+      {/* 관리자 화면은 작업 화면이라 흰 푸터 (디자인2 A-18~24·E-08~11) */}
+      <Footer variant="plain" />
     </div>
   );
 }
