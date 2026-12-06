@@ -121,19 +121,16 @@ export function CandidateItem({
           ) : (
             <span className="candidate-item__name candidate-item__name--loading" aria-label="장소 정보를 불러오는 중" />
           )}
+          {/* 분류: 이름 옆 회색 작은 알약 (디자인2 B-06) */}
+          {shown.category && <span className="candidate-item__category">{PLACE_CATEGORY_LABEL[shown.category]}</span>}
           {/* PLC-05-02 배치 상태: 일정에 없는 후보만 글자로 (색·흐림으로 나누지 않음) */}
           {!candidate.scheduled && <span className="candidate-item__unscheduled">{LABEL_UNSCHEDULED}</span>}
         </div>
-        {(shown.category || shown.address) && (
-          <p className="candidate-item__sub">
-            {shown.category && <span>{PLACE_CATEGORY_LABEL[shown.category]}</span>}
-            {shown.category && shown.address && ' · '}
-            {shown.address}
-          </p>
-        )}
-        <p className="candidate-item__added">{candidate.addedByNickname ?? LABEL_WITHDRAWN} 추가</p>
+        {shown.address && <p className="candidate-item__sub">{shown.address}</p>}
       </div>
 
+      {/* 오른쪽: "지은 추가" + [...] (디자인2 B-06) */}
+      <p className="candidate-item__added">{candidate.addedByNickname ?? LABEL_WITHDRAWN} 추가</p>
       {canEdit && (
         <div className="candidate-item__menu">
           <button
@@ -164,6 +161,7 @@ export function CandidateItem({
                 <button
                   type="button"
                   role="menuitem"
+                  className="candidate-item__menu-danger"
                   onClick={() => {
                     setMenuOpen(false);
                     onDelete();

@@ -2,105 +2,106 @@
 .trip-settings {
   display: flex;
   flex-direction: column;
-  /* 창 높이 고정: [일반] <-> [참여자 관리]를 바꿔도 크기 그대로, 넘치는 내용은 오른쪽 칸 안에서 스크롤 (12/04 B) */
-  height: min(520px, calc(100vh - 160px));
+  gap: 18px;
+  /* 창 높이 고정(600×680, 공통 큰 창): [일반] <-> [참여자 관리]를 바꿔도 크기 그대로, 넘치는 내용은 아래 칸 안에서 스크롤 */
+  height: 100%;
 }
 
 /* 위쪽: "여행 설정" ........ X */
-.trip-settings__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-}
+/* 창 머리(제목 + [×])는 공통 pm-modal__head·pm-modal__title·pm-modal__close (디자인2 B-09) */
 
-.trip-settings__title {
-  margin: 0;
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
-}
-
-.trip-settings__close {
-  border: 0;
-  background: none;
-  color: var(--color-text);
-  font-size: var(--font-size-xxl);
-  line-height: 1;
-  cursor: pointer;
-}
-
-/* 왼쪽 메뉴 | 오른쪽 내용 */
+/* 디자인2 B-09: 위 메뉴 알약 [일반 | 참여자 관리] + 아래 내용 */
 .trip-settings__body {
   display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 18px;
   min-height: 0;
 }
 
+/* 회색 50 알약 묶음(안쪽 4), 고른 칸만 흰 알약 + 그림자 (여행 탭과 같은 모양) */
 .trip-settings__menu {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  width: 160px;
   flex: none;
-  padding: var(--space-4) var(--space-3) var(--space-4) 0;
-  border-right: 1px solid var(--color-border);
+  align-self: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
 }
 
 .trip-settings__menu-item {
-  padding: var(--space-2) var(--space-3);
+  padding: 6px 14px;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   background: none;
-  color: var(--color-text);
-  font-size: var(--font-size-md);
-  text-align: left;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
-/* 지금 메뉴: 회색 바탕 */
 .trip-settings__menu-item.is-active {
-  background: var(--color-gray-100);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-tab);
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
 }
 
 .trip-settings__content {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
   overflow-y: scroll; /* 스크롤 표시를 항상 보여 줘서 아래에 내용이 더 있다는 걸 알게 함 */
-  padding: var(--space-4) 0 0 var(--space-5);
+  padding-right: var(--space-2);
 }
 
-/* 소제목으로 나눔: 여행 정보 수정 / 여행 삭제 / 여행 나가기 */
+/* 소제목으로 나눔: 여행 정보 수정(회색 조각) / 여행 삭제 / 여행 나가기(구분선) */
 .trip-settings__section {
   padding: var(--space-4) 0;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-line);
 }
 
+/* 여행 정보 수정: 회색 50 조각(모서리 20, 여백 16), 안의 입력칸은 흰 바탕 (디자인2 B-09) */
 .trip-settings__section:first-child {
-  padding-top: 0;
+  padding: var(--space-4);
+  border-bottom: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-gray-50);
+}
+
+.trip-settings__section:first-child .pm-field__input {
+  background: var(--color-bg);
 }
 
 .trip-settings__section:last-child {
   border-bottom: 0;
 }
 
+/* 소제목 + 바로 옆 회색 작은 알약 "소유자·편집 참여자"·"소유자만" (디자인2 B-09) */
 .trip-settings__section-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
   margin-bottom: var(--space-3);
 }
 
 .trip-settings__section-head h3 {
   margin: 0;
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-md);
   font-weight: var(--font-weight-bold);
 }
 
-/* 오른쪽 작은 회색 글씨: "소유자·편집 참여자", "소유자만" */
 .trip-settings__section-head span {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
   color: var(--color-text-sub);
-  font-size: var(--font-size-xs);
+  font-size: 11px;
+}
+
+.trip-settings__section:first-child .trip-settings__section-head span {
+  background: none;
+  padding: 0;
 }
 
 /* 설명 ........ [버튼] */
@@ -136,4 +137,10 @@
 
 .trip-settings .trip-form__actions {
   order: 3;
+}
+
+/* [여행 삭제]: 흰 바탕 + 연한 빨강 테두리 + 빨간 글자 (디자인2 B-09) */
+.trip-settings__delete.pm-btn--secondary:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-danger) 35%, transparent);
+  color: var(--color-danger);
 }

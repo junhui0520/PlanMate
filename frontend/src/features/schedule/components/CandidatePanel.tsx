@@ -536,17 +536,20 @@ export function CandidatePanel() {
                   내 보관함에서 불러오기
                 </Button>
               )}
-              {FILTERS.map((f) => (
-                <button
-                  key={f.value}
-                  type="button"
-                  className={`candidate-tab__filter${filter === f.value ? ' is-active' : ''}`}
-                  aria-pressed={filter === f.value}
-                  onClick={() => setFilter(f.value)}
-                >
-                  {f.label}
-                </button>
-              ))}
+              {/* 회색 알약 묶음 안에서 고른 칸만 흰 알약 (디자인2 B-06, 여행 탭과 같은 모양) */}
+              <div className="candidate-tab__filter-group">
+                {FILTERS.map((f) => (
+                  <button
+                    key={f.value}
+                    type="button"
+                    className={`candidate-tab__filter${filter === f.value ? ' is-active' : ''}`}
+                    aria-pressed={filter === f.value}
+                    onClick={() => setFilter(f.value)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
             {state.status === 'done' && hasUnscheduled && <p className="candidate-tab__notice">{MSG_UNSCHEDULED}</p>}
 
@@ -699,20 +702,17 @@ function DayPickModal({ tripId, saving, onAdd, onCancel }: DayPickModalProps) {
       open
       title="일정에 추가"
       size="sm"
+      // 디자인2 B-07: [취소] 대신 제목 줄 [×]. 추가하는 중에는 닫지 않음
+      onClose={saving ? undefined : onCancel}
       footer={
-        <>
-          <Button variant="secondary" onClick={onCancel} disabled={saving}>
-            취소
-          </Button>
-          <Button
-            disabled={selected === null}
-            loading={saving}
-            loadingText="추가 중..."
-            onClick={() => selected !== null && onAdd(selected)}
-          >
-            추가
-          </Button>
-        </>
+        <Button
+          disabled={selected === null}
+          loading={saving}
+          loadingText="추가 중..."
+          onClick={() => selected !== null && onAdd(selected)}
+        >
+          추가
+        </Button>
       }
     >
       {days === null && !failed && <Loading count={3} />}

@@ -120,7 +120,7 @@ export function VisitEditModal({
   return (
     <Modal
       open
-      size="md"
+      size="lg"
       footer={
         <Button onClick={submit} disabled={stayInvalid} loading={saving} loadingText="저장 중...">
           저장
@@ -128,14 +128,14 @@ export function VisitEditModal({
       }
     >
       <div className="visit-edit">
-        <div className="visit-edit__header">
-          <h2 className="visit-edit__title">{placeNameOf(visit)}</h2>
-          <button type="button" className="visit-edit__close" aria-label="닫기" onClick={onClose} disabled={saving}>
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
+        {/* 디자인2 B-05: 창 제목 "일정 수정" + [×], 장소 이름은 내용 첫 줄 */}
+        <div className="pm-modal__head">
+          <h2 className="pm-modal__title">일정 수정</h2>
+          <button type="button" className="pm-modal__close" aria-label="닫기" onClick={onClose} disabled={saving}>
+            <span aria-hidden="true">×</span>
           </button>
         </div>
+        <p className="visit-edit__title">{placeNameOf(visit)}</p>
 
         <label className="visit-edit__field" htmlFor={`${ids}-day`}>
           <span className="visit-edit__label">날짜</span>

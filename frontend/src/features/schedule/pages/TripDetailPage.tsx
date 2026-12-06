@@ -41,6 +41,7 @@ import { ExportPngButton } from '../../export/components/ExportPngButton';
 import { Timetable } from '../components/Timetable';
 import { VisitEditModal } from '../components/VisitEditModal';
 import { useChangedMarks, useReloadOnPeriodChange, useSchedule, useScheduleSave } from '../hooks/useSchedule';
+import { tripBadge } from '../../trip/utils/tripBadge';
 import './TripDetailPage.css';
 
 /** 하위 탭 화면이 받는 값: useOutletContext<TripDetailOutletContext>() */
@@ -232,6 +233,8 @@ export function TripDetailPage() {
     };
   }, [shareTripId]);
   const sharedPublicly = shareTripId !== null && publicTripId === shareTripId;
+  // 제목 옆 날짜 알약: 시작 전 "D-n", 여행 중 "여행 중", 지난 여행은 없음 (디자인2 B-03)
+  const badge = trip ? tripBadge(trip.startDate, trip.endDate, todayIn(trip.city.timezone)) : null;
   const noAccessMessage = !loading && state?.status === 'noAccess' ? state.message : null;
 
   // 후보·경비·체크리스트 탭 화면 (일정 탭이면 null). 하위 화면에 여행 정보를 넘긴다
@@ -257,67 +260,71 @@ export function TripDetailPage() {
             </div>
           )}
           <ReceivedTransferCard tripId={trip.tripId} />
+          {/* 디자인2 B-03 여행 머리: 제목 줄(제목·날짜 알약·공개 상태 ...... AI·공유·설정) + 탭 줄(탭 ...... 기간·인원·도시) */}
           <header className="trip-detail__header">
-            <div className="trip-detail__heading">
+            <div className="trip-detail__title-row">
               <h1 className="trip-detail__title">{trip.title}</h1>
+              {badge && <span className={`trip-detail__pill trip-detail__pill--${badge.tone}`}>{badge.label}</span>}
               {/* 공개 상태 (소유자만 알 수 있음, PUB-02-03 '공개' / '비공개' 글자) */}
               {shareTripId === trip.tripId && (
-                <span className="trip-detail__status">{sharedPublicly ? '공개' : '비공개'}</span>
+                <span className="trip-detail__pill">{sharedPublicly ? '공개' : '비공개'}</span>
               )}
+              <div className="trip-detail__icons">
+                {/* AI 추천 (AIT-01-01, C 화면). 조회 참여자도 열 수 있음(조건 창이 읽기 전용, [추천받기] 없음) */}
+                <button
+                  type="button"
+                  className="trip-detail__icon trip-detail__icon--ai"
+                  title="AI 추천"
+                  onClick={() => setAiOpen(true)}
+                >
+                  AI
+                </button>
+                {/* 공유하기는 소유자에게만 (Figma B-13). D 화면 /trips/:tripId/share는 틀 밖에 따로 연다.
+                    공개 중이면 비활성 (TRP-02-02 '공유하기(PUB-01-01, 공개 중이면 비활성)') */}
+                {trip.myRole === 'OWNER' && (
+                  <button
+                    type="button"
+                    className="trip-detail__icon"
+                    aria-label={sharedPublicly ? '공유하기 (공개 중)' : '공유하기'}
+                    title={sharedPublicly ? '공유하기 (공개 중)' : '공유하기'}
+                    disabled={sharedPublicly}
+                    onClick={() => navigate(`/trips/${trip.tripId}/share`)}
+                  >
+                    <ShareIcon />
+                  </button>
+                )}
+                {/* 여행 설정 창 (B-09 소유자·B-10 참여자). 조회 참여자도 열 수 있고 안에서 칸이 비활성 */}
+                <button
+                  type="button"
+                  className="trip-detail__icon"
+                  aria-label="여행 설정"
+                  title="여행 설정"
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  <SettingsIcon />
+                </button>
+              </div>
+            </div>
+
+            <div className="trip-detail__tab-row">
+              <nav className="trip-detail__tabs" aria-label="여행 화면">
+                {TABS.map((tab) => (
+                  <NavLink
+                    key={tab.label}
+                    to={tab.to === '' ? `/trips/${trip.tripId}` : `/trips/${trip.tripId}/${tab.to}`}
+                    end={tab.end}
+                    className={({ isActive }) => (isActive ? 'trip-detail__tab is-active' : 'trip-detail__tab')}
+                  >
+                    {tab.label}
+                  </NavLink>
+                ))}
+              </nav>
               <p className="trip-detail__summary">
                 {formatPeriod(trip.startDate, trip.endDate)} · {trip.peopleCount}명 · {trip.city.nameKo} ·{' '}
                 {countryName(trip.city.countryCode)}
               </p>
             </div>
-            <div className="trip-detail__icons">
-              {/* AI 추천 (AIT-01-01, C 화면). 조회 참여자도 열 수 있음(조건 창이 읽기 전용, [추천받기] 없음) */}
-              <button
-                type="button"
-                className="trip-detail__icon trip-detail__icon--text"
-                title="AI 추천"
-                onClick={() => setAiOpen(true)}
-              >
-                AI
-              </button>
-              {/* 공유하기는 소유자에게만 (Figma B-13). D 화면 /trips/:tripId/share는 틀 밖에 따로 연다.
-                  공개 중이면 비활성 (TRP-02-02 '공유하기(PUB-01-01, 공개 중이면 비활성)') */}
-              {trip.myRole === 'OWNER' && (
-                <button
-                  type="button"
-                  className="trip-detail__icon"
-                  aria-label={sharedPublicly ? '공유하기 (공개 중)' : '공유하기'}
-                  title={sharedPublicly ? '공유하기 (공개 중)' : '공유하기'}
-                  disabled={sharedPublicly}
-                  onClick={() => navigate(`/trips/${trip.tripId}/share`)}
-                >
-                  <ShareIcon />
-                </button>
-              )}
-              {/* 여행 설정 창 (B-09 소유자·B-10 참여자). 조회 참여자도 열 수 있고 안에서 칸이 비활성 */}
-              <button
-                type="button"
-                className="trip-detail__icon"
-                aria-label="여행 설정"
-                title="여행 설정"
-                onClick={() => setSettingsOpen(true)}
-              >
-                <SettingsIcon />
-              </button>
-            </div>
           </header>
-
-          <nav className="trip-detail__tabs" aria-label="여행 화면">
-            {TABS.map((tab) => (
-              <NavLink
-                key={tab.label}
-                to={tab.to === '' ? `/trips/${trip.tripId}` : `/trips/${trip.tripId}/${tab.to}`}
-                end={tab.end}
-                className={({ isActive }) => (isActive ? 'trip-detail__tab is-active' : 'trip-detail__tab')}
-              >
-                {tab.label}
-              </NavLink>
-            ))}
-          </nav>
 
           {outlet ? (
             <div className="trip-detail__tab-body">{outlet}</div>

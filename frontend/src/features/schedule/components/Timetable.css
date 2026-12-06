@@ -43,10 +43,11 @@
   flex-wrap: wrap; /* 메모 영역은 카드 아래 한 줄 전체 */
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: 14px;
   border: 1.5px solid transparent; /* 고른 카드·경고 테두리 자리 (크기가 변하지 않게) */
-  border-radius: 16px;
-  background: var(--color-bg-sub); /* 회색 50 카드 (Figma B-03) */
+  border-radius: var(--radius-card);
+  background: var(--color-bg); /* 디자인2: 흰 카드 + 옅은 그림자 */
+  box-shadow: var(--shadow-card);
 }
 
 /* 선택한 항목(지도 핀과 연결): 흰 바탕 + 강조 테두리 */
@@ -66,11 +67,11 @@
 }
 
 .visit-item.drop-before {
-  box-shadow: 0 -3px 0 0 var(--color-accent);
+  box-shadow: 0 -3px 0 0 var(--color-accent), var(--shadow-card);
 }
 
 .visit-item.drop-after {
-  box-shadow: 0 3px 0 0 var(--color-accent);
+  box-shadow: 0 3px 0 0 var(--color-accent), var(--shadow-card);
 }
 
 /* 손잡이 (점 6개). 시간 고정 항목은 비활성 */
@@ -97,12 +98,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: var(--color-primary-sub);
   color: var(--color-on-primary);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-bold);
 }
 
@@ -166,10 +167,12 @@ button.visit-item__pin {
 
 .visit-item__time {
   color: var(--color-gray-600);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
 }
 
+/* 장소 이름 16 Bold (디자인2) */
 .visit-item__name {
+  font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
 }
 
@@ -198,28 +201,28 @@ button.visit-item__pin {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-3);
 }
 
-/* 메모·[...] 버튼: 회색 100 바탕 작은 칸 28x28, 메모가 있으면 보조 파랑 바탕 + 흰 아이콘 (Figma B-03) */
+/* 메모·[...] 버튼: 회색 50 바탕 32x32, 모서리 10, 메모가 있으면 보조 파랑 바탕 + 흰 아이콘 (디자인2 B-03) */
 .visit-item__memo-icon,
 .visit-item__menu-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-lg);
-  background: var(--color-gray-100);
+  border-radius: 10px;
+  background: var(--color-gray-50);
   color: var(--color-gray-700);
   cursor: pointer;
 }
 
 .visit-item__memo-icon:hover:not(:disabled),
 .visit-item__menu-button:hover {
-  background: var(--color-gray-200);
+  background: var(--color-gray-100);
 }
 
 .visit-item__memo-icon.has-memo {
@@ -240,18 +243,25 @@ button.visit-item__pin {
   position: relative;
 }
 
+/* 메뉴를 연 동안 [...]는 진한 바탕 + 흰 점 (디자인2, 후보 카드와 같음) */
+.visit-item__menu-button[aria-expanded='true'] {
+  background: var(--color-text);
+  color: var(--color-on-primary);
+}
+
+/* 메뉴: 흰 조각(모서리 14) + 그림자, 항목 모서리 10 (디자인2 B-06과 같은 모양) */
 .visit-item__menu-list {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 8px);
   right: 0;
   z-index: 10;
   min-width: 140px;
   margin: 0;
-  padding: var(--space-1) 0;
+  padding: 6px;
   border: 0;
-  border-radius: var(--radius-input);
+  border-radius: var(--radius-button);
   background: var(--color-bg);
-  box-shadow: var(--shadow-dialog);
+  box-shadow: var(--shadow-piece);
   list-style: none;
 }
 
@@ -259,15 +269,17 @@ button.visit-item__pin {
   width: 100%;
   padding: var(--space-2) var(--space-3);
   border: 0;
+  border-radius: 10px;
   background: none;
   color: var(--color-text);
   font-size: var(--font-size-sm);
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .visit-item__menu-list button:hover:not(:disabled) {
-  background: var(--color-bg-sub);
+  background: var(--color-primary-light);
 }
 
 .visit-item__menu-list button:disabled {
@@ -289,31 +301,11 @@ button.visit-item__pin {
   gap: var(--space-4);
 }
 
-.visit-edit__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
+/* 장소 이름: 창 내용 첫 줄 18 Bold (디자인2 B-05) */
 .visit-edit__title {
   margin: 0;
-  font-size: var(--font-size-lg);
+  font-size: 18px;
   font-weight: var(--font-weight-bold);
-}
-
-.visit-edit__close {
-  display: inline-flex;
-  padding: var(--space-1);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--color-text-sub);
-  cursor: pointer;
-}
-
-.visit-edit__close:hover {
-  background: var(--color-bg-sub);
 }
 
 .visit-edit__field {

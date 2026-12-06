@@ -151,9 +151,9 @@ function ImportBody({ tripId, candidateKeys, onClose, onDone }: Omit<SavedPlaceI
 
   return (
     <div className="saved-import">
-      <div className="saved-import__header">
-        <h2 className="saved-import__title">내 보관함에서 불러오기</h2>
-        <button type="button" className="saved-import__close" aria-label="닫기" onClick={onClose} disabled={adding}>
+      <div className="pm-modal__head">
+        <h2 className="pm-modal__title">내 보관함에서 불러오기</h2>
+        <button type="button" className="pm-modal__close" aria-label="닫기" onClick={onClose} disabled={adding}>
           ×
         </button>
       </div>
