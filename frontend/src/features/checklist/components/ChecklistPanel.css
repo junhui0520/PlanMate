@@ -97,22 +97,57 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-/* 공동: 내용 줄 + 아래 "아직: 지은, 민수" 한 줄 (SUP-02-01) */
-.checklist-item__body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: var(--space-2) 0;
+/* 공동: 체크 인원 숫자 + 말풍선 "미체크: 이름들" (SUP-02-01, 12/06) */
+.checklist-count {
+  position: relative;
+  display: inline-flex;
 }
 
-.checklist-item__waiting {
-  margin: 0;
-  overflow: hidden;
-  color: var(--color-text-sub);
+.checklist-count__button {
+  padding: 2px var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.checklist-count__button:hover,
+.checklist-count__button[aria-expanded='true'] {
+  background: var(--color-border);
+}
+
+.checklist-count__button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* 숫자 위 가운데, 이름이 많으면 여러 줄로 */
+.checklist-count__tip {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  left: 50%;
+  z-index: 1;
+  width: max-content;
+  max-width: 240px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-dialog);
+  color: var(--color-text);
   font-size: var(--font-size-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: var(--font-weight-regular);
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transform: translateX(-50%);
+}
+
+.checklist-count__tip[hidden] {
+  display: none;
 }
 
 .checklist-item__main {

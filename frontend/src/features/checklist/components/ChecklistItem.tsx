@@ -3,8 +3,9 @@
 // - 개인: 체크박스 · 내용 · x (내 항목만 체크박스를 누를 수 있고 x가 보임)
 // - 내용을 누르면 입력칸으로 바뀜 → Enter 저장, Esc 취소 (바꿀 수 있는 항목만)
 // - 완료 항목은 줄긋기 없이 회색 글자 + '완료' 표시 (공동 SUP-02-01, 개인도 같게 SUP-02-04, 12/04·12/06 결정)
-// - 공동: 아직 체크 안 한 사람 "아직: 지은, 민수, 하늘 외 2명" (3명까지 이름, 넘으면 "외 n명", 마우스를 올리면 전체, 완료면 숨김)
-import { useState, type KeyboardEvent } from 'react'
+// - 공동: 체크 인원 "2/4"에 마우스를 올리거나 누르거나 키보드로 가면(Tab) 말풍선 "미체크: 지은, 민수" (모두 이름),
+//   모두 체크했으면 "모두 체크했어요". Esc·다른 곳으로 가면 닫힘
+import { useId, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { Input } from '../../../shared/components/Input'
 import { isBlank, replaceControlChars } from '../../../shared/utils/validation'
 import { CONTENT_MAX } from '../api/checklistApi'
@@ -113,25 +114,15 @@ export function ChecklistItem({
   const done = completed && !editing ? <span className="checklist-item__done">완료</span> : null
 
   if (variant === 'shared') {
-    const waiting = completed ? '' : uncheckedText(unchecked)
     return (
       <li className={completed ? 'checklist-item checklist-item--shared is-done' : 'checklist-item checklist-item--shared'}>
-        <div className="checklist-item__body">
-          <div className="checklist-item__main">
-            {text}
-            {done}
-          </div>
-          {waiting && (
-            <p
-              className="checklist-item__waiting"
-              title={`아직 체크 안 한 사람: ${unchecked.join(', ')}`}
-              aria-label={`아직 체크 안 한 사람: ${unchecked.join(', ')}`}
-            >
-              {waiting}
-            </p>
-          )}
+        <div className="checklist-item__main">
+          {text}
+          {done}
         </div>
-        <span className="checklist-item__count">{countText}</span>
+        <span className="checklist-item__count">
+          <CheckCountTip countText={countText ?? ''} unchecked={unchecked} />
+        </span>
         <span className="checklist-item__box">{box}</span>
         <span className="checklist-item__remove">{remove}</span>
       </li>
@@ -150,11 +141,48 @@ export function ChecklistItem({
   )
 }
 
-// SUP-02-01 "아직: 지은, 민수, 하늘 외 2명" (3명까지 이름, 아무도 없으면 빈 글자)
-const WAITING_SHOWN = 3
-function uncheckedText(names: string[]): string {
-  if (names.length === 0) return ''
-  const shown = names.slice(0, WAITING_SHOWN).join(', ')
-  const rest = names.length - WAITING_SHOWN
-  return rest > 0 ? `아직: ${shown} 외 ${rest}명` : `아직: ${shown}`
+// SUP-02-01 체크 인원 숫자 + 말풍선 "미체크: 이름들" / "모두 체크했어요" (12/06 결정)
+// 보이는 때: 마우스를 올림 · 눌러서 고정(다시 누르면 닫힘) · 키보드로 이동(Tab). Esc·다른 곳으로 가면 닫힘
+function CheckCountTip({ countText, unchecked }: { countText: string; unchecked: string[] }) {
+  const tipId = useId()
+  const [hovered, setHovered] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const [keyboard, setKeyboard] = useState(false)
+  const open = hovered || pinned || keyboard
+  const tip = unchecked.length === 0 ? '모두 체크했어요' : `미체크: ${unchecked.join(', ')}`
+
+  const close = () => {
+    setPinned(false)
+    setKeyboard(false)
+  }
+
+  return (
+    <span className="checklist-count" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+      <button
+        type="button"
+        className="checklist-count__button"
+        aria-label={`체크 인원 ${countText}`}
+        aria-describedby={tipId}
+        aria-expanded={open}
+        onClick={() => {
+          setKeyboard(false)
+          setPinned((v) => !v)
+        }}
+        onFocus={(e: FocusEvent<HTMLButtonElement>) => setKeyboard(e.currentTarget.matches(':focus-visible'))}
+        onBlur={close}
+        onKeyDown={(e: KeyboardEvent<HTMLButtonElement>) => {
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            setHovered(false)
+            close()
+          }
+        }}
+      >
+        {countText}
+      </button>
+      <span id={tipId} role="tooltip" className="checklist-count__tip" hidden={!open}>
+        {tip}
+      </span>
+    </span>
+  )
 }
