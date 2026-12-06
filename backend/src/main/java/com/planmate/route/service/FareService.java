@@ -33,9 +33,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -60,7 +60,9 @@ import java.util.Set;
  * - 같은 여행 반영은 여행 행을 잠가 하나씩 처리한다(두 번 눌러도 같은 교통비가 두 번 더해지지 않음).
  * - 권한: 미리보기는 여행 참여자, 반영은 소유자·편집 참여자("편집 권한이 없어요."). D도 저장 직전에 다시 확인한다.
  *
- * 경비 항목 이름(정의서에 없어 정함, 확정 필요): 일차별 "1일차 교통비", 구간별 "1일차 교통비 2→3"(시간표 순서 번호).
+ * 경비 항목 이름(12/07 D와 정함): 일차별 "1일차 교통비", 구간별 "1일차 교통비 하카타역→텐진역".
+ * - 장소 이름은 국내(카카오)면 시간표의 이름, 해외(구글)면 화면이 보낸 이름(구글 이름은 서버에 저장하지 않음, V05)
+ * - 경비 이름은 50자까지라 넘으면 장소 이름을 줄인다("…"). 이름을 모르면 시간표 순서 번호 "1일차 교통비 2→3"
  */
 @Slf4j
 @Service
@@ -68,6 +70,10 @@ public class FareService {
 
     /** 구간별로 한 번에 반영할 수 있는 구간 수 (하루 방문 25개 -> 구간 24개) */
     static final int MAX_SEGMENTS = 24;
+    /** 경비 항목 이름 최대 글자 수 (BUDGET_ITEM.NAME 50자, BUD-01-02) */
+    static final int MAX_ITEM_NAME = 50;
+    /** 줄인 장소 이름 끝 표시 */
+    static final String ELLIPSIS = "…";
 
     private final ScheduleService scheduleService;
     private final BudgetService budgetService;
@@ -170,16 +176,20 @@ public class FareService {
                 || keys.stream().anyMatch(key -> key == null || key.fromVisitId() == null || key.toVisitId() == null)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-        Set<FareReflectRequest.SegmentKey> picked = new LinkedHashSet<>(keys);
+        // 같은 구간은 방문 ID로만 본다(이름이 달라도 같은 구간). 두 번 오면 처음 것
+        Map<String, FareReflectRequest.SegmentKey> picked = new LinkedHashMap<>();
+        keys.forEach(key -> picked.putIfAbsent(key.fromVisitId() + "-" + key.toVisitId(), key));
         List<Target> targets = new ArrayList<>();
         List<Fare> all = fares.all();
         for (int i = 0; i < all.size(); i++) {
             Fare fare = all.get(i);
-            if (fare.kind() != FareKind.FARE
-                    || !picked.contains(new FareReflectRequest.SegmentKey(fare.fromVisitId(), fare.toVisitId()))) {
+            FareReflectRequest.SegmentKey key = picked.get(fare.fromVisitId() + "-" + fare.toVisitId());
+            if (fare.kind() != FareKind.FARE || key == null) {
                 continue;
             }
-            String name = dayNo + "일차 교통비 " + (i + 1) + "→" + (i + 2);
+            String fromName = firstName(fares.placeName(fare.fromVisitId()), key.fromName());
+            String toName = firstName(fares.placeName(fare.toVisitId()), key.toName());
+            String name = segmentItemName(dayNo, i, fromName, toName);
             targets.add(new Target(fare.fromVisitId(), fare.toVisitId(), name, fare.amount(), fare.currency(),
                     fare.basis(), fare.source(), fare.fetchedAt()));
         }
@@ -240,6 +250,58 @@ public class FareService {
                 .filter(day -> dayNo.equals(day.dayNo()))
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+    }
+
+    /**
+     * 구간별 경비 이름: "1일차 교통비 하카타역→텐진역". 50자를 넘으면 두 장소 이름을 반씩 나눠 줄인다("…").
+     * 장소 이름을 하나라도 모르면 시간표 순서 번호 "1일차 교통비 2→3" (index = 구간 순서, 0부터)
+     */
+    static String segmentItemName(int dayNo, int index, String fromName, String toName) {
+        String prefix = dayNo + "일차 교통비 ";
+        if (fromName == null || toName == null) {
+            return prefix + (index + 1) + "→" + (index + 2);
+        }
+        int room = MAX_ITEM_NAME - length(prefix) - length("→"); // 두 이름에 쓸 수 있는 글자 수
+        int fromLength = length(fromName);
+        int toLength = length(toName);
+        if (fromLength + toLength > room) {
+            int half = room / 2;
+            int fromRoom = toLength < half ? room - toLength : Math.max(half, room - toLength);
+            fromName = shorten(fromName, Math.min(fromRoom, fromLength));
+            toName = shorten(toName, room - length(fromName));
+        }
+        return prefix + fromName + "→" + toName;
+    }
+
+    // 화면이 보낸 이름 정리: 앞뒤 공백·제어문자를 빼고, 비었으면 null
+    static String cleanName(String name) {
+        if (name == null) {
+            return null;
+        }
+        String cleaned = name.replaceAll("\\p{Cntrl}", "").strip();
+        return cleaned.isEmpty() ? null : cleaned;
+    }
+
+    // 서버가 아는 이름(국내) 먼저, 없으면 화면이 보낸 이름(해외)
+    private static String firstName(String serverName, String clientName) {
+        String server = cleanName(serverName);
+        return server != null ? server : cleanName(clientName);
+    }
+
+    // 글자 수 (한글·이모지도 한 글자)
+    private static int length(String text) {
+        return text.codePointCount(0, text.length());
+    }
+
+    // max 글자 안으로 줄임. 줄이면 끝에 "…"(이것도 한 글자)
+    private static String shorten(String text, int max) {
+        if (length(text) <= max) {
+            return text;
+        }
+        if (max <= 1) {
+            return ELLIPSIS;
+        }
+        return text.substring(0, text.offsetByCodePoints(0, max - 1)) + ELLIPSIS;
     }
 
     // 대중교통 운임 = 1인 금액 -> 경비 '1인당' / 통행료 = 차량 전체 금액 -> '전체 금액' (R07)
@@ -326,8 +388,8 @@ public class FareService {
         }
     }
 
-    /** 한 일차의 구간 요금 정리 */
-    record DayFares(List<Fare> all, Map<String, Group> groups, Set<Long> visitIds) {
+    /** 한 일차의 구간 요금 정리 (visitNames = 방문 ID -> 서버가 아는 장소 이름, 구글 장소는 없음) */
+    record DayFares(List<Fare> all, Map<String, Group> groups, Set<Long> visitIds, Map<Long, String> visitNames) {
 
         static DayFares of(TimetableResponse.Day day) {
             List<Fare> all = new ArrayList<>();
@@ -344,10 +406,20 @@ public class FareService {
                 }
             }
             Set<Long> visitIds = new HashSet<>();
+            Map<Long, String> visitNames = new HashMap<>();
             if (day.visits() != null) {
-                day.visits().forEach(visit -> visitIds.add(visit.visitId()));
+                day.visits().forEach(visit -> {
+                    visitIds.add(visit.visitId());
+                    if (visit.place() != null && visit.place().placeName() != null) {
+                        visitNames.put(visit.visitId(), visit.place().placeName());
+                    }
+                });
             }
-            return new DayFares(List.copyOf(all), groups, visitIds);
+            return new DayFares(List.copyOf(all), groups, visitIds, visitNames);
+        }
+
+        String placeName(Long visitId) {
+            return visitNames.get(visitId);
         }
 
         boolean hasFare() {

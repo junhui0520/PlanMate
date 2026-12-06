@@ -196,6 +196,26 @@ class FareServiceTest {
     }
 
     @Test
+    void 구간별_경비_이름은_장소_이름으로_하고_50자를_넘으면_줄인다() {
+        // 화면이 보낸 이름(구글 장소)으로 이름을 만든다. 같은 구간이 이름만 다르게 두 번 와도 한 번만
+        givenDay(transit(10L, 11L, "1500"), walk(11L, 12L), transit(12L, 13L, "1200"));
+
+        service.reflect(TRIP_ID, MEMBER_ID, segmentRequest(false,
+                new SegmentKey(10L, 11L, "하카타역", "텐진역"), new SegmentKey(10L, 11L, "다른 이름", "다른 이름")));
+
+        ArgumentCaptor<RouteFareItemRequest> item = ArgumentCaptor.forClass(RouteFareItemRequest.class);
+        then(budgetService).should().createRouteFareItem(item.capture());
+        assertThat(item.getValue().name()).isEqualTo("1일차 교통비 하카타역→텐진역");
+
+        String longName = "가나다라마바사아자차카타파하".repeat(3);
+        String shortened = FareService.segmentItemName(1, 0, longName, longName);
+        assertThat(shortened.codePointCount(0, shortened.length())).isEqualTo(50);
+        assertThat(shortened).startsWith("1일차 교통비 가나다").contains("…→");
+        assertThat(FareService.segmentItemName(2, 0, null, "텐진역")).isEqualTo("2일차 교통비 1→2"); // 이름을 모름
+        assertThat(FareService.cleanName("  하카타\u0007역 ")).isEqualTo("하카타역");
+    }
+
+    @Test
     void 이미_반영된_구간은_바꾸기를_고르면_금액만_바꾸고_아니면_건너뛴다() {
         givenDay(transit(10L, 11L, "1500"), walk(11L, 12L), transit(12L, 13L, "1200"));
         FareExpenseLink reflected = FareExpenseLink.forSegment(TRIP_ID, 1, 10L, 11L, 5L, new BigDecimal("1400"), "KRW",

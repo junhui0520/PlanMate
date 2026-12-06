@@ -12,7 +12,8 @@
  * - 처리 중 [반영] '반영 중...' 비활성, 성공 "경비에 반영 완료"(3초), 실패는 서버 문구(없으면 "경비에 반영하지 못했어요. 다시 시도해 주세요.")
  * - 금액은 서버가 다시 계산한다(화면은 무엇을 반영할지만 보냄). 열기만 해서는 경비가 바뀌지 않는다
  *
- * 확정 필요(정의서에 없음): 창 제목, "반영됨" 표시, 미리보기를 못 불러왔을 때 문구, 구간 이름 "1. 카페 A → 식당 B"
+ * - 구간별 경비 이름은 서버가 "1일차 교통비 하카타역→텐진역"으로 만든다(12/07 D와 정함). 장소 이름을 같이 보낸다
+ * 확정 필요(정의서에 없음): 창 제목, "반영됨" 표시, 미리보기를 못 불러왔을 때 문구, 창 안 구간 이름 "1. 카페 A → 식당 B"
  */
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../../shared/api/client';
@@ -122,7 +123,12 @@ export function FareReflectModal({ open, tripId, dayNo, visitNames, onClose }: F
           unit === 'SEGMENT'
             ? preview.segments
                 .filter((s) => s.kind === 'FARE' && picked.has(segmentKey(s.fromVisitId, s.toVisitId)))
-                .map((s) => ({ fromVisitId: s.fromVisitId, toVisitId: s.toVisitId }))
+                .map((s) => ({
+                  fromVisitId: s.fromVisitId,
+                  toVisitId: s.toVisitId,
+                  fromName: visitNames.get(s.fromVisitId), // 경비 이름용 (구글 장소 이름은 서버에 없음)
+                  toName: visitNames.get(s.toVisitId),
+                }))
             : undefined,
         updateReflected,
       });

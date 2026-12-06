@@ -249,7 +249,11 @@ export interface FarePreview {
 export interface FareReflectRequest {
   dayNo: number;
   unit: FareReflectUnit;
-  segments?: { fromVisitId: number; toVisitId: number }[]; // 구간별만
+  /**
+   * 구간별만. fromName·toName은 경비 이름("1일차 교통비 하카타역→텐진역")에 쓰는 장소 이름(선택).
+   * 구글 장소 이름은 서버에 없어서 화면이 보낸다. 50자를 넘으면 서버가 줄인다
+   */
+  segments?: { fromVisitId: number; toVisitId: number; fromName?: string; toName?: string }[];
   updateReflected: boolean; // 이미 반영된 일차·구간을 새 금액으로 바꿀지 (false면 건너뜀)
 }
 

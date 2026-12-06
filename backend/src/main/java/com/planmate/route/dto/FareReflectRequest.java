@@ -15,7 +15,15 @@ import java.util.List;
 public record FareReflectRequest(Integer dayNo, FareExpenseLink.Unit unit, List<SegmentKey> segments,
                                  Boolean updateReflected) {
 
-    /** 구간 = 출발 방문 -> 도착 방문 */
-    public record SegmentKey(Long fromVisitId, Long toVisitId) {
+    /**
+     * 구간 = 출발 방문 -> 도착 방문.
+     * fromName·toName은 경비 이름("1일차 교통비 하카타역→텐진역")에만 쓰는 장소 이름(선택).
+     * 구글 장소 이름은 서버에 저장하지 않아(V05) 화면이 아는 이름을 받는다. 국내(카카오)는 서버의 이름을 먼저 쓴다.
+     */
+    public record SegmentKey(Long fromVisitId, Long toVisitId, String fromName, String toName) {
+
+        public SegmentKey(Long fromVisitId, Long toVisitId) {
+            this(fromVisitId, toVisitId, null, null);
+        }
     }
 }

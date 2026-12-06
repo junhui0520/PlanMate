@@ -171,7 +171,8 @@ paths:
       summary: "RTE-03-02 [반영] 교통비를 경비에 반영 (BUD-02-02)"
       description: |
         금액은 보내지 않는다. 서버가 지금 교통비로 다시 계산해 D 경비를 만들거나(새 일차·구간) 금액만 바꾼다(이미 반영 + updateReflected).
-        - 일차별(DAY): 통화마다 공통 경비 1개, 이름 "1일차 교통비". 구간별(SEGMENT): 고른 구간마다 1개, 이름 "1일차 교통비 2→3"(시간표 순서, 확정 필요)
+        - 일차별(DAY): 통화마다 공통 경비 1개, 이름 "1일차 교통비". 구간별(SEGMENT): 고른 구간마다 1개, 이름 "1일차 교통비 하카타역→텐진역"(12/07 D와 정함)
+          장소 이름은 국내면 서버 시간표의 이름, 해외(구글)면 화면이 보낸 fromName·toName. 50자를 넘으면 두 이름을 줄임("…"), 이름을 모르면 "1일차 교통비 2→3"
         - 분류 교통, 금액 입력 방식 교통비(ROUTE_FARE). 대중교통 = '1인당'(인원 곱하기는 D), 통행료 = '전체 금액'
         - 미확인·도보 구간은 고르더라도 반영하지 않는다. 반영할 것이 없으면 409 FARE_NOTHING_TO_REFLECT
         - 같은 구간 = 여행 + 출발 방문 + 도착 방문(방문이 지워져 칸이 빈 연결은 빠짐), 같은 일차 합계 = 여행 + 일차 + 통화
@@ -469,6 +470,12 @@ components:
               toVisitId:
                 type: integer
                 format: int64
+              fromName:
+                type: [string, 'null']
+                description: "출발 장소 이름 (경비 이름용, 선택. 구글 장소 이름은 서버에 없어 화면이 보냄)"
+              toName:
+                type: [string, 'null']
+                description: "도착 장소 이름 (경비 이름용, 선택)"
         updateReflected:
           type: boolean
           description: "이미 반영된 일차·구간을 새 금액으로 바꿀지. false면 건너뜀"
