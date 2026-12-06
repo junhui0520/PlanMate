@@ -1,0 +1,117 @@
+/* RTE-03-02 교통비 반영 미리보기 창. 값은 shared/styles/variables.css */
+.fare-reflect {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.fare-reflect__day {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+/* 반영 단위 [일차별 합계] [구간별] */
+.fare-reflect__units {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.fare-reflect__unit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.fare-reflect__unit--on {
+  border-color: var(--color-border-strong);
+  font-weight: var(--font-weight-bold);
+}
+
+.fare-reflect__unit[aria-disabled='true'] {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.fare-reflect__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 한 줄: 이름(왼쪽) · 금액 · 반영됨 */
+.fare-reflect__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.fare-reflect__row--off {
+  color: var(--color-text-sub);
+}
+
+.fare-reflect__check {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.fare-reflect__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fare-reflect__amount {
+  white-space: nowrap;
+}
+
+.fare-reflect__basis {
+  color: var(--color-text-sub);
+}
+
+.fare-reflect__badge {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.fare-reflect__empty,
+.fare-reflect__note {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+.fare-reflect__changed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.fare-reflect__error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.fare-reflect__error p {
+  margin: 0;
+}

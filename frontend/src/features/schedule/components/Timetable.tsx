@@ -247,8 +247,12 @@ export function Timetable({
           );
         })}
       </ol>
-      {/* RTE-03-01 그날 교통비 요약 (12/02 C와 정함: 목록 맨 아래, 정보 출처 줄 바로 위) */}
-      <FareInfo segments={day.segments} />
+      {/* RTE-03-01 그날 교통비 요약 (12/02 C와 정함: 목록 맨 아래, 정보 출처 줄 바로 위)
+          RTE-03-02 [경비에 반영]은 소유자·편집 참여자만 (12/07 C 추가) */}
+      <FareInfo
+        segments={day.segments}
+        reflect={canEdit ? { dayNo: day.dayNo, visits: day.visits, placeNames } : undefined}
+      />
       {sourceText && <p className="timetable__source">{sourceText}</p>}
       <p className="timetable__source">{WEATHER_SOURCE_TEXT}</p>
 

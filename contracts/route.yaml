@@ -5,9 +5,9 @@ info:
   version: "0.1.0"
   description: |
     기준: 세부기능정의서 v34 RTE-01~05. 응답·에러·날짜 형식은 `contracts/common.yaml`을 따른다.
-    - 지금 있는 것: 기본 이동수단(RTE-01-01), 나의 출발 안내(RTE-04-01·04-02), 카카오맵 길찾기 좌표(RTE-05-01).
+    - 지금 있는 것: 기본 이동수단(RTE-01-01), 교통비 경비 반영(RTE-03-02), 나의 출발 안내(RTE-04-01·04-02), 카카오맵 길찾기 좌표(RTE-05-01).
     - 구간 경로(RTE-02)는 HTTP API가 아니라 B가 부르는 RouteService(서버 안)라 여기 없다. [다시 조회]는 B의 schedule.yaml.
-    - 교통비(RTE-03) API는 만들 때 이 파일에 더한다.
+    - 교통비 경비 반영(RTE-03-02): 반영 미리보기·[반영]. 교통비 표시(RTE-03-01)는 구간 응답의 요금 칸만 읽어 API가 없다.
 
     ## 구간 미확인 이유 (RTE-02-01 오류 문구, 12/02)
     구간 응답(RouteSegmentResponse = B schedule.yaml의 RouteSegment)에 unknownReason 칸이 있다. status가 UNKNOWN일 때만 값이 있을 수 있다.
@@ -118,6 +118,108 @@ paths:
           $ref: './common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/trips/{tripId}/fare-reflect:
+    parameters:
+      - name: tripId
+        in: path
+        required: true
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    get:
+      tags: [route]
+      operationId: previewFareReflect
+      summary: "RTE-03-02 교통비 반영 미리보기 (한 일차)"
+      description: |
+        일정 화면 교통비 요약(RTE-03-01) [경비에 반영] -> 반영 미리보기 창. 아무것도 저장하지 않는다(경비 총액 그대로).
+        서버가 지금 시간표의 그 일차 구간으로 계산한다(해외 여행은 그 일차 구간만 구글에서 그때 받음).
+        - dayTotals: 일차별 합계(통화마다 한 줄, 요금이 확인된 구간만 더함). segments: 그 일차의 모든 구간(시간표 순서).
+        - kind: FARE(확인된 요금) / FREE(도보, 실제 무료라 반영할 것 없음) / UNKNOWN(미확인, 고를 수 없음)
+        - unknownCount > 0이면 "미확인 n건은 직접 입력해 주세요"
+        - reflected: 이미 반영한 경비(금액이 지금 교통비와 다르면 [반영] 때 "반영한 교통비와 새 조회 금액이 달라요. 바꿀까요?")
+        - dayUnitAvailable·segmentUnitAvailable: 같은 일차를 두 방식으로 반영하지 않음(이미 다른 방식으로 반영된 일차는 고를 수 없음)
+        - changedLinks: 이 일차에 구간별로 반영했는데 그 구간이 지금 없음 -> "연결 구간이 바뀌었어요"(경비는 지우지 않음)
+        권한: 여행 참여자([경비에 반영] 버튼은 소유자·편집 참여자에게만 보임).
+      parameters:
+        - name: dayNo
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 7
+      responses:
+        '200':
+          description: "반영 미리보기"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FarePreview'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          description: "참여자가 아님·휴지통·없는 일차 (RESOURCE_NOT_ACCESSIBLE)"
+          $ref: './common.yaml#/components/responses/NotFound'
+    post:
+      tags: [route]
+      operationId: reflectFare
+      summary: "RTE-03-02 [반영] 교통비를 경비에 반영 (BUD-02-02)"
+      description: |
+        금액은 보내지 않는다. 서버가 지금 교통비로 다시 계산해 D 경비를 만들거나(새 일차·구간) 금액만 바꾼다(이미 반영 + updateReflected).
+        - 일차별(DAY): 통화마다 공통 경비 1개, 이름 "1일차 교통비". 구간별(SEGMENT): 고른 구간마다 1개, 이름 "1일차 교통비 2→3"(시간표 순서, 확정 필요)
+        - 분류 교통, 금액 입력 방식 교통비(ROUTE_FARE). 대중교통 = '1인당'(인원 곱하기는 D), 통행료 = '전체 금액'
+        - 미확인·도보 구간은 고르더라도 반영하지 않는다. 반영할 것이 없으면 409 FARE_NOTHING_TO_REFLECT
+        - 같은 구간 = 여행 + 출발 방문 + 도착 방문(방문이 지워져 칸이 빈 연결은 빠짐), 같은 일차 합계 = 여행 + 일차 + 통화
+        - 이미 반영된 일차·구간: updateReflected = true면 금액만 바꿈, false면 건너뜀(skipped). 새 경비를 만들지 않는다
+        - 하나라도 실패하면 전부 되돌린다. D 규칙 위반(공통 경비 200개·1억·통화)은 D 문구 그대로
+        - 화면: [반영] '반영 중...' 비활성 -> 성공 "경비에 반영 완료"(3초) / 실패 "경비에 반영하지 못했어요. 다시 시도해 주세요."
+        권한: 소유자·편집 참여자. 조회 참여자는 403 EDIT_PERMISSION_DENIED("편집 권한이 없어요.").
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FareReflectRequest'
+            example:
+              dayNo: 1
+              unit: "SEGMENT"
+              segments:
+                - fromVisitId: 101
+                  toVisitId: 102
+              updateReflected: false
+      responses:
+        '200':
+          description: "반영 결과"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/FareReflectResult'
+        '400':
+          description: "단위·일차가 없음, 구간별인데 구간이 없음, 같은 일차를 다른 방식으로 이미 반영함 (INVALID_INPUT)"
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: "조회 참여자 (EDIT_PERMISSION_DENIED: 편집 권한이 없어요.)"
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          description: "반영할 확인된 교통비가 없음 (FARE_NOTHING_TO_REFLECT: 반영할 수 있는 확인된 교통비가 없어요.) / D 공통 경비 200개 (BUDGET_COMMON_LIMIT)"
+          $ref: './common.yaml#/components/responses/Conflict'
+        '500':
+          description: "저장 실패 (FARE_REFLECT_FAILED: 경비에 반영하지 못했어요. 다시 시도해 주세요.)"
+          $ref: './common.yaml#/components/responses/InternalServerError'
 
   /api/trips/{tripId}/personal-transfer:
     parameters:
@@ -257,6 +359,133 @@ paths:
 
 components:
   schemas:
+    FareBasis:
+      type: string
+      enum: [PER_PERSON, PER_VEHICLE]
+      description: "PER_PERSON = 성인 1인 교통카드 금액(경비 '1인당') / PER_VEHICLE = 차량 전체 금액(경비 '전체 금액')"
+
+    FareReflected:
+      type: [object, 'null']
+      description: "이미 반영한 경비 (없으면 null). amount·currency는 반영할 때의 교통비"
+      properties:
+        itemId:
+          type: integer
+          format: int64
+        amount:
+          type: number
+        currency:
+          type: string
+          example: "KRW"
+
+    FarePreview:
+      type: object
+      properties:
+        dayNo:
+          type: integer
+        dayUnitAvailable:
+          type: boolean
+          description: "[일차별 합계]를 고를 수 있는지 (확인된 요금이 있고, 이 일차를 구간별로 반영하지 않음)"
+        segmentUnitAvailable:
+          type: boolean
+          description: "[구간별]을 고를 수 있는지 (요금이 확인된 구간이 있고, 이 일차를 일차별 합계로 반영하지 않음)"
+        dayTotals:
+          type: array
+          items:
+            type: object
+            properties:
+              currency:
+                type: string
+              amount:
+                type: number
+              fareBasis:
+                $ref: '#/components/schemas/FareBasis'
+              reflected:
+                $ref: '#/components/schemas/FareReflected'
+        segments:
+          type: array
+          description: "그 일차의 모든 구간 (시간표 순서). FARE일 때만 금액·통화·요금 기준이 있다"
+          items:
+            type: object
+            properties:
+              fromVisitId:
+                type: integer
+                format: int64
+              toVisitId:
+                type: integer
+                format: int64
+              kind:
+                type: string
+                enum: [FARE, FREE, UNKNOWN]
+              amount:
+                type: [number, 'null']
+              currency:
+                type: [string, 'null']
+              fareBasis:
+                oneOf:
+                  - $ref: '#/components/schemas/FareBasis'
+                  - type: 'null'
+              reflected:
+                $ref: '#/components/schemas/FareReflected'
+        unknownCount:
+          type: integer
+          description: "요금 미확인 구간 수 -> '미확인 n건은 직접 입력해 주세요'"
+        changedLinks:
+          type: array
+          description: "연결 구간이 바뀐 반영 -> '연결 구간이 바뀌었어요'"
+          items:
+            type: object
+            properties:
+              itemId:
+                type: integer
+                format: int64
+              amount:
+                type: number
+              currency:
+                type: string
+
+    FareReflectRequest:
+      type: object
+      required: [dayNo, unit]
+      properties:
+        dayNo:
+          type: integer
+          minimum: 1
+          maximum: 7
+        unit:
+          type: string
+          enum: [DAY, SEGMENT]
+          description: "DAY = 일차별 합계 / SEGMENT = 구간별"
+        segments:
+          type: array
+          maxItems: 24
+          description: "구간별일 때 고른 구간. 일차별이면 비움"
+          items:
+            type: object
+            required: [fromVisitId, toVisitId]
+            properties:
+              fromVisitId:
+                type: integer
+                format: int64
+              toVisitId:
+                type: integer
+                format: int64
+        updateReflected:
+          type: boolean
+          description: "이미 반영된 일차·구간을 새 금액으로 바꿀지. false면 건너뜀"
+
+    FareReflectResult:
+      type: object
+      properties:
+        created:
+          type: integer
+          description: "새로 만든 경비 수"
+        updated:
+          type: integer
+          description: "금액을 바꾼 경비 수"
+        skipped:
+          type: integer
+          description: "이미 반영돼 있어 그대로 둔 수"
+
     TravelMode:
       type: string
       enum: [TRANSIT_WALK, CAR]

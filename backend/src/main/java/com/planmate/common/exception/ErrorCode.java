@@ -183,6 +183,9 @@ public enum ErrorCode {
     AI_REQUIRED_MISSING(HttpStatus.CONFLICT, "필수 방문 n곳이 빠져 있어 적용할 수 없어요."),
     AI_TRAVEL_UNCONFIRMED(HttpStatus.CONFLICT, "이동시간을 확인하지 못한 구간이 있어 적용할 수 없어요."),
     AI_PIN_CONFLICT(HttpStatus.CONFLICT, "고정 일정과 겹쳐 적용할 수 없어요."),
+    // RTE-03-02 교통비 경비 반영 (기능정의서 문구 그대로). 권한 없음은 EDIT_PERMISSION_DENIED("편집 권한이 없어요.")
+    FARE_NOTHING_TO_REFLECT(HttpStatus.CONFLICT, "반영할 수 있는 확인된 교통비가 없어요."),
+    FARE_REFLECT_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "경비에 반영하지 못했어요. 다시 시도해 주세요."),
 
     // ===== D 파트 (community·budget·savedplace·weather·checklist·cs) =====
     // BUD-01-02 경비 항목 추가 (기능정의서 '예외·오류 안내 문구' 그대로)
