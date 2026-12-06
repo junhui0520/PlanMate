@@ -1,0 +1,105 @@
+/*
+ * A-23·24 관리자 신고 상세·처리·결과 (Figma 6:1704·6:1785).
+ * 돌아가기·제목·회색 상자·소제목·배지는 AdminMemberDetailPage.css, 선택 버튼·사유 칸은 RestrictionModal.css를 같이 쓴다.
+ * 값은 shared/styles/variables.css
+ */
+.admin-report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 1000px;
+}
+
+/* 왼쪽 신고 내용 · 오른쪽 대상 현재 내용 */
+.admin-report__columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.admin-report .admin-detail__card.admin-report__card {
+  align-self: stretch;
+  min-width: 0;
+}
+
+.admin-report__card .admin-detail__card-title {
+  margin: 0;
+}
+
+.admin-report__line {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  word-break: break-word;
+}
+
+/* 줄바꿈이 들어간 사유·상세·댓글은 그대로 */
+.admin-report__pre {
+  white-space: pre-wrap;
+}
+
+.admin-report__content {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  word-break: break-word;
+}
+
+/* 신고 이후 변경·대상 삭제 안내 */
+.admin-report__notice {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-input);
+  background: var(--color-warning-light);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.admin-report__preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.admin-report__image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-input);
+  object-fit: cover;
+}
+
+.admin-report__image.is-empty {
+  background: var(--color-gray-200);
+}
+
+.admin-report__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.admin-report__result-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.admin-report__result-head .admin-detail__subtitle {
+  margin: 0;
+}
+
+.admin-report__result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border-radius: var(--radius-input);
+  background: var(--color-bg-sub);
+}
+
+.admin-report__actions {
+  display: flex;
+  justify-content: flex-end;
+}
