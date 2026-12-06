@@ -431,9 +431,12 @@ class RouteApiClientTest {
 
     @Test
     void 구글_경로가_없으면_성공이지만_미확인() {
+        // 자동차·도보는 다시 부르지 않는다 (대중교통은 '구글_대중교통_경로가_없으면' 테스트)
         server.expect(requestTo(GOOGLE_URL)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
-        ProviderCall<RouteResult> call = findGoogle(TravelMode.TRANSIT_WALK, null, null);
+        ProviderCall<RouteResult> call = findGoogle(TravelMode.WALK, null, null);
+
+        server.verify();
 
         assertThat(call.succeeded()).isTrue();
         assertThat(call.body().durationMin()).isNull();
@@ -477,6 +480,27 @@ class RouteApiClientTest {
     }
 
     @Test
+    void 구글_대중교통_경로가_없으면_자동차로_다시_불러_예상으로_쓴다() {
+        // 먼 거리(예: 후쿠오카 -> 유후인)는 대중교통으로 물으면 빈 응답이 온다(12/07 확인)
+        server.expect(requestTo(GOOGLE_URL))
+                .andExpect(jsonPath("$.travelMode").value("TRANSIT"))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(GOOGLE_URL))
+                .andExpect(jsonPath("$.travelMode").value("DRIVE"))
+                .andRespond(withSuccess("""
+                        { "routes": [ { "distanceMeters": 121000, "duration": "6300s" } ] }
+                        """, MediaType.APPLICATION_JSON));
+
+        RouteResult result = findGoogle(TravelMode.TRANSIT_WALK, null, TOKYO).body();
+
+        server.verify();
+        assertThat(result.durationMin()).isEqualTo(105); // 6300초 = 105분
+        assertThat(result.transitSummary()).isEqualTo(RouteApiClient.CAR_ESTIMATE_SUMMARY);
+        assertThat(result.departTimeApplied()).isFalse();
+        assertThat(result.apiCalls()).isEqualTo(2);
+    }
+
+    @Test
     void 구글_대중교통이_걷기만_오고_자동차_경로도_없으면_미확인() {
         server.expect(requestTo(GOOGLE_URL)).andRespond(withSuccess(GOOGLE_WALK_ONLY, MediaType.APPLICATION_JSON));
         server.expect(requestTo(GOOGLE_URL)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
@@ -510,6 +534,12 @@ class RouteApiClientTest {
         assertThat(RouteApiClient.isWalkOnly(googleRoute("600s", List.of(walk, ride, walk)))).isFalse();
         assertThat(RouteApiClient.isWalkOnly(googleRoute(null, List.of(walk)))).isFalse(); // 시간 없음 = 경로 없음 처리
         assertThat(RouteApiClient.isWalkOnly(new RouteApiClient.GoogleRoutesResponse(null))).isFalse();
+
+        // 대중교통 경로를 못 받음 = 경로 없음 또는 걷기만
+        assertThat(RouteApiClient.noTransitRoute(new RouteApiClient.GoogleRoutesResponse(null))).isTrue();
+        assertThat(RouteApiClient.noTransitRoute(googleRoute(null, List.of(walk)))).isTrue();
+        assertThat(RouteApiClient.noTransitRoute(googleRoute("600s", List.of(walk, walk)))).isTrue();
+        assertThat(RouteApiClient.noTransitRoute(googleRoute("600s", List.of(walk, ride, walk)))).isFalse();
     }
 
     private static RouteApiClient.GoogleRoutesResponse googleRoute(String duration, List<RouteApiClient.GoogleStep> steps) {

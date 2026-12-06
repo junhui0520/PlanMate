@@ -54,8 +54,8 @@ import java.util.Objects;
  * - 통행료(extraComputations TOLLS)는 Enterprise 요금이라 요청하지 않는다(해외 자동차 통행료는 '요금 미확인')
  * - 도보(WALK) 경로는 베타라 인도·보행로가 빠질 수 있고, 화면에 경고를 꼭 보여 줘야 한다(SegmentInfo.tsx)
  * - 이용 조건상 경로 결과를 저장할 수 없다. RouteService가 저장하지 않고 보여 줄 때마다 부른다
- * - 대중교통 정보가 없는 나라(예: 일본)는 TRANSIT으로 물어도 걷는 단계만 온다(12/07 후쿠오카로 확인).
- *   이때는 자동차로 한 번 더 불러 '자동차 기준 예상'으로 쓴다(google 메서드 설명)
+ * - 대중교통 정보가 없는 나라(예: 일본)는 TRANSIT으로 물으면 시내는 걷는 단계만, 먼 거리는 빈 응답이 온다
+ *   (12/07 후쿠오카로 확인). 이때는 자동차로 한 번 더 불러 '자동차 기준 예상'으로 쓴다(google 메서드 설명)
  *
  * 결과(ProviderCall): 성공 / 조회 실패 / 호출 한도 초과(429)를 나눈다.
  * 경로가 없는 구간(결과 없음, 출발·도착이 같음 등)은 성공 + durationMin = null(미확인)이다.
@@ -358,8 +358,9 @@ public class RouteApiClient {
     // ===== 구글 Routes (해외) =====
 
     /**
-     * 구글 경로 조회. 대중교통으로 물었는데 걷는 단계만 온 경로(대중교통 정보가 없는 나라, 예: 일본)는
-     * 걷기 시간을 대중교통 시간으로 쓰지 않고 자동차(DRIVE)로 한 번 더 불러 '자동차 기준 예상'으로 돌려준다(12/07 결정).
+     * 구글 경로 조회. 대중교통으로 물었는데 대중교통 경로를 못 받으면(대중교통 정보가 없는 나라, 예: 일본)
+     * 자동차(DRIVE)로 한 번 더 불러 '자동차 기준 예상'으로 돌려준다(12/07 결정).
+     * - 못 받은 경우 = 걷는 단계만 온 경로(시내, 예: 하카타역 -> 텐진역) 또는 경로 없음(먼 거리, 예: 후쿠오카 -> 유후인)
      * - 자동차 경로도 없으면 경로 없음(미확인), 자동차 호출이 실패하면 그 실패(한도 초과·조회 실패)를 그대로 돌려준다
      * - 이때 구글을 2번 부르므로 결과의 apiCalls = 2 (API_CALL_LOG 호출 수)
      */
@@ -370,7 +371,7 @@ public class RouteApiClient {
         if (!call.succeeded()) {
             return call.rateLimited() ? ProviderCall.limited() : ProviderCall.failed();
         }
-        if (travelMode == TravelMode.TRANSIT_WALK && isWalkOnly(call.body())) {
+        if (travelMode == TravelMode.TRANSIT_WALK && noTransitRoute(call.body())) {
             ProviderCall<GoogleRoutesResponse> car = requestGoogle(googleTravelMode(TravelMode.CAR),
                     fromLat, fromLng, toLat, toLng, null);
             if (!car.succeeded()) {
@@ -414,9 +415,15 @@ public class RouteApiClient {
         return ProviderCall.ok(response);
     }
 
+    /** 대중교통 경로를 못 받았는지: 경로 없음(빈 응답·시간 없음) 또는 걷기만 온 경로 */
+    static boolean noTransitRoute(GoogleRoutesResponse response) {
+        GoogleRoute route = response.routesOrEmpty().isEmpty() ? null : response.routesOrEmpty().get(0);
+        return route == null || minutesOfDuration(route.duration()) == null || isWalkOnly(response);
+    }
+
     /**
      * 대중교통으로 물었는데 걷기만 온 경로인지: 첫 경로에 이동시간이 있고, 대중교통(노선)을 타는 단계가 하나도 없다.
-     * 경로가 없거나(빈 응답) 시간이 없으면 false (그대로 '경로 없음' 처리)
+     * 경로가 없거나(빈 응답) 시간이 없으면 false
      */
     static boolean isWalkOnly(GoogleRoutesResponse response) {
         GoogleRoute route = response.routesOrEmpty().isEmpty() ? null : response.routesOrEmpty().get(0);
