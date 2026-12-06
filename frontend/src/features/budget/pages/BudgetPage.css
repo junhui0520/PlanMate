@@ -1,11 +1,9 @@
-/* BUD-01-01·02, BUD-03, BUD-04-03 경비 화면 스타일 (와이어프레임 D-11·D-12) */
+/* BUD-01-01·02, BUD-03, BUD-04-03 경비 화면 스타일 (디자인2 D-11·D-12·D-13: 테두리 없이 페이지 바탕 위에 떠 있는 흰 조각) */
 /* 색·글자·간격·모서리는 shared/styles/variables.css 값을 쓴다 (AGENTS §7). */
 /* 공통 부품(Button·Input·Modal·Loading·EmptyState·Toast)의 스타일은 global.css에 있다. */
 
 .budget-page {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: var(--space-7) var(--space-6);
+  padding: var(--space-2) 0 var(--space-7); /* 디자인2: 여행 머리와 같은 줄에서 시작 (일정 탭과 같음) */
   color: var(--color-text);
   text-align: left;
 }
@@ -17,10 +15,9 @@
 /* 배치: 왼쪽 경비, 오른쪽 환율 위젯 (스크롤해도 오른쪽 위에 떠 있음) */
 .budget-page--with-aside {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr) 340px; /* 디자인2: 오른쪽 환율 340, 사이 20 */
+  gap: var(--space-5);
   align-items: start;
-  max-width: var(--layout-max-width);
 }
 
 .budget-main {
@@ -34,19 +31,27 @@
   top: calc(var(--gnb-height) + var(--space-6)); /* 고정된 상단 메뉴 아래에 붙음 */
 }
 
-/* 카드 한 덩어리 (경비 합계 / 공통 경비 / 개인 경비 / 환율) */
+/* 카드 한 덩어리 (경비 합계 / 공통 경비 / 개인 경비): 디자인2 흰 조각 (모서리 20, 그림자, 안쪽 24) */
 .budget-box {
   padding: var(--space-6);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
 }
 
 .budget-box__head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: var(--space-3);
+  margin-bottom: 14px; /* 디자인2 조각 안 줄 사이 14 */
+}
+
+/* [공통 경비 추가]: 디자인2 보조 버튼 (연한 파랑 바탕 + 파랑 글자, 모서리 12) */
+.budget-add.pm-btn--secondary {
+  border-color: var(--color-primary-light);
+  border-radius: 12px;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
 }
 
 .budget-box__head .budget-section__title {
@@ -55,7 +60,7 @@
 
 .budget-section__title {
   margin: 0 0 var(--space-3);
-  font-size: var(--font-size-xl);
+  font-size: 18px; /* 디자인2 조각 제목 18 Bold */
   font-weight: var(--font-weight-bold);
 }
 
@@ -73,10 +78,10 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 1px solid var(--color-border);
+  border: none;
   border-radius: var(--radius-md);
-  background: var(--color-bg);
-  color: var(--color-text-sub);
+  background: var(--color-gray-100); /* 디자인2: 테두리 없는 회색 네모 */
+  color: var(--color-gray-700);
   font-size: var(--font-size-sm);
 }
 
@@ -87,11 +92,14 @@
   margin-bottom: var(--space-2);
 }
 
+/* 디자인2: 높이 30, 좌우 14, 글자 13, 안 고른 탭은 회색 300 테두리 */
 .budget-tab {
-  padding: var(--space-1) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
   background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
 }
 
 .budget-tab--active {
@@ -112,32 +120,35 @@
   display: grid;
   grid-template-columns: 1fr auto 28px 28px;
   align-items: center;
-  gap: var(--space-3);
+  gap: 10px;
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--color-border);
 }
 
+/* 디자인2: 이름·금액 14 Medium, 계산 방식 12 회색 */
 .budget-common-item__name {
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-medium);
 }
 
 .budget-common-item__calc {
-  margin-left: var(--space-3);
+  margin-left: 10px;
   color: var(--color-text-sub);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-regular);
 }
 
 .budget-common-item__amount {
+  font-weight: var(--font-weight-medium);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
 .budget-unknown {
-  color: var(--color-text-sub);
+  color: var(--color-text-disabled); /* 디자인2 "가격 확인 전" 회색 400 */
+  font-weight: var(--font-weight-regular);
 }
 
-/* 메모 아이콘: 빈 아이콘 / 채워진 아이콘 */
+/* 메모 아이콘: 메모 없음 = 회색 네모 / 메모 있음 = 연한 파랑 네모 + 파랑 아이콘 (디자인2) */
 .budget-memo svg {
   display: block;
   fill: none;
@@ -145,13 +156,14 @@
   stroke-width: 1.2;
 }
 
-.budget-memo--filled svg rect {
-  fill: var(--color-primary);
-  stroke: var(--color-primary);
+.budget-memo--filled {
+  border-radius: var(--radius-lg);
+  background: var(--color-primary-light);
 }
 
-.budget-memo--filled svg path {
-  stroke: var(--color-on-primary);
+.budget-memo--filled svg {
+  stroke: var(--color-primary);
+  stroke-width: 1.4;
 }
 
 .budget-icon-button {
@@ -177,23 +189,22 @@
 }
 
 .budget-card {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: 10px; /* 디자인2 개인 경비 카드 모서리 10, 안쪽 16 */
   background: var(--color-bg-sub);
 }
 
-/* 참여자별 카드 배경색 (BudgetList.tsx CARD_COLORS 순서, 피그마 D-11 파스텔 카드): 파랑·보라·초록·주황·분홍 */
-.budget-card--blue { background: var(--color-primary-light); }
-.budget-card--purple { background: var(--color-purple-light); }
-.budget-card--green { background: var(--color-success-light); }
-.budget-card--orange { background: var(--color-warning-light); }
-.budget-card--pink { background: var(--color-danger-light); }
-
-/* 내 카드: 고른 카드 테두리와 같은 강조 파랑 */
-.budget-card--mine {
-  border-color: var(--color-accent);
-}
+/*
+ * 참여자별 카드 배경색 (BudgetList.tsx CARD_COLORS 순서): 파랑·보라·초록·주황·분홍.
+ * 디자인2 D-11: 카드마다 같은 색의 진한 테두리 (파랑 #9EB8F2, 보라 #C7B8F2, 초록 #ABD9AB).
+ * 주황·분홍은 디자인에 없어 같은 방식(역할 색 40%)으로 맞춘다.
+ */
+.budget-card--blue { border-color: #9eb8f2; background: var(--color-primary-light); }
+.budget-card--purple { border-color: #c7b8f2; background: var(--color-purple-light); }
+.budget-card--green { border-color: #abd9ab; background: var(--color-success-light); }
+.budget-card--orange { border-color: color-mix(in srgb, var(--color-warning) 40%, white); background: var(--color-warning-light); }
+.budget-card--pink { border-color: color-mix(in srgb, var(--color-danger) 40%, white); background: var(--color-danger-light); }
 
 .budget-card__head {
   display: flex;
@@ -203,12 +214,13 @@
 }
 
 .budget-card__name {
+  font-size: var(--font-size-button); /* 디자인2 이름 15 Bold */
   font-weight: var(--font-weight-bold);
 }
 
 .budget-card__total {
-  margin: 2px 0 var(--space-2);
-  color: var(--color-text-sub);
+  margin: var(--space-2) 0;
+  color: var(--color-gray-700);
   font-size: var(--font-size-xs);
 }
 
@@ -217,8 +229,9 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   min-height: 30px;
+  font-size: var(--font-size-sm); /* 디자인2 항목 13 */
 }
 
 .budget-card__item-name {
@@ -247,42 +260,44 @@
   flex-shrink: 0;
   align-items: center;
   gap: var(--space-1);
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
 }
 
-/* "n건 더 보기": 공통 글자 버튼처럼 회색 600, 밑줄 없음 (공통 디자인 12/4) */
+/* "n건 더 보기": 디자인2 D-11 파랑 글자 12 Medium, 밑줄 없음 */
 .budget-more {
   margin-top: var(--space-1);
   padding: 0;
   border: none;
   background: none;
-  color: var(--color-text-sub);
-  font-size: var(--font-size-sm);
+  color: #3366d9;
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   text-decoration: none;
 }
 
-/* BUD-03-03 "경비 합계" 카드 안 내 1인 경비 */
+/* BUD-03-03 "경비 합계" 카드 안 내 1인 경비 (디자인2: 회색 상자 없이 흰 바탕, 안쪽 20, 줄 사이 4) */
 .budget-myshare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   padding: var(--space-5);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-sub);
 }
 
 .budget-myshare__label {
-  color: var(--color-text-sub);
+  color: var(--color-gray-700);
   font-size: var(--font-size-sm);
 }
 
 .budget-myshare__krw {
-  font-size: var(--font-size-xxl);
+  font-size: 26px; /* 디자인2 큰 금액 26 Bold */
   font-weight: var(--font-weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
 .budget-myshare__currency {
   font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
 }
 
@@ -300,7 +315,10 @@
 
 /* BUD-03-01 [전체] 탭 맨 오른쪽 아래 공통 경비 합계 */
 .budget-common-total {
-  margin-top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 0; /* 조각 안 줄 사이(14)로 */
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -311,19 +329,20 @@
 }
 
 .budget-common-total__currency {
-  color: var(--color-text-sub);
+  color: var(--color-gray-700);
   font-size: var(--font-size-sm);
 }
 
-/* BUD-03-04 부분 합계 안내 (누르면 목록). 공통 글자 버튼처럼 회색 600, 밑줄 없음 (공통 디자인 12/4) */
+/* BUD-03-04 부분 합계 안내 (누르면 목록). 디자인2 D-11: 글자 그대로에 밑줄 (누를 수 있다는 표시) */
 .budget-partial__toggle {
   padding: 0;
   border: none;
   background: none;
-  color: var(--color-text-sub);
+  color: inherit;
   font-size: inherit;
-  font-weight: var(--font-weight-medium);
-  text-decoration: none;
+  font-weight: var(--font-weight-regular);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .budget-partial__list {
@@ -334,38 +353,41 @@
   font-size: var(--font-size-xs);
 }
 
-/* BUD-04-03 환율 위젯 */
+/* BUD-04-03 환율 위젯: 디자인2 흰 조각 (모서리 20, 안쪽 20, 줄 사이 12) */
 .budget-rate {
   padding: var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
 }
 
 .budget-rate__calc {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
-/* 칸 하나: 위에 이름, 왼쪽 큰 숫자, 오른쪽 작은 "100 엔". 테두리·포커스는 공통 입력칸과 같게 */
+/* 칸 하나: 위에 이름, 왼쪽 큰 숫자, 오른쪽 작은 "100 엔". 디자인2: 테두리 없이 떠 있는 흰 칸 (모서리 22, 안쪽 14) */
 .budget-rate__field {
-  display: block;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-input);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 14px;
+  border: 1px solid transparent;
+  border-radius: 22px;
+  background: var(--color-bg);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.07);
   cursor: text;
 }
 
 .budget-rate__field:focus-within {
   border-color: var(--color-primary-sub);
-  box-shadow: 0 0 0 0.5px var(--color-primary-sub);
 }
 
 .budget-rate__field-name {
   display: block;
   color: var(--color-text-sub);
-  font-size: var(--font-size-xs);
+  font-size: 11px; /* 디자인2 나라·통화 11 */
 }
 
 .budget-rate__field-row {
@@ -382,26 +404,27 @@
   outline: none;
   background: transparent;
   font: inherit;
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-xxl); /* 디자인2 숫자 24 Bold */
   font-weight: var(--font-weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
 .budget-rate__field-unit {
   flex-shrink: 0;
-  color: var(--color-text-sub);
+  color: var(--color-gray-700);
   font-size: var(--font-size-xs);
 }
 
 .budget-rate__equals {
   color: var(--color-text-sub);
+  font-size: var(--font-size-lg);
   text-align: center;
 }
 
 .budget-rate__note {
   margin: var(--space-3) 0 0;
   color: var(--color-text-sub);
-  font-size: var(--font-size-xs);
+  font-size: 11px; /* 디자인2 안내 11 */
 }
 
 .budget-rate__error {
@@ -409,7 +432,7 @@
   color: var(--color-text-sub);
 }
 
-/* BUD-01-02 경비 항목 추가 창 (와이어프레임 D-12). 창 틀은 공통 Modal */
+/* BUD-01-02 경비 항목 추가 창 (디자인2 D-12: 큰 창 600×680). 창 틀은 공통 Modal */
 /* 공통 Modal에 제목 옆 닫기 버튼이 없어서 제목과 X는 여기서 그림 (D-12 "닫기는 X") */
 .budget-modal__head {
   display: flex;
@@ -419,25 +442,28 @@
 
 .budget-modal__title {
   margin: 0;
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-xxl); /* 디자인2 창 제목 24 Bold */
   font-weight: var(--font-weight-bold);
 }
 
+/* 디자인2 D-12·D-13: 제목 오른쪽 × 24 Bold 회색 700 */
 .budget-modal__close {
   width: 32px;
   height: 32px;
   padding: 0;
   border: none;
   background: none;
+  color: var(--color-gray-700);
   font-size: var(--font-size-xxl);
+  font-weight: var(--font-weight-bold);
   line-height: 1;
 }
 
-/* 창 안 칸들 사이 간격 */
+/* 창 안 칸들 사이 간격 (디자인2 18) */
 .budget-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: 18px;
 }
 
 .budget-form__field {
@@ -446,23 +472,65 @@
   gap: var(--space-2);
 }
 
+/* 디자인2 창 안 칸 이름 13 Medium */
+.budget-form .pm-field__label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
 .budget-form__choices {
   display: flex;
   gap: var(--space-2);
 }
 
+/* 분류 고르기: 디자인2 D-12 테두리 없는 회색 네모 (모서리 6, 높이 32, 글자 13), 고른 칸은 파랑 */
 .budget-choice {
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-border);
+  padding: var(--space-2) 14px;
+  border: none;
   border-radius: var(--radius-md);
-  background: var(--color-bg);
+  background: var(--color-gray-100);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
 }
 
-/* 고른 칸: 선택 칩과 같은 보조 파랑 */
 .budget-choice--on {
-  border-color: var(--color-primary-sub);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* 계산 방식: 디자인2 D-12 두 칸 알약 토글 (회색 바탕 안쪽 4, 고른 칸은 보조 파랑) */
+.budget-toggle {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-100);
+}
+
+.budget-toggle__item {
+  height: 32px;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.budget-toggle__item--on {
   background: var(--color-primary-sub);
   color: var(--color-on-primary);
+}
+
+/* [인원 / 일수로 계산]: 디자인2 D-12 흰 알약 (연파랑 테두리, 높이 30, 파랑 13 Bold) */
+.budget-rule-open.pm-btn--secondary {
+  min-height: 30px;
+  padding: 6px 14px 6px 12px;
+  border-color: #bfd3e6;
+  border-radius: var(--radius-pill);
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
 }
 
 .budget-form__amount-row {
@@ -499,6 +567,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  font-size: var(--font-size-sm); /* 디자인2 D-12 "가격 확인 전" 13 */
 }
 
 /* BUD-01-04 공통 경비 항목 메뉴(점 3개) → [수정] [삭제] */
@@ -552,15 +621,16 @@
   text-decoration: underline;
 }
 
-/* BUD-02-03 메모 아이콘을 누르면 항목 아래로 펼친 칸 (한 줄 전체 너비) */
+/* BUD-02-03 메모 아이콘을 누르면 항목 아래로 펼친 칸 (한 줄 전체 너비). 디자인2: 떠 있는 흰 칸 (모서리 14, 안쪽 16·18) */
 .budget-basis {
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-sub);
+  gap: var(--space-2);
+  padding: var(--space-4) 18px;
+  border-radius: var(--radius-input);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
 }
 
 .budget-basis__rows {
@@ -610,6 +680,7 @@
   align-items: center;
   gap: var(--space-3);
   min-height: 42px; /* 공통 입력칸 높이 */
+  font-size: var(--font-size-sm); /* 디자인2 D-13 13 */
 }
 
 .budget-rule__check {
@@ -619,14 +690,18 @@
   width: 120px;
 }
 
+/* 일수·횟수 칸: 디자인2 D-13 폭 64, 회색 100 바탕, 모서리 6 */
 .budget-rule__count {
-  width: 72px !important;
+  width: 64px !important;
+  border-radius: var(--radius-md) !important;
+  background: var(--color-gray-100) !important;
 }
 
+/* 계산 결과 한 줄: 디자인2 D-13 흰 바탕 안쪽 16, 14 Bold */
 .budget-rule__preview {
   margin: 0;
   padding: var(--space-4);
   border-radius: var(--radius-lg);
-  background: var(--color-bg-sub);
+  background: var(--color-bg);
   font-weight: var(--font-weight-bold);
 }
