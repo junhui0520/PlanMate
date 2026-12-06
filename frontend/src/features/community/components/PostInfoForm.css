@@ -1,46 +1,97 @@
-/* PUB-01-01·PUB-02-05 공개 정보 입력 칸 (와이어프레임 D-07). 값은 shared/styles/variables.css */
+/* PUB-01-01·PUB-02-05 공개 정보 입력 칸 (디자인2 D-07·D-15). 값은 shared/styles/variables.css */
 .post-info-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 18px; /* 디자인2 창 안 사이 18 */
+}
+
+/* 칸 이름: 디자인2 회색 600 14 Bold, 이름과 칸 사이 18 */
+.post-info-form .pm-field {
+  gap: var(--space-2);
+}
+
+.post-info-form .pm-field__label {
+  margin-bottom: 10px;
+  color: var(--color-text-sub);
+}
+
+.post-info-form .pm-field__input:not(textarea) {
+  height: 44px;
+  font-size: var(--font-size-button);
 }
 
 .post-info-form__intro {
   height: auto;
-  padding: var(--space-2) var(--space-3);
+  padding: 13px var(--space-4);
   line-height: var(--line-height-base);
   resize: none;
   font-family: inherit;
+  font-size: var(--font-size-button);
 }
 
+/* 주의: 디자인2 연한 주황 띠 (모서리 12, 안쪽 10·14), 주황 13 Medium */
 .post-info-form__notice {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff1e5;
+  color: #b25e00;
   font-size: var(--font-size-sm);
-  color: var(--color-text-sub);
+  font-weight: var(--font-weight-medium);
 }
 
 .post-info-form__icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-xs);
+  width: 12px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
 }
 
+/* 사진 줄: 왼쪽 사진(또는 점선 칸), 오른쪽 버튼·안내 (사이 12) */
+.post-info-form__photo-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
 
-/* 대표 사진 미리보기 (카드 사진 칸과 같은 비율 355:150) + 오른쪽 위 X */
+/* 사진이 없을 때 [+ 사진 추가]: 점선 칸 (디자인2 D-07) */
+.post-info-form__add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  width: 160px;
+  height: 120px;
+  border: 1.5px dashed var(--color-border-strong);
+  border-radius: 18px;
+  background: var(--color-input-bg);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.post-info-form__add:hover:not(:disabled) {
+  border-color: var(--color-primary-sub);
+}
+
+.post-info-form__add-plus {
+  font-size: var(--font-size-xxl);
+  line-height: 1;
+}
+
+/* 대표 사진 미리보기 160×110 (모서리 18) + 오른쪽 위 X */
 .post-info-form__photo {
   position: relative;
-  width: 100%;
-  aspect-ratio: 355 / 150;
-  margin-top: var(--space-2); /* 위 [사진 추가] 버튼과 띄움 (피그마 11) */
-  border-radius: var(--radius-lg);
+  flex: none;
+  width: 160px;
+  height: 110px;
+  border-radius: 18px;
   overflow: hidden;
   background: var(--color-bg-sub);
 }
@@ -65,4 +116,15 @@
   font-size: var(--font-size-md);
   line-height: 1;
   cursor: pointer;
+}
+
+.post-info-form__photo-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.post-info-form__photo-side .pm-field__hint {
+  margin: 0;
 }

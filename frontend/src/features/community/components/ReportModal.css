@@ -1,43 +1,61 @@
-/* PUB-09-01 신고 창 (와이어프레임 D-06). 값은 shared/styles/variables.css */
+/* PUB-09-01 신고 창 (디자인2 D-06). 값은 shared/styles/variables.css */
 .report-modal__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--space-4);
+  margin-bottom: 18px; /* 디자인2 창 안 사이 18 */
 }
 
 .report-modal__title {
   margin: 0;
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-xxl); /* 디자인2 창 제목 24 Bold */
   font-weight: var(--font-weight-bold);
 }
 
+/* [×] 닫기: 디자인2 36 동그라미, 회색 50 바탕, 회색 600 × (공통 창과 같음) */
 .report-modal__close {
-  width: 32px;
-  height: 32px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: none;
-  background: none;
-  color: var(--color-text);
-  font-size: var(--font-size-xxl);
+  border-radius: 50%;
+  background: var(--color-gray-50);
+  color: var(--color-text-sub);
+  font-size: 18px;
+  font-weight: var(--font-weight-bold);
   line-height: 1;
   cursor: pointer;
 }
 
-/* 고른 사유: 선택 칩과 같은 보조 파랑 (공통 Button primary를 이 묶음 안에서만 덮어씀) */
-.report-modal__reasons .pm-btn--primary:not(:disabled) {
-  border-color: var(--color-primary-sub);
-  background: var(--color-primary-sub);
+/* 칸 이름: 디자인2 회색 600 14 Bold, 이름과 칸 사이 18 */
+.report-modal__label.pm-field__label,
+.report-modal__detail .pm-field__label {
+  margin-bottom: var(--space-3);
+  color: var(--color-text-sub);
 }
 
+/* 사유 칩: 디자인2 D-06 흰 알약 (높이 34, 연회색 테두리, 13 Medium), 고른 사유는 보조 파랑 */
 .report-modal__reasons {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.report-modal__detail {
-  margin-top: var(--space-4);
+.report-modal__reasons .pm-btn {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.report-modal__reasons .pm-btn--primary:not(:disabled) {
+  border-color: var(--color-primary-sub);
+  background: var(--color-primary-sub);
 }
 
 .report-modal__textarea {
@@ -46,4 +64,8 @@
   line-height: var(--line-height-base);
   resize: none;
   font-family: inherit;
+}
+
+.report-modal__detail {
+  margin-top: 18px;
 }

@@ -74,12 +74,35 @@ export default function PostSearchBar({
           onValueChange={setQ}
           maxChars={SEARCH_KEYWORD_MAX}
         />
+        {/* [검색]: 디자인2 D-01 검색칸 안 오른쪽 돋보기 (누르면 검색, Enter와 같음) */}
+        <button type="submit" className="post-search__submit" aria-label="검색">
+          <SearchIcon />
+        </button>
       </div>
-      <Button type="submit">검색</Button>
-      {/* [초기화]: 검색 버튼과 같은 크기의 보조 버튼 (12/03 B 리뷰) */}
-      <Button type="button" variant="secondary" onClick={onReset}>
+      {/* [초기화]: 디자인2 D-01 파랑 글자 버튼 */}
+      <Button type="button" variant="text" className="post-search__reset" onClick={onReset}>
         초기화
       </Button>
     </form>
+  )
+}
+
+// 돋보기 (내 여행 목록 검색칸과 같은 모양)
+function SearchIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
   )
 }

@@ -1,53 +1,56 @@
 /* 공개 일정 (PublicSchedule): 공개 상세 D-02·공개 미리보기 D-08. 값은 shared/styles/variables.css */
-/* TODO(B 일정 화면 부품으로 교체): 아래 N일차 탭·장소 카드 모양은 임시 (B 부품이 생기면 지움). 구간은 C SegmentInfo */
-/* N일차 탭 */
+/* 디자인2 D-02 모양 (12/06). 구간은 C SegmentInfo */
+/* N일차 탭: 디자인2 D-02 작은 흰 알약(12 Medium, 그림자), 고른 일차는 검정 바탕 흰 글자 */
 .post-detail__days {
   display: flex;
-  gap: var(--space-2);
-  margin: var(--space-4) 0;
+  gap: 6px;
+  margin: 28px 0 var(--space-3);
 }
 
 .post-day-tab {
-  padding: var(--space-1) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
+  padding: var(--space-1) 10px;
+  border: none;
+  border-radius: var(--radius-pill);
   background: var(--color-bg);
+  box-shadow: var(--shadow-pill);
   color: var(--color-text);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
-/* 고른 일차: 보조 파랑 (공통 디자인 12/4) */
 .post-day-tab--active {
-  border-color: var(--color-primary-sub);
-  background: var(--color-primary-sub);
+  background: var(--color-gray-900);
+  box-shadow: none;
   color: var(--color-on-primary);
 }
 
-/* 가운데: 장소 목록 왼쪽, 지도 오른쪽 */
+/* 가운데: 장소 목록 왼쪽(480), 지도 오른쪽 (사이 24) */
 .post-detail__body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-4);
+  grid-template-columns: 480px minmax(0, 1fr);
+  gap: var(--space-6);
   align-items: start;
 }
 
 .post-places {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* 장소 카드: 흰 조각 (모서리 20, 그림자, 안쪽 14, 사이 12) */
 .post-place {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  padding: 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 
 /* PUB-04-02 장소 카드는 눌러서 지도 핀을 강조하는 버튼 */
@@ -60,10 +63,9 @@ button.post-place {
   cursor: pointer;
 }
 
-/* 강조된 장소 카드 (지도에서도 같은 핀이 강조됨): 고른 카드 테두리는 강조 파랑 */
+/* 강조된 장소 카드 (지도에서도 같은 핀이 강조됨): 강조 파랑 테두리 */
 .post-place--highlighted {
   border-color: var(--color-accent);
-  background: var(--color-bg-sub);
 }
 
 .post-place:focus-visible {
@@ -71,33 +73,38 @@ button.post-place {
   outline-offset: 2px;
 }
 
-/* 순서 번호 (지도 핀 번호와 같음) */
+/* 순서 번호 28 (지도 핀 번호와 같음) */
 .post-place__no {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: var(--color-primary-sub); /* 번호는 보조 파랑 */
   color: var(--color-on-primary);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-bold);
 }
 
 .post-place__name {
   display: block;
-  margin: 0;
-  font-size: var(--font-size-md);
+  margin: 0 0 2px;
+  font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
 }
 
 .post-place__sub {
   display: block;
   margin: 0;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   color: var(--color-text-sub);
+}
+
+/* 구간 정보: 카드 아래 왼쪽 40 들여서 */
+.post-places > li > :not(.post-place) {
+  margin-left: 40px;
 }
 
 /* RTE-02-02 목록 맨 아래 경로 정보 출처 (B 시간표와 같은 모양) */
@@ -108,11 +115,12 @@ button.post-place {
 }
 
 /* 지도 자리: C의 MapView가 이 크기를 채움 (PUB-04-02) */
+/* 지도 자리: 디자인2 D-02 연한 파랑 판 (높이 640, 모서리 36) */
 .post-map {
-  min-height: 288px;
+  min-height: 640px;
   overflow: hidden;
-  border-radius: var(--radius-md);
-  background: var(--color-disabled-bg);
+  border-radius: 36px;
+  background: var(--color-primary-light);
 }
 
 /* 지도를 그릴 수 없을 때(지도 제공자·좌표 없음) 빈 지도 자리 */

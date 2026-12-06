@@ -1,47 +1,104 @@
-/* PUB-07-01 내 여행으로 복제 창 (와이어프레임 D-04). 값은 shared/styles/variables.css */
+/* PUB-07-01 내 여행으로 복제 창 (디자인2 D-04). 값은 shared/styles/variables.css */
 .clone-modal__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  margin-bottom: 18px; /* 디자인2 창 안 사이 18 */
 }
 
 .clone-modal__title {
   margin: 0;
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-xxl); /* 디자인2 창 제목 24 Bold */
   font-weight: var(--font-weight-bold);
 }
 
+/* [×] 닫기: 디자인2 36 동그라미, 회색 50 바탕, 회색 600 × (공통 창과 같음) */
 .clone-modal__close {
-  width: 32px;
-  height: 32px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: none;
-  background: none;
-  color: var(--color-text);
-  font-size: var(--font-size-xxl);
+  border-radius: 50%;
+  background: var(--color-gray-50);
+  color: var(--color-text-sub);
+  font-size: 18px;
+  font-weight: var(--font-weight-bold);
   line-height: 1;
   cursor: pointer;
 }
 
+/* "내 여행 2/3": 연한 파랑 알약 12 Medium */
 .clone-modal__count {
-  margin: var(--space-2) 0 var(--space-4);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-sub);
+  display: inline-block;
+  margin: 0 0 18px;
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
 }
 
+/* 디자인2 D-04: 시작일·종료일 나란히(사이 10), 아래 줄에 여행 인원 */
 .clone-modal__fields {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 10px;
+}
+
+.clone-modal__fields .pm-field__label {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-md);
+}
+
+.clone-modal__fields .pm-field__input {
+  height: 44px;
+}
+
+/* 여행 인원: 왼쪽 이름, 오른쪽 [−] 숫자 [+] */
+.clone-modal__fields > div.pm-field {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.clone-modal__fields > div.pm-field > .pm-field__error {
+  flex-basis: 100%;
 }
 
 .clone-modal__stepper {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
-.clone-modal__people {
-  width: 80px;
+/* [−][+]: 회색 50 네모 36, 모서리 12 */
+.clone-modal__stepper .pm-btn {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-color: var(--color-gray-50);
+  border-radius: var(--radius-input);
+  background: var(--color-gray-50);
+}
+
+.clone-modal__stepper .pm-btn:disabled {
+  color: var(--color-text-disabled);
+}
+
+/* 숫자: 20 Bold, 바탕 없이 */
+.clone-modal__fields .clone-modal__people {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
   text-align: center;
 }
