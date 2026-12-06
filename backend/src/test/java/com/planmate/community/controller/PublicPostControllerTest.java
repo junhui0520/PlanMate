@@ -8,9 +8,10 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -21,7 +22,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -34,10 +37,12 @@ import com.planmate.community.dto.MyPostResponse;
 import com.planmate.community.dto.PostCreateRequest;
 import com.planmate.community.dto.PostCreateResponse;
 import com.planmate.community.dto.PostDetailResponse;
+import com.planmate.community.dto.PostImageAction;
 import com.planmate.community.dto.PostListResponse;
 import com.planmate.community.dto.PostSearchRequest;
 import com.planmate.community.dto.PostShareStatusResponse;
 import com.planmate.community.dto.PostUpdateRequest;
+import com.planmate.community.service.PostImageService;
 import com.planmate.community.service.PublicPostQueryService;
 import com.planmate.community.service.PublicPostService;
 
@@ -55,6 +60,11 @@ class PublicPostControllerTest {
 
     @MockitoBean
     private PublicPostService postService;
+
+    @MockitoBean
+    private PostImageService imageService;
+
+    private static final MockMultipartFile PNG = new MockMultipartFile("image", "a.png", "image/png", new byte[] {1, 2, 3});
 
     private static final LocalDateTime AT = LocalDateTime.of(2026, 11, 20, 10, 0);
 
@@ -117,33 +127,61 @@ class PublicPostControllerTest {
 
     @Test
     @WithMockUser
-    void 게시하면_게시물_ID() throws Exception {
-        given(postService.publish(eq(1L), any(PostCreateRequest.class))).willReturn(new PostCreateResponse(7L));
+    void 게시는_글과_사진을_multipart로_한_번에_받는다() throws Exception {
+        given(postService.publish(eq(1L), any(PostCreateRequest.class), any())).willReturn(new PostCreateResponse(7L));
 
-        mockMvc.perform(post("/api/trips/1/post").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"requestKey\":\"k-1\",\"title\":\"도쿄 여행\",\"intro\":null}"))
+        mockMvc.perform(multipart("/api/trips/1/post").file(PNG).with(csrf())
+                        .param("requestKey", "k-1").param("title", "도쿄 여행").param("intro", "첫 줄\n둘째 줄")
+                        .param("imageAction", "REPLACE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.postId").value(7));
+        verify(postService).publish(eq(1L), eq(new PostCreateRequest("k-1", "도쿄 여행", "첫 줄\n둘째 줄", PostImageAction.REPLACE)), eq(PNG));
+    }
+
+    @Test
+    @WithMockUser
+    void 사진_없이_게시하면_파일은_null() throws Exception {
+        given(postService.publish(eq(1L), any(PostCreateRequest.class), any())).willReturn(new PostCreateResponse(7L));
+
+        mockMvc.perform(multipart("/api/trips/1/post").with(csrf()).param("requestKey", "k-1").param("title", "도쿄"))
+                .andExpect(status().isOk());
+        verify(postService).publish(eq(1L), eq(new PostCreateRequest("k-1", "도쿄", null, null)), eq(null));
+    }
+
+    @Test
+    @WithMockUser
+    void 사진_처리_값이_틀리면_400_서비스는_안_부름() throws Exception {
+        mockMvc.perform(multipart("/api/trips/1/post").with(csrf()).param("title", "도쿄").param("imageAction", "CHANGE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"));
+        verify(postService, never()).publish(any(), any(), any());
+    }
+
+    @Test
+    @WithMockUser
+    void 게시를_JSON으로_보내면_400() throws Exception {
+        mockMvc.perform(post("/api/trips/1/post").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestKey\":\"k-1\",\"title\":\"도쿄\"}"))
+                .andExpect(status().is4xxClientError());
+        verify(postService, never()).publish(any(), any(), any());
     }
 
     @Test
     @WithMockUser
     void 게시_제목이_비면_기능정의서_문구로_400_서비스는_안_부름() throws Exception {
-        mockMvc.perform(post("/api/trips/1/post").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"requestKey\":\"k-1\",\"title\":\"  \"}"))
+        mockMvc.perform(multipart("/api/trips/1/post").with(csrf()).param("requestKey", "k-1").param("title", "  "))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.data.fieldErrors[0].message").value("공개용 제목을 입력해 주세요."));
-        verify(postService, never()).publish(any(), any());
+        verify(postService, never()).publish(any(), any(), any());
     }
 
     @Test
     @WithMockUser
     void 이미_공개한_여행이면_409() throws Exception {
-        given(postService.publish(eq(1L), any(PostCreateRequest.class))).willThrow(new BusinessException(ErrorCode.POST_ALREADY_PUBLIC));
+        given(postService.publish(eq(1L), any(PostCreateRequest.class), any())).willThrow(new BusinessException(ErrorCode.POST_ALREADY_PUBLIC));
 
-        mockMvc.perform(post("/api/trips/1/post").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"requestKey\":\"k-1\",\"title\":\"도쿄\"}"))
+        mockMvc.perform(multipart("/api/trips/1/post").with(csrf()).param("requestKey", "k-1").param("title", "도쿄"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("이미 공개한 여행이에요."));
     }
@@ -163,12 +201,57 @@ class PublicPostControllerTest {
     @Test
     @WithMockUser
     void 제목_소개_수정은_고친_뒤의_상세를_준다() throws Exception {
-        given(postService.updateInfo(eq(100L), any(PostUpdateRequest.class))).willReturn(detail("고친 제목"));
+        given(postService.updateInfo(eq(100L), any(PostUpdateRequest.class), any())).willReturn(detail("고친 제목"));
 
-        mockMvc.perform(put("/api/community/posts/100/info").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"고친 제목\",\"intro\":null}"))
+        mockMvc.perform(multipart(HttpMethod.PUT, "/api/community/posts/100/info").file(PNG).with(csrf())
+                        .param("title", "고친 제목").param("imageAction", "REPLACE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.title").value("고친 제목"));
+        verify(postService).updateInfo(eq(100L), eq(new PostUpdateRequest("고친 제목", null, PostImageAction.REPLACE)), eq(PNG));
+    }
+
+    @Test
+    @WithMockUser
+    void 수정에서_사진을_빼면_REMOVE_파일_없음() throws Exception {
+        given(postService.updateInfo(eq(100L), any(PostUpdateRequest.class), any())).willReturn(detail("제목"));
+
+        mockMvc.perform(multipart(HttpMethod.PUT, "/api/community/posts/100/info").with(csrf())
+                        .param("title", "제목").param("intro", "소개").param("imageAction", "REMOVE"))
+                .andExpect(status().isOk());
+        verify(postService).updateInfo(eq(100L), eq(new PostUpdateRequest("제목", "소개", PostImageAction.REMOVE)), eq(null));
+    }
+
+    @Test
+    @WithMockUser
+    void 공개_게시물_사진은_형식대로_주고_브라우저에만_1시간_캐시() throws Exception {
+        given(imageService.load(100L)).willReturn(new PostImageService.PostImage(new byte[] {9, 8}, "image/webp", true));
+
+        mockMvc.perform(get("/api/community/posts/100/image").param("v", "20261206101010000"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/webp"))
+                .andExpect(header().string("Cache-Control", "max-age=3600, private"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(content().bytes(new byte[] {9, 8}));
+    }
+
+    @Test
+    @WithMockUser
+    void 숨긴_게시물_사진을_작성자_관리자가_볼_때는_저장하지_않게() throws Exception {
+        given(imageService.load(100L)).willReturn(new PostImageService.PostImage(new byte[] {1}, "image/png", false));
+
+        mockMvc.perform(get("/api/community/posts/100/image"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"));
+    }
+
+    @Test
+    @WithMockUser
+    void 볼_수_없는_게시물_사진은_404() throws Exception {
+        given(imageService.load(100L)).willThrow(new BusinessException(ErrorCode.PUBLIC_POST_NOT_VISIBLE));
+
+        mockMvc.perform(get("/api/community/posts/100/image"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("볼 수 없는 게시물이에요."));
     }
 
     @Test
@@ -202,10 +285,9 @@ class PublicPostControllerTest {
     @Test
     @WithMockUser
     void CSRF가_없으면_게시를_막는다() throws Exception {
-        mockMvc.perform(post("/api/trips/1/post").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"requestKey\":\"k-1\",\"title\":\"도쿄\"}"))
+        mockMvc.perform(multipart("/api/trips/1/post").param("requestKey", "k-1").param("title", "도쿄"))
                 .andExpect(status().isForbidden());
-        verify(postService, never()).publish(any(), any());
+        verify(postService, never()).publish(any(), any(), any());
     }
 
     @Test

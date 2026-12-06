@@ -14,8 +14,11 @@ info:
     - 관리자 신고 목록·처리(ADM-02)는 A의 주소다(같은 REPORT 표를 읽음).
     - PUB-09-02 관리자 비공개·해제·신고 댓글 삭제는 HTTP 주소가 아니라 A의 관리자 서비스가 부르는 D 서비스 함수다.
       관리자 주소는 A가 만든다(아래 "A가 부르는 관리자 함수").
-    - 게시물 대표 사진(POST_IMAGE_URL, 12/04): 화면이 `POST /api/images`(category=post, contracts/image.yaml)로 먼저 올리고 받은 주소를
-      게시·수정 요청의 `imageUrl`에 넣는다. 목록 카드에만 보이고 상세·미리보기에는 없다(정의서). 바꾸거나 지우면 옛 파일은 서버가 지운다.
+    - 게시물 대표 사진(12/06 조장 결정): 사진은 DB(PUBLIC_POST_IMAGE, 게시물과 1:1)에 저장한다. `POST /api/images`는 쓰지 않는다.
+      게시·수정은 multipart/form-data로 글 칸과 사진 파일(`image`)을 한 번에 보내고, `imageAction`으로 그대로·바꾸기·빼기를 정한다.
+      글과 사진은 한 트랜잭션이라 사진 저장이 실패하면 글도 저장되지 않는다.
+      서버가 PUBLIC_POST.POST_IMAGE_URL에 `/api/community/posts/{postId}/image?v=...`를 넣고, 응답의 `imageUrl`은 이 값이다.
+      목록 카드에만 보이고 상세·미리보기에는 없다(정의서). 예전 주소(`/api/images/post/...`)는 공용 DB에서 비운다(PR 설명의 SQL).
 
     ## 로그인 없이 쓰는 API (A 파트 SecurityConfig에서 허용, #100)
     아래 주소는 비회원도 부른다(PUB-03-01·04-01·08-02 "로그인 없이 가능"). 각 주소에 `security: []`로 표시했다.
@@ -23,6 +26,7 @@ info:
     - `GET /api/community/posts/{postId}`
     - `GET /api/community/posts/{postId}/comments` (PUB-08-02 댓글 목록)
     - `GET /api/community/cities` (PUB-03-02 [도시 ▼] 목록, #137에서 허용)
+    - `GET /api/community/posts/{postId}/image` (게시글 대표 사진, 12/06. 숨긴 게시물이면 서버가 작성자·관리자 말고는 막음)
     로그인한 회원이 부르면 상세의 `viewer`에 내 게시물·좋아요·북마크·이용 제한 여부를 채운다.
     그 밖의 주소(공유·게시·내 게시글·수정·비공개)는 로그인이 필요하다.
 
@@ -660,12 +664,14 @@ paths:
         - 같은 requestKey는 한 번만 처리(두 번 눌러도 게시물 1개, 같은 postId를 돌려줌).
         - 제목·소개 규칙은 PostCreateRequest. 휴지통 여행이면 POST_TRIP_TRASHED(409).
         - 시간표에 방문 일정이 하나도 없으면 POST_SCHEDULE_EMPTY(409) "일정을 추가한 뒤 공유할 수 있어요."(미리보기와 같은 검사).
+        - 사진(12/06): multipart/form-data로 글 칸과 사진 파일 `image`를 한 번에. 글과 사진은 한 트랜잭션(사진 저장이 실패하면 게시물도 만들지 않음).
+          사진 형식·크기가 틀리면 게시물을 만들기 전에 IMAGE_INVALID_TYPE·IMAGE_TOO_LARGE(400). 다시 공개할 때 KEEP이면 예전 사진 그대로.
         화면: 확인 창 "다른 회원이 이 일정을 보고 복제할 수 있어요. 게시할까요?" → "게시 완료" → 이 게시물 상세로 이동.
         권한: 여행 소유자(이용 제한 회원 불가 POST_RESTRICTED 403).
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
               $ref: '#/components/schemas/PostCreateRequest'
       responses:
@@ -794,6 +800,8 @@ paths:
       description: |
         공개 중인 게시물의 제목·소개만 고친다(일정·좋아요·처음 게시 시각은 그대로). 저장하면 수정 시각이 바뀐다.
         공개 중이 아니면(비공개·관리자 숨김) 404 PUBLIC_POST_NOT_VISIBLE. 응답은 고친 뒤의 공개 상세.
+        사진(12/06): multipart/form-data로 글 칸과 사진 파일 `image`를 한 번에, `imageAction`으로 그대로(KEEP)·바꾸기(REPLACE)·빼기(REMOVE).
+        글과 사진은 한 트랜잭션(사진 저장이 실패하면 제목·소개도 저장되지 않음).
         권한: 여행 소유자(아니면 EDIT_PERMISSION_DENIED 403), 이용 제한 회원 불가(COMMUNITY_FEATURE_RESTRICTED 403).
       parameters:
         - name: postId
@@ -804,7 +812,7 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
               $ref: '#/components/schemas/PostUpdateRequest'
       responses:
@@ -852,6 +860,53 @@ paths:
                 $ref: './common.yaml#/components/schemas/ApiResponse'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PostNotVisible'
+
+  /api/community/posts/{postId}/image:
+    get:
+      tags: [community]
+      operationId: getPostImage
+      security: []   # 비회원 가능 (공개 목록 카드의 대표 사진, 12/06)
+      summary: "PUB-03-01·04-01 게시글 대표 사진 (DB)"
+      description: |
+        게시글 대표 사진 내용(jpg·png·webp)을 그대로 준다. `<img src>`에는 응답의 `imageUrl`(?v= 포함)을 그대로 쓴다.
+        - 공개 게시물(공개·관리자 비공개 아님·원래 여행이 휴지통 아님)은 누구나 본다. 캐시: `private, max-age=3600`
+        - 비공개·관리자 비공개·원래 여행 휴지통이면 작성자와 관리자만(관리자 신고 상세에서 숨긴 게시물 사진도 봄). 캐시: `no-store`
+          그 밖의 사람에게는 404 PUBLIC_POST_NOT_VISIBLE("관리자만" 문구를 보이지 않음).
+        - 관리자는 세션 권한이 관리자일 때 A의 AdminAccessChecker로 DB 역할을 다시 확인한다(DB에서 관리자가 아니면 ADMIN_ONLY 403).
+        - 게시물은 보이는데 사진이 없으면 404 RESOURCE_NOT_ACCESSIBLE.
+        - `v`는 사진을 바꿀 때마다 달라지는 값(저장 시각). 서버는 읽지 않는다.
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: v
+          in: query
+          required: false
+          schema:
+            type: string
+            example: "20261206093005123"
+      responses:
+        '200':
+          description: "사진 내용 (X-Content-Type-Options: nosniff)"
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
         '403':
           $ref: './common.yaml#/components/responses/Forbidden'
         '404':
@@ -1284,7 +1339,7 @@ components:
           description: "공개용 제목 (PUBLIC_POST.POST_TITLE)"
         imageUrl:
           type: [string, 'null']
-          description: "대표 사진 (POST_IMAGE_URL). null이면 화면이 기본 배경을 보여 준다"
+          description: "대표 사진 주소 (POST_IMAGE_URL, 서버가 채움: /api/community/posts/{postId}/image?v=...). null이면 화면이 기본 배경을 보여 준다"
         cityName:
           type: [string, 'null']
           description: "원래 여행 도시 이름 (CITY.NAME_KO, B findBasicInfo). 못 읽으면 null → 화면은 빼고 표시"
@@ -1460,7 +1515,7 @@ components:
     PostCreateRequest:
       type: object
       description: |
-        PUB-01-03 게시 입력값.
+        PUB-01-03 게시 입력값 (multipart/form-data 글 칸 + 사진 파일 image).
         - title: 필수 1~40자. 앞뒤 공백 제거, 제어문자는 공백 1칸으로. 비면 POST_TITLE_REQUIRED "공개용 제목을 입력해 주세요."
         - intro: 0~100자, 줄바꿈만 허용(다른 제어문자는 공백 1칸), 비면 null
         - 글자 수는 이모지도 1글자. 넘으면 INVALID_INPUT(화면에서 막는 값)
@@ -1475,19 +1530,30 @@ components:
         intro:
           type: [string, 'null']
           maxLength: 100
-        imageUrl:
-          type: [string, 'null']
-          description: |
-            대표 사진(선택, 최대 1장). `POST /api/images`(category=post)가 돌려준 주소 그대로. 없으면 null.
-            우리 저장소의 게시글 사진이 아니거나(외부 주소·프로필 사진·없는 파일) INVALID_INPUT.
-          example: "/api/images/post/3f2b6c1e-8a4d-4f7e-9c1a-2b5d7e9f0a12.jpg"
+        imageAction:
+          $ref: '#/components/schemas/PostImageAction'
+        image:
+          type: string
+          format: binary
+          description: "대표 사진 파일(선택, 최대 1장). jpg·png·webp(파일 내용으로 판정), 5MB까지"
+
+    PostImageAction:
+      type: [string, 'null']
+      enum: [KEEP, REPLACE, REMOVE, null]
+      description: |
+        사진 처리 (12/06 조장 결정).
+        - KEEP: 지금 사진 그대로(처음 게시면 사진 없음). `image`를 같이 보내면 INVALID_INPUT
+        - REPLACE: 같이 보낸 `image`로 저장·교체. `image`가 없거나 빈 파일이면 INVALID_INPUT
+        - REMOVE: 사진 빼기. `image`를 같이 보내면 INVALID_INPUT
+        비우면 `image`가 있을 때 REPLACE, 없을 때 KEEP. 다른 값이면 INVALID_INPUT.
+        형식이 jpg·png·webp가 아니면 IMAGE_INVALID_TYPE "jpg·png·webp 사진만 올릴 수 있어요.",
+        5MB를 넘으면 IMAGE_TOO_LARGE "사진은 5MB까지 올릴 수 있어요."
 
     PostUpdateRequest:
       type: object
       description: |
-        PUB-02-05 공개용 제목·소개·사진 수정값. 규칙은 PostCreateRequest와 같다.
-        imageUrl은 고친 뒤의 전체 값: 그대로면 지금 주소, 바꾸면 새로 올린 주소, 지우면 null.
-        사진을 바꾸거나 지우면 옛 사진 파일은 저장이 성공한 뒤 서버가 지운다.
+        PUB-02-05 공개용 제목·소개·사진 수정값 (multipart/form-data). 규칙은 PostCreateRequest와 같다.
+        사진은 imageAction(KEEP·REPLACE·REMOVE)과 파일 image로 정한다.
       required: [title]
       properties:
         title:
@@ -1496,9 +1562,12 @@ components:
         intro:
           type: [string, 'null']
           maxLength: 100
-        imageUrl:
-          type: [string, 'null']
-          description: "대표 사진 주소, 없으면 null (PostCreateRequest.imageUrl과 같은 규칙)"
+        imageAction:
+          $ref: '#/components/schemas/PostImageAction'
+        image:
+          type: string
+          format: binary
+          description: "새 대표 사진 파일 (imageAction이 REPLACE일 때만)"
 
     PostPreviewResponse:
       type: object

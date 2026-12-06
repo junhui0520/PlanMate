@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -31,13 +30,13 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.planmate.common.duplicate.DuplicateRequestChecker;
 import com.planmate.common.duplicate.RequestLog;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
-import com.planmate.common.file.ImageCategory;
 import com.planmate.common.file.ImageStorage;
 import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
@@ -48,6 +47,7 @@ import com.planmate.common.security.TripStatusReader.TripStatus;
 import com.planmate.community.dto.AdminPostStateResponse;
 import com.planmate.community.dto.MyPostResponse;
 import com.planmate.community.dto.PostCreateRequest;
+import com.planmate.community.dto.PostImageAction;
 import com.planmate.community.dto.PostPreviewResponse;
 import com.planmate.community.dto.PostShareStatusResponse;
 import com.planmate.community.dto.PostUpdateRequest;
@@ -82,6 +82,7 @@ class PublicPostServiceTest {
     private PublicScheduleReader scheduleReader;
     private CommunityNicknames nicknames;
     private ImageStorage images;
+    private PostImageService postImages;
     private PublicPostService service;
 
     @BeforeEach
@@ -110,11 +111,12 @@ class PublicPostServiceTest {
         nicknames = mock(CommunityNicknames.class);
         when(nicknames.nameOf(ME)).thenReturn("여행자");
         when(nicknames.withdrawnIdsForQuery()).thenReturn(Set.of(CommunityNicknames.NO_MEMBER));
-        images = mock(ImageStorage.class); // 기본: 우리 저장소의 게시글 사진이면 있음
-        when(images.exists(eq(ImageCategory.POST), argThat(url -> url != null && url.startsWith("/api/images/post/"))))
-                .thenReturn(true);
+        images = mock(ImageStorage.class); // 예전 방식 사진 파일 지우기만
+        postImages = mock(PostImageService.class); // 기본: 검사 통과, 저장하면 새 주소
+        when(postImages.check(any())).thenReturn(new PostImageService.CheckedImage(new byte[] {1}, "image/png"));
+        when(postImages.save(anyLong(), any())).thenAnswer(inv -> NEW_URL_PREFIX + inv.getArgument(0) + "/image?v=1");
         service = new PublicPostService(posts, account, tripAccess, tripStatus, tripService, duplicate, query, comments, admin,
-                scheduleReader, nicknames, images);
+                scheduleReader, nicknames, postImages, images);
     }
 
     // 원래 여행 시간표 (B): 2일. withVisit이면 1일차에 카카오 장소 방문 1개(메모 있음)
@@ -146,7 +148,7 @@ class PublicPostServiceTest {
     }
 
     private static PostCreateRequest create(String title, String intro) {
-        return new PostCreateRequest(KEY, title, intro);
+        return new PostCreateRequest(KEY, title, intro, null);
     }
 
     private static void assertError(ErrorCode expected, Executable action) {
@@ -252,7 +254,7 @@ class PublicPostServiceTest {
         when(scheduleReader.readTimetable(TRIP)).thenReturn(timetable(false));
 
         assertError(ErrorCode.POST_SCHEDULE_EMPTY, () -> service.getPreview(TRIP));
-        assertError(ErrorCode.POST_SCHEDULE_EMPTY, () -> service.publish(TRIP, create("제목", null)));
+        assertError(ErrorCode.POST_SCHEDULE_EMPTY, () -> service.publish(TRIP, create("제목", null), null));
         assertEquals("일정을 추가한 뒤 공유할 수 있어요.", ErrorCode.POST_SCHEDULE_EMPTY.getMessage());
         verify(posts, never()).saveAndFlush(any());
         verify(duplicate, never()).record(any(), any(), any());
@@ -262,7 +264,7 @@ class PublicPostServiceTest {
 
     @Test
     void 처음_게시하면_공개_게시물을_만들고_요청을_기록한다() {
-        assertEquals(7L, service.publish(TRIP, create("  도쿄 여행 ", "소개")).postId());
+        assertEquals(7L, service.publish(TRIP, create("  도쿄 여행 ", "소개"), null).postId());
 
         verify(posts).saveAndFlush(any(PublicPost.class));
         verify(duplicate).record(KEY, ME, TRIP);
@@ -270,7 +272,7 @@ class PublicPostServiceTest {
 
     @Test
     void 처음_게시한_게시물은_공개_좋아요_0_처음_게시_시각_있음() {
-        PublicPost p = PublicPost.publish(TRIP, ME, "제목", null, null);
+        PublicPost p = PublicPost.publish(TRIP, ME, "제목", null);
 
         assertTrue(p.getIsPublic());
         assertFalse(p.getAdminHidden());
@@ -285,7 +287,7 @@ class PublicPostServiceTest {
         PublicPost old = existing(7, false, false);
         when(posts.findByTripId(TRIP)).thenReturn(Optional.of(old));
 
-        assertEquals(7L, service.publish(TRIP, create("새 제목", "새 소개")).postId());
+        assertEquals(7L, service.publish(TRIP, create("새 제목", "새 소개"), null).postId());
 
         assertTrue(old.getIsPublic());
         assertEquals("새 제목", old.getPostTitle());
@@ -300,7 +302,7 @@ class PublicPostServiceTest {
     void 이미_공개_중이면_다시_게시할_수_없다() {
         when(posts.findByTripId(TRIP)).thenReturn(Optional.of(existing(7, true, false)));
 
-        assertError(ErrorCode.POST_ALREADY_PUBLIC, () -> service.publish(TRIP, create("제목", null)));
+        assertError(ErrorCode.POST_ALREADY_PUBLIC, () -> service.publish(TRIP, create("제목", null), null));
         verify(duplicate, never()).record(any(), any(), any());
         assertEquals("이미 공개한 여행이에요.", ErrorCode.POST_ALREADY_PUBLIC.getMessage());
     }
@@ -309,14 +311,14 @@ class PublicPostServiceTest {
     void 관리자가_비공개로_바꾼_게시물은_다시_공유할_수_없다() {
         when(posts.findByTripId(TRIP)).thenReturn(Optional.of(existing(7, false, true)));
 
-        assertError(ErrorCode.POST_ADMIN_HIDDEN, () -> service.publish(TRIP, create("제목", null)));
+        assertError(ErrorCode.POST_ADMIN_HIDDEN, () -> service.publish(TRIP, create("제목", null), null));
     }
 
     @Test
     void 동시에_같은_여행을_게시해_유일_조건에_걸리면_이미_공개() {
         when(posts.saveAndFlush(any(PublicPost.class))).thenThrow(new DataIntegrityViolationException("UQ_PUBLIC_POST_01"));
 
-        assertError(ErrorCode.POST_ALREADY_PUBLIC, () -> service.publish(TRIP, create("제목", null)));
+        assertError(ErrorCode.POST_ALREADY_PUBLIC, () -> service.publish(TRIP, create("제목", null), null));
     }
 
     @Test
@@ -325,7 +327,7 @@ class PublicPostServiceTest {
         when(duplicate.findProcessed(KEY, ME)).thenReturn(Optional.of(log));
         when(posts.findByTripId(TRIP)).thenReturn(Optional.of(existing(7, true, false)));
 
-        assertEquals(7L, service.publish(TRIP, create("제목", null)).postId());
+        assertEquals(7L, service.publish(TRIP, create("제목", null), null).postId());
         verify(posts, never()).saveAndFlush(any());
     }
 
@@ -333,7 +335,7 @@ class PublicPostServiceTest {
     void 휴지통_여행은_게시할_수_없다() {
         when(tripStatus.findStatus(TRIP)).thenReturn(Optional.of(TripStatus.TRASHED));
 
-        assertError(ErrorCode.POST_TRIP_TRASHED, () -> service.publish(TRIP, create("제목", null)));
+        assertError(ErrorCode.POST_TRIP_TRASHED, () -> service.publish(TRIP, create("제목", null), null));
         assertError(ErrorCode.POST_TRIP_TRASHED, () -> service.getPreview(TRIP));
         assertEquals("휴지통에 있는 여행은 게시할 수 없어요.", ErrorCode.POST_TRIP_TRASHED.getMessage());
     }
@@ -342,7 +344,7 @@ class PublicPostServiceTest {
     void 이용_제한_회원은_게시할_수_없다() {
         doThrow(new BusinessException(ErrorCode.POST_RESTRICTED)).when(account).requireCommunityWritable(ME, ErrorCode.POST_RESTRICTED);
 
-        assertError(ErrorCode.POST_RESTRICTED, () -> service.publish(TRIP, create("제목", null)));
+        assertError(ErrorCode.POST_RESTRICTED, () -> service.publish(TRIP, create("제목", null), null));
         assertError(ErrorCode.POST_RESTRICTED, () -> service.getPreview(TRIP));
         assertEquals("이용 제한 중에는 게시할 수 없어요.", ErrorCode.POST_RESTRICTED.getMessage());
     }
@@ -351,13 +353,13 @@ class PublicPostServiceTest {
     void 소유자가_아니면_게시할_수_없다() {
         doThrow(new BusinessException(ErrorCode.POST_OWNER_ONLY)).when(tripAccess).requireOwner(TRIP, ME, ErrorCode.POST_OWNER_ONLY);
 
-        assertError(ErrorCode.POST_OWNER_ONLY, () -> service.publish(TRIP, create("제목", null)));
+        assertError(ErrorCode.POST_OWNER_ONLY, () -> service.publish(TRIP, create("제목", null), null));
         verify(posts, never()).saveAndFlush(any());
     }
 
     @Test
     void 제목이_비면_게시할_수_없다() {
-        assertError(ErrorCode.POST_TITLE_REQUIRED, () -> service.publish(TRIP, create(" ", null)));
+        assertError(ErrorCode.POST_TITLE_REQUIRED, () -> service.publish(TRIP, create(" ", null), null));
     }
 
     // ---- PUB-02-05 제목·소개 수정 ----
@@ -367,7 +369,7 @@ class PublicPostServiceTest {
         PublicPost p = existing(7, true, false);
         when(posts.findById(7L)).thenReturn(Optional.of(p));
 
-        service.updateInfo(7L, new PostUpdateRequest(" 고친 제목 ", null));
+        service.updateInfo(7L, new PostUpdateRequest(" 고친 제목 ", null, null), null);
 
         assertEquals("고친 제목", p.getPostTitle());
         assertNull(p.getPostIntro());
@@ -383,8 +385,8 @@ class PublicPostServiceTest {
         when(posts.findById(7L)).thenReturn(Optional.of(existing(7, false, false)));
         when(posts.findById(8L)).thenReturn(Optional.of(existing(8, true, true)));
 
-        assertError(ErrorCode.PUBLIC_POST_NOT_VISIBLE, () -> service.updateInfo(7L, new PostUpdateRequest("제목", null)));
-        assertError(ErrorCode.PUBLIC_POST_NOT_VISIBLE, () -> service.updateInfo(8L, new PostUpdateRequest("제목", null)));
+        assertError(ErrorCode.PUBLIC_POST_NOT_VISIBLE, () -> service.updateInfo(7L, new PostUpdateRequest("제목", null, null), null));
+        assertError(ErrorCode.PUBLIC_POST_NOT_VISIBLE, () -> service.updateInfo(8L, new PostUpdateRequest("제목", null, null), null));
     }
 
     @Test
@@ -393,7 +395,7 @@ class PublicPostServiceTest {
         doThrow(new BusinessException(ErrorCode.EDIT_PERMISSION_DENIED)).when(tripAccess)
                 .requireOwner(TRIP, ME, ErrorCode.EDIT_PERMISSION_DENIED);
 
-        assertError(ErrorCode.EDIT_PERMISSION_DENIED, () -> service.updateInfo(7L, new PostUpdateRequest("제목", null)));
+        assertError(ErrorCode.EDIT_PERMISSION_DENIED, () -> service.updateInfo(7L, new PostUpdateRequest("제목", null, null), null));
         assertError(ErrorCode.EDIT_PERMISSION_DENIED, () -> service.makePrivate(7L));
     }
 
@@ -402,7 +404,7 @@ class PublicPostServiceTest {
         doThrow(new BusinessException(ErrorCode.COMMUNITY_FEATURE_RESTRICTED)).when(account)
                 .requireCommunityWritable(ME, ErrorCode.COMMUNITY_FEATURE_RESTRICTED);
 
-        assertError(ErrorCode.COMMUNITY_FEATURE_RESTRICTED, () -> service.updateInfo(7L, new PostUpdateRequest("제목", null)));
+        assertError(ErrorCode.COMMUNITY_FEATURE_RESTRICTED, () -> service.updateInfo(7L, new PostUpdateRequest("제목", null, null), null));
         assertError(ErrorCode.COMMUNITY_FEATURE_RESTRICTED, () -> service.makePrivate(7L));
         verify(posts, never()).findById(anyLong());
     }
@@ -442,84 +444,157 @@ class PublicPostServiceTest {
         assertError(ErrorCode.PUBLIC_POST_NOT_VISIBLE, () -> service.makePrivate(99L));
     }
 
-    // ---- 대표 사진 (PUB-01-01·02-05, 12/04 common/file) ----
+    // ---- 대표 사진 (PUB-01-01·02-05, 12/06 조장 결정: 글과 사진을 한 번에, DB 저장) ----
 
+    // 예전 방식(common/file) 사진 주소 — 공용 DB에 남아 있을 수 있음
     private static final String IMG_A = "/api/images/post/11111111-1111-1111-1111-111111111111.jpg";
-    private static final String IMG_B = "/api/images/post/22222222-2222-2222-2222-222222222222.png";
+    private static final String NEW_URL_PREFIX = "/api/community/posts/";
+    private static final MockMultipartFile PNG = new MockMultipartFile("image", "a.png", "image/png", new byte[] {1, 2, 3});
+
+    private static PostUpdateRequest update(PostImageAction action) {
+        return new PostUpdateRequest("제목", null, action);
+    }
 
     @Test
-    void 처음_게시할_때_사진_주소를_저장한다() {
-        service.publish(TRIP, new PostCreateRequest(KEY, "도쿄", null, IMG_A));
+    void 처음_게시할_때_사진을_보내면_게시물_ID로_저장하고_새_주소를_넣는다() {
+        service.publish(TRIP, new PostCreateRequest(KEY, "도쿄", null, PostImageAction.REPLACE), PNG);
 
         ArgumentCaptor<PublicPost> saved = ArgumentCaptor.forClass(PublicPost.class);
         verify(posts).saveAndFlush(saved.capture());
-        assertEquals(IMG_A, saved.getValue().getPostImageUrl());
+        verify(postImages).check(PNG);
+        verify(postImages).save(eq(7L), any());
+        assertEquals(NEW_URL_PREFIX + "7/image?v=1", saved.getValue().getPostImageUrl());
         verify(images, never()).deleteAfterCommit(any());
     }
 
     @Test
-    void 우리_저장소의_게시글_사진이_아니면_게시도_수정도_거절() {
-        when(posts.findById(7L)).thenReturn(Optional.of(existing(7, true, false)));
-        String profile = "/api/images/profile/11111111-1111-1111-1111-111111111111.jpg";
+    void 사진_처리_값을_비우면_파일이_있을_때_바꾸기_없을_때_그대로() {
+        service.publish(TRIP, new PostCreateRequest(KEY, "도쿄", null, null), PNG);
+        verify(postImages).save(eq(7L), any());
 
-        assertError(ErrorCode.INVALID_INPUT, () -> service.publish(TRIP, new PostCreateRequest(KEY, "도쿄", null, "https://evil.example/a.jpg")));
-        assertError(ErrorCode.INVALID_INPUT, () -> service.publish(TRIP, new PostCreateRequest(KEY, "도쿄", null, profile)));
-        assertError(ErrorCode.INVALID_INPUT, () -> service.updateInfo(7L, new PostUpdateRequest("제목", null, profile)));
-        verify(posts, never()).saveAndFlush(any(PublicPost.class));
+        PublicPost p = existing(8, true, false);
+        ReflectionTestUtils.setField(p, "postImageUrl", NEW_URL_PREFIX + "8/image?v=0");
+        when(posts.findById(8L)).thenReturn(Optional.of(p));
+        service.updateInfo(8L, update(null), null);
+
+        assertEquals(NEW_URL_PREFIX + "8/image?v=0", p.getPostImageUrl());
+        verify(postImages, never()).remove(any());
     }
 
     @Test
-    void 수정에서_사진을_바꾸면_새_주소를_저장하고_옛_파일은_저장_뒤_지운다() {
+    void 사진_없이_게시하면_사진을_저장하지_않는다() {
+        service.publish(TRIP, create("도쿄", null), null);
+
+        verify(postImages, never()).check(any());
+        verify(postImages, never()).save(any(), any());
+        ArgumentCaptor<PublicPost> saved = ArgumentCaptor.forClass(PublicPost.class);
+        verify(posts).saveAndFlush(saved.capture());
+        assertNull(saved.getValue().getPostImageUrl());
+    }
+
+    @Test
+    void 처리_값과_파일이_맞지_않으면_INVALID_INPUT_아무것도_저장하지_않음() {
+        PublicPost p = existing(7, true, false);
+        when(posts.findById(7L)).thenReturn(Optional.of(p));
+        MockMultipartFile empty = new MockMultipartFile("image", "a.png", "image/png", new byte[0]);
+
+        assertError(ErrorCode.INVALID_INPUT, () -> service.publish(TRIP, new PostCreateRequest(KEY, "도쿄", null, PostImageAction.REPLACE), null));
+        assertError(ErrorCode.INVALID_INPUT, () -> service.publish(TRIP, new PostCreateRequest(KEY, "도쿄", null, PostImageAction.REPLACE), empty));
+        assertError(ErrorCode.INVALID_INPUT, () -> service.updateInfo(7L, update(PostImageAction.KEEP), PNG));
+        assertError(ErrorCode.INVALID_INPUT, () -> service.updateInfo(7L, update(PostImageAction.REMOVE), PNG));
+        verify(posts, never()).saveAndFlush(any(PublicPost.class));
+        verify(postImages, never()).save(any(), any());
+        assertEquals("예전 제목", p.getPostTitle()); // 글도 그대로
+    }
+
+    @Test
+    void 사진_형식이_틀리면_글보다_먼저_막혀_게시물을_만들지_않는다() {
+        when(postImages.check(any())).thenThrow(new BusinessException(ErrorCode.IMAGE_INVALID_TYPE));
+
+        assertError(ErrorCode.IMAGE_INVALID_TYPE, () -> service.publish(TRIP, new PostCreateRequest(KEY, "도쿄", null, PostImageAction.REPLACE), PNG));
+        verify(posts, never()).saveAndFlush(any(PublicPost.class));
+        verify(duplicate, never()).record(any(), any(), any());
+    }
+
+    @Test
+    void 사진_저장이_실패하면_예외가_그대로_올라가_트랜잭션이_되돌려진다() {
+        // 같은 트랜잭션: 예외가 publish 밖으로 나가면 @Transactional이 게시물 저장까지 되돌린다
+        when(postImages.save(anyLong(), any())).thenThrow(new IllegalStateException("DB 오류"));
+
+        assertThrows(IllegalStateException.class,
+                () -> service.publish(TRIP, new PostCreateRequest(KEY, "도쿄", null, PostImageAction.REPLACE), PNG));
+        verify(duplicate, never()).record(any(), any(), any()); // 처리 기록도 남기지 않음
+    }
+
+    @Test
+    void 수정에서_사진을_바꾸면_새_주소_예전_방식_파일은_저장_뒤_지운다() {
         PublicPost p = existing(7, true, false);
         ReflectionTestUtils.setField(p, "postImageUrl", IMG_A);
         when(posts.findById(7L)).thenReturn(Optional.of(p));
 
-        service.updateInfo(7L, new PostUpdateRequest("제목", null, IMG_B));
+        service.updateInfo(7L, update(PostImageAction.REPLACE), PNG);
 
-        assertEquals(IMG_B, p.getPostImageUrl());
+        assertEquals(NEW_URL_PREFIX + "7/image?v=1", p.getPostImageUrl());
         verify(images).deleteAfterCommit(IMG_A);
     }
 
     @Test
-    void 수정에서_사진을_지우면_비우고_옛_파일을_지운다_그대로면_안_지운다() {
+    void 수정에서_사진을_빼면_행을_지우고_주소를_비운다_그대로면_건드리지_않는다() {
         PublicPost removed = existing(7, true, false);
-        ReflectionTestUtils.setField(removed, "postImageUrl", IMG_A);
+        ReflectionTestUtils.setField(removed, "postImageUrl", NEW_URL_PREFIX + "7/image?v=0");
         PublicPost same = existing(8, true, false);
-        ReflectionTestUtils.setField(same, "postImageUrl", IMG_B);
+        ReflectionTestUtils.setField(same, "postImageUrl", NEW_URL_PREFIX + "8/image?v=0");
         when(posts.findById(7L)).thenReturn(Optional.of(removed));
         when(posts.findById(8L)).thenReturn(Optional.of(same));
 
-        service.updateInfo(7L, new PostUpdateRequest("제목", null, null));
-        service.updateInfo(8L, new PostUpdateRequest("제목", null, IMG_B));
+        service.updateInfo(7L, update(PostImageAction.REMOVE), null);
+        service.updateInfo(8L, update(PostImageAction.KEEP), null);
 
         assertNull(removed.getPostImageUrl());
-        assertEquals(IMG_B, same.getPostImageUrl());
-        verify(images).deleteAfterCommit(IMG_A);
-        verify(images, never()).deleteAfterCommit(IMG_B);
+        verify(postImages).remove(7L);
+        assertEquals(NEW_URL_PREFIX + "8/image?v=0", same.getPostImageUrl());
+        verify(postImages, never()).remove(8L);
+        verify(postImages, never()).save(any(), any());
     }
 
     @Test
-    void 다시_공개할_때_사진을_바꾸면_옛_파일을_지운다_상태_응답에_예전_사진() {
+    void 다시_공개할_때_KEEP이면_예전_사진_그대로_상태_응답에_예전_사진() {
+        PublicPost p = existing(7, false, false);
+        String old = NEW_URL_PREFIX + "7/image?v=0";
+        ReflectionTestUtils.setField(p, "postImageUrl", old);
+        when(posts.findByTripId(TRIP)).thenReturn(Optional.of(p));
+
+        assertEquals(old, service.getShareStatus(TRIP).imageUrl()); // 다시 공유할 때 사진 칸에 넣음
+        service.publish(TRIP, new PostCreateRequest(KEY, "도쿄", null, PostImageAction.KEEP), null);
+
+        assertEquals(old, p.getPostImageUrl());
+        verify(postImages, never()).save(any(), any());
+        verify(postImages, never()).remove(any());
+    }
+
+    @Test
+    void 다시_공개할_때_사진을_바꾸면_같은_게시물_ID로_교체한다() {
         PublicPost p = existing(7, false, false);
         ReflectionTestUtils.setField(p, "postImageUrl", IMG_A);
         when(posts.findByTripId(TRIP)).thenReturn(Optional.of(p));
 
-        assertEquals(IMG_A, service.getShareStatus(TRIP).imageUrl()); // 다시 공유할 때 사진 칸에 넣음
-        service.publish(TRIP, new PostCreateRequest(KEY, "도쿄", null, IMG_B));
+        service.publish(TRIP, new PostCreateRequest(KEY, "도쿄", null, PostImageAction.REPLACE), PNG);
 
-        assertEquals(IMG_B, p.getPostImageUrl());
+        assertEquals(NEW_URL_PREFIX + "7/image?v=1", p.getPostImageUrl());
+        verify(posts, never()).saveAndFlush(any(PublicPost.class));
         verify(images).deleteAfterCommit(IMG_A);
     }
 
     @Test
-    void 저장이_실패하면_옛_사진을_지우지_않는다() {
+    void 제목_검사에서_실패하면_사진도_그대로() {
         PublicPost p = existing(7, true, false);
         ReflectionTestUtils.setField(p, "postImageUrl", IMG_A);
         when(posts.findById(7L)).thenReturn(Optional.of(p));
 
-        // 제목 검사에서 실패 → 사진도 그대로, 지우기 예약 없음
-        assertError(ErrorCode.POST_TITLE_REQUIRED, () -> service.updateInfo(7L, new PostUpdateRequest(" ", null, IMG_B)));
+        assertError(ErrorCode.POST_TITLE_REQUIRED,
+                () -> service.updateInfo(7L, new PostUpdateRequest(" ", null, PostImageAction.REPLACE), PNG));
         assertEquals(IMG_A, p.getPostImageUrl());
+        verify(postImages, never()).save(any(), any());
         verify(images, never()).deleteAfterCommit(any());
     }
 
@@ -570,7 +645,7 @@ class PublicPostServiceTest {
     }
 
     @Test
-    void 게시글을_지우면_사진_파일도_저장_뒤_지운다_사진_없으면_null() {
+    void 게시글을_지우면_예전_방식_사진_파일도_저장_뒤_지운다_사진_없으면_null() {
         PublicPost withImage = existing(7, true, false);
         ReflectionTestUtils.setField(withImage, "postImageUrl", IMG_A);
         PublicPost noImage = existing(8, true, false);
@@ -607,7 +682,7 @@ class PublicPostServiceTest {
         // 지운 뒤에는 여행의 게시물이 없음 → 게시하면 새 행 저장
         when(posts.findByTripId(TRIP)).thenReturn(Optional.empty());
 
-        service.publish(TRIP, create("다시 올린 제목", null));
+        service.publish(TRIP, create("다시 올린 제목", null), null);
 
         verify(posts).saveAndFlush(any(PublicPost.class));
     }
@@ -731,7 +806,7 @@ class PublicPostServiceTest {
         service.hideByAdmin(7L);
 
         assertEquals(PostShareStatusResponse.Status.ADMIN_HIDDEN, service.findShareStatus(TRIP).status());
-        assertError(ErrorCode.POST_ADMIN_HIDDEN, () -> service.publish(TRIP, create("제목", null)));
+        assertError(ErrorCode.POST_ADMIN_HIDDEN, () -> service.publish(TRIP, create("제목", null), null));
         assertFalse(p.isOpen()); // 목록·상세·북마크·복제의 보이는지 검사에서 빠짐
     }
 
@@ -741,7 +816,7 @@ class PublicPostServiceTest {
         when(posts.findById(7L)).thenReturn(Optional.of(p));
         service.hideByAdmin(7L);
 
-        assertError(ErrorCode.PUBLIC_POST_NOT_VISIBLE, () -> service.updateInfo(7L, new PostUpdateRequest("우회", null)));
+        assertError(ErrorCode.PUBLIC_POST_NOT_VISIBLE, () -> service.updateInfo(7L, new PostUpdateRequest("우회", null, null), null));
     }
 
     @Test
