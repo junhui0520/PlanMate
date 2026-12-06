@@ -3,6 +3,8 @@ import { Link, Outlet, useLocation, useMatches } from 'react-router';
 import { Button } from '../../shared/components/Button';
 import { useAuth, useLogoutButton, useUnauthorizedRedirect } from '../../features/auth/hooks/useAuth';
 import { NotificationBell } from '../../features/notification/components/NotificationBell';
+import { Footer } from './Footer';
+import type { FooterVariant } from './Footer';
 
 /** 경로 묶음의 handle에 달아서 좌측 메뉴를 붙인다. 예: { path: 'mypage', handle: { sideMenu: 'mypage' } } */
 export type MainLayoutHandle = { sideMenu?: 'mypage' | 'cs' };
@@ -33,6 +35,16 @@ const CS_MENU: SideMenuItem[] = [
       (pathname === '/cs/inquiries' || pathname.startsWith('/cs/inquiries/')) && pathname !== '/cs/inquiries/new',
   },
 ];
+
+// 그라데이션 푸터를 쓰는 화면: 메인·인증·초대·커뮤니티 (디자인2). 나머지 작업 화면은 흰 푸터
+const SKY_FOOTER_PREFIXES = ['/login', '/signup', '/password', '/invite', '/community'];
+
+function footerVariantOf(pathname: string): FooterVariant {
+  if (pathname === '/') return 'sky';
+  return SKY_FOOTER_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
+    ? 'sky'
+    : 'plain';
+}
 
 function isMainLayoutHandle(handle: unknown): handle is MainLayoutHandle {
   return (
@@ -91,7 +103,7 @@ export function SideMenu({ title, items }: SideMenuProps) {
   );
 }
 
-/** 일반 화면 공통 틀: GNB + (좌측 메뉴) + 본문 */
+/** 일반 화면 공통 틀: GNB(위 고정) + (좌측 메뉴) + 본문 + 푸터(화면 바닥에 붙음) */
 export function MainLayout() {
   // 로그인 상태 (ACC-02-01). loading 동안은 GNB 오른쪽·내 여행을 비워 비회원 버튼이 깜빡이지 않게 한다
   const { status, member, isAdmin } = useAuth();
@@ -101,6 +113,7 @@ export function MainLayout() {
   // 로그아웃 (ACC-02-02)
   const { pending: loggingOut, onLogout } = useLogoutButton();
   const matches = useMatches();
+  const { pathname } = useLocation();
   const sideMenu = matches
     .map((match) => match.handle)
     .filter(isMainLayoutHandle)
@@ -166,6 +179,7 @@ export function MainLayout() {
           <Outlet />
         </main>
       </div>
+      <Footer variant={footerVariantOf(pathname)} />
     </div>
   );
 }

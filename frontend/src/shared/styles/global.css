@@ -42,7 +42,7 @@ a {
   text-decoration: none;
 }
 
-/* ===== 버튼 (Button.tsx, Figma 4색/버튼: 높이 42·좌우 20·모서리 12·글자 15 Bold) ===== */
+/* ===== 버튼 (Button.tsx, 디자인2: 높이 42·좌우 20·모서리 14·글자 15 Bold) ===== */
 .pm-btn {
   display: inline-flex;
   align-items: center;
@@ -65,11 +65,18 @@ a {
   color: var(--color-on-primary);
 }
 
-/* 보조 버튼: 파랑 연함 채움 + 파랑 글자 (테두리 없음) */
+/* 보조 버튼: 흰 바탕 + 연회색 테두리 + 진한 글자 (디자인2 [취소]·[경비에 반영]) */
 .pm-btn--secondary {
-  background: var(--color-primary-light);
-  border-color: var(--color-primary-light);
-  color: var(--color-primary);
+  background: var(--color-bg);
+  border-color: var(--color-line);
+  color: var(--color-text);
+}
+
+/* 위험 버튼: 빨강 채움 + 흰 글자 (디자인2 A-25 [탈퇴]) */
+.pm-btn--danger {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--color-on-primary);
 }
 
 /* 글자 버튼: 회색 600 Medium 14, 밑줄 없음, 여백 4 */
@@ -108,14 +115,14 @@ a {
   font-weight: var(--font-weight-bold);
 }
 
-/* Figma 4색/입력칸: 높이 42·모서리 10·좌우 14·글자 14, 테두리 1px 회색 300 */
+/* 디자인2 입력칸: 높이 42·모서리 14·좌우 14·글자 14, 회색 바탕(#F4F4F1)·평소 테두리 없음 */
 .pm-field__input {
   width: 100%;
   height: 42px;
   padding: 0 14px;
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid transparent;
   border-radius: var(--radius-input);
-  background: var(--color-bg);
+  background: var(--color-input-bg);
   font-size: var(--font-size-md);
 }
 
@@ -168,49 +175,82 @@ a {
   background: var(--color-overlay);
 }
 
-/* Figma 4색/확인 창: 흰 바탕·모서리 20·여백 24·사이 20·그림자 */
+/* 디자인2 창: 흰 바탕·모서리 32·여백 32/36·사이 18·그림자. 화면보다 길면 내용만 스크롤 */
 .pm-modal {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  width: 480px;
+  gap: 18px;
+  width: var(--modal-width);
   max-height: calc(100vh - var(--space-8) * 2);
-  padding: var(--space-6);
+  padding: var(--space-7) 36px;
   border-radius: var(--radius-dialog);
   background: var(--color-bg);
   box-shadow: var(--shadow-dialog);
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .pm-modal:focus {
   outline: none;
 }
 
-/* 확인 창 폭 396 (Figma, 12/4 결정) */
-.pm-modal--sm {
-  width: 396px;
-}
-
+/* 작은 창(sm·md): 폭 520, 높이는 내용에 맞춤 (디자인2 B-07·D-13 등) */
+.pm-modal--sm,
 .pm-modal--md {
-  width: 480px;
+  width: var(--modal-width);
 }
 
+/* 큰 창(lg): 600×680 고정. 내용은 창 안에서 스크롤, 버튼 줄은 아래에 고정 (디자인2 B-09·C-07·D-12) */
 .pm-modal--lg {
-  width: 720px;
+  width: var(--modal-width-lg);
+  height: min(var(--modal-height-lg), calc(100vh - var(--space-8) * 2));
+}
+
+/* 창 머리: 제목 24 Bold + 오른쪽 끝 [×] */
+.pm-modal__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .pm-modal__title {
-  font-size: var(--font-size-lg);
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-xxl);
   font-weight: var(--font-weight-bold);
+  line-height: normal;
+}
+
+/* [×] 닫기: 36 동그라미, 회색 50 바탕, 회색 600 × (디자인2) */
+.pm-modal__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--color-gray-50);
+  color: var(--color-text-sub);
+  font-size: 18px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+  cursor: pointer;
 }
 
 .pm-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   font-size: var(--font-size-md);
 }
 
-/* 버튼은 오른쪽 아래 (Figma 확인 창) */
+/* 버튼은 오른쪽 아래, 사이 8 (디자인2 창 버튼 줄) */
 .pm-modal__footer {
   display: flex;
+  flex: none;
   justify-content: flex-end;
   gap: var(--space-2);
 }
@@ -391,6 +431,151 @@ a {
 /* 로그아웃: 회색 500 */
 .pm-gnb__logout {
   color: var(--color-gray-500);
+}
+
+/* ===== 푸터 (app/layouts/Footer.tsx, 디자인2) =====
+ * 레이아웃이 min-height 100vh + 본문 flex 1이라, 내용이 짧아도 푸터는 화면 바닥에 붙는다.
+ * 작업 화면(여행·내 정보·고객센터·관리자)은 흰 푸터, 메인·인증·초대·커뮤니티는 그라데이션 푸터.
+ */
+.pm-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: 100%;
+  overflow: hidden;
+}
+
+.pm-footer__inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: 100%;
+  max-width: var(--layout-max-width);
+  margin: 0 auto;
+  padding: 0 96px;
+}
+
+.pm-footer__line {
+  height: 1px;
+}
+
+.pm-footer__links {
+  display: flex;
+  align-items: flex-start;
+  gap: 72px;
+}
+
+.pm-footer__brand {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pm-footer__logo {
+  font-size: 22px;
+  font-weight: var(--font-weight-bold);
+  line-height: normal;
+}
+
+.pm-footer__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font-size: var(--font-size-md);
+  line-height: normal;
+  white-space: nowrap;
+}
+
+.pm-footer__group-title {
+  font-weight: var(--font-weight-bold);
+}
+
+.pm-footer__info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  line-height: normal;
+}
+
+.pm-footer__source {
+  font-size: var(--font-size-sm);
+  white-space: pre;
+}
+
+.pm-footer__copy {
+  font-size: var(--font-size-xs);
+}
+
+/* 흰 푸터 (디자인2/푸터 · 작업 화면): 흰 바탕, 위 구분선, 아래 여백 48 */
+.pm-footer--plain {
+  padding-bottom: 48px;
+  background: var(--color-bg);
+}
+
+.pm-footer--plain .pm-footer__line {
+  background: var(--color-footer-line);
+}
+
+.pm-footer--plain .pm-footer__logo,
+.pm-footer--plain .pm-footer__group-title {
+  color: var(--color-primary);
+}
+
+.pm-footer--plain .pm-footer__tagline,
+.pm-footer--plain .pm-footer__link,
+.pm-footer--plain .pm-footer__info {
+  color: var(--color-footer-text);
+}
+
+/* 그라데이션 푸터 (디자인2/푸터): 페이지 바탕색에서 저녁 하늘로 이어짐. 위 여백 200, 아래 큰 흐린 PlanMate */
+.pm-footer--sky {
+  padding-top: 200px;
+  background: linear-gradient(
+    180deg,
+    var(--color-page-bg) 0%,
+    var(--color-primary-light) 14%,
+    var(--color-primary-sub) 34%,
+    var(--color-primary) 55%,
+    var(--color-primary-deep) 100%
+  );
+  color: #fff;
+}
+
+.pm-footer--sky .pm-footer__line {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.pm-footer--sky .pm-footer__tagline {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.pm-footer--sky .pm-footer__link {
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.pm-footer--sky .pm-footer__source {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.pm-footer--sky .pm-footer__copy {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* 맨 아래 큰 흐린 글씨 (꾸밈) */
+.pm-footer__big {
+  font-size: 220px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+  letter-spacing: -8.8px;
+  color: rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* 링크로 갈 화면이 없는 항목(공지사항·약관)은 글자만 */
+a.pm-footer__link:hover {
+  text-decoration: underline;
 }
 
 /* 좌측 메뉴: 회색 50 바탕, 테두리 없음, 여백 24/20, 사이 16 (Figma A-06) */
