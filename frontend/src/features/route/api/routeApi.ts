@@ -4,7 +4,7 @@
  * 나의 출발 안내(RTE-04)·카카오맵 길찾기(RTE-05-01)·기본 이동수단(RTE-01-01) 서버 호출도 여기 있다. 약속: contracts/route.yaml
  *
  * 교통비(RTE-03-01)는 구간 응답의 요금 칸(fareAmount·fareCurrency·fareBasis)을 읽어 글자로 바꾼다(서버 호출 없음).
- * 경비 반영(RTE-03-02) 서버 호출 함수는 만들 때 여기에 더한다.
+ * 경비 반영(RTE-03-02)은 반영 미리보기·[반영] 서버 호출(getFarePreview·reflectFare)이 있다.
  */
 import { api } from '../../../shared/api/client';
 import { formatDistance } from '../../place/api/placeApi';
@@ -208,6 +208,110 @@ export function dayFareLines(segments: RouteSegmentInfo[]): string[] {
   const lines = [...totals].map(([currency, total]) => `교통비 ${formatFare(total, currency)}`);
   lines[lines.length - 1] += suffix;
   return lines;
+}
+
+// ===== 교통비 경비 반영 (RTE-03-02). 약속: contracts/route.yaml /fare-reflect =====
+// 금액은 보내지 않는다. 서버가 지금 시간표의 교통비로 다시 계산한다(사용자가 확인한 금액만 D 경비로)
+
+/** 구간 요금 종류: 확인된 요금 / 도보(실제 무료, 반영할 것 없음) / 미확인(고를 수 없음) */
+export type FareKind = 'FARE' | 'FREE' | 'UNKNOWN';
+/** PER_PERSON = 1인 금액(경비 '1인당', 인원 곱하기는 D) / PER_VEHICLE = 전체 금액 */
+export type FareBasis = 'PER_PERSON' | 'PER_VEHICLE';
+/** 반영 단위: 일차별 합계 / 구간별 */
+export type FareReflectUnit = 'DAY' | 'SEGMENT';
+
+/** 이미 반영한 경비 (amount·currency는 반영할 때의 교통비) */
+export interface FareReflected {
+  itemId: number;
+  amount: number;
+  currency: string;
+}
+
+/** 반영 미리보기 (한 일차) */
+export interface FarePreview {
+  dayNo: number;
+  dayUnitAvailable: boolean; // [일차별 합계]를 고를 수 있음 (이 일차를 구간별로 반영하지 않음)
+  segmentUnitAvailable: boolean; // [구간별]을 고를 수 있음 (이 일차를 일차별 합계로 반영하지 않음)
+  dayTotals: { currency: string; amount: number; fareBasis: FareBasis | null; reflected: FareReflected | null }[];
+  segments: {
+    fromVisitId: number;
+    toVisitId: number;
+    kind: FareKind;
+    amount: number | null;
+    currency: string | null;
+    fareBasis: FareBasis | null;
+    reflected: FareReflected | null;
+  }[];
+  unknownCount: number;
+  changedLinks: { itemId: number; amount: number; currency: string }[]; // "연결 구간이 바뀌었어요"
+}
+
+export interface FareReflectRequest {
+  dayNo: number;
+  unit: FareReflectUnit;
+  /**
+   * 구간별만. fromName·toName은 경비 이름("1일차 교통비 하카타역→텐진역")에 쓰는 장소 이름(선택).
+   * 구글 장소 이름은 서버에 없어서 화면이 보낸다. 50자를 넘으면 서버가 줄인다
+   */
+  segments?: { fromVisitId: number; toVisitId: number; fromName?: string; toName?: string }[];
+  updateReflected: boolean; // 이미 반영된 일차·구간을 새 금액으로 바꿀지 (false면 건너뜀)
+}
+
+/** 반영 결과: 새로 만든 경비·금액을 바꾼 경비·그대로 둔 수 */
+export interface FareReflectResult {
+  created: number;
+  updated: number;
+  skipped: number;
+}
+
+/** 기능정의서 RTE-03-02·BUD-02-02 문구. '확정 필요'는 정의서에 없어 정한 글자 */
+export const FARE_REFLECT_TEXT = {
+  button: '경비에 반영',
+  title: '경비에 반영', // 창 제목 (확정 필요)
+  unitDay: '일차별 합계',
+  unitSegment: '구간별',
+  perPerson: '1인 금액',
+  total: '전체 금액',
+  free: '도보 0원',
+  reflectedBadge: '반영됨', // 이미 반영한 일차·구간 표시 (확정 필요)
+  unknown: (count: number) => `미확인 ${count}건은 직접 입력해 주세요`,
+  changed: '연결 구간이 바뀌었어요',
+  reflect: '반영',
+  reflecting: '반영 중...',
+  cancel: '취소',
+  success: '경비에 반영 완료',
+  failed: '경비에 반영하지 못했어요. 다시 시도해 주세요.',
+  nothing: '반영할 수 있는 확인된 교통비가 없어요.',
+  loadFailed: '교통비를 불러오지 못했어요.', // 미리보기를 못 받았을 때 (확정 필요)
+  amountChanged: '반영한 교통비와 새 조회 금액이 달라요. 바꿀까요?',
+  amountChangedConfirm: '바꾸기',
+  amountChangedKeep: '그대로 두기',
+  alreadyReflected: '이미 반영된 교통비가 있어요. 새 금액으로 바꿀까요?',
+} as const;
+
+/** 요금 기준 글자: 대중교통 "1인 금액" / 통행료 "전체 금액" */
+export function fareBasisText(basis: FareBasis | null): string | null {
+  if (basis === 'PER_PERSON') return FARE_REFLECT_TEXT.perPerson;
+  if (basis === 'PER_VEHICLE') return FARE_REFLECT_TEXT.total;
+  return null;
+}
+
+/** 반영한 금액과 지금 교통비가 다른지 */
+export function reflectedAmountChanged(reflected: FareReflected, amount: number | null, currency: string | null) {
+  return amount === null || Number(reflected.amount) !== Number(amount) || reflected.currency !== currency;
+}
+
+/** RTE-03-02 반영 미리보기 (여행 참여자). 저장하지 않는다 */
+export function getFarePreview(tripId: number, dayNo: number): Promise<FarePreview> {
+  return api.get<FarePreview>(`/api/trips/${tripId}/fare-reflect`, { dayNo });
+}
+
+/**
+ * RTE-03-02 [반영] (소유자·편집 참여자). 실패 문구는 서버 메시지 그대로:
+ * 권한 없음 "편집 권한이 없어요." / 반영할 것 없음 "반영할 수 있는 확인된 교통비가 없어요." / 그 밖 "경비에 반영하지 못했어요. 다시 시도해 주세요."
+ */
+export function reflectFare(tripId: number, request: FareReflectRequest): Promise<FareReflectResult> {
+  return api.post<FareReflectResult>(`/api/trips/${tripId}/fare-reflect`, request);
 }
 
 // ===== 나의 출발 안내 (RTE-04-01·04-02). 본인 것만 오고 다른 참여자 화면에는 없다 =====

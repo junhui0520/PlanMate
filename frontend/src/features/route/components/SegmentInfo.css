@@ -87,3 +87,9 @@
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-bold);
 }
+
+/* RTE-03-02 [경비에 반영] (교통비 요약 아래, 소유자·편집 참여자만) */
+.fare-info__reflect {
+  align-self: flex-start;
+  font-size: var(--font-size-sm);
+}
