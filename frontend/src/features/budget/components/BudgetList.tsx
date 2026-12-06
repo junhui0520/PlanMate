@@ -287,7 +287,7 @@ function CommonSection({
         </h2>
         {/* BUD-01-02 공통 경비 추가 (소유자·편집 참여자만) */}
         {canEdit && (
-          <Button variant="secondary" onClick={onAdd}>
+          <Button variant="secondary" className="budget-add" onClick={onAdd}>
             공통 경비 추가
           </Button>
         )}

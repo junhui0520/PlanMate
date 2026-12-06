@@ -201,6 +201,7 @@ export default function BudgetItemForm({
     // 공통 Modal은 제목 옆 닫기 버튼이 없어서, D-12 "닫기는 X([취소] 없음)"에 맞게 제목과 X를 안쪽에 직접 둠
     <Modal
       open
+      size="lg" // 디자인2 D-12: 큰 창 600×680, 내용은 창 안에서 스크롤
       footer={
         // 창 버튼은 [저장]만 ([취소] 없음). 처리 중이면 비활성 + "저장 중..."
         <Button disabled={!canSave} loading={saving} loadingText="저장 중..." onClick={save}>
@@ -253,7 +254,8 @@ export default function BudgetItemForm({
         {isCommon && (
           <div className="budget-form__field">
             <span className="pm-field__label">계산 방식</span>
-            <div className="budget-form__choices">
+            {/* 디자인2 D-12: 두 칸짜리 알약 토글 */}
+            <div className="budget-toggle">
               {(
                 [
                   ['TOTAL', '전체 금액'],
@@ -264,7 +266,7 @@ export default function BudgetItemForm({
                   key={key}
                   type="button"
                   aria-pressed={calcType === key}
-                  className={calcType === key ? 'budget-choice budget-choice--on' : 'budget-choice'}
+                  className={calcType === key ? 'budget-toggle__item budget-toggle__item--on' : 'budget-toggle__item'}
                   onClick={() => {
                     setCalcType(key)
                     if (key !== 'TOTAL') setRule(null) // 예산 기준은 '전체 금액'만
@@ -280,9 +282,9 @@ export default function BudgetItemForm({
         <div className="budget-form__field">
           <div className="budget-form__label-row">
             <span className="pm-field__label">금액</span>
-            {/* BUD-02-01 금액 칸 위의 [인원 / 일수로 계산] (피그마 D-12 오른쪽 밑줄 글자) */}
+            {/* BUD-02-01 금액 칸 위의 [인원 / 일수로 계산] (디자인2 D-12: 오른쪽 흰 알약, 파랑 글자) */}
             {canUseRule && (
-              <Button variant="text" onClick={() => setRuleOpen(true)}>
+              <Button variant="secondary" className="budget-rule-open" onClick={() => setRuleOpen(true)}>
                 인원 / 일수로 계산
               </Button>
             )}

@@ -1,29 +1,38 @@
-/* SUP-02 체크리스트 탭 (피그마 '디자인' E-02). 값은 shared/styles/variables.css */
+/* SUP-02 체크리스트 탭 (디자인2 E-02: 테두리 없이 떠 있는 흰 조각). 값은 shared/styles/variables.css */
 .checklist {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
-  padding: var(--space-6) 0;
+  gap: 10px; /* 디자인2 본문 줄 사이 10 */
+  padding: var(--space-2) 0 var(--space-7); /* 여행 머리 바로 아래에서 시작 (일정 탭과 같음) */
 }
 
-/* ===== 공동 체크리스트 카드 ===== */
+/* ===== 공동 체크리스트 카드: 흰 조각 (모서리 20, 그림자, 안쪽 20·24) ===== */
 .checklist-shared {
-  padding: var(--space-6);
-  border-radius: var(--radius-dialog);
-  background: var(--color-bg-sub);
+  margin-bottom: var(--space-1);
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
 }
 
 .checklist-shared__head {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 14px;
   padding-bottom: var(--space-4);
   border-bottom: 4px solid var(--color-border);
 }
 
+/* 아이콘: 회색 50 네모(44, 모서리 10) 안에 22 아이콘 */
 .checklist-shared__icon {
   flex-shrink: 0;
-  color: var(--color-text-sub);
+  box-sizing: content-box;
+  width: 22px;
+  height: 22px;
+  padding: 11px;
+  border-radius: 10px;
+  background: var(--color-gray-50);
+  color: var(--color-text);
 }
 
 .checklist-shared__heading {
@@ -43,12 +52,13 @@
   font-size: var(--font-size-sm);
 }
 
-/* 오른쪽 위 "2 / 6" */
+/* 오른쪽 위 "2 / 6": 흰 알약 (회색 300 테두리, 안쪽 6·14, 14 Bold) */
 .checklist-shared__progress {
-  padding: var(--space-1) var(--space-3);
+  padding: 6px 14px;
   border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-bg);
+  font-size: var(--font-size-md);
   font-weight: var(--font-weight-bold);
   white-space: nowrap;
 }
@@ -63,24 +73,30 @@
 .checklist-shared__columns,
 .checklist-item--shared {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px 96px 40px;
+  grid-template-columns: minmax(0, 1fr) 72px 72px 28px; /* 디자인2 E-02: 체크 인원 72 · 내 체크 72 · × 28, 사이 8 */
   align-items: center;
   column-gap: var(--space-2);
 }
 
 .checklist-shared__columns {
-  padding: var(--space-3) 0;
+  padding: 14px 0 10px;
   border-bottom: 1px solid var(--color-border);
   color: var(--color-text-sub);
   font-size: var(--font-size-sm);
 }
 
+.checklist-shared__columns .checklist-item__count {
+  font-size: var(--font-size-xs);
+}
+
+/* 표 머리 "지은 (나)": 연한 파랑 알약 12 Medium */
 .checklist-me-chip {
-  padding: 2px var(--space-2);
-  border-radius: 999px;
+  padding: 3px 10px;
+  border-radius: 12px;
   background: var(--color-primary-light);
   color: var(--color-text);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
@@ -91,10 +107,11 @@
   list-style: none;
 }
 
-/* ===== 항목 한 줄 ===== */
+/* ===== 항목 한 줄 (디자인2: 높이 53, 글자 15) ===== */
 .checklist-item--shared {
-  min-height: 52px;
+  min-height: 53px;
   border-bottom: 1px solid var(--color-border);
+  font-size: var(--font-size-button);
 }
 
 /* 공동: 체크 인원 숫자 + 말풍선 "미체크: 이름들" (SUP-02-01, 12/06) */
@@ -165,7 +182,7 @@
 }
 
 .checklist-item__count {
-  color: var(--color-text-sub);
+  color: var(--color-gray-700);
   font-size: var(--font-size-sm);
 }
 
@@ -198,15 +215,56 @@ button.checklist-item__text:hover {
   height: 36px;
 }
 
+/* 체크박스 (디자인2 4색/체크박스): 공동 20·개인 16, 모서리 6, 빈칸은 회색 300 테두리, 체크는 보조 파랑 + 흰 체크 */
 .checklist-item__check {
-  width: 18px;
-  height: 18px;
+  display: inline-grid;
+  flex-shrink: 0;
+  place-content: center;
+  width: 20px;
+  height: 20px;
   margin: 0;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  appearance: none;
   cursor: pointer;
+}
+
+.checklist-item__check::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  background: var(--color-on-primary);
+  clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
+  transform: scale(0);
+}
+
+.checklist-item__check:checked {
+  border-color: var(--color-primary-sub);
+  background: var(--color-primary-sub);
+}
+
+.checklist-item__check:checked::before {
+  transform: scale(0.85);
+}
+
+.checklist-item__check:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 .checklist-item__check:disabled {
   cursor: default;
+}
+
+.checklist-item--personal .checklist-item__check {
+  width: 16px;
+  height: 16px;
+}
+
+.checklist-item--personal .checklist-item__check::before {
+  width: 10px;
+  height: 10px;
 }
 
 /* 완료: 줄긋기 없이 회색 글자 + '완료' 표시, 체크 인원은 굵게 (기능정의서 SUP-02-01) */
@@ -228,7 +286,7 @@ button.checklist-item__text:hover {
   font-size: var(--font-size-xs);
 }
 
-/* x·+ 작은 아이콘 버튼 */
+/* x·+ 작은 아이콘 버튼 (디자인2: × 16 회색 600) */
 .checklist-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -259,7 +317,7 @@ button.checklist-item__text:hover {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-top: var(--space-4);
+  margin-top: var(--space-3);
 }
 
 .checklist-form .pm-field {
@@ -267,24 +325,27 @@ button.checklist-item__text:hover {
   min-width: 0;
 }
 
+/* [+]: 디자인2 회색 100 네모 28, 모서리 6 */
 .checklist-form__add {
   flex-shrink: 0;
-  background: var(--color-border);
+  background: var(--color-gray-100);
+  color: var(--color-gray-700);
+  font-size: var(--font-size-xs);
 }
 
-/* ===== 개인별 체크리스트 ===== */
+/* ===== 개인별 체크리스트 (위 구분선 → 제목 16 Bold → 카드, 사이 10) ===== */
 .checklist-personal {
-  padding-top: var(--space-4);
+  padding-top: 10px;
   border-top: 1px solid var(--color-border);
 }
 
 .checklist-personal__title {
-  margin: 0 0 var(--space-3);
+  margin: 0 0 10px;
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
 }
 
-/* 한 줄에 3장 */
+/* 한 줄에 3장, 사이 16 */
 .checklist-personal__grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -292,34 +353,36 @@ button.checklist-item__text:hover {
   gap: var(--space-4);
 }
 
+/* 디자인2 E-02: 모서리 10, 안쪽 16, 줄 사이 8 */
 .checklist-person {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   padding: var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: 10px;
   background: var(--color-bg-sub);
 }
 
-/* 참여자별 카드 배경색 (경비 카드와 같은 순서, 피그마 E-02 파스텔 카드): 파랑·보라·초록·주황·분홍 */
-.checklist-person--blue { background: var(--color-primary-light); }
-.checklist-person--purple { background: var(--color-purple-light); }
-.checklist-person--green { background: var(--color-success-light); }
-.checklist-person--orange { background: var(--color-warning-light); }
-.checklist-person--pink { background: var(--color-danger-light); }
-
-/* 내 카드: 강조 파랑 테두리 (경비 내 카드와 같음) */
-.checklist-person--mine {
-  border-color: var(--color-accent);
-}
+/*
+ * 참여자별 카드 색 (경비 카드와 같은 순서): 파랑·보라·초록·주황·분홍.
+ * 디자인2 E-02: 카드마다 같은 색의 진한 테두리 (파랑 #9EB8F2, 보라 #C7B8F2, 초록 #ABD9AB). 주황·분홍은 경비 카드와 같은 방식.
+ */
+.checklist-person--blue { border-color: #9eb8f2; background: var(--color-primary-light); }
+.checklist-person--purple { border-color: #c7b8f2; background: var(--color-purple-light); }
+.checklist-person--green { border-color: #abd9ab; background: var(--color-success-light); }
+.checklist-person--orange { border-color: color-mix(in srgb, var(--color-warning) 40%, white); background: var(--color-warning-light); }
+.checklist-person--pink { border-color: color-mix(in srgb, var(--color-danger) 40%, white); background: var(--color-danger-light); }
 
 .checklist-person__head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2);
-  margin-bottom: var(--space-2);
 }
 
 .checklist-person__name {
+  font-size: var(--font-size-md);
   font-weight: var(--font-weight-medium);
   overflow-wrap: anywhere;
 }
@@ -327,15 +390,21 @@ button.checklist-item__text:hover {
 .checklist-person__progress {
   flex-shrink: 0;
   color: var(--color-text-sub);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
+}
+
+.checklist-person__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 .checklist-item--personal {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 32px;
-  font-size: var(--font-size-md);
+  min-height: 19px;
+  font-size: var(--font-size-sm); /* 디자인2 개인 항목 13 */
 }
 
 .checklist-item--personal .checklist-item__main {
@@ -343,12 +412,22 @@ button.checklist-item__text:hover {
 }
 
 .checklist-person .checklist-form {
-  margin-top: var(--space-2);
+  gap: 6px;
+  margin-top: 0;
+}
+
+/* 개인 카드 안 ×는 줄 높이(19)에 맞춤 */
+.checklist-item--personal .checklist-icon-btn {
+  height: 19px;
 }
 
 .checklist-shared__readonly,
 .checklist-person__readonly {
   margin: var(--space-2) 0 0;
   color: var(--color-text-sub);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
+}
+
+.checklist-person__readonly {
+  margin: 0;
 }
