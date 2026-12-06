@@ -1,8 +1,8 @@
-/* PUB-01-01·02 공유하기·공개 미리보기 (와이어프레임 D-07·D-08). 값은 shared/styles/variables.css */
+/* PUB-01-01·02 공유하기·공개 미리보기 (디자인2 D-07·D-08). 값은 shared/styles/variables.css */
 .post-create {
   max-width: var(--layout-max-width);
   margin: 0 auto;
-  padding: var(--space-7) var(--space-8);
+  padding: 0 var(--space-8) var(--space-8);
 }
 
 /* D-07: 창 뒤 배경 (피그마에서는 B의 여행 화면을 어둡게) */
@@ -14,58 +14,98 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--space-4);
+  margin-bottom: 18px; /* 디자인2 창 안 사이 18 */
 }
 
 .post-create__modal-title {
   margin: 0;
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-xxl); /* 디자인2 창 제목 24 Bold */
   font-weight: var(--font-weight-bold);
 }
 
+/* [×] 닫기: 디자인2 36 동그라미, 회색 50 바탕, 회색 600 × (공통 창과 같음) */
 .post-create__close {
-  width: 32px;
-  height: 32px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: none;
-  background: none;
-  color: var(--color-text);
-  font-size: var(--font-size-xxl);
+  border-radius: 50%;
+  background: var(--color-gray-50);
+  color: var(--color-text-sub);
+  font-size: 18px;
+  font-weight: var(--font-weight-bold);
   line-height: 1;
   cursor: pointer;
 }
 
-/* D-08 위쪽 안내 띠 */
-.post-create__notice {
-  margin: 0 0 var(--space-5);
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-disabled-bg);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-bold);
-}
-
-.post-create__head {
+/*
+ * D-08 위쪽 파랑 띠: 화면 폭 전체(본문 여백 40 + 화면 여백 40을 넘어), 높이 74,
+ * 왼쪽 안내 14 Medium 흰 글자, 오른쪽 [취소] [수정](흰 버튼) [게시](흰 굵은 글자)
+ */
+.post-create__banner {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+  min-height: 74px;
+  margin: calc(-1 * var(--space-8)) calc(-2 * var(--space-8)) 0;
+  padding: var(--space-4) calc(2 * var(--space-8));
+  background: var(--color-primary);
 }
 
-.post-create__title {
+.post-create__notice {
   margin: 0;
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
-}
-
-.post-create__intro {
-  margin: var(--space-1) 0 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-sub);
-  white-space: pre-line;
+  color: var(--color-on-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
 }
 
 .post-create__actions {
   display: flex;
   flex: none;
+  align-items: center;
   gap: var(--space-2);
+}
+
+.post-create__actions .pm-btn--secondary {
+  border-color: var(--color-bg);
+}
+
+.post-create__text-btn.pm-btn--text {
+  min-height: 42px;
+  padding: 0 var(--space-4);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-button);
+  font-weight: var(--font-weight-bold);
+}
+
+.post-create__text-btn.pm-btn--text:disabled {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* 제목 34 Bold + 소개 15 회색 (띠 아래 40) */
+.post-create__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-8);
+}
+
+.post-create__title {
+  margin: 0;
+  font-size: 34px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.post-create__intro {
+  margin: 0;
+  font-size: var(--font-size-button);
+  color: var(--color-text-sub);
+  white-space: pre-line;
 }

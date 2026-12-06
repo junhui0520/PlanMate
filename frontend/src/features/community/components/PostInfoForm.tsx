@@ -101,19 +101,22 @@ export default function PostInfoForm({
       <div className="pm-field">
         <span className="pm-field__label">사진 ({value.imageUrl ? 1 : 0}/1)</span>
         <input ref={fileRef} type="file" accept={IMAGE_ACCEPT} hidden onChange={pickImage} aria-label="사진 파일" />
-        {/* 피그마 11: [사진 추가]는 늘 보이고, 1장을 넣으면 비활성 (12/04) */}
-        <div>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={Boolean(value.imageUrl)}
-            onClick={() => fileRef.current?.click()}
-          >
-            사진 추가
-          </Button>
-        </div>
-        {imageSrc && (
-          <>
+        {/* 디자인2 D-07·D-15: 사진이 없으면 점선 칸 [+ 사진 추가], 있으면 왼쪽 사진 + 오른쪽 [사진 추가](비활성)·안내 (12/04 규칙 그대로) */}
+        <div className="post-info-form__photo-row">
+          {!imageSrc && (
+            <button
+              type="button"
+              className="post-info-form__add"
+              disabled={Boolean(value.imageUrl)}
+              onClick={() => fileRef.current?.click()}
+            >
+              <span className="post-info-form__add-plus" aria-hidden="true">
+                +
+              </span>
+              사진 추가
+            </button>
+          )}
+          {imageSrc && (
             <div className="post-info-form__photo">
               <img src={imageSrc} alt="대표 사진 미리보기" />
               <button
@@ -129,9 +132,16 @@ export default function PostInfoForm({
                 ×
               </button>
             </div>
-            <p className="pm-field__hint">이 사진이 커뮤니티 카드의 대표 사진으로 보여요.</p>
-          </>
-        )}
+          )}
+          {imageSrc && (
+            <div className="post-info-form__photo-side">
+              <Button type="button" variant="secondary" disabled>
+                사진 추가
+              </Button>
+              <p className="pm-field__hint">이 사진이 커뮤니티 카드의 대표 사진으로 보여요.</p>
+            </div>
+          )}
+        </div>
         {imageError && <p className="pm-field__error">{imageError}</p>}
       </div>
       <p className="post-info-form__notice">

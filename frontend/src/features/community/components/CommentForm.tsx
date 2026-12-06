@@ -64,33 +64,55 @@ export default function CommentForm({
     }
   }
 
+  const textarea = (
+    <textarea
+      id={id}
+      ref={ref}
+      className="pm-field__input comment-form__input"
+      aria-label={editing ? '댓글 수정' : '댓글 입력'}
+      placeholder="댓글을 남겨 보세요"
+      rows={MIN_ROWS}
+      value={value}
+      onChange={change}
+    />
+  )
+  const count = (
+    <span className="pm-field__count">
+      {countChars(value)}/{COMMENT_MAX}
+    </span>
+  )
+  const submitButton = (
+    <Button onClick={submit} disabled={!canSubmit} loading={busy} loadingText={loadingLabel}>
+      {submitLabel}
+    </Button>
+  )
+
+  // 새 댓글: 디자인2 D-02 흰 둥근 칸 하나에 입력칸 · 글자 수 · [등록]
+  if (!editing) {
+    return (
+      <div className="comment-form comment-form--inline">
+        <div className="comment-form__box">
+          {textarea}
+          {count}
+          {submitButton}
+        </div>
+        {overflow && <span className="comment-form__hint">{COMMENT_MAX}자까지만 입력돼요.</span>}
+      </div>
+    )
+  }
+
   return (
     <div className="comment-form">
-      <textarea
-        id={id}
-        ref={ref}
-        className="pm-field__input comment-form__input"
-        aria-label={editing ? '댓글 수정' : '댓글 입력'}
-        placeholder="댓글을 남겨 보세요"
-        rows={MIN_ROWS}
-        value={value}
-        onChange={change}
-      />
+      {textarea}
       <div className="comment-form__foot">
         <span className="comment-form__hint">{overflow ? `${COMMENT_MAX}자까지만 입력돼요.` : ''}</span>
-        <span className="pm-field__count">
-          {countChars(value)}/{COMMENT_MAX}
-        </span>
+        {count}
       </div>
       <div className="comment-form__actions">
-        {editing && (
-          <Button variant="secondary" onClick={onCancel} disabled={busy}>
-            취소
-          </Button>
-        )}
-        <Button onClick={submit} disabled={!canSubmit} loading={busy} loadingText={loadingLabel}>
-          {submitLabel}
+        <Button variant="secondary" onClick={onCancel} disabled={busy}>
+          취소
         </Button>
+        {submitButton}
       </div>
     </div>
   )

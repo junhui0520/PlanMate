@@ -79,7 +79,7 @@ export default function ReportModal({ target, onClose }: { target: ReportTarget;
       </header>
 
       <div className="pm-field">
-        <span className="pm-field__label">사유</span>
+        <span className="pm-field__label report-modal__label">사유</span>
         <div className="report-modal__reasons" role="radiogroup" aria-label="사유">
           {REASONS.map((r) => (
             <Button

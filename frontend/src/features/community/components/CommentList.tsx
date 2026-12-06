@@ -31,6 +31,21 @@ type ListState =
 const LOAD_FAILED = '댓글을 불러오지 못했어요.' // PUB-08-02 실패
 const EDIT_FAILED = '댓글을 고치지 못했어요. 다시 시도해 주세요.' // PUB-08-03 수정 실패
 
+// 디자인2 D-02 댓글 얼굴: 닉네임 첫 글자, 내 댓글은 파랑, 다른 사람은 닉네임마다 같은 색(강조 파랑·아주 진한 파랑·보조 파랑)
+const AVATAR_COLORS = ['accent', 'deep', 'sub'] as const
+
+function firstChar(nickname: string | null): string {
+  return nickname ? Array.from(nickname)[0] : ''
+}
+
+function avatarColor(c: CommentItem): string {
+  if (c.mine) return 'mine'
+  const name = c.authorNickname ?? ''
+  let sum = 0
+  for (const ch of name) sum += ch.codePointAt(0) ?? 0
+  return AVATAR_COLORS[sum % AVATAR_COLORS.length]
+}
+
 // 댓글 [···] 메뉴: 내 댓글은 [수정] [삭제], 남의 댓글은 [신고]
 function CommentMenu({ items }: { items: Array<{ label: string; onClick: () => void }> }) {
   const [open, setOpen] = useState(false)
@@ -211,13 +226,17 @@ export default function CommentList({ postId, loggedIn }: { postId: number; logg
       {state.status === 'done' && state.items.length > 0 && (
         <ul className="comment-list">
           {state.items.map((c) => (
-            <li key={c.commentId} className="comment">
-              <span className="comment__author">
-                {c.authorNickname ?? ''}
-                {c.mine ? ' (나)' : ''}
+            <li key={c.commentId} className={c.mine ? 'comment comment--mine' : 'comment'}>
+              {/* 디자인2 D-02: 왼쪽 동그란 얼굴(닉네임 첫 글자) */}
+              <span className={`comment__avatar comment__avatar--${avatarColor(c)}`} aria-hidden="true">
+                {firstChar(c.authorNickname)}
               </span>
               {editingId === c.commentId ? (
                 <div className="comment__body">
+                  <span className="comment__author">
+                    {c.authorNickname ?? ''}
+                    {c.mine ? ' (나)' : ''}
+                  </span>
                   <CommentForm
                     initial={c.content}
                     submitLabel="저장"
@@ -228,12 +247,21 @@ export default function CommentList({ postId, loggedIn }: { postId: number; logg
                 </div>
               ) : (
                 <>
-                  {/* 글자로만 표시: React가 그대로 그리므로 HTML·스크립트가 실행되지 않음 */}
-                  <p className="comment__body comment__content">{c.content}</p>
-                  <span className="comment__time">
-                    {formatRecordedAt(c.createdAt)}
-                    {c.edited && <span className="comment__edited">수정됨</span>}
-                  </span>
+                  <div className="comment__body">
+                    {/* 이름 줄: 닉네임 · 시각 · 수정됨 */}
+                    <span className="comment__head">
+                      <span className="comment__author">
+                        {c.authorNickname ?? ''}
+                        {c.mine ? ' (나)' : ''}
+                      </span>
+                      <span className="comment__time">
+                        {formatRecordedAt(c.createdAt)}
+                        {c.edited && <span className="comment__edited"> · 수정됨</span>}
+                      </span>
+                    </span>
+                    {/* 글자로만 표시: React가 그대로 그리므로 HTML·스크립트가 실행되지 않음 */}
+                    <p className="comment__content">{c.content}</p>
+                  </div>
                   <span className="comment__menu-slot">
                     {c.mine ? (
                       <CommentMenu

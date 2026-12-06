@@ -16,8 +16,10 @@ export default function LikeButton({
   onClick: () => void
 }) {
   return (
+    // 디자인2 D-02: 알약 모양. 누른 상태는 연한 빨강 바탕 + 빨강 글자, 아니면 회색 바탕 + 회색 글자 (하트 없이 글자만, 11/13 결정 유지)
     <Button
-      variant={liked ? 'primary' : 'secondary'}
+      variant="secondary"
+      className={liked ? 'post-like post-like--on' : 'post-like'}
       aria-pressed={liked}
       aria-disabled={busy || undefined}
       disabled={disabled}

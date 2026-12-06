@@ -188,6 +188,7 @@ export default function PostCreatePage() {
         {/* D-07 커뮤니티 게시글 작성 창 */}
         <Modal
           open
+          size="lg" // 디자인2 D-07: 큰 창 600×680, 내용은 창 안에서 스크롤
           footer={
             <Button onClick={next} disabled={!hasPostTitle(info)}>
               다음
@@ -218,23 +219,29 @@ export default function PostCreatePage() {
   const intro = toPostInfoRequest(info).intro
   return (
     <main className="post-create">
-      <p className="post-create__notice">실제 날짜·경비·여행 참여자·메모는 공개되지 않아요.</p>
-      <header className="post-create__head">
-        <div>
-          <h1 className="post-create__title">{info.title.trim()}</h1>
-          {intro && <p className="post-create__intro">{intro}</p>}
-        </div>
+      {/* 디자인2 D-08: 화면 폭 전체 파랑 띠 (왼쪽 안내, 오른쪽 버튼) */}
+      <div className="post-create__banner">
+        <p className="post-create__notice">실제 날짜·경비·여행 참여자·메모는 공개되지 않아요.</p>
         <div className="post-create__actions">
-          <Button variant="secondary" onClick={cancel}>
+          <Button variant="text" className="post-create__text-btn" onClick={cancel}>
             취소
           </Button>
           <Button variant="secondary" onClick={back}>
             수정
           </Button>
-          <Button onClick={() => setConfirmPublish(true)} disabled={preview.status !== 'done'}>
+          <Button
+            variant="text"
+            className="post-create__text-btn"
+            onClick={() => setConfirmPublish(true)}
+            disabled={preview.status !== 'done'}
+          >
             게시
           </Button>
         </div>
+      </div>
+      <header className="post-create__head">
+        <h1 className="post-create__title">{info.title.trim()}</h1>
+        {intro && <p className="post-create__intro">{intro}</p>}
       </header>
 
       {/* 불러오는 중: 장소 목록 자리에 빈 카드 3개, 지도 자리는 빈 영역 */}

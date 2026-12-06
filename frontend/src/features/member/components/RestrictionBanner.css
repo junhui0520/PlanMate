@@ -1,19 +1,29 @@
-/* A-17 커뮤니티 이용 제한 안내 띠 (Figma 6:1115): 회색 띠, 글자 왼쪽 + [1:1 문의하기] 오른쪽. 값은 shared/styles/variables.css */
+/* A-17 커뮤니티 이용 제한 안내 띠 (디자인2 A-17 722:3675): 연한 주황 띠, "!" + 글자 왼쪽, [1:1 문의하기] 오른쪽. 값은 shared/styles/variables.css */
 .restriction-banner {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-bg-sub);
+  padding: var(--space-4) var(--space-8);
+  background: #fff1e5; /* 디자인2 주의 띠 바탕 */
+}
+
+.restriction-banner__mark {
+  flex-shrink: 0;
+  color: #b25e00; /* 디자인2 주의 글자 */
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
 }
 
 .restriction-banner__text {
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
+  color: #b25e00;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
 }
 
 .restriction-banner .pm-btn.restriction-banner__action {
   flex-shrink: 0;
+  font-size: var(--font-size-sm);
 }
