@@ -164,7 +164,7 @@ public class Member {
     }
 
     /**
-     * 프로필 사진 주소 바꾸기 (ACC-05-01). 주소·파일 확인과 옛 파일 지우기는 서비스가 한다.
+     * 프로필 사진 주소 바꾸기 (ACC-05-01). 사진 저장과 새 주소 만들기는 ProfileImageService가 한다.
      * 같은 값이면 바꾸지 않고 수정 시각도 그대로 둔다. 사진 삭제는 없다(정의서에 없음).
      */
     public void changeProfileImage(String imageUrl, LocalDateTime now) {

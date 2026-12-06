@@ -2,8 +2,6 @@ package com.planmate.member.service;
 
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
-import com.planmate.common.file.ImageCategory;
-import com.planmate.common.file.ImageStorage;
 import com.planmate.member.dto.MyInfoResponse;
 import com.planmate.member.dto.ProfileUpdateRequest;
 import com.planmate.member.entity.Member;
@@ -32,23 +30,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-/** MemberService 닉네임 조회·내 정보·프로필 수정 (ACC-05-01, ACC-06-03, COL-03-01, DB 없이) */
+/** MemberService 닉네임 조회·내 정보·닉네임 수정 (ACC-05-01, ACC-06-03, COL-03-01, DB 없이) */
 @ExtendWith(MockitoExtension.class)
 class MemberServiceTest {
 
-    private static final String OLD_IMAGE = "/api/images/profile/11111111-1111-1111-1111-111111111111.png";
-    private static final String NEW_IMAGE = "/api/images/profile/22222222-2222-2222-2222-222222222222.png";
+    private static final String OLD_IMAGE = "/api/members/me/profile-image?v=20261207010203004";
 
     @Mock
     private MemberRepository memberRepository;
-
-    @Mock
-    private ImageStorage imageStorage;
 
     @InjectMocks
     private MemberService memberService;
@@ -175,18 +168,19 @@ class MemberServiceTest {
                 .isEqualTo(ErrorCode.LOGIN_REQUIRED);
     }
 
-    // ===== updateProfile (ACC-05-01)
+    // ===== updateProfile (ACC-05-01 닉네임, 사진은 ProfileImageServiceTest)
 
     @Test
     void updateProfile_닉네임을_바꾸고_수정_시각을_넣는다() {
         Member member = member(7L, "가입시험_01", Member.Status.ACTIVE);
+        ReflectionTestUtils.setField(member, "profileImageUrl", OLD_IMAGE);
         given(memberRepository.findById(7L)).willReturn(Optional.of(member));
 
-        MyInfoResponse info = memberService.updateProfile(7L, new ProfileUpdateRequest("가입시험_02", null));
+        MyInfoResponse info = memberService.updateProfile(7L, new ProfileUpdateRequest("가입시험_02"));
 
         assertThat(info.nickname()).isEqualTo("가입시험_02");
+        assertThat(info.profileImageUrl()).isEqualTo(OLD_IMAGE); // 사진 주소는 그대로
         assertThat(member.getUpdatedAt()).isNotNull();
-        verifyNoInteractions(imageStorage);
     }
 
     @Test
@@ -194,88 +188,28 @@ class MemberServiceTest {
         Member member = member(7L, "가입시험_01", Member.Status.ACTIVE);
         given(memberRepository.findById(7L)).willReturn(Optional.of(member));
 
-        MyInfoResponse info = memberService.updateProfile(7L, new ProfileUpdateRequest("가입시험_01", null));
+        MyInfoResponse info = memberService.updateProfile(7L, new ProfileUpdateRequest("가입시험_01"));
 
         assertThat(info.nickname()).isEqualTo("가입시험_01");
         assertThat(member.getUpdatedAt()).isNull();
     }
 
     @Test
-    void updateProfile_사진_새로_등록하면_지울_것이_없다() {
-        Member member = member(7L, "가입시험_01", Member.Status.ACTIVE);
-        given(memberRepository.findById(7L)).willReturn(Optional.of(member));
-        given(imageStorage.exists(ImageCategory.PROFILE, NEW_IMAGE)).willReturn(true);
-
-        MyInfoResponse info = memberService.updateProfile(7L, new ProfileUpdateRequest(null, " " + NEW_IMAGE + " "));
-
-        assertThat(info.profileImageUrl()).isEqualTo(NEW_IMAGE);
-        assertThat(member.getUpdatedAt()).isNotNull();
-        verify(imageStorage).exists(ImageCategory.PROFILE, NEW_IMAGE); // trim한 주소로 확인
-        verify(imageStorage, never()).deleteAfterCommit(any()); // 옛 사진 없음 → 지울 것 없음
-        verify(imageStorage, never()).delete(any());
-    }
-
-    @Test
-    void updateProfile_사진을_바꾸면_옛_사진을_저장_성공_뒤_지운다() {
-        Member member = member(7L, "가입시험_01", Member.Status.ACTIVE);
-        ReflectionTestUtils.setField(member, "profileImageUrl", OLD_IMAGE);
-        given(memberRepository.findById(7L)).willReturn(Optional.of(member));
-        given(imageStorage.exists(ImageCategory.PROFILE, NEW_IMAGE)).willReturn(true);
-
-        MyInfoResponse info = memberService.updateProfile(7L, new ProfileUpdateRequest(null, NEW_IMAGE));
-
-        assertThat(info.profileImageUrl()).isEqualTo(NEW_IMAGE);
-        verify(imageStorage).deleteAfterCommit(OLD_IMAGE);
-        verify(imageStorage, never()).delete(any()); // 바로 지우지 않는다
-    }
-
-    @Test
-    void updateProfile_같은_사진_주소면_값과_옛_파일을_그대로_둔다() {
-        Member member = member(7L, "가입시험_01", Member.Status.ACTIVE);
-        ReflectionTestUtils.setField(member, "profileImageUrl", OLD_IMAGE);
-        given(memberRepository.findById(7L)).willReturn(Optional.of(member));
-        given(imageStorage.exists(ImageCategory.PROFILE, OLD_IMAGE)).willReturn(true);
-
-        MyInfoResponse info = memberService.updateProfile(7L, new ProfileUpdateRequest(null, OLD_IMAGE));
-
-        assertThat(info.profileImageUrl()).isEqualTo(OLD_IMAGE);
-        assertThat(member.getUpdatedAt()).isNull();
-        verify(imageStorage, never()).deleteAfterCommit(any());
-        verify(imageStorage, never()).delete(any());
-    }
-
-    @Test
-    void updateProfile_우리_profile_사진이_아니면_INVALID_INPUT이고_아무것도_바꾸지_않는다() {
-        Member member = member(7L, "가입시험_01", Member.Status.ACTIVE);
-        ReflectionTestUtils.setField(member, "profileImageUrl", OLD_IMAGE);
-        given(memberRepository.findById(7L)).willReturn(Optional.of(member));
-        given(imageStorage.exists(eq(ImageCategory.PROFILE), any())).willReturn(false);
-
-        for (String url : new String[] {"/api/images/post/x.png", "", "   "}) {
-            assertThatThrownBy(() -> memberService.updateProfile(7L, new ProfileUpdateRequest(null, url)))
-                    .as(url)
+    void updateProfile_닉네임이_없으면_INVALID_INPUT이고_저장소를_부르지_않는다() {
+        for (ProfileUpdateRequest request : new ProfileUpdateRequest[] {null, new ProfileUpdateRequest(null)}) {
+            assertThatThrownBy(() -> memberService.updateProfile(7L, request))
                     .isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getErrorCode())
                     .isEqualTo(ErrorCode.INVALID_INPUT);
         }
-        assertThat(member.getProfileImageUrl()).isEqualTo(OLD_IMAGE);
-        verify(imageStorage, never()).deleteAfterCommit(any());
-    }
-
-    @Test
-    void updateProfile_둘_다_null이면_INVALID_INPUT이고_저장소를_부르지_않는다() {
-        assertThatThrownBy(() -> memberService.updateProfile(7L, new ProfileUpdateRequest(null, null)))
-                .isInstanceOf(BusinessException.class)
-                .extracting(e -> ((BusinessException) e).getErrorCode())
-                .isEqualTo(ErrorCode.INVALID_INPUT);
-        verifyNoInteractions(memberRepository, imageStorage);
+        verifyNoInteractions(memberRepository);
     }
 
     @Test
     void updateProfile_회원이_없으면_LOGIN_REQUIRED() {
         given(memberRepository.findById(9L)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> memberService.updateProfile(9L, new ProfileUpdateRequest("가입시험_02", null)))
+        assertThatThrownBy(() -> memberService.updateProfile(9L, new ProfileUpdateRequest("가입시험_02")))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.LOGIN_REQUIRED);

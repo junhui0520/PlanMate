@@ -2,8 +2,6 @@ package com.planmate.member.service;
 
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
-import com.planmate.common.file.ImageCategory;
-import com.planmate.common.file.ImageStorage;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.member.dto.MyInfoResponse;
 import com.planmate.member.dto.ProfileUpdateRequest;
@@ -13,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -23,7 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 회원 닉네임 조회와 내 정보·프로필 수정 (ACC-05-01).
+ * 회원 닉네임 조회와 내 정보·닉네임 수정 (ACC-05-01). 프로필 사진은 ProfileImageService.
  * 닉네임 조회: 다른 파트는 MEMBER를 직접 읽지 않고 이 서비스를 부른다 (AGENTS §6·§8).
  * - 탈퇴 처리 중(WITHDRAWN, 2주 보관)이거나 없는 회원은 닉네임을 주지 않는다 -> 부르는 쪽이 "탈퇴한 회원" 등으로 표시(ACC-06-03).
  * - 권한 검사는 하지 않는다. 부르는 쪽이 자기 화면의 권한(참여자·공개 게시물 등)을 먼저 확인한다.
@@ -37,7 +34,6 @@ public class MemberService {
     static final int IN_CHUNK_SIZE = 1000;
 
     private final MemberRepository memberRepository;
-    private final ImageStorage imageStorage; // 공통: 프로필 사진 확인·옛 파일 지우기
 
     /**
      * 내 정보 (ACC-05-01). 이메일은 이메일 가입 회원만, 소셜 회원은 null.
@@ -49,11 +45,9 @@ public class MemberService {
     }
 
     /**
-     * 닉네임·프로필 사진 수정 (ACC-05-01). 보낸 값만 바꾼다.
-     * - 둘 다 없으면 INVALID_INPUT. 닉네임 규칙은 ProfileUpdateRequest가 검사한다.
-     * - 같은 닉네임·같은 사진 주소는 변경 없음(수정 시각도 그대로).
-     * - 사진: trim 뒤 우리 저장소의 profile 사진이고 파일이 실제로 있어야 한다(빈 값 포함, 아니면 INVALID_INPUT). 사진 삭제는 없다.
-     *   바꾸면 옛 파일은 저장이 성공(commit)한 뒤 지운다(실패해 되돌려지면 옛 사진이 남아야 함).
+     * 닉네임 수정 (ACC-05-01). 프로필 사진은 ProfileImageService(PUT /api/members/me/profile-image, 12/07)로 옮겼다.
+     * - 닉네임이 없으면 INVALID_INPUT(예전 profileImageUrl 칸만 보내도 같음). 닉네임 규칙은 ProfileUpdateRequest가 검사한다.
+     * - 같은 닉네임은 변경 없음(수정 시각도 그대로).
      * - 성공 문구 "닉네임 변경 완료"는 화면이 띄운다.
      */
     @Transactional
@@ -62,24 +56,7 @@ public class MemberService {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
         Member member = requireMember(memberId);
-        LocalDateTime now = DateTimeUtil.now();
-
-        if (request.nickname() != null) {
-            member.changeNickname(request.nickname(), now);
-        }
-        if (request.profileImageUrl() != null) {
-            String imageUrl = request.profileImageUrl().trim();
-            if (!imageStorage.exists(ImageCategory.PROFILE, imageUrl)) {
-                throw new BusinessException(ErrorCode.INVALID_INPUT);
-            }
-            String oldImage = member.getProfileImageUrl();
-            if (!imageUrl.equals(oldImage)) {
-                member.changeProfileImage(imageUrl, now);
-                if (oldImage != null) {
-                    imageStorage.deleteAfterCommit(oldImage); // 처음 등록이면 지울 것 없음
-                }
-            }
-        }
+        member.changeNickname(request.nickname(), DateTimeUtil.now());
         return MyInfoResponse.from(member);
     }
 

@@ -2,13 +2,13 @@ openapi: 3.1.0
 
 info:
   title: "PlanMate 회원 API 약속 (A 파트)"
-  version: "0.2.0"
+  version: "0.3.0"
   description: |
-    내 정보 API 약속. 내 정보 조회, 닉네임·프로필 사진 수정(ACC-05-01), 집 주소 조회·등록·수정(ACC-05-02),
+    내 정보 API 약속. 내 정보 조회, 닉네임 수정·프로필 사진 올리기·보기(ACC-05-01), 집 주소 조회·등록·수정(ACC-05-02),
     회원 탈퇴 영향 조회·탈퇴 확정(ACC-06-01·03), 내 커뮤니티 이용 제한(ADM-01-04 안내 띠).
     - 기준: 세부기능정의서 v35 ACC-05-01·02·ACC-06-01·03 + 팀 회의 결정(집 주소 필수, 삭제 없음 — 탈퇴 때만 비움),
-      DB설계서 v9 MEMBER(NICKNAME·PROFILE_IMAGE_URL·UPDATED_AT·ZIP_CODE·ADDRESS·ADDRESS_DETAIL·STATUS·DELETED_AT)·WITHDRAWAL_JOB.
-      응답·에러·날짜·CSRF는 `contracts/common.yaml`을 따른다. 사진 올리기는 `contracts/image.yaml`.
+      DB설계서 v9 MEMBER(NICKNAME·PROFILE_IMAGE_URL·UPDATED_AT·ZIP_CODE·ADDRESS·ADDRESS_DETAIL·STATUS·DELETED_AT)·WITHDRAWAL_JOB,
+      MEMBER_PROFILE_IMAGE(12/07 추가, schema.sql). 응답·에러·날짜·CSRF는 `contracts/common.yaml`을 따른다.
     - 로그인 회원 본인만 쓴다. 이용 제한 회원도 쓸 수 있다(이용 제한은 커뮤니티에만 적용). 회원은 로그인 세션으로만 정한다.
     - POST·PUT·PATCH는 CSRF 헤더(`X-XSRF-TOKEN`)가 필요하다(client.ts가 자동으로 붙임).
     - 집 주소는 본인만 볼 수 있고 관리자도 볼 수 없다. 서버는 주소·이메일·사진 주소를 로그에 남기지 않는다.
@@ -16,14 +16,19 @@ info:
     ## 내 정보·프로필 (ACC-05-01)
     - GET /api/members/me: 닉네임·프로필 사진 주소·가입 방식·이메일. 이메일은 이메일 가입 회원만(MEMBER.EMAIL_NORMALIZED),
       소셜 회원은 `email` null(소셜 회원 이메일 표시 없음, 11/16 결정). 사진이 없으면 `profileImageUrl` null(화면은 기본 사람 아이콘).
-    - PATCH /api/members/me/profile: 닉네임·프로필 사진 중 **보낸 값만** 바꾼다. 둘 다 없으면 400 INVALID_INPUT(fieldErrors 빈 목록).
+    - PATCH /api/members/me/profile: 닉네임만 바꾼다. 닉네임이 없으면 400 INVALID_INPUT(fieldErrors 빈 목록).
       - 닉네임 규칙은 가입과 같다(A-F02, 2~12자, 한글 완성형·영문·숫자·밑줄, 예약어 영문 대소문자 무시 차단). trim하지 않는다.
-      - 같은 닉네임·같은 사진 주소는 변경 없음으로 성공한다(UPDATED_AT도 그대로).
-      - 사진은 `POST /api/images`(category `profile`)로 받은 주소만 받는다. 앞뒤 공백을 지운 뒤 우리 저장소의 profile 사진이고
-        파일이 실제로 있어야 한다. 아니면(post 폴더 주소, 없는 파일, 빈 값 포함) 400 INVALID_INPUT.
-      - 사진을 바꾸면 옛 사진 파일은 저장이 성공한 뒤 지운다(저장이 실패하면 옛 사진이 남음). 사진 삭제 기능은 없다.
+      - 같은 닉네임은 변경 없음으로 성공한다(UPDATED_AT도 그대로).
+      - 예전 `profileImageUrl` 칸은 12/07부터 읽지 않는다(그 칸만 보내면 닉네임이 없어 400 INVALID_INPUT).
       - 닉네임은 GET /api/auth/me도 DB에서 다시 읽으므로 바로 새 값이 나온다. 공용 화면은 다음 조회 때 최신 닉네임을 보여 준다.
     - 성공 문구 "닉네임 변경 완료"는 화면이 띄운다(서버 message는 null).
+    - 프로필 사진(12/07): 사진은 DB(MEMBER_PROFILE_IMAGE, 회원과 1:1)에 저장한다. `POST /api/images`는 쓰지 않는다.
+      - PUT /api/members/me/profile-image: multipart/form-data 파일 칸 `image` 하나. jpg·png·webp(파일 앞부분 내용으로 판정), 5MB까지.
+        옛 사진 행을 지우고 새로 넣은 뒤 MEMBER.PROFILE_IMAGE_URL을 `/api/members/me/profile-image?v=...`로 바꾸고 최신 내 정보를 돌려준다.
+        성공 문구 없음(화면이 사진만 바꿈). 사진 삭제 기능은 없다.
+      - GET /api/members/me/profile-image: 로그인 회원 **본인** 사진 내용. 주소에 회원 ID가 없어 남의 사진은 부를 수 없다.
+        `<img src>`에는 `profileImageUrl`(?v= 포함)을 그대로 쓴다(img 태그에 세션 쿠키가 같이 감). 캐시: `private, max-age=3600`.
+      - 예전 주소(`/api/images/profile/...`)는 공용 DB에서 비운다(PR 설명의 SQL). 남아 있으면 새 사진을 올릴 때 서버가 옛 파일을 지운다.
 
     ## 집 주소 (ACC-05-02)
     - 우편번호·기본 주소는 필수(화면이 주소 검색으로 채운 값), 나머지 주소는 선택. 서버는 앞뒤 공백을 지우고, 빈 나머지 주소는 null로 저장한다.
@@ -51,7 +56,10 @@ info:
     | LOGIN_REQUIRED | 401 | 로그인이 필요해요. | 로그인 안 됨 (ACC-07-01) |
     | ACCOUNT_UNAVAILABLE | 403 | 이용할 수 없는 계정이에요. | 탈퇴 처리 중 회원 (ACC-07-01) |
     | CSRF_TOKEN_INVALID | 403 | 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요. | PUT에 CSRF 헤더가 없거나 맞지 않음 |
-    | INVALID_INPUT | 400 | 입력값을 확인해 주세요. | 집 주소 입력 오류(아래 필드 오류), 본문을 읽을 수 없음 |
+    | INVALID_INPUT | 400 | 입력값을 확인해 주세요. | 집 주소·닉네임 입력 오류(아래 필드 오류), 본문을 읽을 수 없음, 사진 파일 칸 없음·빈 파일 |
+    | IMAGE_INVALID_TYPE | 400 | jpg·png·webp 사진만 올릴 수 있어요. | 프로필 사진 형식이 다름(파일 내용으로 판정, ACC-05-01) |
+    | IMAGE_TOO_LARGE | 400 | 사진은 5MB까지 올릴 수 있어요. | 프로필 사진이 5MB 넘음 (ACC-05-01) |
+    | RESOURCE_NOT_ACCESSIBLE | 404 | 이미 삭제되었거나 볼 수 없는 내용이에요. | 내 프로필 사진이 없는데 사진 보기를 부름 (ACC-05-01) |
     | HOME_ADDRESS_NOT_LOCATED | 400 | 주소의 위치를 찾지 못했어요. 다시 입력해 주세요. | 기본 주소의 위치를 못 찾음 (ACC-05-02) |
     | HOME_ADDRESS_SAVE_FAILED | 502 | 저장하지 못했어요. 다시 시도해 주세요. | 위치 확인 호출 실패·키 없음·한도 초과 (ACC-05-02) |
     | WITHDRAWAL_TRIPS_UNRESOLVED | 409 | 아직 처리하지 않은 소유 여행이 있어요. | [삭제]를 고르지 않았고 이전도 끝나지 않은 소유 여행이 있음 (ACC-06-01) |
@@ -64,9 +72,8 @@ info:
     |---|---|---|
     | nickname | 닉네임은 한글·영문·숫자·밑줄로 2~12자 입력해 주세요. | 닉네임 |
     | nicknameAllowed | 사용할 수 없는 닉네임이에요. (예약어) | 닉네임 |
-    | profileImageUrl | 입력값을 확인해 주세요. (500자 초과) | 프로필 사진 |
 
-    주소·파일 확인 실패(없는 파일·post 폴더·빈 값)는 필드 오류 없이 INVALID_INPUT "입력값을 확인해 주세요."로 온다.
+    닉네임이 없으면(빈 본문, 예전 `profileImageUrl` 칸만 보냄) 필드 오류 없이 INVALID_INPUT "입력값을 확인해 주세요."로 온다.
 
     ## 필드 오류 (INVALID_INPUT의 fieldErrors, PUT /api/members/me/home-address)
     | field | 문구 | 화면 칸 |
@@ -129,7 +136,7 @@ paths:
                     success: true
                     data:
                       nickname: "지은"
-                      profileImageUrl: "/api/images/profile/3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b.png"
+                      profileImageUrl: "/api/members/me/profile-image?v=20261207093005123"
                       provider: "EMAIL"
                       email: "jieun@example.com"
                     message: null
@@ -151,12 +158,11 @@ paths:
     patch:
       tags: [member]
       operationId: updateMyProfile
-      summary: "ACC-05-01 닉네임·프로필 사진 수정"
+      summary: "ACC-05-01 닉네임 수정"
       description: |
-        보낸 값만 바꾼다(둘 다 선택, 둘 다 없으면 400 INVALID_INPUT). 순서: 입력 검사 → 로그인 확인 → 저장.
-        - 같은 닉네임·같은 사진 주소는 변경 없음으로 성공(UPDATED_AT 그대로).
-        - 사진은 `POST /api/images`(category `profile`)로 받은 주소만. 우리 저장소의 profile 사진이고 파일이 있어야 한다(아니면 400 INVALID_INPUT).
-        - 사진을 바꾸면 옛 사진 파일은 저장이 성공한 뒤 지운다. 사진 삭제 기능은 없다.
+        닉네임을 바꾼다(없으면 400 INVALID_INPUT). 순서: 입력 검사 → 로그인 확인 → 저장.
+        - 같은 닉네임은 변경 없음으로 성공(UPDATED_AT 그대로).
+        - 프로필 사진은 PUT /api/members/me/profile-image(12/07). 예전 `profileImageUrl` 칸은 읽지 않는다.
         - 성공하면 저장된 최신 내 정보를 돌려준다. 닉네임 화면은 "닉네임 변경 완료"를 띄운다.
       requestBody:
         required: true
@@ -165,12 +171,9 @@ paths:
             schema:
               $ref: '#/components/schemas/ProfileUpdateRequest'
             examples:
-              닉네임만:
+              닉네임:
                 value:
                   nickname: "지은_여행"
-              사진만:
-                value:
-                  profileImageUrl: "/api/images/profile/3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b.png"
       responses:
         '200':
           description: "저장된 최신 내 정보"
@@ -194,7 +197,7 @@ paths:
                       email: "jieun@example.com"
                     message: null
         '400':
-          description: "입력값 오류·바꿀 값 없음·사진 주소 확인 실패 (INVALID_INPUT)"
+          description: "입력값 오류·닉네임 없음 (INVALID_INPUT)"
           content:
             application/json:
               schema:
@@ -218,7 +221,7 @@ paths:
                         - field: "nicknameAllowed"
                           message: "사용할 수 없는 닉네임이에요."
                     message: "입력값을 확인해 주세요."
-                바꿀_값_없음_또는_사진_확인_실패:
+                닉네임_없음:
                   value:
                     success: false
                     data:
@@ -229,6 +232,117 @@ paths:
           $ref: './common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './common.yaml#/components/responses/Forbidden'
+
+  /api/members/me/profile-image:
+    put:
+      tags: [member]
+      operationId: uploadMyProfileImage
+      summary: "ACC-05-01 프로필 사진 올리기·바꾸기 (DB)"
+      description: |
+        multipart/form-data로 사진 파일 `image` 하나를 보낸다. 순서: 로그인 확인 → 형식·크기 검사 → 저장(한 트랜잭션).
+        - jpg·png·webp만(이름·Content-Type이 아니라 파일 앞부분 내용으로 판정). 아니면 400 IMAGE_INVALID_TYPE.
+        - 5MB까지. 넘으면 400 IMAGE_TOO_LARGE(요청 크기 제한에 걸려도 같은 코드). 빈 파일·파일 칸 없음은 400 INVALID_INPUT.
+        - 옛 사진 행을 지우고 새로 넣는다(회원당 1장). `profileImageUrl`은 `?v=`(저장 시각)가 바뀐 새 주소가 된다.
+        - 성공하면 저장된 최신 내 정보를 돌려준다. 성공 문구는 없다(화면이 사진만 바꿈). 사진 삭제 기능은 없다.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProfileImageUploadRequest'
+      responses:
+        '200':
+          description: "저장된 최신 내 정보"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/MyInfoResponse'
+              examples:
+                저장:
+                  value:
+                    success: true
+                    data:
+                      nickname: "지은"
+                      profileImageUrl: "/api/members/me/profile-image?v=20261207093005123"
+                      provider: "EMAIL"
+                      email: "jieun@example.com"
+                    message: null
+        '400':
+          description: "형식·크기·빈 파일 (IMAGE_INVALID_TYPE·IMAGE_TOO_LARGE·INVALID_INPUT)"
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ErrorResponse'
+              examples:
+                형식:
+                  value:
+                    success: false
+                    data:
+                      code: "IMAGE_INVALID_TYPE"
+                      fieldErrors: []
+                    message: "jpg·png·webp 사진만 올릴 수 있어요."
+                크기:
+                  value:
+                    success: false
+                    data:
+                      code: "IMAGE_TOO_LARGE"
+                      fieldErrors: []
+                    message: "사진은 5MB까지 올릴 수 있어요."
+                빈_파일:
+                  value:
+                    success: false
+                    data:
+                      code: "INVALID_INPUT"
+                      fieldErrors: []
+                    message: "입력값을 확인해 주세요."
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    get:
+      tags: [member]
+      operationId: getMyProfileImage
+      summary: "ACC-05-01 내 프로필 사진 (DB)"
+      description: |
+        로그인 회원 본인의 프로필 사진 내용(jpg·png·webp)을 그대로 준다. 주소에 회원 ID가 없어 남의 사진은 부를 수 없다.
+        - `<img src>`에는 `profileImageUrl`(?v= 포함)을 그대로 쓴다. img 태그 요청에도 세션 쿠키가 같이 간다.
+        - 캐시: `private, max-age=3600`(브라우저에만). 사진을 바꾸면 `v`가 바뀌어 새로 받는다. 헤더 `X-Content-Type-Options: nosniff`.
+        - 사진이 없으면 404 RESOURCE_NOT_ACCESSIBLE(화면은 기본 사람 아이콘).
+        - `v`는 사진을 바꿀 때마다 달라지는 값(저장 시각). 서버는 읽지 않는다.
+      parameters:
+        - name: v
+          in: query
+          required: false
+          schema:
+            type: string
+            example: "20261207093005123"
+      responses:
+        '200':
+          description: "사진 내용 (Cache-Control: private, max-age=3600 / X-Content-Type-Options: nosniff)"
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
 
   /api/members/me/restriction:
     get:
@@ -542,8 +656,10 @@ components:
           example: "지은"
         profileImageUrl:
           type: [string, "null"]
-          description: "프로필 사진 주소(GET /api/images/profile/...). 없으면 null(기본 사람 아이콘)"
-          example: "/api/images/profile/3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b.png"
+          description: |
+            서버가 채우는 프로필 사진 주소(GET /api/members/me/profile-image?v=..., 12/07 DB 저장). 없으면 null(기본 사람 아이콘).
+            예전 주소(/api/images/profile/...)는 공용 DB에서 비운다.
+          example: "/api/members/me/profile-image?v=20261207093005123"
         provider:
           type: string
           enum: [EMAIL, KAKAO, NAVER, GOOGLE]
@@ -574,7 +690,8 @@ components:
     ProfileUpdateRequest:
       type: object
       description: |
-        ACC-05-01 닉네임·프로필 사진 수정값(ProfileUpdateRequest.java). 둘 다 선택이고 보낸 값만 바꾼다(둘 다 없으면 INVALID_INPUT).
+        ACC-05-01 닉네임 수정값(ProfileUpdateRequest.java). 닉네임이 없으면 INVALID_INPUT.
+        예전 `profileImageUrl` 칸은 12/07부터 읽지 않는다(사진은 PUT /api/members/me/profile-image).
       properties:
         nickname:
           type: [string, "null"]
@@ -583,13 +700,16 @@ components:
             새 닉네임(가입과 같은 규칙, trim 안 함). 규칙 밖이면 필드 오류 `nickname`, 예약어(관리자·운영자·admin·administrator·운영팀,
             영문 대소문자 무시)면 필드 오류 `nicknameAllowed`. 지금과 같으면 변경 없음.
           example: "지은_여행"
-        profileImageUrl:
-          type: [string, "null"]
-          maxLength: 500
-          description: |
-            POST /api/images(category profile)로 받은 주소. 500자 초과면 필드 오류 `profileImageUrl`.
-            우리 저장소의 profile 사진이 아니거나 파일이 없으면(빈 값 포함) INVALID_INPUT(필드 오류 없음).
-          example: "/api/images/profile/3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b.png"
+
+    ProfileImageUploadRequest:
+      type: object
+      description: "ACC-05-01 프로필 사진 올리기 (multipart/form-data, MemberController.uploadProfileImage)"
+      required: [image]
+      properties:
+        image:
+          type: string
+          format: binary
+          description: "사진 파일 1장. jpg·png·webp(파일 앞부분 내용으로 판정), 5MB(5,242,880바이트)까지"
 
     HomeAddressRequest:
       type: object

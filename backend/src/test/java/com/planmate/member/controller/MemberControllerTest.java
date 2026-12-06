@@ -2,7 +2,13 @@ package com.planmate.member.controller;
 
 import com.planmate.admin.entity.MemberRestriction;
 import com.planmate.admin.service.MemberRestrictionService;
+import com.planmate.common.config.WebConfig;
+import com.planmate.common.exception.BusinessException;
+import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.exception.GlobalExceptionHandler;
 import com.planmate.common.security.AccountStatusChecker;
+import com.planmate.common.security.SecurityConfig;
+import com.planmate.common.security.SecurityErrorHandler;
 import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.member.dto.HomeAddressResponse;
 import com.planmate.member.dto.MyInfoResponse;
@@ -11,12 +17,16 @@ import com.planmate.member.dto.ProfileUpdateRequest;
 import com.planmate.member.service.HomeAddressLocator;
 import com.planmate.member.service.HomeAddressService;
 import com.planmate.member.service.MemberService;
+import com.planmate.member.service.ProfileImageService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,20 +47,27 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * 내 정보 API (contracts/member.yaml)
- * - ACC-05-01 GET /api/members/me, PATCH /api/members/me/profile
+ * - ACC-05-01 GET /api/members/me, PATCH /api/members/me/profile, PUT·GET /api/members/me/profile-image
  * - ACC-05-02 GET·PUT /api/members/me/home-address
+ * 로그인 없음 401을 보려고 실제 보안 설정을 함께 띄운다.
  */
 @WebMvcTest(MemberController.class)
+@Import({SecurityConfig.class, SecurityErrorHandler.class, WebConfig.class, GlobalExceptionHandler.class})
 class MemberControllerTest {
 
     private static final Long MEMBER_ID = 7L;
+    private static final String IMAGE_URL = "/api/members/me/profile-image?v=20261207010203004";
+    private static final byte[] JPG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10};
 
     @Autowired
     private MockMvc mockMvc;
@@ -69,6 +86,13 @@ class MemberControllerTest {
 
     @MockitoBean
     private MemberRestrictionService memberRestrictionService;
+
+    @MockitoBean
+    private ProfileImageService profileImageService;
+
+    private static MockMultipartFile jpgPart() {
+        return new MockMultipartFile("image", "a.jpg", "image/jpeg", JPG);
+    }
 
     // ===== ADM-01-04 내 이용 제한 (커뮤니티 안내 띠)
 
@@ -133,7 +157,6 @@ class MemberControllerTest {
         ArgumentCaptor<ProfileUpdateRequest> sent = ArgumentCaptor.forClass(ProfileUpdateRequest.class);
         verify(memberService).updateProfile(eq(MEMBER_ID), sent.capture());
         assertThat(sent.getValue().nickname()).isEqualTo("가입시험_02");
-        assertThat(sent.getValue().profileImageUrl()).isNull();
     }
 
     @Test
@@ -146,11 +169,102 @@ class MemberControllerTest {
         patchJson("{\"nickname\":\"Admin\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(fieldMessage("nicknameAllowed", "사용할 수 없는 닉네임이에요."));
-        patchJson("{\"profileImageUrl\":\"" + "a".repeat(501) + "\"}")
-                .andExpect(status().isBadRequest())
-                .andExpect(fieldMessage("profileImageUrl", "입력값을 확인해 주세요."));
 
         verify(memberService, never()).updateProfile(any(), any());
+    }
+
+    @Test
+    @WithMockUser
+    void PATCH_예전_profileImageUrl_칸은_읽지_않아_닉네임_없이_서비스로_간다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(memberService.updateProfile(eq(MEMBER_ID), any(ProfileUpdateRequest.class)))
+                .willThrow(new BusinessException(ErrorCode.INVALID_INPUT));
+
+        patchJson("{\"profileImageUrl\":\"/api/images/profile/x.png\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"));
+
+        ArgumentCaptor<ProfileUpdateRequest> sent = ArgumentCaptor.forClass(ProfileUpdateRequest.class);
+        verify(memberService).updateProfile(eq(MEMBER_ID), sent.capture());
+        assertThat(sent.getValue().nickname()).isNull(); // 서비스가 닉네임 없음으로 INVALID_INPUT
+    }
+
+    // ===== ACC-05-01 프로필 사진 (DB, 12/07)
+
+    @Test
+    @WithMockUser
+    void PUT_사진_올리기는_로그인_확인_뒤_검사하고_저장해_내_정보를_돌려준다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        ProfileImageService.CheckedImage checked = new ProfileImageService.CheckedImage(JPG, "image/jpeg");
+        given(profileImageService.check(any())).willReturn(checked);
+        given(profileImageService.save(MEMBER_ID, checked))
+                .willReturn(new MyInfoResponse("가입시험_01", IMAGE_URL, "EMAIL", "user+pm2@example.com"));
+
+        mockMvc.perform(multipart(HttpMethod.PUT, "/api/members/me/profile-image").file(jpgPart()).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.profileImageUrl").value(IMAGE_URL))
+                .andExpect(jsonPath("$.message").isEmpty());
+
+        InOrder order = inOrder(accountStatusChecker, profileImageService);
+        order.verify(accountStatusChecker).requireLoginMemberId();
+        order.verify(profileImageService).check(any());
+        order.verify(profileImageService).save(MEMBER_ID, checked);
+    }
+
+    @Test
+    @WithMockUser
+    void PUT_검사에_걸리면_서버_문구이고_저장하지_않는다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(profileImageService.check(any())).willThrow(new BusinessException(ErrorCode.IMAGE_INVALID_TYPE));
+
+        mockMvc.perform(multipart(HttpMethod.PUT, "/api/members/me/profile-image").file(jpgPart()).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("IMAGE_INVALID_TYPE"))
+                .andExpect(jsonPath("$.message").value("jpg·png·webp 사진만 올릴 수 있어요."));
+        verify(profileImageService, never()).save(any(), any());
+    }
+
+    @Test
+    @WithMockUser
+    void PUT_파일_칸이_없으면_INVALID_INPUT() throws Exception {
+        mockMvc.perform(multipart(HttpMethod.PUT, "/api/members/me/profile-image").with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"));
+        verify(profileImageService, never()).save(any(), any());
+    }
+
+    @Test
+    @WithMockUser
+    void GET_내_사진은_형식_캐시_nosniff_헤더와_바이트() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(profileImageService.load(MEMBER_ID)).willReturn(new ProfileImageService.ProfileImage(JPG, "image/jpeg"));
+
+        mockMvc.perform(get("/api/members/me/profile-image").param("v", "20261207010203004"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/jpeg"))
+                .andExpect(header().string("Cache-Control", "max-age=3600, private"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(content().bytes(JPG));
+    }
+
+    @Test
+    @WithMockUser
+    void GET_사진이_없으면_RESOURCE_NOT_ACCESSIBLE() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(profileImageService.load(MEMBER_ID)).willThrow(new BusinessException(ErrorCode.RESOURCE_NOT_ACCESSIBLE));
+
+        mockMvc.perform(get("/api/members/me/profile-image"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.data.code").value("RESOURCE_NOT_ACCESSIBLE"));
+    }
+
+    @Test
+    void 로그인_안_하면_사진_올리기와_보기_401() throws Exception {
+        mockMvc.perform(multipart(HttpMethod.PUT, "/api/members/me/profile-image").file(jpgPart()).with(csrf()))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/members/me/profile-image")).andExpect(status().isUnauthorized());
+        verify(profileImageService, never()).save(any(), any());
+        verify(profileImageService, never()).load(any());
     }
 
     // ===== ACC-05-02 집 주소
