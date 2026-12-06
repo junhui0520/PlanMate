@@ -157,7 +157,9 @@ export default function InquiryListPage() {
             <tbody>
               {state.items.map((item) => (
                 <tr key={item.inquiryId}>
-                  <td className="inquiry-table__category">{inquiryCategoryLabel(item.category)}</td>
+                  <td className="inquiry-table__category">
+                    <span className="inquiry-badge">{inquiryCategoryLabel(item.category)}</span>
+                  </td>
                   <td>
                     <button
                       type="button"

@@ -118,7 +118,7 @@ function InquiryDetailView({ inquiryId }: { inquiryId: number }) {
                 <Button variant="secondary" onClick={() => navigate(`/cs/inquiries/${inquiryId}/edit`)}>
                   수정
                 </Button>
-                <Button variant="secondary" onClick={() => setConfirmOpen(true)}>
+                <Button variant="secondary" className="inquiry-detail__delete" onClick={() => setConfirmOpen(true)}>
                   삭제
                 </Button>
               </div>
