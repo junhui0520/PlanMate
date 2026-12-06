@@ -1,87 +1,126 @@
 /* PUB-06-02 내 북마크 (와이어프레임 D-09). 값은 shared/styles/variables.css */
+/* 디자인2 D-09: 옆 메뉴 오른쪽 860 폭. 제목 34, 흰 알약 카드 2개씩 */
 .bookmarks-page {
-  max-width: 800px;
-  padding: var(--space-7) var(--space-8);
+  padding: var(--space-4) var(--space-8) var(--space-8) 0;
 }
 
 .bookmarks-page__title {
-  margin: 0 0 var(--space-4);
-  font-size: var(--font-size-xxl);
+  margin: 0 0 16px;
+  font-size: 34px;
   font-weight: var(--font-weight-bold);
+  line-height: normal;
 }
 
-/* 카드 2개씩 한 줄 (피그마 D-09) */
+/* 카드 2개씩 한 줄 */
 .bookmarks-grid,
 .bookmarks-skeleton .pm-skeleton {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4);
+  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .bookmarks-skeleton .pm-skeleton--card > span {
-  height: 104px;
+  height: 92px;
+  border-radius: var(--radius-pill);
 }
 
 .bookmarks-skeleton--more {
-  margin-top: var(--space-4);
+  margin-top: 14px;
 }
 
 .bookmarks-sentinel {
   height: 1px;
 }
 
+/* 카드: 흰 알약 + 그림자 (사진 없이 글자만, 11/26 결정 유지) */
 .bookmark-card {
   position: relative;
-  min-height: 104px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  min-height: 92px;
+  border-radius: var(--radius-pill);
   background: var(--color-bg);
+  box-shadow: var(--shadow-pill);
 }
 
 .bookmark-card:hover {
-  border-color: var(--color-accent); /* 카드 hover는 강조 파랑 (공통 디자인 12/4) */
+  box-shadow: 0 0 0 1.5px var(--color-accent), var(--shadow-pill); /* 카드 hover는 강조 파랑 (공통 디자인 12/4) */
 }
 
+/* 볼 수 없는 게시물: 회색 알약, 그림자 없음 */
 .bookmark-card--hidden {
-  padding: var(--space-4);
+  display: flex;
+  align-items: center;
+  padding: 0 64px 0 28px;
+  background: var(--color-gray-50);
+  box-shadow: none;
+}
+
+.bookmark-card--hidden:hover {
+  box-shadow: none;
+}
+
+.bookmark-card--hidden .bookmark-card__title {
+  margin: 0;
+  color: var(--color-text-disabled);
 }
 
 .bookmark-card__link {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  justify-content: center;
+  gap: 4px;
   height: 100%;
-  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-4); /* 오른쪽은 책갈피 자리 */
+  min-height: 92px;
+  padding: 14px 64px 14px 28px; /* 오른쪽은 책갈피 자리 */
   color: var(--color-text);
   text-decoration: none;
 }
 
 .bookmark-card__title {
-  margin: 0 0 var(--space-2);
-  font-size: var(--font-size-lg);
+  margin: 0;
+  font-size: 17px;
   font-weight: var(--font-weight-bold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bookmark-card__sub {
   margin: 0;
-  font-size: var(--font-size-md);
-  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-primary-sub);
 }
 
 .bookmark-card__meta {
   margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-disabled);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-sub);
 }
 
-/* 카드 오른쪽 위 채워진 책갈피 (테두리 없는 아이콘) */
-.bookmark-card__icon {
+/* 카드 오른쪽 가운데 채워진 책갈피 (테두리 없는 아이콘) */
+.bookmark-card .bookmark-card__icon {
   position: absolute;
-  top: var(--space-3);
-  right: var(--space-3);
+  top: 50%;
+  right: 20px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border: none;
+  border-radius: var(--radius-pill);
   background: none;
+  box-shadow: none;
+  color: var(--color-primary);
+  transform: translateY(-50%);
+}
+
+.bookmark-card .bookmark-card__icon:hover:not(:disabled) {
+  background: var(--color-gray-50);
+}
+
+.bookmark-card__icon svg {
+  width: 18px;
+  height: 18px;
 }

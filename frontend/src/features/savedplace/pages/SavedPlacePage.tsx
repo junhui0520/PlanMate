@@ -142,14 +142,15 @@ export default function SavedPlacePage() {
       <div className="saved-filters">
         <div className="saved-regions" role="group" aria-label="지역">
           {REGIONS.map((r) => (
-            <Button
+            <button
               key={r.value}
-              variant={region === r.value ? 'primary' : 'secondary'}
+              type="button"
+              className={region === r.value ? 'saved-regions__tab is-active' : 'saved-regions__tab'}
               aria-pressed={region === r.value}
               onClick={() => chooseRegion(r.value)}
             >
               {r.label}
-            </Button>
+            </button>
           ))}
         </div>
         <select
@@ -175,6 +176,10 @@ export default function SavedPlacePage() {
             aria-label="보관한 장소 이름으로 검색"
             disabled={abroad}
           />
+          {/* 돋보기는 모양만 (입력을 멈추면 0.3초 뒤 바로 찾는다) */}
+          <span className="saved-filters__icon" aria-hidden="true">
+            <SearchIcon />
+          </span>
         </div>
       </div>
 
@@ -220,5 +225,24 @@ export default function SavedPlacePage() {
         </>
       )}
     </main>
+  )
+}
+
+// 검색칸 오른쪽 돋보기 (디자인2 E-01)
+function SearchIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
   )
 }

@@ -1,44 +1,103 @@
 /* PLC-04-02 내 보관함 (와이어프레임 E-01). 값은 shared/styles/variables.css */
+/* 디자인2 E-01: 옆 메뉴 오른쪽 860 폭. 제목 34, 필터 한 줄, 흰 알약 카드 */
 .saved-page {
-  max-width: 800px;
-  padding: var(--space-7) var(--space-8);
+  padding: var(--space-4) var(--space-8) var(--space-8) 0;
 }
 
 .saved-page__title {
-  margin: 0 0 var(--space-4);
-  font-size: var(--font-size-xxl);
+  margin: 0 0 16px;
+  font-size: 34px;
   font-weight: var(--font-weight-bold);
+  line-height: normal;
 }
 
 .saved-filters {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
+  gap: 10px;
+  margin-bottom: var(--space-4);
 }
 
+/* [전체][국내][해외]: 회색 알약 묶음, 고른 칸은 흰 알약 */
 .saved-regions {
   display: flex;
-  gap: var(--space-1);
+  flex: none;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
 }
 
-/* 고른 지역 [전체][국내][해외]: 선택 칩과 같은 보조 파랑 (공통 Button primary를 이 묶음 안에서만 덮어씀) */
-.saved-regions .pm-btn--primary:not(:disabled) {
-  border-color: var(--color-primary-sub);
-  background: var(--color-primary-sub);
+.saved-regions__tab {
+  min-width: 52px;
+  height: 30px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-sub);
+  cursor: pointer;
+}
+
+.saved-regions__tab:hover {
+  color: var(--color-text);
+}
+
+.saved-regions__tab.is-active {
+  background: var(--color-bg);
+  box-shadow: var(--shadow-tab);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text);
 }
 
 .saved-filters__category {
-  width: 150px;
+  flex: none;
+  width: 170px;
+  height: 44px;
+  font-size: var(--font-size-button);
+  font-weight: var(--font-weight-medium);
 }
 
+/* 검색칸: 흰 박스 + 그림자, 오른쪽 돋보기 */
 .saved-filters__search {
+  position: relative;
   flex: 1;
   min-width: 0;
 }
 
 .saved-filters__search .pm-field {
   margin: 0;
+}
+
+.saved-filters__search .pm-field__input {
+  height: 44px;
+  padding-right: 40px;
+  border-color: transparent;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-pill);
+  font-size: var(--font-size-button);
+}
+
+.saved-filters__search .pm-field__input:focus {
+  border-color: var(--color-primary-sub);
+  box-shadow: 0 0 0 0.5px var(--color-primary-sub), var(--shadow-pill);
+}
+
+.saved-filters__search .pm-field__input:disabled {
+  background: var(--color-gray-50);
+  box-shadow: none;
+}
+
+.saved-filters__icon {
+  position: absolute;
+  top: 22px;
+  right: 16px;
+  display: flex;
+  color: var(--color-text-disabled);
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
 /* 해외·전체 검색 안내 (작은 회색 글자) */
@@ -52,33 +111,35 @@
 .saved-skeleton .pm-skeleton {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 0;
+  gap: 14px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .saved-skeleton .pm-skeleton--card > span {
-  height: 72px;
+  height: 65px;
+  border-radius: var(--radius-pill);
 }
 
 .saved-skeleton--more {
-  margin-top: var(--space-2);
+  margin-top: 14px;
 }
 
 .saved-sentinel {
   height: 1px;
 }
 
+/* 장소 카드: 흰 알약 + 그림자 */
 .saved-card {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 72px;
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  min-height: 65px;
+  padding: 10px 16px 10px 20px;
+  border-radius: var(--radius-pill);
   background: var(--color-bg);
+  box-shadow: var(--shadow-pill);
 }
 
 .saved-card__body {
@@ -87,7 +148,7 @@
 }
 
 .saved-card__name {
-  margin: 0 0 var(--space-1);
+  margin: 0 0 2px;
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
   overflow: hidden;
@@ -102,7 +163,7 @@
 
 .saved-card__sub {
   margin: 0;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
   color: var(--color-text-sub);
   overflow: hidden;
   text-overflow: ellipsis;
