@@ -97,6 +97,24 @@
   border-bottom: 1px solid var(--color-border);
 }
 
+/* 공동: 내용 줄 + 아래 "아직: 지은, 민수" 한 줄 (SUP-02-01) */
+.checklist-item__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2) 0;
+}
+
+.checklist-item__waiting {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .checklist-item__main {
   display: flex;
   align-items: center;

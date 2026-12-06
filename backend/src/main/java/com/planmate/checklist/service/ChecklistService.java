@@ -208,6 +208,9 @@ public class ChecklistService {
     private ChecklistResponse build(Long tripId, Long memberId, TripMember.Role myRole) {
         List<ParticipantResponse> participants = participantService.findParticipants(tripId);
         Set<Long> editors = editorIds(participants);
+        List<ParticipantResponse> editorList = participants.stream() // 참여자 목록 순서 (소유자 -> 편집, 참여 순)
+                .filter(p -> editors.contains(p.memberId()))
+                .toList();
         List<ChecklistItem> all = itemRepository.findByTripIdOrderByItemIdAsc(tripId);
 
         // 공동
@@ -218,11 +221,19 @@ public class ChecklistService {
                 .filter(c -> Objects.equals(c.getMemberId(), memberId))
                 .map(ChecklistCheck::getItemId)
                 .collect(Collectors.toSet());
+        Map<Long, Set<Long>> checkedBy = checks.stream() // 항목별 체크(Y)한 회원
+                .collect(Collectors.groupingBy(ChecklistCheck::getItemId,
+                        Collectors.mapping(ChecklistCheck::getMemberId, Collectors.toSet())));
         List<ChecklistResponse.SharedItem> sharedItems = sortDoneLast(shared.stream()
                 .map(i -> {
                     int checked = checkedCounts.getOrDefault(i.getItemId(), 0L).intValue();
+                    Set<Long> by = checkedBy.getOrDefault(i.getItemId(), Set.of());
+                    List<ChecklistResponse.Member> unchecked = editorList.stream() // SUP-02-01 아직 체크 안 한 사람
+                            .filter(p -> !by.contains(p.memberId()))
+                            .map(p -> new ChecklistResponse.Member(p.memberId(), p.nickname()))
+                            .toList();
                     return new ChecklistResponse.SharedItem(i.getItemId(), i.getContent(), checked, editors.size(),
-                            mine.contains(i.getItemId()), isDone(checked, editors.size()));
+                            mine.contains(i.getItemId()), isDone(checked, editors.size()), unchecked);
                 })
                 .toList(), ChecklistResponse.SharedItem::completed, ChecklistResponse.SharedItem::itemId);
         int sharedDone = (int) sharedItems.stream().filter(ChecklistResponse.SharedItem::completed).count();

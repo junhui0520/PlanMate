@@ -13,6 +13,13 @@ export interface SharedItem {
   memberCount: number // 지금 소유자·편집 참여자 수
   checkedByMe: boolean
   completed: boolean // 모두 체크
+  unchecked: ChecklistMember[] // 소유자·편집 참여자 중 아직 체크 안 한 사람 (참여자 순서, 탈퇴 회원 제외, 완료면 빈 목록)
+}
+
+/** SUP-02-01 공동 항목의 "아직: 지은, 민수" 한 사람 */
+export interface ChecklistMember {
+  memberId: number
+  nickname: string
 }
 
 export interface PersonalItem {
@@ -35,7 +42,7 @@ export interface ChecklistData {
   tripId: number
   myMemberId: number
   myRole: TripRole
-  canEdit: boolean // 소유자·편집 참여자 (조회 참여자는 보기만)
+  canEdit: boolean // 공동 항목을 바꿀 수 있는지 (소유자·편집 참여자). 내 개인 칸은 조회 참여자도 바꿀 수 있음
   shared: { doneCount: number; totalCount: number; memberCount: number; items: SharedItem[] }
   personal: PersonalSection[] // 내 칸이 맨 앞
 }
