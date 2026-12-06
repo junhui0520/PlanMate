@@ -10,6 +10,7 @@ import { EmptyState } from '../../../shared/components/EmptyState'
 import { Loading } from '../../../shared/components/Loading'
 import { useToast } from '../../../shared/hooks/useToast'
 import { sliceChars } from '../../../shared/utils/validation'
+import { RestrictionBanner } from '../../member/components/RestrictionBanner'
 import {
   getPublicPosts,
   SEARCH_DAYS_MAX,
@@ -166,6 +167,7 @@ export default function CommunityListPage() {
 
   return (
     <main className="community-page">
+      <RestrictionBanner />
       <h1 className="community-page__title">커뮤니티</h1>
 
       {/* 주소 조건이 바뀌면(뒤로가기 등) 입력칸도 그 조건으로 다시 채움 */}
