@@ -3,6 +3,7 @@ package com.planmate.auth.controller;
 import com.planmate.auth.dto.PasswordChangeRequest;
 import com.planmate.auth.dto.PasswordResetRequest;
 import com.planmate.auth.dto.SignupRequest;
+import com.planmate.auth.dto.SignupResponse;
 import com.planmate.auth.dto.VerificationConfirmResponse;
 import com.planmate.auth.dto.VerificationSendResponse;
 import com.planmate.auth.repository.LoginAttemptRepository;
@@ -348,13 +349,24 @@ class AuthControllerTest {
     }
 
     @Test
-    void 가입_성공_응답은_data와_message가_비어_있다() throws Exception {
+    void 가입_성공_응답은_restored_false이고_message는_비어_있다() throws Exception {
+        given(signupService.signup(any(SignupRequest.class))).willReturn(new SignupResponse(false));
+
         postJson("/api/auth/signup", signupBody("user@example.com", "Abcd1234!", "Abcd1234!", "여행자_1", true))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data").isEmpty())
+                .andExpect(jsonPath("$.data.restored").value(false))
                 .andExpect(jsonPath("$.message").isEmpty());
         verify(signupService).signup(any(SignupRequest.class));
+    }
+
+    @Test
+    void 탈퇴_후_2주_안_재가입이면_restored_true() throws Exception {
+        given(signupService.signup(any(SignupRequest.class))).willReturn(new SignupResponse(true));
+
+        postJson("/api/auth/signup", signupBody("user@example.com", "Abcd1234!", "Abcd1234!", "여행자_1", true))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.restored").value(true));
     }
 
     // ===== ACC-05-02 가입 집 주소 =====

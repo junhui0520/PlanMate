@@ -121,16 +121,16 @@ class WithdrawalServiceTest {
         assertThat(member.getZipCode()).isNull();
         assertThat(member.getAddress()).isNull();
         assertThat(member.getAddressDetail()).isNull();
-        // 활성 소유 여행만 휴지통으로 (휴지통 여행·남의 여행은 그대로)
-        verify(trashService).moveToTrash(ACTIVE_TRIP, ME);
-        verify(trashService, never()).moveToTrash(eq(TRASHED_TRIP), anyLong());
-        verify(trashService, never()).moveToTrash(eq(OTHERS_TRIP), anyLong());
+        // 활성 소유 여행만 탈퇴 삭제(B deleteForWithdrawal)로 (휴지통 여행·남의 여행은 그대로)
+        verify(trashService).deleteForWithdrawal(ACTIVE_TRIP, ME);
+        verify(trashService, never()).deleteForWithdrawal(eq(TRASHED_TRIP), anyLong());
+        verify(trashService, never()).deleteForWithdrawal(eq(OTHERS_TRIP), anyLong());
         // 잠금 순서: 회원 행 → 여행 행 → 요청 행 → 공개 게시물·좋아요 행
         InOrder order = inOrder(memberRepository, trashService, ownershipTransferRepository, postLikeService,
                 postBookmarkService, savedPlaceService, publicPostService, personalTransferService,
                 notificationService, withdrawalJobRepository);
         order.verify(memberRepository).findByIdForUpdate(ME);
-        order.verify(trashService).moveToTrash(ACTIVE_TRIP, ME);
+        order.verify(trashService).deleteForWithdrawal(ACTIVE_TRIP, ME);
         order.verify(ownershipTransferRepository).invalidateAllPendingOfMember(eq(ME), any());
         order.verify(postLikeService).deleteAllByMember(ME);
         order.verify(postBookmarkService).deleteAllByMember(ME);

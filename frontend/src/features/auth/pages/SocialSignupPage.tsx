@@ -23,6 +23,7 @@ const MSG_SIGNUP_EXPIRED = '가입 확인 시간이 지났어요. 로그인을 �
 const MSG_INVALID_INPUT = '입력값을 확인해 주세요.';
 const MSG_SIGNUP_FAILED = '가입을 완료하지 못했어요. 다시 시도해 주세요.';
 const MSG_REQUEST_FAILED = '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
+const MSG_RESTORED = '탈퇴 전 정보와 여행을 복원했어요.'; // A-U02 탈퇴 후 2주 안 재가입 (12/7 결정)
 // ACC-05-02 집 주소 (필수, 12/4 결정). 안내는 Figma A-03 글자
 const MSG_HOME_ADDRESS_REQUIRED = '집 주소를 입력해 주세요.';
 const MSG_HOME_ADDRESS_NOT_LOCATED = '주소의 위치를 찾지 못했어요. 다시 입력해 주세요.'; // 서버 message가 없을 때만
@@ -197,6 +198,8 @@ export function SocialSignupPage() {
         return;
       }
       applyLogin(result.member);
+      // A-U02 탈퇴 후 2주 안 재가입이면 복원 안내(성공 3초) 뒤 지금처럼 이동
+      if (result.restored) toast.show({ message: MSG_RESTORED, type: 'success' });
       // 초대 화면에서 온 가입이면 그 초대 화면으로 먼저 (COL-02-01, sessionStorage)
       navigate(takeInviteReturnPath() ?? resolveReturnTo(result.returnTo, result.member), { replace: true });
     } catch (error) {

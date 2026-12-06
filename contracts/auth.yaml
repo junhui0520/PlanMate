@@ -61,8 +61,10 @@ info:
     | HOME_ADDRESS_NOT_LOCATED | 400 | 주소의 위치를 찾지 못했어요. 다시 입력해 주세요. | ACC-05-02 (가입 ACC-01-04·ACC-03-02의 집 주소) |
     | HOME_ADDRESS_SAVE_FAILED | 502 | 저장하지 못했어요. 다시 시도해 주세요. | ACC-05-02 (위치 확인 호출 실패·키 없음·한도 초과. 가입 화면은 "가입을 완료하지 못했어요. 다시 시도해 주세요.") |
 
-    탈퇴 계정 로그인은 공통 ACCOUNT_UNAVAILABLE(비밀번호가 맞을 때만).
-    탈퇴한 소셜 회원의 소셜 로그인·최초 가입도 공통 ACCOUNT_UNAVAILABLE.
+    탈퇴 처리 중(2주 보관) 계정의 이메일 로그인은 공통 ACCOUNT_UNAVAILABLE(비밀번호가 맞을 때만). 비밀번호 재설정도 탈퇴 계정에는 메일을 보내지 않는다.
+    탈퇴 처리 중 계정은 다시 가입할 수 있다(A-U02, 12/7): 이메일 가입(같은 이메일)·소셜 최초 가입(같은 소셜 계정)에서
+    탈퇴 후 2주(336시간) 안이면 탈퇴 전 회원·여행을 복원하고(`restored: true`), 2주가 지났으면 옛 회원을 정리한 뒤 새 회원을 만든다.
+    탈퇴 처리 중 소셜 회원이 소셜 로그인하면 로그인 대신 SIGNUP_REQUIRED(가입 화면)가 된다.
     비밀번호 변경의 비로그인은 공통 LOGIN_REQUIRED(401), 탈퇴 처리 중 회원은 공통 ACCOUNT_UNAVAILABLE(403).
 
     ## 필드 오류 (INVALID_INPUT의 fieldErrors)
@@ -216,6 +218,7 @@ paths:
         - 최신 발송 번호만 유효하다. 만료 시각 이상이면 VERIFICATION_EXPIRED(오입력으로 세지 않음).
         - 발급건당 오입력 5회면 번호를 폐기한다(5회째 응답부터 VERIFICATION_ATTEMPTS_EXCEEDED). 재발송 제한은 초기화하지 않는다.
         - 이메일 소유가 확인된 뒤에만 기존 이메일 계정 여부를 알려 준다(EMAIL_ALREADY_REGISTERED).
+          탈퇴 처리 중 계정의 이메일은 막지 않는다(가입 완료에서 2주 안 복원 또는 정리 후 새 가입, A-U02).
       requestBody:
         required: true
         content:
@@ -297,6 +300,10 @@ paths:
       description: |
         인증된 이메일로 계정을 한 번만 만든다. 모든 입력을 서버에서 다시 검사한다.
         - 확인값 소비와 회원 저장은 한 번에 처리된다(일부만 저장되지 않음). 같은 확인값으로 다시 가입하면 VERIFICATION_EXPIRED.
+        - 같은 이메일의 탈퇴 처리 중 계정(A-U02, 12/7):
+          - 탈퇴 후 2주(336시간) 안: 새 회원을 만들지 않고 탈퇴 전 회원을 복원한다(`restored: true`). 닉네임·집 주소·비밀번호는 이번 입력값,
+            탈퇴로 지운 소유 여행도 되살린다(참여자는 다시 초대받아야 함). 좋아요·북마크·보관함·알림·비공개로 바뀐 공개 게시물은 돌아오지 않는다.
+          - 2주가 지남: 옛 회원(소유 여행·댓글 포함)을 먼저 정리하고 새 회원을 만든다(`restored: false`).
         - 이메일 중복은 DB 유일 조건까지 검사한다(동시 가입도 409).
         - 가입 직후 자동 로그인하지 않는다. 화면은 로그인 화면으로 보낸다.
         - 집 주소는 필수(팀 회의 결정, ACC-05-02 규칙과 같음): 우편번호·기본 주소 필수, 나머지 주소 선택.
@@ -324,7 +331,9 @@ paths:
                 addressDetail: null
       responses:
         '200':
-          description: "가입 완료. data는 null. 화면은 \"가입이 완료됐어요. 로그인해 주세요.\" 뒤 로그인 화면으로 보낸다"
+          description: |
+            가입 완료. 화면은 `restored`가 false면 "가입이 완료됐어요. 로그인해 주세요.",
+            true면 "탈퇴 전 정보와 여행을 복원했어요." 뒤 로그인 화면으로 보낸다
           content:
             application/json:
               schema:
@@ -333,12 +342,19 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: 'null'
+                        $ref: '#/components/schemas/SignupResponse'
               examples:
                 OK:
                   value:
                     success: true
-                    data: null
+                    data:
+                      restored: false
+                    message: null
+                RESTORED:
+                  value:
+                    success: true
+                    data:
+                      restored: true
                     message: null
         '400':
           description: "입력값 오류(필드 오류 포함), 확인값 만료·사용됨, 집 주소 위치를 못 찾음(HOME_ADDRESS_NOT_LOCATED)"
@@ -719,8 +735,9 @@ paths:
       description: |
         화면 콜백 주소로 받은 code·state를 그대로 보낸다. 서버는 세션의 state를 읽자마자 지운다(성공·실패 모두 한 번만).
         - state 없음·시작한 제공자와 다름·만료(10분)·불일치, 토큰 교환·사용자 정보 실패는 모두 그 제공자 실패 코드.
-        - 같은 제공자의 같은 회원이 있으면 로그인(LOGGED_IN). 기존 세션을 폐기하고 새 세션을 만들며 CSRF 토큰도 새로 바뀐다.
+        - 같은 제공자의 같은 정상 회원이 있으면 로그인(LOGGED_IN). 기존 세션을 폐기하고 새 세션을 만들며 CSRF 토큰도 새로 바뀐다.
         - 처음 온 이용자면 가입 대기를 서버 세션에 10분 두고 SIGNUP_REQUIRED(member·returnTo는 null). 세션은 바뀌지 않는다.
+        - 탈퇴 처리 중 회원(2주 안·2주 지남 모두)도 로그인하지 않고 SIGNUP_REQUIRED(A-U02). 최초 가입 완료에서 2주 안이면 복원, 지났으면 정리 후 새 회원.
         - 이메일이 같아도 이메일 계정·다른 제공자 계정과 합치지 않는다. 관리자 권한은 제공자 정보에서 가져오지 않는다.
         - 사용자가 취소한 콜백(`error=access_denied`)은 화면이 처리하고 이 API를 부르지 않는다.
       parameters:
@@ -763,6 +780,7 @@ paths:
                         systemRole: "USER"
                         provider: "KAKAO"
                       returnTo: "/trips"
+                      restored: false
                     message: null
                 SIGNUP_REQUIRED:
                   value:
@@ -771,6 +789,7 @@ paths:
                       result: "SIGNUP_REQUIRED"
                       member: null
                       returnTo: null
+                      restored: false
                     message: null
         '400':
           description: "그 제공자 실패(*_LOGIN_FAILED) 또는 code·state 형식 오류(INVALID_INPUT)"
@@ -848,6 +867,9 @@ paths:
         서비스 닉네임·필수 확인을 받아 소셜 회원을 만들고 바로 로그인한다(이메일 가입과 달리 로그인 화면으로 보내지 않음).
         - 가입 대기가 없거나 10분이 지났으면 SOCIAL_SIGNUP_EXPIRED. 가입 대기는 한 번만 쓴다.
         - 같은 소셜 회원이 이미 있으면(같은 콜백 재처리·동시 가입) 새로 만들지 않고 그 회원으로 로그인한다.
+        - 같은 소셜 계정의 탈퇴 처리 중 회원(A-U02, 12/7): 2주(336시간) 안이면 탈퇴 전 회원·여행을 복원하고 로그인(`restored: true`,
+          닉네임·집 주소는 이번 입력값), 2주가 지났으면 옛 회원을 정리한 뒤 새 회원으로 로그인(`restored: false`).
+          화면은 `restored`가 true면 "탈퇴 전 정보와 여행을 복원했어요." 뒤 지금처럼 이동한다.
         - 기존 세션을 폐기하고 새 세션을 만들며 CSRF 토큰도 새로 바뀐다.
         - 서비스 비밀번호·이메일은 받지 않는다.
         - 집 주소는 필수(팀 회의 결정, ACC-05-02 규칙과 같음): 우편번호·기본 주소 필수, 나머지 주소 선택.
@@ -898,6 +920,7 @@ paths:
                         systemRole: "USER"
                         provider: "KAKAO"
                       returnTo: "/trips"
+                      restored: false
                     message: null
         '400':
           description: "가입 대기 없음·만료(SOCIAL_SIGNUP_EXPIRED), 입력값 오류(INVALID_INPUT: nickname·nicknameAllowed·requiredAgreed·homeAddress·homeAddress.*), 집 주소 위치를 못 찾음(HOME_ADDRESS_NOT_LOCATED)"
@@ -1384,15 +1407,27 @@ components:
           maxLength: 256
           description: "제공자가 돌려준 state. 비었거나(공백만 포함) 256자 초과면 오류 \"입력값을 확인해 주세요.\""
 
+    SignupResponse:
+      type: object
+      description: "ACC-01-04 이메일 가입 결과 (SignupResponse.java)"
+      required: [restored]
+      properties:
+        restored:
+          type: boolean
+          description: "탈퇴 후 2주 안 재가입이라 탈퇴 전 회원·여행을 복원했으면 true(A-U02), 새 회원이면 false"
+
     OAuthCallbackResponse:
       type: object
       description: "ACC-03-01·02 소셜 로그인 결과 (callback, POST signup)"
-      required: [result, member, returnTo]
+      required: [result, member, returnTo, restored]
       properties:
         result:
           type: string
           enum: [LOGGED_IN, SIGNUP_REQUIRED]
-          description: "LOGGED_IN: 로그인 완료 / SIGNUP_REQUIRED: 처음 온 이용자, 화면은 `/signup/social`로 간다"
+          description: "LOGGED_IN: 로그인 완료 / SIGNUP_REQUIRED: 처음 온 이용자 또는 탈퇴 처리 중 회원, 화면은 `/signup/social`로 간다"
+        restored:
+          type: boolean
+          description: "POST signup이 탈퇴 후 2주 안 재가입이라 탈퇴 전 회원·여행을 복원했으면 true(A-U02). callback과 그 밖에는 false"
         member:
           description: "LOGGED_IN이면 로그인한 회원 요약(이메일 로그인과 같은 모양), SIGNUP_REQUIRED이면 null"
           anyOf:
@@ -1712,7 +1747,7 @@ components:
                 message: "이미 이메일로 가입한 계정이에요. 로그인하거나 비밀번호를 재설정해 주세요."
 
     AccountUnavailableOrCsrf:
-      description: "탈퇴(2주 보관 중)한 소셜 회원(ACCOUNT_UNAVAILABLE) 또는 CSRF 토큰 오류(CSRF_TOKEN_INVALID)"
+      description: "CSRF 토큰 오류(CSRF_TOKEN_INVALID) 또는 동시 가입으로 다시 찾은 소셜 회원이 탈퇴 처리 중(ACCOUNT_UNAVAILABLE, 드묾). 탈퇴 처리 중 회원의 복귀·가입은 SIGNUP_REQUIRED·복원으로 처리(A-U02)"
       content:
         application/json:
           schema:

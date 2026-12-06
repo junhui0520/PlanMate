@@ -9,6 +9,10 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
+import com.planmate.member.service.RejoinService;
+import com.planmate.member.service.WithdrawalCleanupService;
+import org.mockito.InOrder;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,16 +25,21 @@ import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.sql.SQLIntegrityConstraintViolationException;
+import java.time.LocalDateTime;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-/** ACC-01-03·04 가입 확인·가입 완료 (DB 없이) */
+/** ACC-01-03·04 가입 확인·가입 완료, A-U02 탈퇴 후 재가입 (DB 없이) */
 @ExtendWith(MockitoExtension.class)
 class SignupServiceTest {
 
@@ -43,19 +52,26 @@ class SignupServiceTest {
     @Mock
     private MemberRepository memberRepository;
 
+    @Mock
+    private RejoinService rejoinService;
+
+    @Mock
+    private WithdrawalCleanupService withdrawalCleanupService;
+
     private final PasswordEncoder passwordEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
     private SignupService service;
 
     @BeforeEach
     void setUp() {
-        service = new SignupService(emailVerificationService, memberRepository, passwordEncoder);
+        service = new SignupService(emailVerificationService, memberRepository, passwordEncoder, rejoinService,
+                withdrawalCleanupService);
     }
 
     @Test
     void 인증_확인_뒤_이미_가입한_이메일이면_409() {
         given(emailVerificationService.confirm(Purpose.SIGNUP, 1L, "012345"))
                 .willReturn(new ConfirmResult(EMAIL, new VerificationConfirmResponse("token", 300)));
-        given(memberRepository.existsByEmailNormalized(EMAIL)).willReturn(true);
+        given(memberRepository.findByEmailNormalized(EMAIL)).willReturn(Optional.of(emailMember()));
 
         assertDenied(() -> service.confirmCode(1L, "012345"), ErrorCode.EMAIL_ALREADY_REGISTERED);
     }
@@ -64,14 +80,14 @@ class SignupServiceTest {
     void 인증_확인에_성공하면_확인값을_돌려준다() {
         VerificationConfirmResponse response = new VerificationConfirmResponse("token", 300);
         given(emailVerificationService.confirm(Purpose.SIGNUP, 1L, "012345")).willReturn(new ConfirmResult(EMAIL, response));
-        given(memberRepository.existsByEmailNormalized(EMAIL)).willReturn(false);
+        given(memberRepository.findByEmailNormalized(EMAIL)).willReturn(Optional.empty());
 
         assertThat(service.confirmCode(1L, "012345")).isEqualTo(response);
     }
 
     @Test
     void 가입하면_EMAIL_USER_ACTIVE로_해시한_비밀번호와_함께_저장한다() {
-        given(memberRepository.existsByEmailNormalized(EMAIL)).willReturn(false);
+        given(memberRepository.findByEmailNormalizedForUpdate(EMAIL)).willReturn(Optional.empty());
 
         service.signup(request());
 
@@ -95,7 +111,7 @@ class SignupServiceTest {
 
     @Test
     void 미리_조회해서_이미_가입한_이메일이면_409_저장하지_않는다() {
-        given(memberRepository.existsByEmailNormalized(EMAIL)).willReturn(true);
+        given(memberRepository.findByEmailNormalizedForUpdate(EMAIL)).willReturn(Optional.of(emailMember()));
 
         assertDenied(() -> service.signup(request()), ErrorCode.EMAIL_ALREADY_REGISTERED);
         verify(memberRepository, never()).saveAndFlush(any());
@@ -112,7 +128,7 @@ class SignupServiceTest {
 
     @Test
     void 동시_가입으로_UQ_MEMBER_01_위반이면_409() {
-        given(memberRepository.existsByEmailNormalized(EMAIL)).willReturn(false);
+        given(memberRepository.findByEmailNormalizedForUpdate(EMAIL)).willReturn(Optional.empty());
         given(memberRepository.saveAndFlush(any(Member.class))).willThrow(new DataIntegrityViolationException(
                 "could not execute statement",
                 new SQLIntegrityConstraintViolationException("ORA-00001: unique constraint (PLANMATE.UQ_MEMBER_01) violated")));
@@ -122,7 +138,7 @@ class SignupServiceTest {
 
     @Test
     void 다른_제약_위반은_그대로_다시_던진다() {
-        given(memberRepository.existsByEmailNormalized(EMAIL)).willReturn(false);
+        given(memberRepository.findByEmailNormalizedForUpdate(EMAIL)).willReturn(Optional.empty());
         DataIntegrityViolationException other = new DataIntegrityViolationException(
                 "could not execute statement",
                 new SQLIntegrityConstraintViolationException("ORA-00001: unique constraint (PLANMATE.UQ_MEMBER_02) violated"));
@@ -138,5 +154,71 @@ class SignupServiceTest {
 
     private static void assertDenied(ThrowingCallable call, ErrorCode expected) {
         assertThatThrownBy(call).isInstanceOf(BusinessException.class).extracting("errorCode").isEqualTo(expected);
+    }
+
+    // ===== A-U02 탈퇴 후 재가입
+
+    @Test
+    void 인증_확인은_탈퇴_처리_중_이메일이면_2주_안이든_지났든_통과한다() {
+        VerificationConfirmResponse response = new VerificationConfirmResponse("token", 300);
+        given(emailVerificationService.confirm(Purpose.SIGNUP, 1L, "012345")).willReturn(new ConfirmResult(EMAIL, response));
+        given(memberRepository.findByEmailNormalized(EMAIL))
+                .willReturn(Optional.of(withdrawn(LocalDateTime.now().minusDays(1))))
+                .willReturn(Optional.of(withdrawn(LocalDateTime.now().minusDays(30))));
+
+        assertThat(service.confirmCode(1L, "012345")).isEqualTo(response);
+        assertThat(service.confirmCode(1L, "012345")).isEqualTo(response);
+    }
+
+    @Test
+    void 탈퇴_336시간_직전이면_복원하고_restored_true_새_회원은_만들지_않는다() {
+        Member old = withdrawn(LocalDateTime.now().minusHours(336).plusMinutes(1));
+        given(memberRepository.findByEmailNormalizedForUpdate(EMAIL)).willReturn(Optional.of(old));
+
+        assertThat(service.signup(request()).restored()).isTrue();
+
+        ArgumentCaptor<HomeAddressRequest> home = ArgumentCaptor.forClass(HomeAddressRequest.class);
+        ArgumentCaptor<String> hash = ArgumentCaptor.forClass(String.class);
+        verify(rejoinService).restore(eq(old), eq("여행자_1"), home.capture(), hash.capture(), any(LocalDateTime.class));
+        assertThat(home.getValue().zipCode()).isEqualTo("04524"); // 가입 화면의 새 집 주소
+        assertThat(passwordEncoder.matches(PASSWORD, hash.getValue())).isTrue(); // 새 비밀번호 해시
+        verify(memberRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(withdrawalCleanupService);
+    }
+
+    @Test
+    void 탈퇴_336시간이_지나면_옛_회원을_먼저_정리하고_새_회원을_만든다() {
+        Member old = withdrawn(LocalDateTime.now().minusHours(336));
+        given(memberRepository.findByEmailNormalizedForUpdate(EMAIL)).willReturn(Optional.of(old));
+
+        assertThat(service.signup(request()).restored()).isFalse();
+
+        InOrder order = inOrder(withdrawalCleanupService, memberRepository);
+        order.verify(withdrawalCleanupService).purgeWithinSignup(old);
+        ArgumentCaptor<Member> saved = ArgumentCaptor.forClass(Member.class);
+        order.verify(memberRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue()).isNotSameAs(old);
+        assertThat(saved.getValue().getStatus()).isEqualTo(Member.Status.ACTIVE);
+        verifyNoInteractions(rejoinService);
+    }
+
+    @Test
+    void 새_가입은_restored_false이고_복원과_정리를_부르지_않는다() {
+        given(memberRepository.findByEmailNormalizedForUpdate(EMAIL)).willReturn(Optional.empty());
+
+        assertThat(service.signup(request()).restored()).isFalse();
+        verifyNoInteractions(rejoinService, withdrawalCleanupService);
+    }
+
+    private static Member emailMember() {
+        Member member = Member.createEmailMember("여행자", EMAIL, "{bcrypt}hash");
+        ReflectionTestUtils.setField(member, "memberId", 7L);
+        return member;
+    }
+
+    private static Member withdrawn(LocalDateTime deletedAt) {
+        Member member = emailMember();
+        member.withdraw(deletedAt);
+        return member;
     }
 }

@@ -230,6 +230,44 @@ class ParticipantLeaveServiceTest {
                 .willReturn(Optional.of(tripMember(OWNER_ID, TripMember.Role.OWNER)));
     }
 
+    // ===== ACC-06-03 탈퇴 2주 뒤 정리
+
+    @Test
+    void 탈퇴_정리_참여_끊기는_개인_자료_3종_뒤_참여_행만_지우고_알림_연결종료_이전무효는_없다() {
+        TripMember me = tripMember(MEMBER_ID, TripMember.Role.EDITOR);
+        given(tripMemberRepository.findByTripIdAndMemberIdForUpdate(TRIP_ID, MEMBER_ID)).willReturn(Optional.of(me));
+
+        assertThat(participantLeaveService.endParticipationForWithdrawalCleanup(TRIP_ID, MEMBER_ID)).isEqualTo(1);
+
+        InOrder order = inOrder(checklistService, budgetService, personalTransferService, tripMemberRepository);
+        order.verify(checklistService).deletePersonalItems(TRIP_ID, MEMBER_ID);
+        order.verify(budgetService).deletePersonalItems(TRIP_ID, MEMBER_ID);
+        order.verify(personalTransferService).deleteForMember(TRIP_ID, MEMBER_ID);
+        order.verify(tripMemberRepository).delete(me);
+        order.verify(tripMemberRepository).flush();
+        verifyNoInteractions(syncService, notificationService, ownershipTransferRepository, tripAccessChecker);
+    }
+
+    @Test
+    void 탈퇴_정리_참여_끊기는_소유자_행이거나_이미_없으면_아무것도_지우지_않는다() {
+        given(tripMemberRepository.findByTripIdAndMemberIdForUpdate(TRIP_ID, OWNER_ID))
+                .willReturn(Optional.of(tripMember(OWNER_ID, TripMember.Role.OWNER)));
+        given(tripMemberRepository.findByTripIdAndMemberIdForUpdate(TRIP_ID, MEMBER_ID)).willReturn(Optional.empty());
+
+        assertThat(participantLeaveService.endParticipationForWithdrawalCleanup(TRIP_ID, OWNER_ID)).isZero();
+        assertThat(participantLeaveService.endParticipationForWithdrawalCleanup(TRIP_ID, MEMBER_ID)).isZero();
+        verify(tripMemberRepository, never()).delete(any());
+        verifyNoInteractions(checklistService, budgetService, personalTransferService);
+    }
+
+    @Test
+    void 탈퇴_정리_참여_끊기는_부르는_쪽_트랜잭션_안에서만() throws NoSuchMethodException {
+        org.springframework.transaction.annotation.Transactional tx = ParticipantLeaveService.class
+                .getMethod("endParticipationForWithdrawalCleanup", Long.class, Long.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        assertThat(tx.propagation()).isEqualTo(org.springframework.transaction.annotation.Propagation.MANDATORY);
+    }
+
     private static TripMember tripMember(Long memberId, TripMember.Role role) {
         TripMember tripMember = TripMember.createOwner(TRIP_ID, memberId);
         ReflectionTestUtils.setField(tripMember, "role", role);

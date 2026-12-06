@@ -39,6 +39,9 @@ public class Member {
     /** 계정 상태. 탈퇴 확정 시 WITHDRAWN(2주 보관 중) */
     public enum Status { ACTIVE, WITHDRAWN }
 
+    /** 탈퇴 후 보관 기간 (A-U02, 2주 = 336시간). 이 안에 재가입하면 복원, 지나면 회원 행 정리 */
+    public static final int REJOIN_DAYS = 14;
+
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "SEQ_MEMBER_GENERATOR")
     @SequenceGenerator(name = "SEQ_MEMBER_GENERATOR", sequenceName = "SEQ_MEMBER", allocationSize = 1)
@@ -186,6 +189,36 @@ public class Member {
         this.zipCode = null;
         this.address = null;
         this.addressDetail = null;
+    }
+
+    /**
+     * 탈퇴 후 2주 안 재가입 복원 (A-U02, ACC-06). 다시 ACTIVE, 삭제 시각을 비우고 가입 화면에 새로 넣은 값으로 바꾼다.
+     * 닉네임·집 주소는 새 값. 이메일 회원은 새 비밀번호 해시와 비밀번호 변경 시각도(소셜 회원은 passwordHash null로 부름).
+     * 프로필 사진·가입 시각·이메일·소셜 ID는 그대로. 2주 안인지는 부르는 쪽(RejoinService)이 isRejoinable로 먼저 확인한다.
+     */
+    public void restore(String nickname, String zipCode, String address, String addressDetail,
+                        String passwordHash, LocalDateTime now) {
+        if (status != Status.WITHDRAWN) {
+            throw new IllegalStateException("탈퇴 처리 중 회원만 복원할 수 있다");
+        }
+        this.status = Status.ACTIVE;
+        this.deletedAt = null;
+        this.nickname = nickname;
+        changeHomeAddress(zipCode, address, addressDetail);
+        if (passwordHash != null) {
+            changePassword(passwordHash, now);
+        }
+        this.updatedAt = now;
+    }
+
+    /** 탈퇴 후 2주 안이라 재가입하면 복원되는지 (A-U02): WITHDRAWN이고 now < 삭제 시각 + 14일 */
+    public boolean isRejoinable(LocalDateTime now) {
+        return status == Status.WITHDRAWN && deletedAt != null && now.isBefore(deletedAt.plusDays(REJOIN_DAYS));
+    }
+
+    /** 탈퇴 2주가 지나 정리할 회원인지 (ACC-06-03): WITHDRAWN이고 삭제 시각 <= now - 14일 */
+    public boolean isExpiredWithdrawn(LocalDateTime now) {
+        return status == Status.WITHDRAWN && deletedAt != null && !deletedAt.isAfter(now.minusDays(REJOIN_DAYS));
     }
 
     /** 정상 계정인지 (ACC-07-01) */

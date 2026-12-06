@@ -82,9 +82,14 @@ export function confirmSignupCode(requestId: number, code: string): Promise<Veri
   return api.post<VerificationConfirmResponse>('/api/auth/signup/verification-codes/confirm', { requestId, code });
 }
 
+/** 이메일 가입 결과 (SignupResponse). restored: 탈퇴 후 2주 안 재가입이라 탈퇴 전 정보와 여행을 복원했는지 (A-U02) */
+export interface SignupResponse {
+  restored: boolean;
+}
+
 /** ACC-01-04 이메일 가입 완료. 자동 로그인하지 않는다 */
-export function signup(request: SignupRequest): Promise<null> {
-  return api.post<null>('/api/auth/signup', request);
+export function signup(request: SignupRequest): Promise<SignupResponse> {
+  return api.post<SignupResponse>('/api/auth/signup', request);
 }
 
 /** 로그인 상태. 비로그인·탈퇴·회원 없음이면 null (세션을 새로 만들지 않음) */
@@ -124,11 +129,15 @@ export interface OAuthStartResponse {
   authorizationUrl: string;
 }
 
-/** 소셜 로그인 결과 (callback·최초 가입). SIGNUP_REQUIRED면 member·returnTo는 null */
+/**
+ * 소셜 로그인 결과 (callback·최초 가입). SIGNUP_REQUIRED면 member·returnTo는 null.
+ * 탈퇴 처리 중 소셜 회원도 callback은 SIGNUP_REQUIRED(가입 화면에서 다시 가입).
+ */
 export interface OAuthCallbackResponse {
   result: 'LOGGED_IN' | 'SIGNUP_REQUIRED';
   member: LoginResponse | null;
   returnTo: string | null;
+  restored: boolean; // 최초 가입이 탈퇴 후 2주 안 재가입이라 복원했으면 true (A-U02)
 }
 
 /** 소셜 최초 가입 대기 정보 (ACC-03-02). suggestedNickname은 규칙 밖일 수 있다 */

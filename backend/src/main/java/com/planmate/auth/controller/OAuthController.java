@@ -54,7 +54,10 @@ public class OAuthController {
         return ApiResponse.ok(new OAuthStartResponse(url));
     }
 
-    /** 소셜 인증 복귀 (ACC-03-01). 기존 회원이면 세션을 새로 만들어 로그인, 처음이면 SIGNUP_REQUIRED */
+    /**
+     * 소셜 인증 복귀 (ACC-03-01). 기존 정상 회원이면 세션을 새로 만들어 로그인,
+     * 처음이거나 탈퇴 처리 중 회원이면 SIGNUP_REQUIRED(가입 화면에서 다시 가입하면 2주 안은 복원, A-U02)
+     */
     @PostMapping("/" + PROVIDER_PATH + "/callback")
     public ApiResponse<OAuthCallbackResponse> callback(@PathVariable String provider,
                                                        @Valid @RequestBody OAuthCallbackRequest request,
@@ -86,7 +89,8 @@ public class OAuthController {
         homeAddressLocator.requireLocated(request.homeAddress());
         SocialLoginResult result = oauthService.signup(request, httpRequest.getSession(false));
         LoginResponse member = loginService.establishSession(result.member(), httpRequest, httpResponse);
-        return ApiResponse.ok(OAuthCallbackResponse.loggedIn(member, result.returnTo()));
+        // restored: 탈퇴 후 2주 안 재가입이라 탈퇴 전 회원·여행을 복원했는지 (A-U02)
+        return ApiResponse.ok(OAuthCallbackResponse.loggedIn(member, result.returnTo(), result.restored()));
     }
 
     // 경로 값 → 제공자. 매핑 정규식이 먼저 거르지만 한 번 더 막는다

@@ -41,9 +41,10 @@ import java.util.Set;
  * - 본인 재확인 없음. 커뮤니티 이용 제한 회원도 탈퇴할 수 있다(A-F05·06).
  * - 탈퇴 확정은 한 트랜잭션: 중간에 실패하면 모두 되돌린다(회원은 그대로 ACTIVE, 화면은 다시 누를 수 있음).
  *   세션 종료는 커밋 뒤 컨트롤러가 한다(LoginService).
- * - 잠금 순서(교착 방지): 회원 행 → 여행 행(B 휴지통 이동) → 소유권 이전 요청 행 → 공개 게시물·좋아요 행(D).
+ * - 잠금 순서(교착 방지): 회원 행 → 여행 행(B 탈퇴 삭제) → 소유권 이전 요청 행 → 공개 게시물·좋아요 행(D).
  *   소유권 이전 요청·수락(회원 행 → 소유자·대상 행 → 요청 행 → 공개 게시물 행)과 같은 방향이다.
- * - 2주 보관(A-U02): 회원 행·다른 사람 여행의 참여자 행·탈퇴로 지운 여행·댓글·문의는 남기고 2주 뒤 2단계 작업이 지운다.
+ * - 2주 보관(A-U02): 회원 행·다른 사람 여행의 참여자 행·탈퇴로 지운 여행·댓글·문의는 남기고
+ *   2주 안에 재가입하면 RejoinService가 되살리고, 2주가 지나면 WithdrawalCleanupService(WithdrawalScheduler)가 지운다.
  *   좋아요·북마크·보관함·알림·집 주소·개인 출발 정보는 바로 지우고 복원하지 않는다(12/1 결정).
  */
 @Service
@@ -58,7 +59,7 @@ public class WithdrawalService {
     private final NotificationService notificationService; // 받은 알림 삭제 (A)
     private final TripStatusReader tripStatusReader; // 여행 ACTIVE·TRASHED (B 구현)
     private final TripService tripService; // 여행 제목 (B)
-    private final TrashService trashService; // 탈퇴로 지우는 활성 소유 여행 → 휴지통 (B, 1단계는 moveToTrash, 12/6 결정)
+    private final TrashService trashService; // 탈퇴로 지우는 활성 소유 여행 (B deleteForWithdrawal: 휴지통 목록에 안 보이고 2주 보관)
     private final PostLikeService postLikeService; // D
     private final PostBookmarkService postBookmarkService; // D
     private final SavedPlaceService savedPlaceService; // D (원래 E)
@@ -87,7 +88,8 @@ public class WithdrawalService {
      * ACC-06-03 탈퇴 확정 (확인 문구는 요청 DTO가 검사). 순서:
      * 1) 회원 행 잠금 — 이미 탈퇴 처리 중이면(겹친 요청) WITHDRAWAL_IN_PROGRESS. 같은 행이라 여행 생성·복원·참여·이전 요청·수락과 줄을 선다
      * 2) 소유 여행 재검사 — 보낸 이전 대기가 있으면 WITHDRAWAL_TRANSFER_PENDING, [삭제]를 고르지 않은 소유 여행이 있으면 WITHDRAWAL_TRIPS_UNRESOLVED
-     * 3) [삭제]를 고른 활성 소유 여행 → 휴지통(B, 참여자 접근 종료·삭제 알림). 휴지통 여행은 그대로(2주 뒤 회원과 함께 영구 삭제)
+     * 3) [삭제]를 고른 활성 소유 여행 → 탈퇴 삭제(B, 휴지통 목록에 안 보임·참여자 접근 종료·삭제 알림).
+     *    휴지통 여행은 그대로. 둘 다 2주 안 재가입이면 RejoinService, 2주 뒤면 WithdrawalCleanupService가 처리
      * 4) 회원 WITHDRAWN·삭제 시각·집 주소 비우기 → 이 회원이 요청자·대상자인 대기 이전 요청 무효
      * 5) 좋아요·북마크·보관함 삭제, 공개 게시물 비공개(D) → 여행별 개인 출발 정보 삭제(C) → 받은 알림 삭제
      * 6) WITHDRAWAL_JOB 기록(DONE·완료 시각, 소셜 회원은 연결 해제 PENDING)
@@ -110,9 +112,9 @@ public class WithdrawalService {
             throw new BusinessException(ErrorCode.WITHDRAWAL_TRIPS_UNRESOLVED);
         }
 
-        owned.forEach((tripId, status) -> { // 3) 여행 행
+        owned.forEach((tripId, status) -> { // 3) 여행 행 (휴지통을 거치지 않는 탈퇴 삭제, 참여자에게 삭제 알림)
             if (status == TripStatus.ACTIVE) {
-                trashService.moveToTrash(tripId, memberId);
+                trashService.deleteForWithdrawal(tripId, memberId);
             }
         });
 

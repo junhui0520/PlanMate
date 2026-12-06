@@ -13,6 +13,10 @@ import com.planmate.common.exception.ErrorCode;
 import com.planmate.member.entity.Member;
 import com.planmate.member.entity.Member.Provider;
 import com.planmate.member.repository.MemberRepository;
+import com.planmate.member.service.RejoinService;
+import com.planmate.member.service.WithdrawalCleanupService;
+import org.mockito.InOrder;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,11 +44,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-/** ACC-03-01·02 소셜 인증 시작·복귀·최초 가입 (DB·외부 호출 없이) */
+/** ACC-03-01·02 소셜 인증 시작·복귀·최초 가입, A-U02 탈퇴 후 재가입 (DB·외부 호출 없이) */
 @ExtendWith(MockitoExtension.class)
 class OAuthServiceTest {
 
@@ -56,6 +62,15 @@ class OAuthServiceTest {
     @Mock
     private MemberRepository memberRepository;
 
+    @Mock
+    private RejoinService rejoinService;
+
+    @Mock
+    private WithdrawalCleanupService withdrawalCleanupService;
+
+    @Mock
+    private PlatformTransactionManager transactionManager; // 가입 한 트랜잭션 (TransactionTemplate)
+
     private final AuthHasher authHasher = new AuthHasher("test-secret");
     private OAuthService service;
     private MockHttpSession session;
@@ -63,7 +78,8 @@ class OAuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new OAuthService(oauthClient, memberRepository, authHasher);
+        service = new OAuthService(oauthClient, memberRepository, authHasher, rejoinService, withdrawalCleanupService,
+                transactionManager);
         session = new MockHttpSession();
         request = new MockHttpServletRequest();
         request.setSession(session);
@@ -194,13 +210,20 @@ class OAuthServiceTest {
     }
 
     @Test
-    void callback_WITHDRAWN_회원이면_ACCOUNT_UNAVAILABLE() {
-        String state = start(Provider.KAKAO, null);
-        given(oauthClient.fetchProfile(Provider.KAKAO, "code", state)).willReturn(new OAuthProfile(PROVIDER_USER_ID, null));
-        given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID))
-                .willReturn(Optional.of(socialMember(Member.Status.WITHDRAWN)));
+    void callback_탈퇴_처리_중_회원은_2주_안이든_지났든_로그인이_아니라_SIGNUP_REQUIRED() {
+        for (LocalDateTime deletedAt : new LocalDateTime[] {LocalDateTime.now().minusDays(1), LocalDateTime.now().minusDays(30)}) {
+            String state = start(Provider.KAKAO, "/trips");
+            given(oauthClient.fetchProfile(Provider.KAKAO, "code", state)).willReturn(new OAuthProfile(PROVIDER_USER_ID, "닉"));
+            given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID))
+                    .willReturn(Optional.of(withdrawn(deletedAt)));
 
-        assertDenied(() -> service.callback(Provider.KAKAO, "code", state, session), ErrorCode.ACCOUNT_UNAVAILABLE);
+            SocialLoginResult result = service.callback(Provider.KAKAO, "code", state, session);
+
+            assertThat(result.isSignupRequired()).isTrue();
+            assertThat(result.member()).isNull();
+            PendingSignup pending = (PendingSignup) session.getAttribute(OAuthService.PENDING_SIGNUP_ATTRIBUTE);
+            assertThat(pending.providerUserId()).isEqualTo(PROVIDER_USER_ID); // 회원 ID는 넣지 않는다(가입 때 다시 찾음)
+        }
     }
 
     @Test
@@ -270,9 +293,12 @@ class OAuthServiceTest {
     @Test
     void signup_성공하면_소셜_회원_칸_값과_returnTo_가입_대기는_지운다() {
         putPending(LocalDateTime.now().plusMinutes(5));
-        given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID)).willReturn(Optional.empty());
+        given(memberRepository.findByProviderAndProviderUserIdForUpdate(Provider.KAKAO, PROVIDER_USER_ID))
+                .willReturn(Optional.empty());
 
         SocialLoginResult result = service.signup(request("여행자_1"), session);
+        assertThat(result.restored()).isFalse();
+        verifyNoInteractions(rejoinService, withdrawalCleanupService);
 
         ArgumentCaptor<Member> captor = ArgumentCaptor.forClass(Member.class);
         verify(memberRepository).saveAndFlush(captor.capture());
@@ -297,7 +323,7 @@ class OAuthServiceTest {
     void signup_같은_소셜_회원이_이미_있으면_새로_만들지_않고_그_회원() {
         putPending(LocalDateTime.now().plusMinutes(5));
         Member existing = socialMember(Member.Status.ACTIVE);
-        given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID))
+        given(memberRepository.findByProviderAndProviderUserIdForUpdate(Provider.KAKAO, PROVIDER_USER_ID))
                 .willReturn(Optional.of(existing));
 
         existing.changeHomeAddress("06236", "서울 강남구 테헤란로 1", null);
@@ -313,33 +339,69 @@ class OAuthServiceTest {
     }
 
     @Test
-    void signup_이미_있는_회원이_WITHDRAWN이면_ACCOUNT_UNAVAILABLE() {
+    void signup_탈퇴_336시간_직전_회원이면_비밀번호_없이_복원하고_restored_true() {
         putPending(LocalDateTime.now().plusMinutes(5));
-        given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID))
-                .willReturn(Optional.of(socialMember(Member.Status.WITHDRAWN)));
+        Member old = withdrawn(LocalDateTime.now().minusHours(336).plusMinutes(1));
+        given(memberRepository.findByProviderAndProviderUserIdForUpdate(Provider.KAKAO, PROVIDER_USER_ID))
+                .willReturn(Optional.of(old));
 
-        assertDenied(() -> service.signup(request("여행자"), session), ErrorCode.ACCOUNT_UNAVAILABLE);
+        SocialLoginResult result = service.signup(request("다시온여행자"), session);
+
+        assertThat(result.restored()).isTrue();
+        assertThat(result.member()).isSameAs(old);
+        assertThat(result.returnTo()).isEqualTo("/trips");
+        ArgumentCaptor<HomeAddressRequest> home = ArgumentCaptor.forClass(HomeAddressRequest.class);
+        verify(rejoinService).restore(eq(old), eq("다시온여행자"), home.capture(), org.mockito.ArgumentMatchers.isNull(),
+                any(LocalDateTime.class));
+        assertThat(home.getValue().zipCode()).isEqualTo("04524");
+        verify(memberRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(withdrawalCleanupService);
+        assertThat(session.getAttribute(OAuthService.PENDING_SIGNUP_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void signup_탈퇴_336시간_지난_회원이면_먼저_정리하고_새_회원() {
+        putPending(LocalDateTime.now().plusMinutes(5));
+        Member old = withdrawn(LocalDateTime.now().minusHours(336));
+        given(memberRepository.findByProviderAndProviderUserIdForUpdate(Provider.KAKAO, PROVIDER_USER_ID))
+                .willReturn(Optional.of(old));
+
+        SocialLoginResult result = service.signup(request("새여행자"), session);
+
+        assertThat(result.restored()).isFalse();
+        InOrder order = inOrder(withdrawalCleanupService, memberRepository);
+        order.verify(withdrawalCleanupService).purgeWithinSignup(old);
+        ArgumentCaptor<Member> saved = ArgumentCaptor.forClass(Member.class);
+        order.verify(memberRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue()).isNotSameAs(old);
+        assertThat(saved.getValue().getProviderUserId()).isEqualTo(PROVIDER_USER_ID);
+        assertThat(result.member()).isSameAs(saved.getValue());
+        verifyNoInteractions(rejoinService);
     }
 
     @Test
     void signup_동시_처리로_UQ_MEMBER_02_위반이면_다시_찾은_기존_회원() {
         putPending(LocalDateTime.now().plusMinutes(5));
         Member raced = socialMember(Member.Status.ACTIVE);
+        given(memberRepository.findByProviderAndProviderUserIdForUpdate(Provider.KAKAO, PROVIDER_USER_ID))
+                .willReturn(Optional.empty());
         given(memberRepository.findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID))
-                .willReturn(Optional.empty(), Optional.of(raced));
+                .willReturn(Optional.of(raced));
         willThrow(uniqueViolation("UQ_MEMBER_02")).given(memberRepository).saveAndFlush(any());
 
         SocialLoginResult result = service.signup(request("여행자"), session);
 
         assertThat(result.member()).isSameAs(raced);
-        verify(memberRepository, times(2)).findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID);
+        assertThat(result.restored()).isFalse();
+        verify(memberRepository, times(1)).findByProviderAndProviderUserId(Provider.KAKAO, PROVIDER_USER_ID);
         assertThat(raced.getZipCode()).isNull(); // 동시 가입으로 다시 찾은 회원의 주소도 바꾸지 않는다
     }
 
     @Test
     void signup_다른_제약_위반은_그대로_던진다() {
         putPending(LocalDateTime.now().plusMinutes(5));
-        given(memberRepository.findByProviderAndProviderUserId(eq(Provider.KAKAO), anyString())).willReturn(Optional.empty());
+        given(memberRepository.findByProviderAndProviderUserIdForUpdate(eq(Provider.KAKAO), anyString()))
+                .willReturn(Optional.empty());
         DataIntegrityViolationException other = uniqueViolation("UQ_MEMBER_01");
         willThrow(other).given(memberRepository).saveAndFlush(any());
 
@@ -394,6 +456,12 @@ class OAuthServiceTest {
         Member member = Member.createSocialMember(Provider.KAKAO, PROVIDER_USER_ID, "여행자");
         ReflectionTestUtils.setField(member, "memberId", 1L);
         ReflectionTestUtils.setField(member, "status", status);
+        return member;
+    }
+
+    private static Member withdrawn(LocalDateTime deletedAt) {
+        Member member = socialMember(Member.Status.ACTIVE);
+        member.withdraw(deletedAt);
         return member;
     }
 

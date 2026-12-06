@@ -11,11 +11,15 @@ import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.member.entity.Member;
 import com.planmate.member.entity.Member.Provider;
 import com.planmate.member.repository.MemberRepository;
+import com.planmate.member.service.RejoinService;
+import com.planmate.member.service.WithdrawalCleanupService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.Serializable;
 import java.security.SecureRandom;
@@ -31,7 +35,9 @@ import java.util.Optional;
  * - state와 가입 대기 정보는 서버 세션에만 둔다(D4, 소셜 인증 요청 테이블 없음). 둘 다 10분(D8).
  * - state는 해시로만 세션에 두고, 콜백에서 읽자마자 지운다(성공·실패 모두 일회용).
  * - 외부 HTTP 호출을 DB 트랜잭션 안에서 하지 않는다. 그래서 이 클래스에는 @Transactional이 없다
- *   (저장소 메서드가 각자 트랜잭션을 연다. saveAndFlush 실패 뒤 다시 찾기도 새 트랜잭션에서 한다).
+ *   (저장소 메서드가 각자 트랜잭션을 연다. 최초 가입의 잠금 조회~복원·정리·저장만 TransactionTemplate으로 한 트랜잭션.
+ *   saveAndFlush 실패 뒤 다시 찾기는 그 트랜잭션이 되돌려진 뒤 새 트랜잭션에서 한다).
+ * - 탈퇴 처리 중 소셜 회원(A-U02): 복귀하면 로그인 대신 가입 화면(SIGNUP_REQUIRED). 다시 가입하면 2주 안은 복원, 지났으면 정리 후 새 회원.
  * - 이메일이 같아도 EMAIL 계정·다른 제공자 계정과 합치지 않는다(제공자 + 제공자 회원 ID로만 찾음).
  * 로그인 상태 만들기(세션 교체·CSRF 교체)는 컨트롤러가 LoginService.establishSession으로 한다.
  * state·인가 코드·제공자 회원 ID는 로그에 남기지 않는다.
@@ -57,12 +63,20 @@ public class OAuthService {
     private final OAuthClient oauthClient;
     private final MemberRepository memberRepository;
     private final AuthHasher authHasher;
+    private final RejoinService rejoinService; // A-U02 탈퇴 후 2주 안 재가입 복원 (A member)
+    private final WithdrawalCleanupService withdrawalCleanupService; // 2주 지난 탈퇴 회원 정리 (A member)
+    private final TransactionTemplate transactionTemplate; // 최초 가입의 잠금 조회~저장만 한 트랜잭션 (외부 호출 없음)
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public OAuthService(OAuthClient oauthClient, MemberRepository memberRepository, AuthHasher authHasher) {
+    public OAuthService(OAuthClient oauthClient, MemberRepository memberRepository, AuthHasher authHasher,
+                        RejoinService rejoinService, WithdrawalCleanupService withdrawalCleanupService,
+                        PlatformTransactionManager transactionManager) {
         this.oauthClient = oauthClient;
         this.memberRepository = memberRepository;
         this.authHasher = authHasher;
+        this.rejoinService = rejoinService;
+        this.withdrawalCleanupService = withdrawalCleanupService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     /**
@@ -87,7 +101,8 @@ public class OAuthService {
     /**
      * (2) 소셜 인증 복귀 (ACC-03-01 3~5). 세션의 state는 읽자마자 지운다.
      * state 없음·제공자 다름·만료·불일치면 그 제공자의 *_LOGIN_FAILED.
-     * 결과: 기존 ACTIVE 회원이면 그 회원(컨트롤러가 로그인 상태를 만듦), 처음이면 가입 대기를 세션에 저장(10분).
+     * 결과: 기존 ACTIVE 회원이면 그 회원(컨트롤러가 로그인 상태를 만듦), 처음이거나 탈퇴 처리 중 회원이면 가입 대기를 세션에 저장(10분).
+     * 가입 대기에는 회원 ID를 넣지 않는다: 가입 완료 때 다시 잠가서 찾는다(10분 사이 정리 작업이 돌 수 있음).
      */
     public SocialLoginResult callback(Provider provider, String code, String state, HttpSession session) {
         OAuthState saved = null;
@@ -111,9 +126,10 @@ public class OAuthService {
 
         OAuthProfile profile = oauthClient.fetchProfile(provider, code, state);
         Optional<Member> existing = memberRepository.findByProviderAndProviderUserId(provider, profile.providerUserId());
-        if (existing.isPresent()) {
-            return SocialLoginResult.loggedIn(requireActive(existing.get()), saved.returnTo());
+        if (existing.isPresent() && existing.get().isActive()) {
+            return SocialLoginResult.loggedIn(existing.get(), saved.returnTo());
         }
+        // 처음 온 이용자 또는 탈퇴 처리 중 회원(2주 안·2주 지남 모두) → 가입 화면 (A-U02)
         session.setAttribute(PENDING_SIGNUP_ATTRIBUTE, new PendingSignup(provider, profile.providerUserId(),
                 profile.nickname(), saved.returnTo(), now.plus(PENDING_SIGNUP_TTL)));
         return SocialLoginResult.signupRequired();
@@ -127,8 +143,11 @@ public class OAuthService {
 
     /**
      * (4) 소셜 최초 가입 완료 (ACC-03-02 3~4). 가입 대기가 없거나 만료면 SOCIAL_SIGNUP_EXPIRED.
-     * 같은 제공자 회원이 이미 있으면(같은 콜백 재처리) 새로 만들지 않고 그 회원으로 로그인한다.
-     * 동시 처리로 UQ_MEMBER_02를 위반하면 다시 찾아 그 회원을 돌려준다.
+     * 같은 소셜 계정 회원을 잠가서 보고 나눈다(한 트랜잭션, A-U02):
+     * - 없음: 새 회원 / 정상(같은 콜백 재처리): 새로 만들지 않고 그 회원으로 로그인(집 주소도 그대로)
+     * - 탈퇴 후 2주 안: 탈퇴 전 회원·여행 복원(닉네임·집 주소는 새 값, 비밀번호 없음) → restored = true
+     * - 탈퇴 후 2주 지남: 옛 회원을 먼저 정리한 뒤 새 회원
+     * 동시 처리로 UQ_MEMBER_02를 위반하면 (트랜잭션이 되돌려진 뒤) 다시 찾아 그 회원을 돌려준다.
      */
     public SocialLoginResult signup(SocialSignupRequest request, HttpSession session) {
         PendingSignup pending = readPendingSignup(session);
@@ -136,18 +155,9 @@ public class OAuthService {
             throw new BusinessException(ErrorCode.SOCIAL_SIGNUP_EXPIRED);
         }
 
-        Optional<Member> existing = memberRepository.findByProviderAndProviderUserId(pending.provider(),
-                pending.providerUserId());
-        if (existing.isPresent()) {
-            return completeSignup(session, requireActive(existing.get()), pending);
-        }
-
-        Member member = Member.createSocialMember(pending.provider(), pending.providerUserId(), request.nickname());
-        // 집 주소(필수, ACC-05-02)는 새로 만드는 회원에만 넣는다. 이미 있는 회원(재처리·동시 가입)의 주소는 바꾸지 않는다
-        HomeAddressRequest home = request.homeAddress();
-        member.changeHomeAddress(home.zipCode(), home.address(), home.addressDetail());
+        SignupOutcome outcome;
         try {
-            memberRepository.saveAndFlush(member);
+            outcome = transactionTemplate.execute(status -> signupLocked(pending, request));
         } catch (DataIntegrityViolationException e) {
             // 같은 소셜 계정의 동시 가입만 기존 회원으로 처리하고, 다른 제약 위반은 공통 처리(500)로 보낸다
             if (!isSocialUniqueViolation(e)) {
@@ -155,24 +165,52 @@ public class OAuthService {
             }
             Member raced = memberRepository.findByProviderAndProviderUserId(pending.provider(), pending.providerUserId())
                     .orElseThrow(() -> e);
-            return completeSignup(session, requireActive(raced), pending);
+            return completeSignup(session, requireActive(raced), pending, false);
         }
-        return completeSignup(session, member, pending);
+        return completeSignup(session, outcome.member(), pending, outcome.restored());
+    }
+
+    // 가입 한 트랜잭션: 같은 소셜 계정 잠금 조회 → 정상이면 그대로 / 2주 안 복원 / 2주 지남 정리 후 새 회원 / 없으면 새 회원
+    private SignupOutcome signupLocked(PendingSignup pending, SocialSignupRequest request) {
+        HomeAddressRequest home = request.homeAddress();
+        Optional<Member> existing = memberRepository.findByProviderAndProviderUserIdForUpdate(pending.provider(),
+                pending.providerUserId());
+        if (existing.isPresent()) {
+            Member old = existing.get();
+            if (old.isActive()) {
+                return new SignupOutcome(old, false); // 같은 콜백 재처리: 이미 있는 회원의 주소는 바꾸지 않는다
+            }
+            LocalDateTime now = DateTimeUtil.now();
+            if (old.isRejoinable(now)) {
+                rejoinService.restore(old, request.nickname(), home, null, now);
+                return new SignupOutcome(old, true);
+            }
+            withdrawalCleanupService.purgeWithinSignup(old); // 2주 지남: 옛 회원 행까지 지운 뒤 새로 만든다
+        }
+
+        Member member = Member.createSocialMember(pending.provider(), pending.providerUserId(), request.nickname());
+        // 집 주소(필수, ACC-05-02)는 새로 만드는 회원에 넣는다
+        member.changeHomeAddress(home.zipCode(), home.address(), home.addressDetail());
+        memberRepository.saveAndFlush(member);
+        return new SignupOutcome(member, false);
     }
 
     // 가입 대기는 한 번만 쓴다 (로그인 상태를 만들 때 세션도 새로 바뀐다)
-    private SocialLoginResult completeSignup(HttpSession session, Member member, PendingSignup pending) {
+    private SocialLoginResult completeSignup(HttpSession session, Member member, PendingSignup pending, boolean restored) {
         session.removeAttribute(PENDING_SIGNUP_ATTRIBUTE);
-        return SocialLoginResult.loggedIn(member, pending.returnTo());
+        return new SocialLoginResult(member, pending.returnTo(), restored);
     }
 
-    // 탈퇴(2주 보관 중) 계정은 로그인 불가
+    // 동시 가입으로 다시 찾은 회원이 탈퇴 처리 중이면(사용자 동작으로는 거의 없음) 로그인 불가
     private static Member requireActive(Member member) {
         if (!member.isActive()) {
-            // TODO(ACC-06·A-U02): 탈퇴 후 2주 안 재가입이면 여행까지 복원 — 지금은 이용 불가
             throw new BusinessException(ErrorCode.ACCOUNT_UNAVAILABLE);
         }
         return member;
+    }
+
+    /** 가입 트랜잭션 결과 */
+    private record SignupOutcome(Member member, boolean restored) {
     }
 
     private static PendingSignup readPendingSignup(HttpSession session) {
@@ -230,15 +268,18 @@ public class OAuthService {
         return new BusinessException(OAuthClient.loginFailedCode(provider));
     }
 
-    /** 소셜 인증·가입 결과. member가 null이면 최초 가입 필요(SIGNUP_REQUIRED) */
-    public record SocialLoginResult(Member member, String returnTo) {
+    /**
+     * 소셜 인증·가입 결과. member가 null이면 최초 가입 필요(SIGNUP_REQUIRED).
+     * restored: 최초 가입이 탈퇴 후 2주 안 재가입이라 복원했으면 true (A-U02)
+     */
+    public record SocialLoginResult(Member member, String returnTo, boolean restored) {
 
         static SocialLoginResult loggedIn(Member member, String returnTo) {
-            return new SocialLoginResult(member, returnTo);
+            return new SocialLoginResult(member, returnTo, false);
         }
 
         static SocialLoginResult signupRequired() {
-            return new SocialLoginResult(null, null);
+            return new SocialLoginResult(null, null, false);
         }
 
         public boolean isSignupRequired() {
