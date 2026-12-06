@@ -1,10 +1,13 @@
 package com.planmate.notification.service;
 
+import com.planmate.admin.entity.ReportAction;
+import com.planmate.admin.repository.ReportActionRepository;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripStatusReader;
 import com.planmate.common.security.TripStatusReader.TripStatus;
 import com.planmate.community.dto.CommentNotice;
 import com.planmate.community.service.PostCommentService;
+import com.planmate.community.service.PublicPostQueryService;
 import com.planmate.cs.service.InquiryService;
 import com.planmate.notification.dto.NotificationReadResponse;
 import com.planmate.notification.dto.NotificationResponse;
@@ -51,6 +54,15 @@ public class NotificationMessageMaker {
     // ADM-01-02·03 이용 제한·해제 (12/6 사용자 확정, 정의서 SUP-03-03 목록에는 아직 없음) — 사유·기간은 안내 띠에서
     static final String COMMUNITY_RESTRICTED_MESSAGE = "커뮤니티 이용이 제한됐어요. 커뮤니티에서 사유와 기간을 확인해 주세요.";
     static final String RESTRICTION_REVOKED_MESSAGE = "커뮤니티 이용 제한이 해제됐어요.";
+    // ADM-02-03 신고 결과 (신고자, 12/6 사용자 확정): 그 신고의 처리 결과로 고른다. 처리 기록을 못 찾으면 마지막 문구
+    static final String REPORT_ACTED_MESSAGE = "신고하신 내용을 검토해 조치했어요.";
+    static final String REPORT_DISMISSED_MESSAGE = "신고하신 내용을 검토했어요. 운영 정책 위반은 확인되지 않았어요.";
+    static final String REPORT_GONE_MESSAGE = "신고하신 내용은 이미 삭제되어 처리를 마쳤어요.";
+    static final String REPORT_DONE_MESSAGE = "신고하신 내용의 처리를 마쳤어요.";
+    // ADM-02-03 게시물 관리자 비공개 (정의서 문구 그대로) / ADM-02-04 해제 / 댓글 관리자 삭제 (12/6 사용자 확정)
+    static final String POST_ADMIN_HIDDEN_MESSAGE = "관리자에 의해 비공개 처리되었습니다.";
+    static final String POST_ADMIN_UNHIDDEN_MESSAGE = "게시물의 관리자 비공개가 해제됐어요.";
+    static final String COMMENT_ADMIN_DELETED_MESSAGE = "작성한 댓글이 관리자에 의해 삭제됐어요.";
 
     // COL-06-01 일정 변경 (12/2 사용자 확정, 기능정의서는 "문구 미정"). 묶인 행이 2개 이상이면 " (n곳)"
     private static final String SCHEDULE_CHANGED_TITLE_FORMAT = "'%s' 일정이 바뀌었어요.";
@@ -71,6 +83,9 @@ public class NotificationMessageMaker {
     private final TripService tripService; // 여행 제목 (B findTitles)
     private final PostCommentService postCommentService; // 새 댓글 게시물·공개용 제목·미리보기 (D findCommentNotices)
     private final InquiryService inquiryService; // 문의한 회원 (D findRequesterId, 누를 때만)
+    // 신고 결과 문구용 처리 결과 (A 자기 테이블). ReportReviewService는 NotificationService를 쓰므로 주입하지 않는다(순환 방지)
+    private final ReportActionRepository reportActionRepository;
+    private final PublicPostQueryService publicPostQueryService; // 비공개 해제 알림을 누를 때 게시물이 지금 보이는지 (D, 누를 때만)
 
     /**
      * SUP-03-01 알림함 줄 → 화면 응답.
@@ -82,11 +97,15 @@ public class NotificationMessageMaker {
      * - 역할 변경: 항상 "여행의 참여 권한이 변경됐어요." / 내보내기: 항상 "참여하던 여행에서 내보내졌어요." (제목 없음)
      * - 이용 제한: 항상 "커뮤니티 이용이 제한됐어요. 커뮤니티에서 사유와 기간을 확인해 주세요."
      * - 이용 제한 해제: 항상 "커뮤니티 이용 제한이 해제됐어요."
+     * - 신고 결과: 그 신고의 처리 결과로 고른다(HIDE·DELETE 조치 / DISMISS 기각 / GONE 대상 없음 / 기록 없음 "처리를 마쳤어요.").
+     *   한 페이지의 신고 ID를 묶어 처리 결과를 한 번에 읽는다
+     * - 게시물 관리자 비공개·해제, 댓글 관리자 삭제: 고정 문구
      */
     public List<NotificationResponse> toResponses(Long memberId, List<NotificationItem> items) {
         Map<Long, Boolean> openable = new HashMap<>(); // 같은 여행은 참여·상태를 한 번만 확인
         Set<Long> titleTripIds = new LinkedHashSet<>();
         Set<Long> commentIds = new LinkedHashSet<>();
+        Set<Long> reportIds = new LinkedHashSet<>();
         for (NotificationItem item : items) {
             switch (item.type()) {
                 case SCHEDULE_CHANGED, TRIP_JOINED -> {
@@ -105,7 +124,13 @@ public class NotificationMessageMaker {
                         commentIds.add(item.targetId());
                     }
                 }
-                case INQUIRY_ANSWERED, ROLE_CHANGED, TRIP_KICKED, COMMUNITY_RESTRICTED, RESTRICTION_REVOKED -> {
+                case REPORT_RESULT -> {
+                    if (item.targetId() != null) {
+                        reportIds.add(item.targetId());
+                    }
+                }
+                case INQUIRY_ANSWERED, ROLE_CHANGED, TRIP_KICKED, COMMUNITY_RESTRICTED, RESTRICTION_REVOKED,
+                     POST_ADMIN_HIDDEN, POST_ADMIN_UNHIDDEN, COMMENT_ADMIN_DELETED -> {
                     // 고정 문구라 읽을 것이 없다
                 }
             }
@@ -113,11 +138,24 @@ public class NotificationMessageMaker {
         Map<Long, String> titles = titleTripIds.isEmpty() ? Map.of() : tripService.findTitles(titleTripIds);
         Map<Long, CommentNotice> notices = commentIds.isEmpty()
                 ? Map.of() : postCommentService.findCommentNotices(commentIds);
+        Map<Long, ReportAction.Decision> decisions = reportIds.isEmpty() ? Map.of() : latestDecisions(reportIds);
 
         return items.stream()
                 .map(item -> new NotificationResponse(item.notificationId(), item.type().name(),
-                        message(item, openable, titles, notices), item.read(), item.createdAt()))
+                        message(item, openable, titles, notices, decisions), item.read(), item.createdAt()))
                 .toList();
+    }
+
+    // 신고 ID → 가장 나중 처리 결과 (같은 신고에 행이 여러 개면 ACTION_ID 큰 것)
+    private Map<Long, ReportAction.Decision> latestDecisions(Set<Long> reportIds) {
+        Map<Long, ReportAction> latest = new HashMap<>();
+        for (ReportAction action : reportActionRepository.findByReportIdIn(reportIds)) {
+            latest.merge(action.getReportId(), action,
+                    (a, b) -> a.getActionId() >= b.getActionId() ? a : b);
+        }
+        Map<Long, ReportAction.Decision> decisions = new HashMap<>();
+        latest.forEach((reportId, action) -> decisions.put(reportId, action.getDecision()));
+        return decisions;
     }
 
     /**
@@ -133,6 +171,10 @@ public class NotificationMessageMaker {
      * - 역할 변경: 참여와 같음 (COL-03-02)
      * - 내보내기: 이동 없이 "이미 삭제되었거나 볼 수 없는 내용이에요." (COL-04-02)
      * - 이용 제한·해제: 커뮤니티 목록으로 이동 (ADM-01-02·03, 제한 중이면 맨 위 안내 띠에 사유·기간)
+     * - 신고 결과·댓글 관리자 삭제: 이동 없음(읽음만, 안내 없음)
+     * - 게시물 관리자 비공개: 이동 없음(작성자도 관리자 비공개 게시물 상세를 볼 수 없음, 12/6 결정)
+     * - 게시물 관리자 비공개 해제: 지금 공개이고 관리자 비공개가 아니면 게시물 상세, 아니면(소유자 비공개 유지·지워짐) 이동 없음
+     *   (원래 여행이 휴지통인 경우는 여기서 거르지 못하고 상세 화면이 "볼 수 없는 게시물이에요."를 보여 준다)
      */
     public NotificationReadResponse resolve(Long memberId, ReadTarget target) {
         return switch (target.type()) {
@@ -144,7 +186,19 @@ public class NotificationMessageMaker {
             case POST_COMMENT -> resolvePostComment(target.targetId());
             case INQUIRY_ANSWERED -> resolveInquiry(memberId, target.targetId());
             case COMMUNITY_RESTRICTED, RESTRICTION_REVOKED -> NotificationReadResponse.moveToCommunity();
+            case REPORT_RESULT, POST_ADMIN_HIDDEN, COMMENT_ADMIN_DELETED -> NotificationReadResponse.none();
+            case POST_ADMIN_UNHIDDEN -> resolveUnhiddenPost(target.targetId());
         };
+    }
+
+    private NotificationReadResponse resolveUnhiddenPost(Long postId) {
+        if (postId == null) {
+            return NotificationReadResponse.none();
+        }
+        return publicPostQueryService.previewForAdmin(postId)
+                .filter(post -> post.isPublic() && !post.adminHidden())
+                .map(post -> NotificationReadResponse.moveToPost(post.postId()))
+                .orElse(NotificationReadResponse.none());
     }
 
     private NotificationReadResponse resolveInquiry(Long memberId, Long inquiryId) {
@@ -177,7 +231,7 @@ public class NotificationMessageMaker {
     }
 
     private static String message(NotificationItem item, Map<Long, Boolean> openable, Map<Long, String> titles,
-                                  Map<Long, CommentNotice> notices) {
+                                  Map<Long, CommentNotice> notices, Map<Long, ReportAction.Decision> decisions) {
         return switch (item.type()) {
             case SCHEDULE_CHANGED -> scheduleChangedMessage(item, openable, titles);
             case TRIP_DELETED -> {
@@ -191,6 +245,22 @@ public class NotificationMessageMaker {
             case TRIP_KICKED -> TRIP_KICKED_MESSAGE;
             case COMMUNITY_RESTRICTED -> COMMUNITY_RESTRICTED_MESSAGE;
             case RESTRICTION_REVOKED -> RESTRICTION_REVOKED_MESSAGE;
+            case REPORT_RESULT -> reportResultMessage(item.targetId() == null ? null : decisions.get(item.targetId()));
+            case POST_ADMIN_HIDDEN -> POST_ADMIN_HIDDEN_MESSAGE;
+            case POST_ADMIN_UNHIDDEN -> POST_ADMIN_UNHIDDEN_MESSAGE;
+            case COMMENT_ADMIN_DELETED -> COMMENT_ADMIN_DELETED_MESSAGE;
+        };
+    }
+
+    private static String reportResultMessage(ReportAction.Decision decision) {
+        if (decision == null) {
+            return REPORT_DONE_MESSAGE; // 처리 기록을 못 찾음(신고가 지워져 조치 행의 신고 ID가 비었음 등)
+        }
+        return switch (decision) {
+            case HIDE, DELETE -> REPORT_ACTED_MESSAGE;
+            case DISMISS -> REPORT_DISMISSED_MESSAGE;
+            case GONE -> REPORT_GONE_MESSAGE;
+            case UNHIDE -> REPORT_DONE_MESSAGE; // 신고 처리 결과로는 생기지 않음
         };
     }
 

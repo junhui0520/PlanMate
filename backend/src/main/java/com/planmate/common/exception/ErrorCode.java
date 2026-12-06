@@ -111,6 +111,13 @@ public enum ErrorCode {
     // ADM-01-03 이용 제한 해제 (기간이 이미 끝남 / 다른 관리자가 먼저 해제함)
     RESTRICTION_ALREADY_ENDED(HttpStatus.CONFLICT, "이미 종료된 이용 제한이에요."),
     RESTRICTION_ALREADY_PROCESSED(HttpStatus.CONFLICT, "다른 관리자가 먼저 처리했어요. 최신 상태를 확인해 주세요."),
+    // ADM-02-03 신고 처리 (이미 처리 완료 — ADM-01-03과 같은 문구 / 대상 내용이 바뀜·없어짐 / 저장 중 예상 못한 실패)
+    REPORT_ALREADY_PROCESSED(HttpStatus.CONFLICT, "다른 관리자가 먼저 처리했어요. 최신 상태를 확인해 주세요."),
+    REPORT_TARGET_CHANGED(HttpStatus.CONFLICT, "대상 내용이 바뀌었어요. 다시 확인한 뒤 처리해 주세요."),
+    REPORT_PROCESS_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "신고 처리를 완료하지 못했어요. 상태를 확인해 주세요."),
+    // ADM-02-04 관리자 비공개 해제 (게시물이 지워짐 / 관리자 비공개가 아님)
+    UNHIDE_TARGET_GONE(HttpStatus.CONFLICT, "삭제된 콘텐츠는 복구할 수 없어요."),
+    UNHIDE_STATE_CHANGED(HttpStatus.CONFLICT, "콘텐츠 상태가 바뀌었어요. 다시 확인해 주세요."),
 
     // ===== B 파트 (trip·schedule·collab) =====
     // TRP-01-01·03 여행 생성

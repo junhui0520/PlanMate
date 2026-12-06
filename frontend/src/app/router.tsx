@@ -25,7 +25,6 @@ import InquiryDetailPage from '../features/cs/pages/InquiryDetailPage';
 import MyPostsPage from '../features/community/pages/MyPostsPage';
 import PostCreatePage from '../features/community/pages/PostCreatePage';
 import PostDetailPage from '../features/community/pages/PostDetailPage';
-import { EmptyState } from '../shared/components/EmptyState';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { OAuthCallbackPage } from '../features/auth/pages/OAuthCallbackPage';
 import { PasswordChangePage } from '../features/auth/pages/PasswordChangePage';
@@ -37,6 +36,8 @@ import { MyPage } from '../features/member/pages/MyPage';
 import { WithdrawalPage } from '../features/member/pages/WithdrawalPage';
 import { AdminMemberPage } from '../features/admin/pages/AdminMemberPage';
 import { AdminMemberDetailPage } from '../features/admin/pages/AdminMemberDetailPage';
+import { AdminReportPage } from '../features/admin/pages/AdminReportPage';
+import { AdminReportDetailPage } from '../features/admin/pages/AdminReportDetailPage';
 import { InviteJoinPage } from '../features/participant/pages/InviteJoinPage';
 import { TripCreatePage } from '../features/trip/pages/TripCreatePage';
 import { TripListPage } from '../features/trip/pages/TripListPage';
@@ -47,19 +48,6 @@ import { CandidatePanel } from '../features/schedule/components/CandidatePanel';
 import { AdminLayout } from './layouts/AdminLayout';
 import { MainLayout } from './layouts/MainLayout';
 import type { MainLayoutHandle } from './layouts/MainLayout';
-
-interface RoutePlaceholderProps {
-  screen: string; // Figma 화면 번호
-  title: string;
-  pageFile: string; // features/ 아래 page 파일
-  part: string;
-}
-
-// 개발용 임시 화면. 각 파트가 page를 만들면 교체한다
-function RoutePlaceholder({ screen, title, pageFile, part }: RoutePlaceholderProps) {
-  const heading = [screen, title].filter(Boolean).join(' ');
-  return <EmptyState message={`${heading} · features/${pageFile} · ${part} 파트 구현 예정`} />;
-}
 
 const router = createBrowserRouter([
   {
@@ -122,8 +110,8 @@ const router = createBrowserRouter([
       { index: true, element: <Navigate to="/admin/members" replace /> },
       { path: 'members', element: <AdminMemberPage /> },
       { path: 'members/:memberId', element: <AdminMemberDetailPage /> },
-      { path: 'reports', element: <RoutePlaceholder screen="A-22" title="신고 목록" pageFile="admin/pages/AdminReportPage.tsx" part="A" /> },
-      { path: 'reports/:reportId', element: <RoutePlaceholder screen="A-23·24" title="신고 상세·처리" pageFile="admin/pages/AdminReportDetailPage.tsx" part="A" /> },
+      { path: 'reports', element: <AdminReportPage /> },
+      { path: 'reports/:reportId', element: <AdminReportDetailPage /> },
       { path: 'faqs', element: <AdminFaqPage /> },
       { path: 'inquiries', element: <AdminInquiryPage /> },
     ],

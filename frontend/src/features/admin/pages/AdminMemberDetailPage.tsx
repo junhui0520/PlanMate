@@ -4,11 +4,11 @@
  * - 커뮤니티 이용 제한 카드: 제한 중/정상 + 지금 제한의 사유·기간(KST).
  *   정상이면 [이용 제한](A-20, ADM-01-02), 제한 중이면 [제한 해제](A-21, ADM-01-03). 성공하면 상세를 다시 읽는다.
  *   조치가 ADMIN_REAUTH_REQUIRED면 본인 재확인 창(ACC-07-03) → 성공하면 원래 조치를 1번만 다시 보낸다
- *   (다시 ADMIN_REAUTH_REQUIRED면 창을 또 띄우지 않고 서버 문구만).
+ *   (다시 ADMIN_REAUTH_REQUIRED면 창을 또 띄우지 않고 서버 문구만). 규칙은 hooks/useReauthAction(신고 상세와 같이 씀).
  * - 조치 이력: 일시 · 조치 · 사유(이용 제한 줄은 관리자 메모를 회색으로) · 기간("11.09 오후 02:00 ~ 11.16 오후 02:00 (KST)", 해제 줄 "-") · 관리자("-")
  * - 여행 목록(비공개 포함): 여행 · 역할 · 상태(활성/휴지통 · 공개/비공개/관리자 비공개) · 기간. 누르면 아래에 일정(조회만)
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
 import { Button } from '../../../shared/components/Button';
@@ -16,18 +16,13 @@ import { EmptyState } from '../../../shared/components/EmptyState';
 import { Loading } from '../../../shared/components/Loading';
 import { formatDate, formatPeriod, formatRecordedAt, formatTime } from '../../../shared/utils/date';
 import { ROLE_LABELS } from '../../participant/api/participantApi';
-import {
-  ADMIN_REAUTH_REQUIRED,
-  getAdminMemberDetail,
-  PROVIDER_LABELS,
-  REASON_LABELS,
-  SHARE_LABELS,
-} from '../api/adminApi';
+import { getAdminMemberDetail, PROVIDER_LABELS, REASON_LABELS, SHARE_LABELS } from '../api/adminApi';
 import type { ActionLog, AdminMemberDetail } from '../api/adminApi';
 import { AdminTripSchedule } from '../components/AdminTripSchedule';
 import { ReauthModal } from '../components/ReauthModal';
 import { RestrictionModal } from '../components/RestrictionModal';
 import { RestrictionRevokeModal } from '../components/RestrictionRevokeModal';
+import { useReauthAction } from '../hooks/useReauthAction';
 import './AdminMemberDetailPage.css';
 
 // 안내 문구 (기능정의서 ADM-01-04)
@@ -58,37 +53,9 @@ export function AdminMemberDetailPage() {
   const [openTripId, setOpenTripId] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [actionModal, setActionModal] = useState<'restrict' | 'revoke' | null>(null);
-  const [reauthOpen, setReauthOpen] = useState(false);
-  // 재확인 창이 끝나기를 기다리는 조치 (true = 재확인 성공, false = 취소)
-  const reauthWaiterRef = useRef<((confirmed: boolean) => void) | null>(null);
+  // ACC-07-03 조치 실행: 재확인이 필요하면 창 → 성공하면 1번만 다시 (신고 상세와 같은 훅)
+  const { runAction, reauthOpen, confirmReauth, cancelReauth } = useReauthAction();
   const backTo = `/admin/members${(location.state as { from?: string } | null)?.from ?? ''}`;
-
-  /**
-   * ACC-07-03 조치 실행: ADMIN_REAUTH_REQUIRED면 재확인 창 → 성공하면 1번만 다시 보낸다.
-   * 다시 실패하면(또 ADMIN_REAUTH_REQUIRED 포함) 그 오류를 그대로 던져 부른 창이 서버 문구를 보여 준다.
-   * 재확인 창에서 취소하면 false.
-   */
-  const runAction = useCallback(async (action: () => Promise<unknown>): Promise<boolean> => {
-    try {
-      await action();
-      return true;
-    } catch (error) {
-      if (!(error instanceof ApiError && error.code === ADMIN_REAUTH_REQUIRED)) throw error;
-    }
-    const confirmed = await new Promise<boolean>((resolve) => {
-      reauthWaiterRef.current = resolve;
-      setReauthOpen(true);
-    });
-    if (!confirmed) return false;
-    await action();
-    return true;
-  }, []);
-
-  const finishReauth = (confirmed: boolean) => {
-    setReauthOpen(false);
-    reauthWaiterRef.current?.(confirmed);
-    reauthWaiterRef.current = null;
-  };
 
   // 조치 성공·상태 바뀜: 창을 닫고 지금 화면을 둔 채 상세를 다시 읽는다
   const afterAction = () => {
@@ -234,7 +201,7 @@ export function AdminMemberDetailPage() {
           onDone={afterAction}
         />
       )}
-      {reauthOpen && <ReauthModal onSuccess={() => finishReauth(true)} onCancel={() => finishReauth(false)} />}
+      {reauthOpen && <ReauthModal onSuccess={confirmReauth} onCancel={cancelReauth} />}
     </div>
   );
 }

@@ -5,10 +5,10 @@ info:
   version: "0.1.0"
   description: |
     관리자 회원 목록·상세(여행·일정 조회)·회원 정보 열람 기록(ADM-01-01), 관리자 쪽 조치 이력 표시(ADM-01-04),
-    커뮤니티 이용 제한 설정·해제(ADM-01-02·03), 운영 조치 전 본인 재확인(ACC-07-03) API 약속.
-    신고 처리(ADM-02)는 다음 단계에서 이 파일에 더한다. 본인 안내 띠용 내 제한 조회는 `contracts/member.yaml`.
-    - 기준: 세부기능정의서 v35 ADM-01-01~04·ACC-07-03, 기준값 A-P12·A-P19·A-P20·A-P24,
-      DB설계서 v9 MEMBER·MEMBER_RESTRICTION·MEMBER_VIEW_LOG.
+    커뮤니티 이용 제한 설정·해제(ADM-01-02·03), 운영 조치 전 본인 재확인(ACC-07-03),
+    신고 목록·상세·처리·관리자 비공개 해제(ADM-02-01~04) API 약속. 본인 안내 띠용 내 제한 조회는 `contracts/member.yaml`.
+    - 기준: 세부기능정의서 v35 ADM-01-01~04·ADM-02-01~04·ACC-07-03, 기준값 A-P12·A-P19·A-P20·A-P21·A-P22·A-P24,
+      DB설계서 v9 MEMBER·MEMBER_RESTRICTION·MEMBER_VIEW_LOG·REPORT·REPORT_ACTION.
       응답·에러·날짜는 `contracts/common.yaml`을 따른다.
     - 관리자(MEMBER.SYSTEM_ROLE = ADMIN)만 쓴다. 주소 단계(/api/admin/**)와 서비스에서 DB의 관리자 역할을 두 번 확인한다.
     - 관리자 목록을 일반 사용자 검색 API로 재사용하지 않는다.
@@ -22,7 +22,8 @@ info:
     ## 조치 이력 (ADM-01-04)
     - 이용 제한 행 1개 → '이용 제한' 줄(일시 = 시작 시각, 사유 + 관리자 메모, 기간 = 시작 ~ 종료).
       관리자가 일찍 해제했으면(해제 사유가 있는 행) '관리자 해제' 줄이 하나 더(일시 = 해제 시각 = 그 행의 종료 시각, 사유 = 해제 사유, 기간 "-").
-    - 기간이 끝나 저절로 풀린 제한은 줄을 만들지 않고 상태로만 보인다. 최신순. 신고 조치 줄은 3단계(ADM-02)에서 더한다.
+    - 기간이 끝나 저절로 풀린 제한은 줄을 만들지 않고 상태로만 보인다. 최신순.
+      신고 조치(REPORT_ACTION) 줄은 넣지 않는다(조치 행에 대상 작성자 칸이 없음, 12/6 결정으로 범위 밖).
     - 사유 코드: SPAM(스팸·광고)·IMPERSONATION(사칭)·ABUSE(욕설·괴롭힘)·PRIVACY(개인정보 무단 게시)·NICKNAME(부적절한 닉네임)·
       OBSCENE(음란·불쾌한 내용)·DISRUPTION(서비스 방해)·ETC(기타)
 
@@ -42,20 +43,44 @@ info:
     - 기간 만료는 시간으로만 판정한다(만료 작업·만료 알림 없음).
     - 알림(대상 본인만, A-P24): 설정 → COMMUNITY_RESTRICTED, 관리자 해제 → RESTRICTION_REVOKED (`contracts/notification.yaml`).
 
+    ## 신고 검토 (ADM-02-01~04, A-P21·A-P22)
+    - 신고 접수·REPORT 표는 D(PUB-09). A는 D 함수로 읽고(목록·한 건·처리 직전 잠금·게시물·댓글 지금 내용) 처리 이력(REPORT_ACTION)과 알림을 맡는다.
+    - 목록: 접수 오래된 순(같으면 신고 ID 순) 20개씩. status를 안 주면 접수(RECEIVED). 대상이 지워졌으면 `targetDeleted`=true("삭제된 대상").
+    - 상세: 신고 당시 내용을 저장하지 않으므로 대상은 지금 내용이다. 게시물이 신고 접수 뒤 수정됐으면 `changedAfterReport`=true
+      ("신고 이후 내용이 변경됐어요. 현재 내용을 확인해 주세요."). 댓글은 수정 시각이 없어 `comment.edited`로 "(수정됨)"만.
+      대상이 지워졌으면 "대상이 삭제되어 현재 내용을 확인할 수 없어요."
+    - 처리 결과(REPORT_ACTION.DECISION): HIDE = 게시물 관리자 비공개(게시물만) / DELETE = 댓글 삭제(댓글만, 되돌릴 수 없음) /
+      DISMISS = 기각 / GONE = 대상이 이미 지워져 '대상 없음으로 종료'(정의서 TARGET_GONE, 칸이 10자라 GONE — 12/6 결정) /
+      UNHIDE = 관리자 비공개 해제(신고 없이, ADM-02-04).
+    - 처리 순서(한 트랜잭션): 관리자 → 5분 안 재확인 → 신고 행 잠금 → 이미 완료면 409 REPORT_ALREADY_PROCESSED →
+      결과·대상 검사 → 대상 지금 내용 확인(없으면 409 REPORT_TARGET_CHANGED, 게시물은 `expectedUpdatedAt` 비교) →
+      조치 행 저장 → 신고 완료(DONE) → D 관리자 비공개·댓글 삭제 → 저장 확인(실패면 500 REPORT_PROCESS_FAILED, 부분 성공 없음) → 알림.
+    - 같은 대상의 다른 신고는 자동으로 완료하지 않는다. 신고자 정보는 조치 대상(작성자)에게 알리지 않는다.
+    - 관리자 비공개 해제: 관리자 비공개만 풀고 소유자가 정한 공개 여부는 그대로("관리자 비공개 해제 · 비공개 유지"). 지워진 콘텐츠는 복구할 수 없다.
+      기존 신고 처리는 완료 그대로 두고 해제 이력(REPORT_ID 없음, POST, UNHIDE)만 더한다.
+    - 알림(A-P24, `contracts/notification.yaml`): 신고자 → REPORT_RESULT(결과마다 문구), HIDE면 작성자 → POST_ADMIN_HIDDEN,
+      DELETE면 작성자 → COMMENT_ADMIN_DELETED, 해제면 작성자 → POST_ADMIN_UNHIDDEN. 기각·GONE은 작성자 알림 없음.
+    - 사유 코드(REPORT.REASON): SPAM(스팸·광고)·ABUSE(욕설·괴롭힘)·PRIVACY(개인정보 노출)·NICKNAME(부적절한 닉네임)·ETC(기타)
+
     ## 이 파일에서 쓰는 에러 코드
     | 상수 | HTTP 상태 | 문구 | 언제 |
     |---|---|---|---|
     | LOGIN_REQUIRED | 401 | 로그인이 필요해요. | 로그인 안 됨 |
     | ADMIN_ONLY | 403 | 관리자만 사용할 수 있어요. | 관리자가 아님 (ACC-07-03) |
-    | ADMIN_REAUTH_REQUIRED | 403 | 보안을 위해 본인 확인을 다시 진행해 주세요. | 이용 제한 설정·해제 전 5분 안의 본인 재확인이 없음 (ACC-07-03) |
+    | ADMIN_REAUTH_REQUIRED | 403 | 보안을 위해 본인 확인을 다시 진행해 주세요. | 이용 제한 설정·해제, 신고 처리, 관리자 비공개 해제 전 5분 안의 본인 재확인이 없음 (ACC-07-03) |
     | ACCOUNT_UNAVAILABLE | 403 | 이용할 수 없는 계정이에요. | 탈퇴 처리 중 관리자 |
-    | INVALID_INPUT | 400 | 입력값을 확인해 주세요. | 검색어 100자 초과(필드 오류 keyword), 모르는 가입 유형·제한 상태, 음수 페이지, 이용 제한·해제·재확인 입력 오류(아래 각 API) |
+    | INVALID_INPUT | 400 | 입력값을 확인해 주세요. | 검색어 100자 초과(필드 오류 keyword), 모르는 가입 유형·제한 상태·신고 조건, 음수 페이지, 이용 제한·해제·재확인·신고 처리·비공개 해제 입력 오류, 처리 결과와 대상 종류가 안 맞음(아래 각 API) |
     | CURRENT_PASSWORD_MISMATCH | 400 | 현재 비밀번호가 일치하지 않아요. | 재확인 비밀번호가 틀림, 서비스 비밀번호가 없는 소셜 관리자 |
-    | RESOURCE_NOT_ACCESSIBLE | 404 | 이미 삭제되었거나 볼 수 없는 내용이에요. | 없는 회원·탈퇴 처리 중 회원, 그 회원이 참여하지 않은 여행, 없는 제한·다른 회원의 제한 |
+    | RESOURCE_NOT_ACCESSIBLE | 404 | 이미 삭제되었거나 볼 수 없는 내용이에요. | 없는 회원·탈퇴 처리 중 회원, 그 회원이 참여하지 않은 여행, 없는 제한·다른 회원의 제한, 없는 신고 |
     | RESTRICTION_ADMIN_TARGET | 403 | 관리자 계정은 이 화면에서 제한할 수 없어요. | 제한 대상이 관리자(자기 자신 포함) (ADM-01-02) |
     | RESTRICTION_ALREADY_ACTIVE | 409 | 이미 이용 제한 중인 회원이에요. | 지금 제한 중인 회원 (ADM-01-02) |
     | RESTRICTION_ALREADY_ENDED | 409 | 이미 종료된 이용 제한이에요. | 기간이 끝난 제한을 해제 (ADM-01-03) |
     | RESTRICTION_ALREADY_PROCESSED | 409 | 다른 관리자가 먼저 처리했어요. 최신 상태를 확인해 주세요. | 다른 관리자가 먼저 해제함 (ADM-01-03) |
+    | REPORT_ALREADY_PROCESSED | 409 | 다른 관리자가 먼저 처리했어요. 최신 상태를 확인해 주세요. | 이미 처리 완료된 신고 (ADM-02-03) |
+    | REPORT_TARGET_CHANGED | 409 | 대상 내용이 바뀌었어요. 다시 확인한 뒤 처리해 주세요. | 게시물이 상세를 연 뒤 수정됨(expectedUpdatedAt 다름), 대상이 그사이 지워짐 (ADM-02-03) |
+    | REPORT_PROCESS_FAILED | 500 | 신고 처리를 완료하지 못했어요. 상태를 확인해 주세요. | 처리 저장 중 예상 못한 DB 실패(모두 되돌림) (ADM-02-03) |
+    | UNHIDE_TARGET_GONE | 409 | 삭제된 콘텐츠는 복구할 수 없어요. | 해제할 게시물이 지워짐 (ADM-02-04) |
+    | UNHIDE_STATE_CHANGED | 409 | 콘텐츠 상태가 바뀌었어요. 다시 확인해 주세요. | 게시물이 관리자 비공개가 아님 (ADM-02-04) |
 
     ## 화면 전용 문구 (ErrorCode 없음)
     - 검색 결과 없음: "일치하는 회원이 없어요." (ADM-01-01)
@@ -66,6 +91,9 @@ info:
     - 이용 제한 창(A-20): 안내 "커뮤니티 활동만 제한됩니다.", 칸 이름 "관리자 메모", 처음엔 사유·기간을 고르지 않은 상태,
       별도 확인 창 없음 (12/6 결정)
     - 해제 창(A-21): "현재 상태: 제한 중 · {사유} · {MM.dd 오전/오후 hh:mm}까지"
+    - 신고 목록(ADM-02-01): 빈 목록 "접수된 신고가 없어요.", 불러오기 실패 "신고 목록을 불러오지 못했어요."
+    - 신고 상세(ADM-02-02): "신고 이후 내용이 변경됐어요. 현재 내용을 확인해 주세요." / "대상이 삭제되어 현재 내용을 확인할 수 없어요."
+    - 신고자: "회원 ID 14 · 닉네임", 회원 행이 지워졌으면 "회원 ID - · 탈퇴한 회원" (12/6 결정)
 
 servers:
   - url: http://localhost:8080
@@ -73,7 +101,7 @@ servers:
 
 tags:
   - name: admin
-    description: "관리자 회원 조회·이용 제한 (ADM-01-01~04), 본인 재확인 (ACC-07-03)"
+    description: "관리자 회원 조회·이용 제한 (ADM-01-01~04), 신고 검토 (ADM-02-01~04), 본인 재확인 (ACC-07-03)"
 
 security:
   - sessionCookie: []
@@ -369,6 +397,205 @@ paths:
           description: "RESTRICTION_ALREADY_PROCESSED / RESTRICTION_ALREADY_ENDED"
           $ref: './common.yaml#/components/responses/Conflict'
 
+  /api/admin/reports:
+    get:
+      tags: [admin]
+      operationId: searchAdminReports
+      summary: "ADM-02-01 관리자 신고 목록"
+      description: |
+        접수 오래된 순(같으면 신고 ID 순) 20개씩. status를 안 주면 접수(RECEIVED), 대상 종류·사유를 안 주면 전체.
+        신고자 정보는 목록에 넣지 않는다(상세에서만).
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [RECEIVED, DONE]
+          description: "접수 / 완료 (없으면 접수)"
+        - name: targetType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ReportTargetType'
+        - name: reason
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ReportReason'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: "페이지 (0부터)"
+      responses:
+        '200':
+          description: "신고 목록 한 페이지"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [content, page, size, totalElements, totalPages, hasNext]
+                        properties:
+                          content:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/ReportListResponse'
+                          page:
+                            type: integer
+                          size:
+                            type: integer
+                          totalElements:
+                            type: integer
+                            format: int64
+                          totalPages:
+                            type: integer
+                          hasNext:
+                            type: boolean
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /api/admin/reports/{reportId}:
+    parameters:
+      - $ref: '#/components/parameters/ReportId'
+    get:
+      tags: [admin]
+      operationId: getAdminReportDetail
+      summary: "ADM-02-02 신고 상세·지금 내용·처리 결과"
+      description: |
+        신고 사유·상세·접수 시각·신고자, 대상의 지금 내용(게시물: 제목·소개·사진·공개 여부·관리자 비공개 / 댓글: 내용·게시물 제목·수정됨),
+        처리 결과와 그 뒤의 관리자 비공개 해제 기록. 없는 신고면 404.
+        게시물 신고를 처리할 때는 여기서 받은 `post.updatedAt`을 `expectedUpdatedAt`으로 그대로 돌려보낸다.
+      responses:
+        '200':
+          description: "신고 상세"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ReportDetailResponse'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /api/admin/reports/{reportId}/process:
+    parameters:
+      - $ref: '#/components/parameters/ReportId'
+    post:
+      tags: [admin]
+      operationId: processReport
+      summary: "ADM-02-03 신고 처리 (본인 재확인 필요)"
+      description: |
+        결과와 대상: HIDE는 게시물만, DELETE는 댓글만(아니면 400 INVALID_INPUT). 대상이 남아 있으면 GONE 불가(400).
+        신고 행의 대상 ID가 비었으면(대상이 지워짐) GONE만 되고, 다른 결과는 409 REPORT_TARGET_CHANGED(상세를 다시 읽게).
+        게시물 신고는 `expectedUpdatedAt`이 지금 게시물 수정 시각과 같아야 한다(다르면 409 REPORT_TARGET_CHANGED).
+        이미 처리 완료면 409 REPORT_ALREADY_PROCESSED. 저장 중 예상 못한 실패는 500 REPORT_PROCESS_FAILED(모두 되돌림).
+        입력 오류(400 INVALID_INPUT, fieldErrors): 결과가 없거나 UNHIDE → field `decisionAllowed`,
+        사유가 앞뒤 공백을 지운 뒤 5~500자가 아님 → field `reasonValid`. 메시지는 모두 "입력값을 확인해 주세요."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason]
+              properties:
+                decision:
+                  type: string
+                  enum: [HIDE, DELETE, DISMISS, GONE]
+                  description: "게시물 관리자 비공개 / 댓글 삭제 / 기각 / 대상 없음으로 종료"
+                reason:
+                  type: string
+                  description: "처리 사유 (앞뒤 공백을 지운 뒤 5~500자, 지운 값으로 저장)"
+                expectedUpdatedAt:
+                  type: [string, 'null']
+                  description: "게시물 신고일 때 상세의 post.updatedAt 그대로(수정한 적 없으면 null). 댓글·GONE이면 보지 않음"
+            examples:
+              게시물_비공개:
+                value:
+                  decision: "HIDE"
+                  reason: "광고 링크 반복 게시 확인"
+                  expectedUpdatedAt: "2026-12-04T09:30:15.123456"
+      responses:
+        '200':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: "ADMIN_ONLY / ADMIN_REAUTH_REQUIRED"
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          description: "REPORT_ALREADY_PROCESSED / REPORT_TARGET_CHANGED"
+          $ref: './common.yaml#/components/responses/Conflict'
+        '500':
+          description: "REPORT_PROCESS_FAILED"
+          $ref: './common.yaml#/components/responses/InternalServerError'
+
+  /api/admin/posts/{postId}/unhide:
+    parameters:
+      - name: postId
+        in: path
+        required: true
+        description: "게시물 ID (신고 상세 post.postId)"
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    post:
+      tags: [admin]
+      operationId: unhidePost
+      summary: "ADM-02-04 게시물 관리자 비공개 해제 (본인 재확인 필요)"
+      description: |
+        관리자 비공개만 푼다. 소유자가 비공개로 둔 게시물은 강제로 공개하지 않는다("관리자 비공개 해제 · 비공개 유지").
+        게시물이 지워졌으면 409 UNHIDE_TARGET_GONE, 관리자 비공개가 아니면 409 UNHIDE_STATE_CHANGED.
+        해제 이력(REPORT_ID 없음, POST, UNHIDE)을 남기고 작성자에게 POST_ADMIN_UNHIDDEN 알림.
+        해제 사유가 앞뒤 공백을 지운 뒤 5~500자가 아니면 400(field `reasonValid`, "입력값을 확인해 주세요.").
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  description: "해제 사유 (앞뒤 공백을 지운 뒤 5~500자, 지운 값으로 저장)"
+      responses:
+        '200':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          description: "ADMIN_ONLY / ADMIN_REAUTH_REQUIRED"
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '409':
+          description: "UNHIDE_TARGET_GONE / UNHIDE_STATE_CHANGED"
+          $ref: './common.yaml#/components/responses/Conflict'
+
 components:
   securitySchemes:
     sessionCookie:
@@ -380,6 +607,13 @@ components:
       in: path
       required: true
       description: "회원 ID"
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+    ReportId:
+      name: reportId
+      in: path
+      required: true
+      description: "신고 ID"
       schema:
         $ref: './common.yaml#/components/schemas/Id'
 
@@ -552,3 +786,161 @@ components:
                 type: array
                 items:
                   type: object
+
+    ReportTargetType:
+      type: string
+      enum: [POST, COMMENT]
+      description: "신고 대상 종류: 게시물 / 댓글"
+
+    ReportReason:
+      type: string
+      enum: [SPAM, ABUSE, PRIVACY, NICKNAME, ETC]
+      description: "신고 사유 (화면: 스팸·광고 / 욕설·괴롭힘 / 개인정보 노출 / 부적절한 닉네임 / 기타)"
+
+    ReportListResponse:
+      type: object
+      description: "ADM-02-01 신고 목록 한 줄 (ReportListResponse.java). 신고자 정보 없음"
+      required: [reportId, targetType, targetDeleted, reason, status, createdAt]
+      properties:
+        reportId:
+          $ref: './common.yaml#/components/schemas/Id'
+        targetType:
+          $ref: '#/components/schemas/ReportTargetType'
+        targetDeleted:
+          type: boolean
+          description: "대상이 지워졌으면 true (\"삭제된 대상\")"
+        reason:
+          $ref: '#/components/schemas/ReportReason'
+        status:
+          type: string
+          enum: [RECEIVED, DONE]
+          description: "접수 / 완료"
+        createdAt:
+          $ref: './common.yaml#/components/schemas/LocalDateTime'
+
+    ReportDetailResponse:
+      type: object
+      description: "ADM-02-02 신고 상세 (ReportDetailResponse.java). 관리자 전용 정보(신고자·작성자) 포함"
+      required: [reportId, targetType, reason, detail, status, createdAt, reporter, targetDeleted, changedAfterReport,
+                 post, comment, action, unhide, canUnhide]
+      properties:
+        reportId:
+          $ref: './common.yaml#/components/schemas/Id'
+        targetType:
+          $ref: '#/components/schemas/ReportTargetType'
+        reason:
+          $ref: '#/components/schemas/ReportReason'
+        detail:
+          type: [string, 'null']
+          description: "기타일 때만 상세 내용"
+        status:
+          type: string
+          enum: [RECEIVED, DONE]
+        createdAt:
+          $ref: './common.yaml#/components/schemas/LocalDateTime'
+        reporter:
+          type: object
+          required: [memberId, nickname]
+          description: "\"회원 ID 14 · 닉네임\". 회원 행이 지워졌으면 memberId null, 탈퇴(처리 중 포함)면 nickname \"탈퇴한 회원\""
+          properties:
+            memberId:
+              type: [integer, 'null']
+              format: int64
+            nickname:
+              type: string
+        targetDeleted:
+          type: boolean
+          description: "대상이 지워졌으면 true → \"대상이 삭제되어 현재 내용을 확인할 수 없어요.\""
+        changedAfterReport:
+          type: boolean
+          description: "게시물이 신고 접수 뒤 수정됐으면 true → \"신고 이후 내용이 변경됐어요. 현재 내용을 확인해 주세요.\" (댓글은 항상 false)"
+        post:
+          description: "게시물 신고의 지금 내용 (댓글 신고·삭제된 대상이면 null)"
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [postId, title, intro, imageUrl, authorId, authorNickname, isPublic, adminHidden, updatedAt]
+              properties:
+                postId:
+                  $ref: './common.yaml#/components/schemas/Id'
+                title:
+                  type: string
+                  description: "공개용 제목"
+                intro:
+                  type: [string, 'null']
+                imageUrl:
+                  type: [string, 'null']
+                  description: "대표 사진 주소"
+                authorId:
+                  type: [integer, 'null']
+                  format: int64
+                authorNickname:
+                  type: string
+                  description: "탈퇴(처리 중 포함)면 \"탈퇴한 회원\""
+                isPublic:
+                  type: boolean
+                  description: "소유자가 정한 공개 여부"
+                adminHidden:
+                  type: boolean
+                  description: "관리자 비공개"
+                updatedAt:
+                  type: [string, 'null']
+                  description: "제목·소개·사진 수정 시각 (없으면 null). 처리 요청의 expectedUpdatedAt으로 그대로 보낸다"
+        comment:
+          description: "댓글 신고의 지금 내용 (게시물 신고·삭제된 대상이면 null)"
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [commentId, content, postId, postTitle, authorId, authorNickname, createdAt, edited]
+              properties:
+                commentId:
+                  $ref: './common.yaml#/components/schemas/Id'
+                content:
+                  type: string
+                postId:
+                  $ref: './common.yaml#/components/schemas/Id'
+                postTitle:
+                  type: [string, 'null']
+                authorId:
+                  type: [integer, 'null']
+                  format: int64
+                authorNickname:
+                  type: string
+                createdAt:
+                  $ref: './common.yaml#/components/schemas/LocalDateTime'
+                edited:
+                  type: boolean
+                  description: "수정됨이면 \"(수정됨)\""
+        action:
+          description: "처리 결과 (접수 상태면 null)"
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [decision, reason, adminNickname, at]
+              properties:
+                decision:
+                  type: string
+                  enum: [HIDE, DELETE, DISMISS, GONE]
+                reason:
+                  type: [string, 'null']
+                adminNickname:
+                  type: [string, 'null']
+                  description: "지워졌거나 탈퇴 처리 중인 관리자면 null → \"-\""
+                at:
+                  $ref: './common.yaml#/components/schemas/LocalDateTime'
+        unhide:
+          description: "처리가 HIDE였고 그 뒤 관리자 비공개를 해제했으면 해제 기록 (post.isPublic=false면 \"관리자 비공개 해제 · 비공개 유지\")"
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [reason, adminNickname, at]
+              properties:
+                reason:
+                  type: [string, 'null']
+                adminNickname:
+                  type: [string, 'null']
+                at:
+                  $ref: './common.yaml#/components/schemas/LocalDateTime'
+        canUnhide:
+          type: boolean
+          description: "처리가 HIDE이고 게시물이 지금 관리자 비공개면 true → [관리자 비공개 해제]"

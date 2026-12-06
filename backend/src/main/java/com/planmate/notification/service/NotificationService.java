@@ -253,7 +253,7 @@ public class NotificationService {
      * 받는 사람: 제한된 회원 한 명. 대상은 RESTRICTION·제한 ID, 여행 ID 없음. 사유·관리자 메모는 저장하지 않는다.
      */
     public void notifyRestricted(Long receiverId, Long restrictionId) {
-        notifyRestriction(Type.COMMUNITY_RESTRICTED, receiverId, restrictionId);
+        notifyOne(Type.COMMUNITY_RESTRICTED, TargetType.RESTRICTION, receiverId, restrictionId);
     }
 
     /**
@@ -261,12 +261,35 @@ public class NotificationService {
      * 받는 사람: 해제된 회원 한 명. 대상은 RESTRICTION·제한 ID. 기간 만료는 시간으로만 판정하므로 알림이 없다.
      */
     public void notifyRestrictionRevoked(Long receiverId, Long restrictionId) {
-        notifyRestriction(Type.RESTRICTION_REVOKED, receiverId, restrictionId);
+        notifyOne(Type.RESTRICTION_REVOKED, TargetType.RESTRICTION, receiverId, restrictionId);
     }
 
-    // 이용 제한 알림 한 명 (값이 null이거나 받는 회원이 없거나 탈퇴 처리 중이면 보내지 않음)
-    private void notifyRestriction(Type type, Long receiverId, Long restrictionId) {
-        if (receiverId == null || restrictionId == null) {
+    /**
+     * ADM-02-03 신고 처리 결과 (A-P24 신고 결과 → 신고자). A ReportReviewService.process 트랜잭션 안에서 부른다.
+     * 받는 사람: 신고자 한 명. 대상은 REPORT·신고 ID. 문구(조치·기각·대상 없음)는 보여 줄 때 그 신고의 처리 결과로 고른다.
+     */
+    public void notifyReportResult(Long reporterId, Long reportId) {
+        notifyOne(Type.REPORT_RESULT, TargetType.REPORT, reporterId, reportId);
+    }
+
+    /** ADM-02-03 게시물 관리자 비공개 안내 (A-P24 → 작성자). 대상은 POST·게시물 ID */
+    public void notifyPostAdminHidden(Long authorId, Long postId) {
+        notifyOne(Type.POST_ADMIN_HIDDEN, TargetType.POST, authorId, postId);
+    }
+
+    /** ADM-02-04 게시물 관리자 비공개 해제 안내 (A-P24 → 작성자). 대상은 POST·게시물 ID */
+    public void notifyPostAdminUnhidden(Long authorId, Long postId) {
+        notifyOne(Type.POST_ADMIN_UNHIDDEN, TargetType.POST, authorId, postId);
+    }
+
+    /** ADM-02-03 댓글 관리자 삭제 안내 (A-P24 → 작성자). 대상은 COMMENT·지워진 댓글 ID (문구에 내용을 넣지 않음) */
+    public void notifyCommentAdminDeleted(Long authorId, Long commentId) {
+        notifyOne(Type.COMMENT_ADMIN_DELETED, TargetType.COMMENT, authorId, commentId);
+    }
+
+    // 여행 밖 알림 한 명 (값이 null이거나 받는 회원이 없거나 탈퇴 처리 중이면 보내지 않음, 여행 ID 없음)
+    private void notifyOne(Type type, TargetType targetType, Long receiverId, Long targetId) {
+        if (receiverId == null || targetId == null) {
             return;
         }
         try {
@@ -274,7 +297,7 @@ public class NotificationService {
             if (!active) {
                 return;
             }
-            saveAfterCommit(type, List.of(new Draft(receiverId, type, TargetType.RESTRICTION, restrictionId, null)));
+            saveAfterCommit(type, List.of(new Draft(receiverId, type, targetType, targetId, null)));
         } catch (RuntimeException e) {
             logFailure(type, 1, e);
         }
