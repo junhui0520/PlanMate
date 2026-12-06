@@ -42,6 +42,7 @@ import type { MapPin, MapViewProps, PlacePin, VisitPin } from './MapView';
 const GOOGLE_CITY_ZOOM = 12; // 핀이 없을 때 도시 중심 (zoom 속성이 없을 때)
 const GOOGLE_SINGLE_PIN_ZOOM = 15; // 핀이 1개일 때
 const FIT_PADDING = 40; // 핀 2개 이상일 때 여백(px)
+const FIT_PADDING_TOP = 64; // 위쪽은 물방울 핀 높이(강조 48)만큼 더 둬서 맨 위 핀 머리가 잘리지 않게
 const FIT_RELEASE_MS = 1000; // 범위 맞춤 뒤 'idle'이 오지 않을 때를 대비해 사용자 조작 감지를 다시 켜는 시간
 const PIN_ANCHOR_TOP = '-100%'; // 물방울 핀 꼬리 끝(아래 가운데)을 좌표에 맞춘다(카카오 yAnchor 1과 같게, 디자인2)
 // 경로선 기호(SVG 경로 글자): 끝 화살표(위쪽 꼭짓점 = 진행 방향), 점선 막대
@@ -322,7 +323,7 @@ function fitToPins(
   if (points.length >= 2) {
     const bounds = new api.LatLngBounds();
     for (const point of points) bounds.extend(point);
-    map.fitBounds(bounds, FIT_PADDING);
+    map.fitBounds(bounds, { top: FIT_PADDING_TOP, right: FIT_PADDING, bottom: FIT_PADDING, left: FIT_PADDING });
   } else if (points.length === 1) {
     map.setZoom(GOOGLE_SINGLE_PIN_ZOOM);
     map.setCenter(points[0]);

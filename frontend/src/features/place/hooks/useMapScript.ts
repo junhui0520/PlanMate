@@ -194,7 +194,7 @@ export interface GoogleMap {
   setCenter(latlng: GoogleLatLngLiteral): void;
   getCenter(): { lat(): number; lng(): number } | undefined;
   setZoom(zoom: number): void;
-  fitBounds(bounds: GoogleLatLngBounds, padding?: number): void;
+  fitBounds(bounds: GoogleLatLngBounds, padding?: number | { top: number; right: number; bottom: number; left: number }): void; // 여백: 숫자 하나 또는 쪽별(Padding)
 }
 
 export interface GoogleLatLngBounds {
