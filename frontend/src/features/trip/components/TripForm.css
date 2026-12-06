@@ -65,3 +65,86 @@
   color: var(--color-text);
   font-size: var(--font-size-sm);
 }
+
+/* ===== 새 여행 만들기 (디자인2 B-02) =====
+ * 왼쪽: 제목·도시·인원 흰 조각 / 오른쪽: 펼친 달력 조각 + 큰 [여행 만들기 →]
+ * 조각 안 입력칸은 바탕·테두리 없이 큰 글자로 (조각이 곧 입력칸). 포커스는 조각 테두리로 보여 준다
+ */
+.trip-form--create {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  align-items: start;
+  gap: 64px;
+}
+
+.trip-form__col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.trip-form__piece {
+  padding: 20px 24px;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-piece);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
+}
+
+.trip-form__piece:focus-within {
+  border-color: var(--color-primary-sub);
+}
+
+.trip-form--create .pm-field__label {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-sub);
+}
+
+.trip-form--create .trip-form__piece .pm-field__input {
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.trip-form--create .trip-form__piece .pm-field__input:focus,
+.trip-form--create .trip-form__piece .pm-field__input[aria-invalid='true'] {
+  box-shadow: none;
+}
+
+/* 인원 조각: 내용 너비만 (- 4명 +) */
+.trip-form__piece--people {
+  align-self: flex-start;
+}
+
+.trip-form--create .trip-form__people {
+  width: 56px;
+}
+
+.trip-form--create .trip-form__step {
+  border-radius: var(--radius-button);
+  background: var(--color-input-bg);
+}
+
+/* 달력 조각: 모서리 32 */
+.trip-form__piece--period {
+  padding: 24px;
+  border-radius: var(--radius-dialog);
+}
+
+.trip-form__submit--big {
+  width: 100%;
+  height: 111px;
+  border-radius: var(--radius-button);
+  font-size: 40px;
+}
+
+/* 좁은 화면: 한 줄로 */
+@media (max-width: 960px) {
+  .trip-form--create {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+}

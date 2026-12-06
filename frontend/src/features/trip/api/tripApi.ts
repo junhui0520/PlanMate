@@ -97,6 +97,11 @@ export interface TripListResponse {
   // PUB-02-03 커뮤니티 공개 상태 (소유자 카드에만, 아니면 null). PUBLIC = "공개", 나머지 = "비공개"
   shareStatus: ShareState | null;
   publicPostId: number | null; // 공개 중이면 게시물 ID ("공개"를 누르면 /community/:postId)
+  // 디자인2 B-01 카드: 도시 이름 크게 + D-n·현지 시간
+  cityNameEn: string; // 도시명 영문, 화면은 대문자로 크게 (예: TOKYO)
+  countryCode: string; // 예: JP -> "일본"
+  timezone: string; // IANA 이름. 현지 오늘 기준 D-n 계산
+  utcOffset: string; // 예: +09:00 -> "현지 시간 UTC+9"
 }
 
 /** 기본 이동수단 (RTE-01-01) */

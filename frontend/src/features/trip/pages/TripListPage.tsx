@@ -3,7 +3,8 @@
  * - 탭 [전체] [다가오는 여행] [지난 여행], 처음엔 [전체]
  * - 검색: Enter로 지금 탭 안에서 검색, X로 검색 해제
  * - 10개씩, 목록 끝까지 내리면 다음 10개 (무한 스크롤)
- * - '내 여행' 옆 "n/3", [휴지통] -> /trips/trash, [새 여행 만들기] -> 개수 확인 후 /trips/new (TRP-01-01)
+ * - 제목 아래 "진행 중인 여행 n개 · 최대 3개까지 만들 수 있어요", [+ 새 여행 만들기] -> 개수 확인 후 /trips/new (TRP-01-01), [휴지통] -> /trips/trash
+ * - 디자인2 B-01: 카드 3열, 여행이 3개 미만이면 목록 끝에 점선 빈칸 [새 여행 만들기] (12/07 하영 결정)
  * 탭·검색어는 주소(?tab=UPCOMING&q=도쿄)에 남겨, 여행 화면에서 뒤로 와도 그대로 보이게 한다.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -135,24 +136,31 @@ export function TripListPage() {
 
   const createButton = (
     <Button onClick={startCreate} loading={checking} loadingText="확인 중...">
-      새 여행 만들기
+      + 새 여행 만들기
     </Button>
   );
+
+  // 점선 빈칸: 개수를 알고 3개 미만일 때, 검색 중이 아니고 [지난 여행] 탭이 아닐 때 목록 끝에 (12/07 결정)
+  const showCreateSlot = tripCount !== null && tripCount < MAX_TRIP_COUNT && !q && tab !== 'PAST' && !list.hasNext;
 
   return (
     <section className="trip-list">
       <div className="trip-list__header">
-        <h1 className="trip-list__title">내 여행</h1>
-        {tripCount !== null && (
-          <span className="trip-list__count">
-            {tripCount}/{MAX_TRIP_COUNT}
-          </span>
-        )}
+        <div className="trip-list__heading">
+          <h1 className="trip-list__title">내 여행</h1>
+          {/* 기능정의서의 "n/3" 대신 디자인2 문장 (12/07 하영 결정). 개수를 못 불러오면 표시하지 않음 */}
+          {tripCount !== null && (
+            <p className="trip-list__count">
+              진행 중인 여행 {tripCount}개 · 최대 {MAX_TRIP_COUNT}개까지 만들 수 있어요
+            </p>
+          )}
+        </div>
+        {/* [휴지통]은 [새 여행 만들기] 오른쪽, 글자 폭에 맞춤 (디자인2) */}
         <div className="trip-list__actions">
-          <Button variant="secondary" onClick={() => navigate('/trips/trash')}>
+          {createButton}
+          <Button variant="secondary" className="trip-list__trash" onClick={() => navigate('/trips/trash')}>
             휴지통
           </Button>
-          {createButton}
         </div>
       </div>
 
@@ -197,6 +205,17 @@ export function TripListPage() {
                 <TripCard trip={trip} />
               </li>
             ))}
+            {showCreateSlot && tripCount !== null && (
+              <li>
+                <button type="button" className="trip-list__slot" onClick={startCreate} disabled={checking}>
+                  <span className="trip-list__slot-plus" aria-hidden="true">
+                    +
+                  </span>
+                  <span className="trip-list__slot-title">새 여행 만들기</span>
+                  <span className="trip-list__slot-sub">{MAX_TRIP_COUNT - tripCount}개 더 만들 수 있어요</span>
+                </button>
+              </li>
+            )}
           </ul>
           {/* 다음 10개 불러오는 중: 목록 아래 빈 카드 3개 */}
           {list.loadingMore && <Loading count={3} />}
@@ -247,7 +266,7 @@ function SearchBox({ applied, onSearch }: SearchBoxProps) {
         value={value}
         onValueChange={setValue}
         maxChars={TRIP_SEARCH_MAX}
-        placeholder="여행 제목이나 도시로 검색"
+        placeholder="여행 제목·도시로 찾기"
         aria-label="여행 검색"
         className="trip-list__search-input"
       />

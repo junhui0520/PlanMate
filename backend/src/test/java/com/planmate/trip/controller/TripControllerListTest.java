@@ -58,7 +58,7 @@ class TripControllerListTest {
         given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
         TripListResponse card = new TripListResponse(12L, "도쿄 가족여행", "도쿄",
                 LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 23), 4, Role.OWNER, false,
-                PostShareStatusResponse.Status.PUBLIC, 7L);
+                PostShareStatusResponse.Status.PUBLIC, 7L, "Tokyo", "JP", "Asia/Tokyo", "+09:00");
         given(tripService.getMyTrips(any(), eq(MEMBER_ID)))
                 .willReturn(new PageResponse<>(List.of(card), 0, 10, 1, 1, false));
 
@@ -72,6 +72,8 @@ class TripControllerListTest {
                 .andExpect(jsonPath("$.data.content[0].traveling").value(false))
                 .andExpect(jsonPath("$.data.content[0].shareStatus").value("PUBLIC"))
                 .andExpect(jsonPath("$.data.content[0].publicPostId").value(7))
+                .andExpect(jsonPath("$.data.content[0].cityNameEn").value("Tokyo"))
+                .andExpect(jsonPath("$.data.content[0].utcOffset").value("+09:00"))
                 .andExpect(jsonPath("$.data.size").value(10))
                 .andExpect(jsonPath("$.data.hasNext").value(false));
     }

@@ -143,3 +143,26 @@
   font-size: var(--font-size-xs);
   color: var(--color-text-sub);
 }
+/* ----- 펼친 달력 (디자인2 B-02 새 여행 만들기) -----
+ * 칸 없이 조각 안에 늘 펼쳐 둔다. 고른 기간은 칸 이름 아래에 크게
+ */
+.trip-period__range {
+  min-height: 1.4em;
+  margin: var(--space-1) 0 var(--space-3);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.trip-period__calendar--inline {
+  position: static;
+  width: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.trip-period__calendar--inline .trip-period__day {
+  width: 40px;
+  height: 40px;
+}

@@ -3,7 +3,7 @@
  * 날짜 표시·계산은 shared/utils/date.ts를 쓰고, 여행 규칙(시작일 범위, 최대 7일)은 여기서 정한다.
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import { addDays, addYears, countDays, formatDate, formatDateShort, formatPeriod } from '../../../shared/utils/date';
+import { addDays, addYears, countDays, formatDate, formatDateShort, formatPeriod, toIsoDate } from '../../../shared/utils/date';
 import './PeriodPicker.css';
 
 /** 여행 기간 최대 일수 (TRP-01-01, 11/13 결정) */
@@ -48,6 +48,7 @@ interface PeriodPickerProps {
   fixedDays?: number; // 일수 고정 (1~7): 시작일만 고르고 종료일은 자동. 없으면 시작일 -> 종료일 순서로 고름
   label?: string; // 칸 이름. 기본 '여행 기간' (예: 복제 창은 '시작일')
   requiredMark?: boolean; // 칸 이름 옆 빨간 * (새 여행 만들기)
+  inline?: boolean; // 새 여행 만들기(디자인2 B-02): 칸 없이 달력을 늘 펼쳐 둔다. 정보 수정·복제 창은 지금처럼 뜨는 달력
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -66,27 +67,30 @@ export function PeriodPicker({
   fixedDays,
   label = '여행 기간',
   requiredMark = false,
+  inline = false,
 }: PeriodPickerProps) {
   const fieldId = useId();
   const wrapperRef = useRef<HTMLDivElement>(null); // 기간 칸 + 달력 전체
   const fieldRef = useRef<HTMLButtonElement>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const [openState, setOpen] = useState(false);
+  const open = inline || openState; // 펼친 달력은 늘 열려 있다
+  const [deviceToday] = useState(() => toIsoDate(new Date())); // 이 기기의 오늘 (화면을 열 때 한 번)
 
   // 달력은 칸 아래에 떠서 겹친다. 여행 설정 창처럼 칸 아래 자리가 모자라 달력이 잘리면,
   // 달력이 다 보이도록 그 칸을 감싼 스크롤만 살짝 내린다(닫아도 스크롤은 그대로, 12/04)
   useEffect(() => {
-    if (!open) return;
+    if (!open || inline) return;
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     calendarRef.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
-  }, [open]);
+  }, [open, inline]);
   const [viewMonth, setViewMonth] = useState<{ year: number; month: number } | null>(null);
 
   // 달력이 열려 있는 동안만: 바깥을 누르거나 ESC를 누르면 닫는다.
   // 누르는 순간(pointerdown)이 아니라 다 누른 뒤(click)에 닫는다. 누르는 순간 닫으면 달력이 접히면서 아래 [저장] 버튼이
   // 위로 올라가 버려서, 달력이 열린 채 [저장]을 한 번 누르면 저장이 안 되고 달력만 닫혔다(12/02)
   useEffect(() => {
-    if (!open) return;
+    if (!open || inline) return;
     const handleOutsideClick = (event: MouseEvent) => {
       // 누른 곳이 기간 칸·달력 안이 아니면 닫기
       if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) setOpen(false);
@@ -104,7 +108,7 @@ export function PeriodPicker({
       document.removeEventListener('click', handleOutsideClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open]);
+  }, [open, inline]);
 
   const { start, end } = period;
   const disabled = readOnly || localToday === null;
@@ -117,7 +121,8 @@ export function PeriodPicker({
   const endMax = start ? addDays(start, MAX_TRIP_DAYS - 1) : null; // 시작일 + 6일
 
   // 보고 있는 달 (처음엔 시작일이 있는 달, 없으면 오늘이 있는 달)
-  const shown = viewMonth ?? yearMonthOf(start ?? localToday ?? '2000-01-01');
+  // 도시를 아직 안 골라 현지 오늘을 모르면 이 기기의 오늘 (펼친 달력은 그때도 보이고 날짜만 못 누른다)
+  const shown = viewMonth ?? yearMonthOf(start ?? localToday ?? deviceToday);
   // 달 이동 범위: 오늘이 있는 달 ~ (1년 후 + 6일)이 있는 달
   const monthIndex = (ym: { year: number; month: number }) => ym.year * 12 + ym.month - 1;
   // 원래 시작일이 오늘보다 앞이면 그 달까지 돌아갈 수 있게
@@ -159,15 +164,37 @@ export function PeriodPicker({
   const summary =
     start && end ? `${formatDateShort(start)} ~ ${formatDateShort(end)} · ${countDays(start, end)}일` : start ? `${formatDateShort(start)} ~` : '';
 
+  const labelText = (
+    <>
+      {label}
+      {requiredMark && (
+        <span className="pm-field__required" aria-hidden="true">
+          *
+        </span>
+      )}
+    </>
+  );
+
+  // 펼친 달력(B-02): 칸 이름 -> 고른 기간(크게) -> 달력. 누를 칸이 없어서 이름은 label 대신 글자로 둔다
+  if (inline) {
+    return (
+      <div className="trip-period trip-period--inline" role="group" aria-labelledby={fieldId}>
+        <p id={fieldId} className="pm-field__label">
+          {labelText}
+        </p>
+        <p className="trip-period__range" aria-live="polite">
+          {summary}
+        </p>
+        {error && <p className="pm-field__error">{error}</p>}
+        {renderCalendar(false)}
+      </div>
+    );
+  }
+
   return (
     <div className="trip-period" ref={wrapperRef}>
       <label className="pm-field__label" htmlFor={fieldId}>
-        {label}
-        {requiredMark && (
-          <span className="pm-field__required" aria-hidden="true">
-            *
-          </span>
-        )}
+        {labelText}
       </label>
       <button
         id={fieldId}
@@ -187,57 +214,63 @@ export function PeriodPicker({
       </button>
       {error && <p className="pm-field__error">{error}</p>}
 
-      {open && !disabled && (
-        <div className="trip-period__calendar" ref={calendarRef}>
-          <p className="trip-period__summary">{summary}</p>
-          <div className="trip-period__nav">
-            <button type="button" onClick={() => moveMonth(-1)} disabled={monthIndex(shown) <= firstIndex} aria-label="이전 달">
-              &lt;
-            </button>
-            <strong>
-              {shown.year}년 {shown.month}월
-            </strong>
-            <button type="button" onClick={() => moveMonth(1)} disabled={monthIndex(shown) >= lastIndex} aria-label="다음 달">
-              &gt;
-            </button>
-          </div>
-          <div className="trip-period__grid">
-            {WEEKDAYS.map((weekday) => (
-              <span key={weekday} className="trip-period__weekday">
-                {weekday}
-              </span>
-            ))}
-            {monthCells(shown.year, shown.month).map((iso, index) =>
-              iso === null ? (
-                <span key={`blank-${index}`} />
-              ) : (
-                // 바깥 칸: 시작일~종료일 사이를 잇는 회색 띠 / 안쪽 버튼: 날짜 동그라미
-                <div key={iso} className={['trip-period__cell', bandClass(iso)].filter(Boolean).join(' ')}>
-                  <button
-                    type="button"
-                    className={['trip-period__day', iso === start || iso === end ? 'is-edge' : ''].filter(Boolean).join(' ')}
-                    disabled={!isSelectable(iso)}
-                    aria-pressed={iso === start || iso === end}
-                    onClick={() => handleDayClick(iso)}
-                  >
-                    {Number(iso.slice(8))}
-                  </button>
-                </div>
-              ),
-            )}
-          </div>
-          {fixed === null ? (
-            <p className="trip-period__guide">
-              시작일 → 종료일 순서로 누르면 사이 날짜가 이어서 표시되고, 입력 칸에 기간이 채워져요. 시작일은 오늘부터 1년
-              후까지, 기간은 최대 7일까지 고를 수 있어요.
-            </p>
-          ) : (
-            <p className="trip-period__guide">시작일을 누르면 {fixed}일 기간이 채워져요. 시작일은 오늘부터 1년 후까지 고를 수 있어요.</p>
-          )}
-        </div>
-      )}
+      {open && !disabled && renderCalendar(true)}
     </div>
   );
+
+  // 달력 본문. 뜨는 달력은 맨 위에 고른 기간을 한 줄 보여 준다(펼친 달력은 위에 크게 따로 있음)
+  function renderCalendar(popup: boolean) {
+    return (
+      <div className={popup ? 'trip-period__calendar' : 'trip-period__calendar trip-period__calendar--inline'} ref={popup ? calendarRef : undefined}>
+        {popup && <p className="trip-period__summary">{summary}</p>}
+        <div className="trip-period__nav">
+          <button type="button" onClick={() => moveMonth(-1)} disabled={monthIndex(shown) <= firstIndex} aria-label="이전 달">
+            &lt;
+          </button>
+          <strong>
+            {shown.year}년 {shown.month}월
+          </strong>
+          <button type="button" onClick={() => moveMonth(1)} disabled={monthIndex(shown) >= lastIndex} aria-label="다음 달">
+            &gt;
+          </button>
+        </div>
+        <div className="trip-period__grid">
+          {WEEKDAYS.map((weekday) => (
+            <span key={weekday} className="trip-period__weekday">
+              {weekday}
+            </span>
+          ))}
+          {monthCells(shown.year, shown.month).map((iso, index) =>
+            iso === null ? (
+              <span key={`blank-${index}`} />
+            ) : (
+              // 바깥 칸: 시작일~종료일 사이를 잇는 회색 띠 / 안쪽 버튼: 날짜 동그라미
+              <div key={iso} className={['trip-period__cell', bandClass(iso)].filter(Boolean).join(' ')}>
+                <button
+                  type="button"
+                  className={['trip-period__day', iso === start || iso === end ? 'is-edge' : ''].filter(Boolean).join(' ')}
+                  disabled={disabled || !isSelectable(iso)}
+                  aria-pressed={iso === start || iso === end}
+                  onClick={() => handleDayClick(iso)}
+                >
+                  {Number(iso.slice(8))}
+                </button>
+              </div>
+            ),
+          )}
+        </div>
+        {/* 펼친 달력(B-02)은 디자인대로 안내 문구 없이: 못 고르는 날짜는 흐리게 보인다 */}
+        {!popup ? null : fixed === null ? (
+          <p className="trip-period__guide">
+            시작일 → 종료일 순서로 누르면 사이 날짜가 이어서 표시되고, 입력 칸에 기간이 채워져요. 시작일은 오늘부터 1년
+            후까지, 기간은 최대 7일까지 고를 수 있어요.
+          </p>
+        ) : (
+          <p className="trip-period__guide">시작일을 누르면 {fixed}일 기간이 채워져요. 시작일은 오늘부터 1년 후까지 고를 수 있어요.</p>
+        )}
+      </div>
+    );
+  }
 }
 
 // 달력 아이콘 (기간 칸 오른쪽). 글자 대신 그림이라 화면 읽기 프로그램에는 숨긴다(칸 이름은 '여행 기간' 라벨)
