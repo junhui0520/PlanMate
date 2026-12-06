@@ -22,10 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * 참여 종료: COL-04-01 나가기, COL-04-02 내보내기, TRP-05-03 복원 때 빠지는 참여자의 개인 자료 삭제.
+ * 참여 종료: COL-04-01 나가기, COL-04-02 내보내기, TRP-05-03 복원 때 빠지는 참여자의 개인 자료 삭제,
+ * ACC-06-03 탈퇴 2주 뒤 정리의 참여 끊기.
  * ParticipantService와 나눈 이유: D의 ChecklistService·BudgetService가 ParticipantService를 주입받으므로,
- * ParticipantService가 D를 주입하면 순환 의존이 된다. 이 서비스는 아무도 직접 주입받지 않는다
- * (ParticipantService는 ObjectProvider로 늦게 꺼내 쓴다).
+ * ParticipantService가 D를 주입하면 순환 의존이 된다. A·B·C·D 서비스는 이 서비스를 직접 주입받지 않는다
+ * (ParticipantService는 ObjectProvider로 늦게 꺼내 쓴다. 예외: A 탈퇴 정리 WithdrawalCleanupService는 가입·정리 작업에서만 불려 순환이 없어 직접 주입).
  *
  * 참여 종료 = 같은 트랜잭션에서 (A-U03, 11/23 결정)
  *   개인 체크리스트(D) + 개인 경비(D) + 개인 출발 정보(C) 삭제 → TRIP_MEMBER 행 삭제 → 열린 연결 종료(B, 커밋 뒤 전송).
@@ -95,6 +96,25 @@ public class ParticipantLeaveService {
      * ParticipantService.deleteParticipantsExceptOwner(⑤)가 같은 트랜잭션에서 부른다. 연결 종료는 하지 않는다
      * (휴지통으로 갈 때 이미 모두 끊김). 지운 회원 수를 돌려준다.
      */
+    /**
+     * ACC-06-03 탈퇴 2주 뒤 정리: 탈퇴 회원의 다른 사람 여행 참여 하나를 끊는다(개인 체크리스트·개인 경비·개인 출발 정보 → 참여 행).
+     * A의 WithdrawalCleanupService가 회원 행을 잠근 트랜잭션 안에서만 부른다(없으면 오류). 권한 검사 없음.
+     * 알림·연결 종료·소유권 이전 무효는 하지 않는다: 탈퇴할 때 로그인·연결이 모두 끝났고 대기 이전도 이미 무효로 했다.
+     * 개인 경비는 회원 행보다 먼저 지워야 한다(CK_BUDGET_ITEM_01: 개인 경비는 만든 사람이 꼭 있어야 함).
+     * 소유자 행(OWNER)은 지우지 않는다(B purgeForWithdrawal이 소유 여행을 이 행으로 찾음). 지운 참여 행 수(0 또는 1)를 돌려준다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int endParticipationForWithdrawalCleanup(Long tripId, Long memberId) {
+        TripMember member = tripMemberRepository.findByTripIdAndMemberIdForUpdate(tripId, memberId).orElse(null);
+        if (member == null || member.getRole() == TripMember.Role.OWNER) {
+            return 0;
+        }
+        deletePersonalData(tripId, memberId);
+        tripMemberRepository.delete(member);
+        tripMemberRepository.flush();
+        return 1;
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public int deletePersonalDataExceptOwner(Long tripId) {
         List<TripMember> others = tripMemberRepository.findByTripIdAndRoleNot(tripId, TripMember.Role.OWNER);

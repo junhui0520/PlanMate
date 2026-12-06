@@ -359,7 +359,7 @@ class TrashServiceTest {
     // ===== ACC-06 탈퇴용 삭제·재가입 복원·영구 삭제 =====
 
     @Test
-    void 탈퇴로_지우면_휴지통_상태에_탈퇴_삭제_표시가_남고_일반_삭제_알림은_없다() {
+    void 탈퇴로_지우면_휴지통_상태에_탈퇴_삭제_표시가_남고_참여자에게_삭제_알림을_보낸다() {
         Trip trip = trip(TRIP_ID);
         given(tripRepository.findById(TRIP_ID)).willReturn(Optional.of(trip));
         LocalDateTime before = LocalDateTime.now();
@@ -371,7 +371,7 @@ class TrashServiceTest {
         assertThat(trip.getDeletedAt()).isAfterOrEqualTo(before);
         then(tripAccessChecker).should().requireOwner(TRIP_ID, OWNER_ID, ErrorCode.TRIP_DELETE_OWNER_ONLY);
         then(syncService).should().endTripAccess(TRIP_ID, OWNER_ID);
-        then(notificationService).should(never()).notifyTripDeleted(anyLong(), anyLong());
+        then(notificationService).should().notifyTripDeleted(TRIP_ID, OWNER_ID);
     }
 
     @Test

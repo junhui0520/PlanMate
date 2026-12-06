@@ -41,6 +41,7 @@ const MSG_ATTEMPTS_EXCEEDED = '입력 횟수를 초과했어요. 인증번호를
 const MSG_ALREADY_REGISTERED = '이미 이메일로 가입한 계정이에요. 로그인하거나 비밀번호를 재설정해 주세요.';
 // ACC-01-04 가입 완료
 const MSG_SIGNUP_DONE = '가입이 완료됐어요. 로그인해 주세요.';
+const MSG_RESTORED = '탈퇴 전 정보와 여행을 복원했어요.'; // A-U02 탈퇴 후 2주 안 재가입 (12/7 결정)
 const MSG_INVALID_INPUT = '입력값을 확인해 주세요.';
 const MSG_SIGNUP_FAILED = '가입을 완료하지 못했어요. 다시 시도해 주세요.';
 const MSG_REQUEST_FAILED = '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
@@ -335,7 +336,7 @@ export function SignupPage() {
 
     setSubmitting(true);
     try {
-      await signup({
+      const result = await signup({
         email, // 입력 그대로 (서버가 정규화)
         confirmToken: flow.confirmToken,
         password,
@@ -346,7 +347,8 @@ export function SignupPage() {
       });
       setPassword('');
       setPasswordConfirm('');
-      toast.show({ message: MSG_SIGNUP_DONE, type: 'success' });
+      // A-U02 탈퇴 후 2주 안 재가입이면 가입 완료 안내 대신 복원 안내 (둘 다 성공 3초 뒤 로그인 화면)
+      toast.show({ message: result.restored ? MSG_RESTORED : MSG_SIGNUP_DONE, type: 'success' });
       navigate('/login', { replace: true });
     } catch (error) {
       setSubmitting(false);

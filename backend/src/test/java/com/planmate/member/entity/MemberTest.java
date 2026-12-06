@@ -79,4 +79,74 @@ class MemberTest {
         assertThat(member.getPasswordHash()).isNull();
         assertThat(member.getPasswordChangedAt()).isNull();
     }
+
+    // ===== A-U02 탈퇴 후 2주 (336시간) 경계
+
+    @Test
+    void 탈퇴_후_336시간_직전까지는_복원_가능이고_336시간부터는_정리_대상() {
+        LocalDateTime withdrawnAt = LocalDateTime.of(2026, 12, 1, 9, 0);
+        Member member = Member.createEmailMember("여행자", "user@example.com", "{bcrypt}hash");
+        member.withdraw(withdrawnAt);
+        LocalDateTime boundary = withdrawnAt.plusHours(336);
+
+        assertThat(member.isRejoinable(boundary.minusNanos(1))).isTrue();
+        assertThat(member.isExpiredWithdrawn(boundary.minusNanos(1))).isFalse();
+        assertThat(member.isRejoinable(boundary)).isFalse();
+        assertThat(member.isExpiredWithdrawn(boundary)).isTrue();
+        assertThat(member.isRejoinable(boundary.plusSeconds(1))).isFalse();
+        assertThat(member.isExpiredWithdrawn(boundary.plusSeconds(1))).isTrue();
+        assertThat(Member.REJOIN_DAYS * 24).isEqualTo(336);
+    }
+
+    @Test
+    void 정상_회원은_복원_대상도_정리_대상도_아니다() {
+        Member member = Member.createEmailMember("여행자", "user@example.com", "{bcrypt}hash");
+        LocalDateTime now = LocalDateTime.of(2026, 12, 20, 9, 0);
+
+        assertThat(member.isRejoinable(now)).isFalse();
+        assertThat(member.isExpiredWithdrawn(now)).isFalse();
+    }
+
+    @Test
+    void 이메일_회원_복원은_ACTIVE_삭제_시각_비움_새_닉네임_집_주소_비밀번호() {
+        Member member = Member.createEmailMember("여행자", "user@example.com", "{bcrypt}old");
+        member.changeProfileImage("/api/members/me/profile-image?v=1", LocalDateTime.of(2026, 11, 30, 9, 0));
+        member.withdraw(LocalDateTime.of(2026, 12, 1, 9, 0));
+        LocalDateTime now = LocalDateTime.of(2026, 12, 5, 9, 0);
+
+        member.restore("다시온여행자", "04524", "서울 중구 세종대로 110", null, "{bcrypt}new", now);
+
+        assertThat(member.getStatus()).isEqualTo(Member.Status.ACTIVE);
+        assertThat(member.getDeletedAt()).isNull();
+        assertThat(member.getNickname()).isEqualTo("다시온여행자");
+        assertThat(member.getZipCode()).isEqualTo("04524");
+        assertThat(member.getAddress()).isEqualTo("서울 중구 세종대로 110");
+        assertThat(member.getAddressDetail()).isNull();
+        assertThat(member.getPasswordHash()).isEqualTo("{bcrypt}new");
+        assertThat(member.getPasswordChangedAt()).isEqualTo(now);
+        assertThat(member.getUpdatedAt()).isEqualTo(now);
+        assertThat(member.getProfileImageUrl()).isEqualTo("/api/members/me/profile-image?v=1"); // 프로필 사진은 그대로
+        assertThat(member.getEmailNormalized()).isEqualTo("user@example.com");
+    }
+
+    @Test
+    void 소셜_회원_복원은_비밀번호_없이() {
+        Member member = Member.createSocialMember(Member.Provider.KAKAO, "kakao-1", "테스트용");
+        member.withdraw(LocalDateTime.of(2026, 12, 1, 9, 0));
+
+        member.restore("다시온여행자", "04524", "서울 중구 세종대로 110", "101동", null, LocalDateTime.of(2026, 12, 5, 9, 0));
+
+        assertThat(member.getStatus()).isEqualTo(Member.Status.ACTIVE);
+        assertThat(member.getPasswordHash()).isNull();
+        assertThat(member.getPasswordChangedAt()).isNull();
+        assertThat(member.getProviderUserId()).isEqualTo("kakao-1");
+    }
+
+    @Test
+    void 정상_회원은_복원할_수_없다() {
+        Member member = Member.createEmailMember("여행자", "user@example.com", "{bcrypt}hash");
+
+        assertThatThrownBy(() -> member.restore("닉", "04524", "서울", null, null, LocalDateTime.now()))
+                .isInstanceOf(IllegalStateException.class);
+    }
 }

@@ -178,7 +178,7 @@ class OAuthControllerTest {
     @Test
     void callback_기존_회원이면_세션을_새로_만들어_LOGGED_IN() throws Exception {
         given(oauthService.callback(eq(Provider.KAKAO), eq("the-code"), eq("the-state"), any(HttpSession.class)))
-                .willReturn(new SocialLoginResult(member(Member.SystemRole.USER), "/trips/3"));
+                .willReturn(new SocialLoginResult(member(Member.SystemRole.USER), "/trips/3", false));
         MockHttpSession oldSession = new MockHttpSession();
 
         MvcResult result = mockMvc.perform(post("/api/auth/oauth/kakao/callback").with(csrf()).session(oldSession)
@@ -205,7 +205,7 @@ class OAuthControllerTest {
     @Test
     void callback_처음이면_SIGNUP_REQUIRED_member와_returnTo는_null() throws Exception {
         given(oauthService.callback(eq(Provider.NAVER), anyString(), anyString(), any()))
-                .willReturn(new SocialLoginResult(null, null));
+                .willReturn(new SocialLoginResult(null, null, false));
 
         postJson("/api/auth/oauth/naver/callback", "{\"code\":\"c\",\"state\":\"s\"}")
                 .andExpect(status().isOk())
@@ -253,7 +253,8 @@ class OAuthControllerTest {
     @Test
     void 키가_없는_제공자의_start는_세션을_만들지_않는다() {
         // 실제 서비스 + 키 없는 OAuthClient(가짜 기본값 isConfigured=false)
-        OAuthService realService = new OAuthService(mock(OAuthClient.class), memberRepository, authHasher);
+        OAuthService realService = new OAuthService(mock(OAuthClient.class), memberRepository, authHasher, null, null,
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/oauth/naver/start");
 
         assertThatThrownBy(() -> new OAuthController(realService, null, null).start("naver", null, request))
@@ -320,7 +321,7 @@ class OAuthControllerTest {
     @Test
     void POST_signup_성공하면_로그인_세션과_LOGGED_IN() throws Exception {
         given(oauthService.signup(any(SocialSignupRequest.class), any(HttpSession.class)))
-                .willReturn(new SocialLoginResult(member(Member.SystemRole.USER), "/trips"));
+                .willReturn(new SocialLoginResult(member(Member.SystemRole.USER), "/trips", false));
 
         MvcResult result = mockMvc.perform(post("/api/auth/oauth/signup").with(csrf()).session(new MockHttpSession())
                         .contentType(MediaType.APPLICATION_JSON).content(signupBody("여행자_1", true)))
@@ -330,9 +331,22 @@ class OAuthControllerTest {
                 .andExpect(jsonPath("$.data.member.systemRole").value("USER"))
                 .andExpect(jsonPath("$.data.member.provider").value("KAKAO"))
                 .andExpect(jsonPath("$.data.returnTo").value("/trips"))
+                .andExpect(jsonPath("$.data.restored").value(false))
                 .andReturn();
         assertThat(result.getRequest().getSession(false)
                 .getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)).isNotNull();
+    }
+
+    @Test
+    void POST_signup_탈퇴_후_2주_안_재가입이면_restored_true() throws Exception {
+        given(oauthService.signup(any(SocialSignupRequest.class), any(HttpSession.class)))
+                .willReturn(new SocialLoginResult(member(Member.SystemRole.USER), "/trips", true));
+
+        mockMvc.perform(post("/api/auth/oauth/signup").with(csrf()).session(new MockHttpSession())
+                        .contentType(MediaType.APPLICATION_JSON).content(signupBody("여행자_1", true)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.result").value("LOGGED_IN"))
+                .andExpect(jsonPath("$.data.restored").value(true));
     }
 
     @Test
@@ -365,7 +379,7 @@ class OAuthControllerTest {
     @Test
     void POST_signup_집_주소_위치_확인을_가입_서비스보다_먼저_부른다() throws Exception {
         given(oauthService.signup(any(SocialSignupRequest.class), any()))
-                .willReturn(new SocialLoginResult(member(Member.SystemRole.USER), "/trips"));
+                .willReturn(new SocialLoginResult(member(Member.SystemRole.USER), "/trips", false));
 
         postJson("/api/auth/oauth/signup", signupBody("여행자_1", true)).andExpect(status().isOk());
 

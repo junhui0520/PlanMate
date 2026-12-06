@@ -35,6 +35,24 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     Optional<Member> findByIdForUpdate(@Param("memberId") Long memberId);
 
     /**
+     * 이메일 계정 잠금 조회 (ACC-01-04 가입·A-U02 재가입 복원). 같은 이메일 가입과 탈퇴 정리 작업이 줄을 선다.
+     * 유일 조건(UQ_MEMBER_01) 칸이라 많아야 1행
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from Member m where m.emailNormalized = :email")
+    Optional<Member> findByEmailNormalizedForUpdate(@Param("email") String emailNormalized);
+
+    /** 소셜 계정 잠금 조회 (ACC-03-02 가입·A-U02 재가입 복원). 같은 제공자 + 제공자 회원 ID는 많아야 1행(UQ_MEMBER_02) */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from Member m where m.provider = :provider and m.providerUserId = :providerUserId")
+    Optional<Member> findByProviderAndProviderUserIdForUpdate(@Param("provider") Member.Provider provider,
+                                                              @Param("providerUserId") String providerUserId);
+
+    /** 탈퇴 2주가 지나 정리할 회원 ID (ACC-06-03 WithdrawalScheduler): WITHDRAWN AND DELETED_AT <= cutoff, 오래된 순 */
+    @Query("select m.memberId from Member m where m.status = :status and m.deletedAt <= :cutoff order by m.deletedAt, m.memberId")
+    List<Long> findIdsWithdrawnBefore(@Param("status") Member.Status status, @Param("cutoff") LocalDateTime cutoff);
+
+    /**
      * 여러 회원 중 이 계정 상태인 회원 (ACC-05-01 닉네임 조회, MemberService.findNicknames).
      * Oracle IN 1,000개 한도 때문에 부르는 쪽이 1,000개씩 나눠 넘긴다
      */

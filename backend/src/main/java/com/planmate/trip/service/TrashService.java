@@ -93,7 +93,7 @@ public class TrashService {
      * - 7일 자동 삭제: 소유자가 탈퇴 처리 중인 동안은 빠진다(purgeExpired의 탈퇴 회원 소유 여행 빼기)
      * - 2주 안에 재가입하면 restoreForWithdrawal, 2주가 지나면 purgeForWithdrawal(A가 부름)
      * - 활성 여행 + 지금 소유자만 (아니면 TRIP_DELETE_OWNER_ONLY / RESOURCE_NOT_ACCESSIBLE). 저장 실패는 TRIP_DELETE_FAILED
-     * 참여자 알림: 일반 삭제 알림(TRIP_DELETED)은 보내지 않는다. 탈퇴용 알림(TRIP_DELETED_BY_WITHDRAWAL)은 A가 만든 뒤 여기서 부른다
+     * 참여자 알림: 휴지통 이동과 같은 삭제 알림(TRIP_DELETED, 소유자를 뺀 참여자, 커밋 뒤 저장)을 보낸다(12/7 A·B 합의)
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteForWithdrawal(Long tripId, Long ownerId) {
@@ -108,6 +108,7 @@ public class TrashService {
             throw new BusinessException(ErrorCode.TRIP_DELETE_FAILED);
         }
 
+        notificationService.notifyTripDeleted(tripId, ownerId);
         // 열어 둔 참여자 화면에 TRIP_ACCESS_ENDED (커밋 뒤, 휴지통 이동과 같음)
         syncService.endTripAccess(tripId, ownerId);
     }

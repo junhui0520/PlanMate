@@ -5,6 +5,7 @@ import com.planmate.auth.dto.LoginResponse;
 import com.planmate.auth.dto.PasswordChangeRequest;
 import com.planmate.auth.dto.PasswordResetRequest;
 import com.planmate.auth.dto.SignupRequest;
+import com.planmate.auth.dto.SignupResponse;
 import com.planmate.auth.dto.VerificationConfirmRequest;
 import com.planmate.auth.dto.VerificationConfirmResponse;
 import com.planmate.auth.dto.VerificationSendRequest;
@@ -96,10 +97,9 @@ public class AuthController {
      * 집 주소 위치 확인(ACC-05-02)은 가입 트랜잭션 밖에서 먼저 한다. 실패하면 회원을 만들지 않는다.
      */
     @PostMapping("/signup")
-    public ApiResponse<Void> signup(@Valid @RequestBody SignupRequest request) {
+    public ApiResponse<SignupResponse> signup(@Valid @RequestBody SignupRequest request) {
         homeAddressLocator.requireLocated(request.homeAddress());
-        signupService.signup(request);
-        return ApiResponse.ok();
+        return ApiResponse.ok(signupService.signup(request)); // restored: 탈퇴 후 2주 안 재가입 복원 (A-U02)
     }
 
     /**
