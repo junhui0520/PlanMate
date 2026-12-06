@@ -7,7 +7,7 @@
 // 일정 부분은 PublicSchedule (TODO(B 일정 화면 부품으로 교체)는 그 파일에)
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { ApiError } from '../../../shared/api/client'
+import { ApiError, toImageSrc } from '../../../shared/api/client'
 import { Button } from '../../../shared/components/Button'
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog'
 import { EmptyState } from '../../../shared/components/EmptyState'
@@ -87,6 +87,8 @@ function PostEditModal({
       <Modal
         open
         title="제목·소개 수정"
+        size="lg" // 디자인2 D-15: 큰 창 600×680
+        onClose={saving ? undefined : cancel} // 오른쪽 위 [×]는 [취소]와 같음
         footer={
           <>
             <Button variant="secondary" onClick={cancel} disabled={saving}>
@@ -236,13 +238,22 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
     .filter(Boolean)
     .join(' · ')
 
+  const coverSrc = post.imageUrl ? toImageSrc(post.imageUrl) : null
+
   return (
     <>
-      <header className="post-detail__head">
-        <div className="post-detail__heading">
+      {/* 디자인2 D-02 표지: 대표 사진 위에 제목·정보 (아래로 갈수록 어둡게). 사진이 없으면 진한 파랑 바탕 */}
+      <header className={coverSrc ? 'post-hero' : 'post-hero post-hero--plain'}>
+        {coverSrc && <img className="post-hero__image" src={coverSrc} alt="" />}
+        <div className="post-hero__text">
           <h1 className="post-detail__title">{post.title}</h1>
           <p className="post-detail__meta">{meta}</p>
         </div>
+      </header>
+
+      {/* 디자인2 D-02 버튼 줄: 왼쪽 소개, 오른쪽 버튼 */}
+      <div className="post-detail__bar">
+        {post.intro && <p className="post-detail__intro">{post.intro}</p>}
         {/* PUB-04-03 버튼: 내 게시물이면 [좋아요]·[제목·소개 수정]·[비공개 전환]·[삭제](12/04 추가)만 */}
         <div className="post-detail__actions">
           <LikeButton count={like.count} liked={like.liked} disabled={locked} busy={likeBusy} onClick={toggleLike} />
@@ -264,14 +275,21 @@ function PostBody({ post, onChanged }: { post: PostDetail; onChanged: (post: Pos
               <Button disabled={locked} onClick={() => setCloning(true)}>
                 내 여행으로 복제
               </Button>
-              <Button variant="secondary" disabled={locked} onClick={() => setReporting(true)}>
-                신고
+              {/* [신고]: 디자인2 D-02 아이콘 버튼 (마우스를 올리면 "신고") */}
+              <Button
+                variant="secondary"
+                className="post-icon-button"
+                aria-label="신고"
+                title="신고"
+                disabled={locked}
+                onClick={() => setReporting(true)}
+              >
+                <ReportIcon />
               </Button>
             </>
           )}
         </div>
-      </header>
-      {post.intro && <p className="post-detail__intro">{post.intro}</p>}
+      </div>
 
       <PublicSchedule schedule={post.schedule} mapProvider={post.mapProvider} />
 
@@ -352,15 +370,13 @@ function PostDetailLoader({ postIdParam }: { postIdParam: string | undefined }) 
   // 비공개·관리자 숨김·원래 여행 휴지통·없는 게시물(주소가 이상한 경우 포함): 내용 없이 안내 화면
   if (!validId || state.status === 'hidden') {
     return (
-      <main className="post-detail">
-        <EmptyState
-          message="볼 수 없는 게시물이에요."
-          action={
-            <Button variant="secondary" onClick={() => navigate('/community')}>
-              커뮤니티 목록으로
-            </Button>
-          }
-        />
+      // 디자인2 D-03: 가운데 연한 파랑 동그라미 자물쇠 + 큰 문구 + [커뮤니티 목록으로]
+      <main className="post-detail post-hidden">
+        <span className="post-hidden__mark" aria-hidden="true">
+          🔒
+        </span>
+        <p className="post-hidden__message">볼 수 없는 게시물이에요.</p>
+        <Button onClick={() => navigate('/community')}>커뮤니티 목록으로</Button>
       </main>
     )
   }
@@ -386,5 +402,26 @@ function PostDetailLoader({ postIdParam }: { postIdParam: string | undefined }) 
       )}
       {state.status === 'done' && <PostBody post={state.post} onChanged={(post) => setState({ status: 'done', post })} />}
     </main>
+  )
+}
+
+// 신고 아이콘 (경광등 모양, 디자인2 D-02)
+function ReportIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M7 18v-6a5 5 0 0 1 10 0v6" />
+      <path d="M5 21h14v-3H5z" />
+      <path d="M12 3v2M4.2 6.2l1.4 1.4M19.8 6.2l-1.4 1.4" />
+    </svg>
   )
 }

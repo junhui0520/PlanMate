@@ -58,6 +58,10 @@ export function RestrictionBanner() {
 
   return (
     <div className="restriction-banner" role="status">
+      {/* 디자인2 A-17: 왼쪽 주황 "!" (꾸밈) */}
+      <span className="restriction-banner__mark" aria-hidden="true">
+        !
+      </span>
       <p className="restriction-banner__text">
         {MSG_RESTRICTED} · {REASON_LABELS[restriction.reasonCode]} ·{' '}
         {restrictionPeriodText(restriction.startsAt, restriction.endsAt)} · {MSG_VIEW_ONLY}
