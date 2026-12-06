@@ -910,3 +910,28 @@ a.pm-footer__link:hover {
   font-size: var(--font-size-md);
   text-align: center;
 }
+
+/*
+ * 로그인·가입 화면 (디자인2 A-01~A-05): 점 세계지도 배경(AuthBackground) 위에 흰 조각으로 뜬 카드.
+ * 내 정보의 비밀번호 변경(같은 pm-auth)은 배경이 없어 지금 모양 그대로
+ */
+.pm-layout--auth-bg {
+  position: relative; /* 배경 그림 자리 기준 */
+}
+
+.pm-layout--auth-bg .pm-layout__body {
+  position: relative;
+  z-index: 1; /* 배경 그림 위 */
+}
+
+.pm-layout--auth-bg .pm-auth {
+  padding: 50px 0 var(--space-8);
+}
+
+.pm-layout--auth-bg .pm-auth__card {
+  box-sizing: content-box;
+  padding: 48px 52px;
+  border-radius: var(--radius-dialog);
+  background: var(--color-bg);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.16);
+}
