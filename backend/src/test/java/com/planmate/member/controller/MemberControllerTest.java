@@ -1,9 +1,12 @@
 package com.planmate.member.controller;
 
+import com.planmate.admin.entity.MemberRestriction;
+import com.planmate.admin.service.MemberRestrictionService;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.member.dto.HomeAddressResponse;
 import com.planmate.member.dto.MyInfoResponse;
+import com.planmate.member.dto.MyRestrictionResponse;
 import com.planmate.member.dto.ProfileUpdateRequest;
 import com.planmate.member.service.HomeAddressLocator;
 import com.planmate.member.service.HomeAddressService;
@@ -20,6 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.ResultMatcher;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,6 +66,39 @@ class MemberControllerTest {
 
     @MockitoBean
     private MemberService memberService;
+
+    @MockitoBean
+    private MemberRestrictionService memberRestrictionService;
+
+    // ===== ADM-01-04 내 이용 제한 (커뮤니티 안내 띠)
+
+    @Test
+    @WithMockUser
+    void GET_내_이용_제한은_사유와_기간만_주고_관리자_메모는_없다() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(memberRestrictionService.findMyActive(MEMBER_ID)).willReturn(Optional.of(new MyRestrictionResponse(31L,
+                MemberRestriction.Reason.SPAM, LocalDateTime.of(2026, 11, 9, 14, 0), LocalDateTime.of(2026, 11, 16, 14, 0))));
+
+        mockMvc.perform(get("/api/members/me/restriction"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.restrictionId").value(31))
+                .andExpect(jsonPath("$.data.reasonCode").value("SPAM"))
+                .andExpect(jsonPath("$.data.startsAt").value("2026-11-09T14:00:00"))
+                .andExpect(jsonPath("$.data.endsAt").value("2026-11-16T14:00:00"))
+                .andExpect(jsonPath("$.data.adminNote").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser
+    void GET_내_이용_제한이_없으면_data_null() throws Exception {
+        given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
+        given(memberRestrictionService.findMyActive(MEMBER_ID)).willReturn(Optional.empty());
+
+        mockMvc.perform(get("/api/members/me/restriction"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
 
     // ===== ACC-05-01 내 정보·프로필
 

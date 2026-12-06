@@ -201,6 +201,10 @@ export function NotificationPanel({ top, onClose, onUnreadCount, onRefreshCount 
           // ADM-06-02 문의 답변 → 내 문의 상세
           onClose();
           navigate(`/cs/inquiries/${res.moveId}`);
+        } else if (res.moveTo === 'COMMUNITY') {
+          // ADM-01-02·03 이용 제한·해제 → 커뮤니티 목록 (제한 중이면 맨 위 안내 띠에 사유·기간)
+          onClose();
+          navigate('/community');
         } else if (res.notice) {
           toast.show({ message: res.notice, type: 'error' });
         }

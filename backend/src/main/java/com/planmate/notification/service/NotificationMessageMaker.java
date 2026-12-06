@@ -48,6 +48,9 @@ public class NotificationMessageMaker {
     static final String ROLE_CHANGED_MESSAGE = "여행의 참여 권한이 변경됐어요.";
     // COL-04-02 내보내기 (12/5 사용자 확정, 정의서는 "비공개 제목·메모를 새로 노출하지 않는 일반 안내") — 제목 넣지 않음
     static final String TRIP_KICKED_MESSAGE = "참여하던 여행에서 내보내졌어요.";
+    // ADM-01-02·03 이용 제한·해제 (12/6 사용자 확정, 정의서 SUP-03-03 목록에는 아직 없음) — 사유·기간은 안내 띠에서
+    static final String COMMUNITY_RESTRICTED_MESSAGE = "커뮤니티 이용이 제한됐어요. 커뮤니티에서 사유와 기간을 확인해 주세요.";
+    static final String RESTRICTION_REVOKED_MESSAGE = "커뮤니티 이용 제한이 해제됐어요.";
 
     // COL-06-01 일정 변경 (12/2 사용자 확정, 기능정의서는 "문구 미정"). 묶인 행이 2개 이상이면 " (n곳)"
     private static final String SCHEDULE_CHANGED_TITLE_FORMAT = "'%s' 일정이 바뀌었어요.";
@@ -77,6 +80,8 @@ public class NotificationMessageMaker {
      * - 문의 답변: 항상 "1:1 문의에 답변이 등록됐어요." (다른 파트를 부르지 않음)
      * - 참여: 지금 참여 중이고 여행이 ACTIVE이며 제목이 있으면 "'{제목}'에 새 참여자가 들어왔어요.", 아니면 일반 문구
      * - 역할 변경: 항상 "여행의 참여 권한이 변경됐어요." / 내보내기: 항상 "참여하던 여행에서 내보내졌어요." (제목 없음)
+     * - 이용 제한: 항상 "커뮤니티 이용이 제한됐어요. 커뮤니티에서 사유와 기간을 확인해 주세요."
+     * - 이용 제한 해제: 항상 "커뮤니티 이용 제한이 해제됐어요."
      */
     public List<NotificationResponse> toResponses(Long memberId, List<NotificationItem> items) {
         Map<Long, Boolean> openable = new HashMap<>(); // 같은 여행은 참여·상태를 한 번만 확인
@@ -100,7 +105,7 @@ public class NotificationMessageMaker {
                         commentIds.add(item.targetId());
                     }
                 }
-                case INQUIRY_ANSWERED, ROLE_CHANGED, TRIP_KICKED -> {
+                case INQUIRY_ANSWERED, ROLE_CHANGED, TRIP_KICKED, COMMUNITY_RESTRICTED, RESTRICTION_REVOKED -> {
                     // 고정 문구라 읽을 것이 없다
                 }
             }
@@ -127,6 +132,7 @@ public class NotificationMessageMaker {
      * - 참여: 지금 참여 중이고 여행이 ACTIVE면 여행 화면, 아니면 "이미 삭제되었거나 볼 수 없는 내용이에요." (COL-02-02)
      * - 역할 변경: 참여와 같음 (COL-03-02)
      * - 내보내기: 이동 없이 "이미 삭제되었거나 볼 수 없는 내용이에요." (COL-04-02)
+     * - 이용 제한·해제: 커뮤니티 목록으로 이동 (ADM-01-02·03, 제한 중이면 맨 위 안내 띠에 사유·기간)
      */
     public NotificationReadResponse resolve(Long memberId, ReadTarget target) {
         return switch (target.type()) {
@@ -137,6 +143,7 @@ public class NotificationMessageMaker {
             case TRIP_DELETED -> NotificationReadResponse.notice(TRIP_DELETED_NOTICE);
             case POST_COMMENT -> resolvePostComment(target.targetId());
             case INQUIRY_ANSWERED -> resolveInquiry(memberId, target.targetId());
+            case COMMUNITY_RESTRICTED, RESTRICTION_REVOKED -> NotificationReadResponse.moveToCommunity();
         };
     }
 
@@ -182,6 +189,8 @@ public class NotificationMessageMaker {
             case TRIP_JOINED -> tripJoinedMessage(item, openable, titles);
             case ROLE_CHANGED -> ROLE_CHANGED_MESSAGE;
             case TRIP_KICKED -> TRIP_KICKED_MESSAGE;
+            case COMMUNITY_RESTRICTED -> COMMUNITY_RESTRICTED_MESSAGE;
+            case RESTRICTION_REVOKED -> RESTRICTION_REVOKED_MESSAGE;
         };
     }
 

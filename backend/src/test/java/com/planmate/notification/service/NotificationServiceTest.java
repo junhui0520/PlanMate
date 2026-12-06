@@ -341,6 +341,40 @@ class NotificationServiceTest {
         then(transactionManager).shouldHaveNoInteractions();
     }
 
+    // ===== ADM-01-02·03 이용 제한·해제 =====
+
+    @Test
+    void 이용_제한과_해제_알림은_본인에게_여행_ID_없이_제한_ID로_보낸다() {
+        givenMember(VIEWER_ID, true);
+
+        notificationService.notifyRestricted(VIEWER_ID, 31L);
+        notificationService.notifyRestrictionRevoked(VIEWER_ID, 31L);
+
+        List<Notification> saved = savedNotifications(2);
+        assertThat(saved).extracting(Notification::getType)
+                .containsExactly(Type.COMMUNITY_RESTRICTED, Type.RESTRICTION_REVOKED);
+        assertThat(saved).allSatisfy(n -> {
+            assertThat(n.getReceiverId()).isEqualTo(VIEWER_ID);
+            assertThat(n.getTargetType()).isEqualTo(TargetType.RESTRICTION);
+            assertThat(n.getTargetId()).isEqualTo(31L);
+            assertThat(n.getTripId()).isNull();
+        });
+    }
+
+    @Test
+    void 받는_사람이_없거나_탈퇴_처리_중이거나_값이_비면_이용_제한_알림이_없다() {
+        givenMember(VIEWER_ID, false);
+        given(memberRepository.findById(EDITOR_ID)).willReturn(Optional.empty());
+
+        notificationService.notifyRestricted(VIEWER_ID, 31L);
+        notificationService.notifyRestrictionRevoked(EDITOR_ID, 31L);
+        notificationService.notifyRestricted(null, 31L);
+        notificationService.notifyRestrictionRevoked(VIEWER_ID, null);
+
+        then(notificationRepository).shouldHaveNoInteractions();
+        then(transactionManager).shouldHaveNoInteractions();
+    }
+
     // ===== SUP-03-02 같은 알림 갱신 =====
 
     @Test

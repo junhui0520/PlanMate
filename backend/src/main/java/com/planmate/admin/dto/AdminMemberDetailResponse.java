@@ -25,8 +25,9 @@ public record AdminMemberDetailResponse(Long memberId, String nickname, Member.P
     public record Restriction(boolean restricted, Current current) {
     }
 
-    /** 지금 적용 중인 이용 제한 (종료 시각이 없으면 endsAt=null) */
-    public record Current(MemberRestriction.Reason reasonCode, LocalDateTime startsAt, LocalDateTime endsAt) {
+    /** 지금 적용 중인 이용 제한 (종료 시각이 없으면 endsAt=null). restrictionId는 [제한 해제](ADM-01-03)에 쓴다 */
+    public record Current(Long restrictionId, MemberRestriction.Reason reasonCode, LocalDateTime startsAt,
+                          LocalDateTime endsAt) {
     }
 
     /**

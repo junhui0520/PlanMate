@@ -13,7 +13,9 @@ export type NotificationType =
   | 'INQUIRY_ANSWERED'
   | 'TRIP_JOINED'
   | 'ROLE_CHANGED'
-  | 'TRIP_KICKED';
+  | 'TRIP_KICKED'
+  | 'COMMUNITY_RESTRICTED'
+  | 'RESTRICTION_REVOKED';
 
 /** 알림함 한 줄 (SUP-03-01). 일정 변경은 같은 여행·같은 읽음 여부끼리 묶인 한 줄 */
 export interface NotificationResponse {
@@ -31,7 +33,8 @@ export interface UnreadCountResponse {
 
 /** 알림을 눌렀을 때 이동할 곳·안내 (SUP-03-01) */
 export interface NotificationReadResponse {
-  moveTo: 'TRIP' | 'POST' | 'INQUIRY' | null; // TRIP = /trips/{moveId}, POST = /community/{moveId}, INQUIRY = /cs/inquiries/{moveId}
+  // TRIP = /trips/{moveId}, POST = /community/{moveId}, INQUIRY = /cs/inquiries/{moveId}, COMMUNITY = /community (moveId null)
+  moveTo: 'TRIP' | 'POST' | 'INQUIRY' | 'COMMUNITY' | null;
   moveId: number | null;
   notice: string | null; // 이동하지 못할 때 보여 줄 안내
 }

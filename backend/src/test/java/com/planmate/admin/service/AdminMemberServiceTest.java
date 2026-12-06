@@ -177,6 +177,7 @@ class AdminMemberServiceTest {
         assertThat(detail.maskedEmail()).isEqualTo("ji***@gmail.com");
         assertThat(detail.restriction().restricted()).isTrue();
         assertThat(detail.restriction().current().reasonCode()).isEqualTo(MemberRestriction.Reason.SPAM);
+        assertThat(detail.restriction().current().restrictionId()).isEqualTo(2L); // [제한 해제]용 (ADM-01-03)
         // 이력: 이용 제한 3줄 + 관리자 해제 1줄(기간 만료는 줄 없음), 최신순
         assertThat(detail.actions()).extracting(ActionLogResponse::action).containsExactly(
                 ActionLogResponse.Action.RESTRICT, ActionLogResponse.Action.REVOKE,

@@ -375,6 +375,31 @@ class NotificationMessageMakerTest {
         then(inquiryService).shouldHaveNoInteractions();
     }
 
+    // ===== 이용 제한·해제 (ADM-01-02·03) =====
+
+    @Test
+    void 이용_제한과_해제는_고정_문구이고_다른_파트를_부르지_않는다() {
+        assertThat(messages(
+                new NotificationItem(8L, Type.COMMUNITY_RESTRICTED, TargetType.RESTRICTION, 31L, null, false, T, 1),
+                new NotificationItem(9L, Type.RESTRICTION_REVOKED, TargetType.RESTRICTION, 31L, null, false, T, 1)))
+                .containsExactly("커뮤니티 이용이 제한됐어요. 커뮤니티에서 사유와 기간을 확인해 주세요.",
+                        "커뮤니티 이용 제한이 해제됐어요.");
+        then(participantService).shouldHaveNoInteractions();
+        then(tripService).shouldHaveNoInteractions();
+        then(postCommentService).shouldHaveNoInteractions();
+        then(inquiryService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void 이용_제한과_해제를_누르면_커뮤니티로_간다() {
+        NotificationReadResponse community = new NotificationReadResponse("COMMUNITY", null, null);
+
+        assertThat(messageMaker.resolve(MEMBER_ID,
+                readTarget(Type.COMMUNITY_RESTRICTED, TargetType.RESTRICTION, 31L, null))).isEqualTo(community);
+        assertThat(messageMaker.resolve(MEMBER_ID,
+                readTarget(Type.RESTRICTION_REVOKED, TargetType.RESTRICTION, 31L, null))).isEqualTo(community);
+    }
+
     // ===== 도우미 =====
 
     private static NotificationItem tripJoined(Long id, Long tripId) {

@@ -1,0 +1,66 @@
+/*
+ * 관리자 창 공통 모양: A-20 이용 제한 설정(Figma 6:1455), A-21 해제(6:1510), 본인 재확인(ACC-07-03).
+ * 값은 shared/styles/variables.css
+ */
+.admin-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+
+.admin-modal__title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.admin-modal__close {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font-size: var(--font-size-xxl);
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* "커뮤니티 활동만 제한됩니다." 회색 상자 */
+.admin-modal__box {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-3);
+  border-radius: var(--radius-input);
+  background: var(--color-bg-sub);
+  font-size: var(--font-size-sm);
+}
+
+/* A-21 현재 상태 줄, 재확인 안내 */
+.admin-modal__notice {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+.admin-modal__section + .admin-modal__section {
+  margin-top: var(--space-4);
+}
+
+.admin-modal__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.admin-modal__textarea {
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  line-height: var(--line-height-base);
+  resize: none;
+  font-family: inherit;
+}
+
+.admin-modal__form {
+  display: flex;
+  flex-direction: column;
+}
