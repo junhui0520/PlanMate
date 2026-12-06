@@ -54,6 +54,8 @@ import java.util.Objects;
  * - 통행료(extraComputations TOLLS)는 Enterprise 요금이라 요청하지 않는다(해외 자동차 통행료는 '요금 미확인')
  * - 도보(WALK) 경로는 베타라 인도·보행로가 빠질 수 있고, 화면에 경고를 꼭 보여 줘야 한다(SegmentInfo.tsx)
  * - 이용 조건상 경로 결과를 저장할 수 없다. RouteService가 저장하지 않고 보여 줄 때마다 부른다
+ * - 대중교통 정보가 없는 나라(예: 일본)는 TRANSIT으로 물어도 걷는 단계만 온다(12/07 후쿠오카로 확인).
+ *   이때는 자동차로 한 번 더 불러 '자동차 기준 예상'으로 쓴다(google 메서드 설명)
  *
  * 결과(ProviderCall): 성공 / 조회 실패 / 호출 한도 초과(429)를 나눈다.
  * 경로가 없는 구간(결과 없음, 출발·도착이 같음 등)은 성공 + durationMin = null(미확인)이다.
@@ -85,6 +87,8 @@ public class RouteApiClient {
             + "routes.legs.steps.transitDetails.transitLine.vehicle";
     // 노선·차량 이름을 한국어로 받는다(없으면 구글이 가까운 언어로 줌)
     static final String GOOGLE_LANGUAGE = "ko";
+    /** 대중교통 정보가 없어 자동차 시간으로 대신한 구간의 노선 요약 자리 글자 (구간 상세에 보임, 12/07 결정) */
+    static final String CAR_ESTIMATE_SUMMARY = "대중교통 정보 없음 · 자동차 기준 예상";
     /** 구글 대중교통 출발 시각을 받는 범위 (문서: 지금부터 7일 전 ~ 100일 뒤) */
     static final Duration GOOGLE_DEPART_PAST_LIMIT = Duration.ofDays(7);
     static final Duration GOOGLE_DEPART_FUTURE_LIMIT = Duration.ofDays(100);
@@ -353,12 +357,37 @@ public class RouteApiClient {
 
     // ===== 구글 Routes (해외) =====
 
+    /**
+     * 구글 경로 조회. 대중교통으로 물었는데 걷는 단계만 온 경로(대중교통 정보가 없는 나라, 예: 일본)는
+     * 걷기 시간을 대중교통 시간으로 쓰지 않고 자동차(DRIVE)로 한 번 더 불러 '자동차 기준 예상'으로 돌려준다(12/07 결정).
+     * - 자동차 경로도 없으면 경로 없음(미확인), 자동차 호출이 실패하면 그 실패(한도 초과·조회 실패)를 그대로 돌려준다
+     * - 이때 구글을 2번 부르므로 결과의 apiCalls = 2 (API_CALL_LOG 호출 수)
+     */
     private ProviderCall<RouteResult> google(TravelMode travelMode, BigDecimal fromLat, BigDecimal fromLng,
                                              BigDecimal toLat, BigDecimal toLng, Instant departureTime) {
+        ProviderCall<GoogleRoutesResponse> call = requestGoogle(googleTravelMode(travelMode),
+                fromLat, fromLng, toLat, toLng, departureTime);
+        if (!call.succeeded()) {
+            return call.rateLimited() ? ProviderCall.limited() : ProviderCall.failed();
+        }
+        if (travelMode == TravelMode.TRANSIT_WALK && isWalkOnly(call.body())) {
+            ProviderCall<GoogleRoutesResponse> car = requestGoogle(googleTravelMode(TravelMode.CAR),
+                    fromLat, fromLng, toLat, toLng, null);
+            if (!car.succeeded()) {
+                return car.rateLimited() ? ProviderCall.limited() : ProviderCall.failed();
+            }
+            return toCarEstimateResult(car.body());
+        }
+        return toGoogleResult(call.body(), travelMode, departureTime != null);
+    }
+
+    // 구글 computeRoutes 호출 1번. 성공이면 응답(경로가 없으면 빈 응답), 실패면 실패(한도 초과 구분)
+    private ProviderCall<GoogleRoutesResponse> requestGoogle(String googleMode, BigDecimal fromLat, BigDecimal fromLng,
+                                                             BigDecimal toLat, BigDecimal toLng, Instant departureTime) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("origin", googleWaypoint(fromLat, fromLng));
         body.put("destination", googleWaypoint(toLat, toLng));
-        body.put("travelMode", googleTravelMode(travelMode));
+        body.put("travelMode", googleMode);
         body.put("languageCode", GOOGLE_LANGUAGE);
         if (departureTime != null) {
             body.put("departureTime", departureTime.toString()); // 예: 2026-12-20T02:30:00Z
@@ -382,7 +411,40 @@ public class RouteApiClient {
             log.warn("구간 경로 조회 실패: api=구글 경로, reason=EMPTY_BODY");
             return ProviderCall.failed();
         }
-        return toGoogleResult(response, travelMode, departureTime != null);
+        return ProviderCall.ok(response);
+    }
+
+    /**
+     * 대중교통으로 물었는데 걷기만 온 경로인지: 첫 경로에 이동시간이 있고, 대중교통(노선)을 타는 단계가 하나도 없다.
+     * 경로가 없거나(빈 응답) 시간이 없으면 false (그대로 '경로 없음' 처리)
+     */
+    static boolean isWalkOnly(GoogleRoutesResponse response) {
+        GoogleRoute route = response.routesOrEmpty().isEmpty() ? null : response.routesOrEmpty().get(0);
+        if (route == null || minutesOfDuration(route.duration()) == null) {
+            return false;
+        }
+        for (GoogleLeg leg : route.legsOrEmpty()) {
+            for (GoogleStep step : leg.stepsOrEmpty()) {
+                if (step.transitDetails() != null && step.transitDetails().transitLine() != null) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 대중교통 정보가 없어 자동차로 다시 부른 결과 -> 대중교통 구간의 '예상' 값.
+     * 이동시간·거리·경로선은 자동차 값, 요금은 없음('요금 미확인'), 출발 시각 미반영(화면 '(예상)'),
+     * 노선 요약 자리에 CAR_ESTIMATE_SUMMARY. 자동차 경로도 없으면 경로 없음(미확인)
+     */
+    static ProviderCall<RouteResult> toCarEstimateResult(GoogleRoutesResponse response) {
+        RouteResult car = toGoogleResult(response, TravelMode.CAR, false).body();
+        if (car.durationMin() == null) {
+            return ProviderCall.ok(RouteResult.notFound(Source.GOOGLE, 2));
+        }
+        return ProviderCall.ok(new RouteResult(car.durationMin(), car.distanceM(), car.path(), CAR_ESTIMATE_SUMMARY,
+                null, null, null, Source.GOOGLE, false, 2));
     }
 
     // { "location": { "latLng": { "latitude": .., "longitude": .. } } }
@@ -586,7 +648,7 @@ public class RouteApiClient {
     // ===== 공통 =====
 
     // 실패 종류만 기록하고 원래 예외는 붙이지 않는다(메시지에 좌표·키·응답 본문이 들어갈 수 있음)
-    private static ProviderCall<RouteResult> failure(String api, RestClientException e) {
+    private static <T> ProviderCall<T> failure(String api, RestClientException e) {
         log.warn("구간 경로 조회 실패: api={}, reason={}", api, reason(e));
         boolean limited = e instanceof RestClientResponseException response
                 && response.getStatusCode().value() == TOO_MANY_REQUESTS;
@@ -681,11 +743,23 @@ public class RouteApiClient {
      */
     public record RouteResult(Integer durationMin, Long distanceM, List<double[]> path, String transitSummary,
                               BigDecimal fareAmount, String fareCurrency, FareBasis fareBasis,
-                              Source source, boolean departTimeApplied) {
+                              Source source, boolean departTimeApplied, int apiCalls) {
+
+        /** 외부 호출 1번으로 얻은 결과 (apiCalls = 1). 자동차로 다시 부른 구글 결과만 2 */
+        public RouteResult(Integer durationMin, Long distanceM, List<double[]> path, String transitSummary,
+                           BigDecimal fareAmount, String fareCurrency, FareBasis fareBasis,
+                           Source source, boolean departTimeApplied) {
+            this(durationMin, distanceM, path, transitSummary, fareAmount, fareCurrency, fareBasis, source,
+                    departTimeApplied, 1);
+        }
 
         /** 정상 응답이지만 경로가 없는 구간(미확인) */
         static RouteResult notFound(Source source) {
-            return new RouteResult(null, null, List.of(), null, null, null, null, source, false);
+            return notFound(source, 1);
+        }
+
+        static RouteResult notFound(Source source, int apiCalls) {
+            return new RouteResult(null, null, List.of(), null, null, null, null, source, false, apiCalls);
         }
     }
 
