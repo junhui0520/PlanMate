@@ -37,8 +37,8 @@
   margin: 0;
   padding: 10px 14px;
   border-radius: 12px;
-  background: #fff1e5;
-  color: #b25e00;
+  background: var(--color-caution-bg);
+  color: var(--color-caution-text);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
 }

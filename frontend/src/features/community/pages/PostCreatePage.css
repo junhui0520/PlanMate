@@ -84,7 +84,8 @@
 }
 
 .post-create__text-btn.pm-btn--text:disabled {
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--color-on-primary);
+  opacity: 0.5;
 }
 
 /* 제목 34 Bold + 소개 15 회색 (띠 아래 40) */

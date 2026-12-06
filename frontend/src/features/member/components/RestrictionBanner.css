@@ -4,12 +4,12 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-8);
-  background: #fff1e5; /* 디자인2 주의 띠 바탕 */
+  background: var(--color-caution-bg);
 }
 
 .restriction-banner__mark {
   flex-shrink: 0;
-  color: #b25e00; /* 디자인2 주의 글자 */
+  color: var(--color-caution-text);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
 }
@@ -18,7 +18,7 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  color: #b25e00;
+  color: var(--color-caution-text);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-medium);
 }

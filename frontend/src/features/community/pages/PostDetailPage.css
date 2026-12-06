@@ -37,7 +37,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.6));
+  background: var(--gradient-photo-shade);
 }
 
 .post-hero--plain::after {
@@ -64,7 +64,7 @@
 
 .post-detail__meta {
   margin: 0;
-  color: #e8eef3; /* 디자인2 표지 정보 글자 */
+  color: var(--color-primary-light); /* 표지 정보 글자 */
   font-size: var(--font-size-button);
   font-weight: var(--font-weight-medium);
 }
