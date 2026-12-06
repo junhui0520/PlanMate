@@ -1,0 +1,19 @@
+/* A-17 커뮤니티 이용 제한 안내 띠 (Figma 6:1115): 회색 띠, 글자 왼쪽 + [1:1 문의하기] 오른쪽. 값은 shared/styles/variables.css */
+.restriction-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-bg-sub);
+}
+
+.restriction-banner__text {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.restriction-banner .pm-btn.restriction-banner__action {
+  flex-shrink: 0;
+}

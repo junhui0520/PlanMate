@@ -27,6 +27,8 @@ info:
     | TRIP_JOINED | 그 밖(참여 끝남·휴지통·없는 여행) | 참여하던 여행에 새 참여자가 들어왔어요. |
     | ROLE_CHANGED | 항상(제목 없음, COL-03-02, 받는 사람은 역할이 바뀐 본인) | 여행의 참여 권한이 변경됐어요. |
     | TRIP_KICKED | 항상(제목을 넣지 않음, COL-04-02, 받는 사람은 내보내진 본인) | 참여하던 여행에서 내보내졌어요. |
+    | COMMUNITY_RESTRICTED | 항상(사유·기간은 붙이지 않음, ADM-01-02, 받는 사람은 제한된 본인, 12/6 결정) | 커뮤니티 이용이 제한됐어요. 커뮤니티에서 사유와 기간을 확인해 주세요. |
+    | RESTRICTION_REVOKED | 항상(ADM-01-03 관리자 해제, 받는 사람은 본인, 기간 만료는 알림 없음, 12/6 결정) | 커뮤니티 이용 제한이 해제됐어요. |
 
     ## 보관 기간 (SUP-03-01·02)
     - 만든 시각이 지금으로부터 30일 안인 알림만 목록·안 읽은 수·읽음에 쓴다. 하루 1번 지우는 작업이 늦어도 같다.
@@ -218,6 +220,8 @@ paths:
           - TRIP_KICKED (COL-04-02): 다시 참여했더라도 이동 없이 `notice`="이미 삭제되었거나 볼 수 없는 내용이에요."
           - INQUIRY_ANSWERED (ADM-06-02): 문의가 있고 문의한 회원이 나면 `moveTo`="INQUIRY", `moveId`=문의 ID.
             아니면(문의 삭제·남의 문의·탈퇴로 문의한 회원이 비었음) `moveTo`=null, `notice`="이미 삭제되었거나 볼 수 없는 내용이에요."
+          - COMMUNITY_RESTRICTED·RESTRICTION_REVOKED (ADM-01-02·03): 항상 `moveTo`="COMMUNITY", `moveId`=null
+            (커뮤니티 목록, 제한 중이면 맨 위 안내 띠에 사유·기간).
         - 화면은 `notice`가 있으면 안내를 보여 주고, `moveTo`가 있으면 그 화면으로 간다.
       responses:
         '200':
@@ -262,6 +266,14 @@ paths:
                     data:
                       moveTo: "INQUIRY"
                       moveId: 77
+                      notice: null
+                    message: null
+                커뮤니티로_이동:
+                  value:
+                    success: true
+                    data:
+                      moveTo: "COMMUNITY"
+                      moveId: null
                       notice: null
                     message: null
                 지워진_댓글:
@@ -347,8 +359,9 @@ components:
           $ref: './common.yaml#/components/schemas/Id'
         type:
           type: string
-          enum: [SCHEDULE_CHANGED, TRIP_DELETED, POST_COMMENT, INQUIRY_ANSWERED, TRIP_JOINED, ROLE_CHANGED, TRIP_KICKED]
-          description: "알림 종류. 이용 제한·신고 결과 등은 그 기능을 만들 때 늘어난다."
+          enum: [SCHEDULE_CHANGED, TRIP_DELETED, POST_COMMENT, INQUIRY_ANSWERED, TRIP_JOINED, ROLE_CHANGED, TRIP_KICKED,
+                 COMMUNITY_RESTRICTED, RESTRICTION_REVOKED]
+          description: "알림 종류. 신고 결과 등은 그 기능을 만들 때 늘어난다."
         message:
           type: string
           description: "보여 줄 문구 (보여 줄 때 서버가 만든 것, 맨 위 '알림 문구' 표)"
@@ -376,12 +389,12 @@ components:
       properties:
         moveTo:
           type: [string, "null"]
-          enum: [TRIP, POST, INQUIRY, null]
-          description: "이동할 화면. TRIP = 여행 화면(/trips/{moveId}), POST = 공개 게시물 상세(/community/{moveId}), INQUIRY = 내 문의 상세(/cs/inquiries/{moveId}). null이면 이동하지 않음"
+          enum: [TRIP, POST, INQUIRY, COMMUNITY, null]
+          description: "이동할 화면. TRIP = 여행 화면(/trips/{moveId}), POST = 공개 게시물 상세(/community/{moveId}), INQUIRY = 내 문의 상세(/cs/inquiries/{moveId}), COMMUNITY = 커뮤니티 목록(/community). null이면 이동하지 않음"
         moveId:
           type: [integer, "null"]
           format: int64
-          description: "이동할 대상 ID. moveTo가 null이면 null"
+          description: "이동할 대상 ID. moveTo가 COMMUNITY·null이면 null"
         notice:
           type: [string, "null"]
           description: "이동하지 못할 때 보여 줄 안내. 없으면 null"

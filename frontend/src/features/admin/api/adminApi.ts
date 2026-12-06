@@ -1,6 +1,6 @@
 /*
- * 관리자 회원 조회 서버 호출 (ADM-01-01·04, contracts/admin.yaml). 모든 호출은 shared/api/client.ts를 거친다.
- * 검색어(이메일일 수 있음)·마스킹 이메일은 로그·콘솔에 남기지 않는다.
+ * 관리자 회원 조회·이용 제한 서버 호출 (ADM-01-01~04, ACC-07-03 본인 재확인, contracts/admin.yaml).
+ * 모든 호출은 shared/api/client.ts를 거친다. 검색어(이메일일 수 있음)·마스킹 이메일·비밀번호는 로그·콘솔에 남기지 않는다.
  */
 import { api } from '../../../shared/api/client';
 import type { PageResponse } from '../../../shared/api/client';
@@ -89,7 +89,7 @@ export interface AdminMemberDetail {
   joinedAt: string;
   restriction: {
     restricted: boolean;
-    current: { reasonCode: RestrictionReason; startsAt: string; endsAt: string | null } | null;
+    current: { restrictionId: number; reasonCode: RestrictionReason; startsAt: string; endsAt: string | null } | null;
   };
   actions: ActionLog[];
   trips: AdminMemberTrip[];
@@ -128,4 +128,51 @@ export function getAdminMemberDetail(memberId: number): Promise<AdminMemberDetai
 /** ADM-01-01 여행 일정 (조회만): GET /api/admin/members/{memberId}/trips/{tripId}/schedule */
 export function getAdminTripSchedule(memberId: number, tripId: number): Promise<AdminTripSchedule> {
   return api.get<AdminTripSchedule>(`/api/admin/members/${memberId}/trips/${tripId}/schedule`);
+}
+
+// ===== ADM-01-02·03 이용 제한 설정·해제, ACC-07-03 본인 재확인
+
+/** 이용 제한 사유 순서 (Figma A-20 칩 순서. '기타'는 따로 쓰는 칸 없이 ETC만, 설명은 관리자 메모) */
+export const RESTRICTION_REASONS: readonly RestrictionReason[] = [
+  'SPAM',
+  'IMPERSONATION',
+  'ABUSE',
+  'PRIVACY',
+  'NICKNAME',
+  'OBSCENE',
+  'DISRUPTION',
+  'ETC',
+];
+/** 제한 기간 1/3/7/30일 (A-P20) */
+export const RESTRICTION_DAYS = [1, 3, 7, 30] as const;
+export type RestrictionDays = (typeof RESTRICTION_DAYS)[number];
+/** 관리자 메모 10~1,000자, 해제 사유 5~500자 (앞뒤 공백을 지운 뒤, A-P20) */
+export const ADMIN_NOTE_MIN = 10;
+export const ADMIN_NOTE_MAX = 1000;
+export const REVOKE_REASON_MIN = 5;
+export const REVOKE_REASON_MAX = 500;
+/** 재확인 비밀번호 최대 길이 (서버와 같음) */
+export const REAUTH_PASSWORD_MAX = 64;
+/** 5분 안의 본인 재확인이 없을 때 조치 API가 보내는 코드 (ACC-07-03) */
+export const ADMIN_REAUTH_REQUIRED = 'ADMIN_REAUTH_REQUIRED';
+
+export interface RestrictionInput {
+  reasonCode: RestrictionReason;
+  adminNote: string;
+  days: RestrictionDays;
+}
+
+/** ACC-07-03 본인 재확인: POST /api/admin/reauth (성공하면 5분 동안 운영 조치 가능) */
+export function reauthAdmin(password: string): Promise<null> {
+  return api.post<null>('/api/admin/reauth', { password });
+}
+
+/** ADM-01-02 이용 제한 설정: POST /api/admin/members/{memberId}/restrictions */
+export function restrictMember(memberId: number, input: RestrictionInput): Promise<null> {
+  return api.post<null>(`/api/admin/members/${memberId}/restrictions`, input);
+}
+
+/** ADM-01-03 이용 제한 해제: POST /api/admin/members/{memberId}/restrictions/{restrictionId}/revoke */
+export function revokeRestriction(memberId: number, restrictionId: number, revokeReason: string): Promise<null> {
+  return api.post<null>(`/api/admin/members/${memberId}/restrictions/${restrictionId}/revoke`, { revokeReason });
 }

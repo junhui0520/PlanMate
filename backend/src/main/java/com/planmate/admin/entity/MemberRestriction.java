@@ -17,8 +17,8 @@ import java.time.LocalDateTime;
 
 /**
  * MEMBER_RESTRICTION (커뮤니티 이용 제한). schema.sql 그대로 전체 칼럼.
- * 만료는 시간으로 판정한다. 일찍 해제하면 ENDS_AT을 지금 시각으로 바꾼다 (ADM-01-03).
- * 생성·해제 메서드는 ADM-01-02·03(2단계)에서 추가한다. 1단계(ADM-01-01·04)는 읽기만 한다.
+ * 만료는 시간으로 판정한다(만료 작업·만료 알림 없음). 일찍 해제하면 ENDS_AT을 지금 시각으로 바꾼다 (ADM-01-03).
+ * 시각은 코드에서 채운다(DB 기본값에 맡기지 않음). 회원과 @ManyToOne으로 묶지 않고 ID 값만 들고 있는다.
  */
 @Entity
 @Table(name = "MEMBER_RESTRICTION")
@@ -64,6 +64,29 @@ public class MemberRestriction {
 
     @Column(name = "REVOKE_REASON", length = 500)
     private String revokeReason;
+
+    /**
+     * ADM-01-02 새 이용 제한. 지금 바로 시작(startsAt = 서버 처리 시각), endsAt = 시작 + 기간.
+     * 관리자 메모는 사유 설명·근거를 합친 값(앞뒤 공백을 지운 값을 받는다). '기타'도 따로 쓰는 칸 없이 ETC만 저장한다.
+     */
+    public static MemberRestriction create(Long memberId, Reason reasonCode, String adminNote,
+                                           LocalDateTime startsAt, LocalDateTime endsAt, Long createdBy) {
+        MemberRestriction restriction = new MemberRestriction();
+        restriction.memberId = memberId;
+        restriction.reasonCode = reasonCode;
+        restriction.adminNote = adminNote;
+        restriction.startsAt = startsAt;
+        restriction.endsAt = endsAt;
+        restriction.createdBy = createdBy;
+        return restriction;
+    }
+
+    /** ADM-01-03 관리자 해제: 종료 시각을 지금으로 바꾸고 해제한 관리자·해제 사유를 남긴다(해제 시각 칸은 따로 없음) */
+    public void revoke(LocalDateTime now, Long adminId, String reason) {
+        this.endsAt = now;
+        this.revokedBy = adminId;
+        this.revokeReason = reason;
+    }
 
     /**
      * now 시각에 제한 중인지 (ACC-07-01). MemberRestrictionRepository.existsActive와 같은 규칙.

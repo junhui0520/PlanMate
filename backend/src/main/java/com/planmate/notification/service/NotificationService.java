@@ -249,6 +249,38 @@ public class NotificationService {
     }
 
     /**
+     * ADM-01-02 커뮤니티 이용 제한 알림 (A-P24 제한 → 본인). A MemberRestrictionService.restrict 트랜잭션 안에서 부른다.
+     * 받는 사람: 제한된 회원 한 명. 대상은 RESTRICTION·제한 ID, 여행 ID 없음. 사유·관리자 메모는 저장하지 않는다.
+     */
+    public void notifyRestricted(Long receiverId, Long restrictionId) {
+        notifyRestriction(Type.COMMUNITY_RESTRICTED, receiverId, restrictionId);
+    }
+
+    /**
+     * ADM-01-03 이용 제한 관리자 해제 알림 (A-P24 해제 → 본인). A MemberRestrictionService.revoke 트랜잭션 안에서 부른다.
+     * 받는 사람: 해제된 회원 한 명. 대상은 RESTRICTION·제한 ID. 기간 만료는 시간으로만 판정하므로 알림이 없다.
+     */
+    public void notifyRestrictionRevoked(Long receiverId, Long restrictionId) {
+        notifyRestriction(Type.RESTRICTION_REVOKED, receiverId, restrictionId);
+    }
+
+    // 이용 제한 알림 한 명 (값이 null이거나 받는 회원이 없거나 탈퇴 처리 중이면 보내지 않음)
+    private void notifyRestriction(Type type, Long receiverId, Long restrictionId) {
+        if (receiverId == null || restrictionId == null) {
+            return;
+        }
+        try {
+            boolean active = memberRepository.findById(receiverId).map(Member::isActive).orElse(false);
+            if (!active) {
+                return;
+            }
+            saveAfterCommit(type, List.of(new Draft(receiverId, type, TargetType.RESTRICTION, restrictionId, null)));
+        } catch (RuntimeException e) {
+            logFailure(type, 1, e);
+        }
+    }
+
+    /**
      * TRP-05-04 여행 영구 삭제 전 그 여행의 알림 삭제. B가 영구 삭제 새 트랜잭션(TrashService.purgeOne) 안에서,
      * 여행 행을 지우기 "전에" 부른다(TRIP_ID는 여행 삭제 시 DB가 비우므로 먼저 지우면 찾을 수 없다).
      * tripId가 null이면 0. 지운 행 수를 돌려준다.

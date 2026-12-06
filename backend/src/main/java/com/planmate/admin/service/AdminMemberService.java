@@ -129,7 +129,8 @@ public class AdminMemberService {
                 .filter(r -> r.isActiveAt(now))
                 .findFirst()
                 .map(r -> new AdminMemberDetailResponse.Restriction(true,
-                        new AdminMemberDetailResponse.Current(r.getReasonCode(), r.getStartsAt(), r.getEndsAt())))
+                        new AdminMemberDetailResponse.Current(r.getRestrictionId(), r.getReasonCode(),
+                                r.getStartsAt(), r.getEndsAt())))
                 .orElse(new AdminMemberDetailResponse.Restriction(false, null));
 
         AdminMemberDetailResponse response = new AdminMemberDetailResponse(member.getMemberId(), member.getNickname(),

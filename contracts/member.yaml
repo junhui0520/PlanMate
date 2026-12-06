@@ -5,7 +5,7 @@ info:
   version: "0.2.0"
   description: |
     내 정보 API 약속. 내 정보 조회, 닉네임·프로필 사진 수정(ACC-05-01), 집 주소 조회·등록·수정(ACC-05-02),
-    회원 탈퇴 영향 조회·탈퇴 확정(ACC-06-01·03).
+    회원 탈퇴 영향 조회·탈퇴 확정(ACC-06-01·03), 내 커뮤니티 이용 제한(ADM-01-04 안내 띠).
     - 기준: 세부기능정의서 v35 ACC-05-01·02·ACC-06-01·03 + 팀 회의 결정(집 주소 필수, 삭제 없음 — 탈퇴 때만 비움),
       DB설계서 v9 MEMBER(NICKNAME·PROFILE_IMAGE_URL·UPDATED_AT·ZIP_CODE·ADDRESS·ADDRESS_DETAIL·STATUS·DELETED_AT)·WITHDRAWAL_JOB.
       응답·에러·날짜·CSRF는 `contracts/common.yaml`을 따른다. 사진 올리기는 `contracts/image.yaml`.
@@ -225,6 +225,51 @@ paths:
                       code: "INVALID_INPUT"
                       fieldErrors: []
                     message: "입력값을 확인해 주세요."
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /api/members/me/restriction:
+    get:
+      tags: [member]
+      operationId: getMyRestriction
+      summary: "ADM-01-04 내 커뮤니티 이용 제한 (커뮤니티 안내 띠)"
+      description: |
+        로그인 회원 본인의 지금 커뮤니티 이용 제한. 제한이 없으면(기간이 끝났거나 해제됨 포함) `data` null → 안내 띠를 그리지 않는다.
+        종료 시각이 지나면 해제 작업을 기다리지 않고 바로 null. 사유·기간만 주고 관리자 메모·조치한 관리자·신고자 정보는 주지 않는다.
+        화면(Figma A-17): "커뮤니티 이용이 제한됐어요 · {사유} · 2026.11.09 오후 02:00 ~ 11.16 오후 02:00 (KST) · 기간 동안 보기만 할 수 있어요."
+        (종료가 올해가 아니면 종료에도 연도) + [1:1 문의하기] → `/cs/inquiries/new?restrictionId={restrictionId}`.
+        커뮤니티 목록은 비회원도 보므로 화면은 로그인했을 때만 이 API를 부른다(비회원이 부르면 401).
+      responses:
+        '200':
+          description: "지금 제한 (없으면 data null)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './common.yaml#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/MyRestrictionResponse'
+                          - type: 'null'
+              examples:
+                제한_중:
+                  value:
+                    success: true
+                    data:
+                      restrictionId: 31
+                      reasonCode: "SPAM"
+                      startsAt: "2026-11-09T14:00:00"
+                      endsAt: "2026-11-16T14:00:00"
+                    message: null
+                제한_없음:
+                  value:
+                    success: true
+                    data: null
+                    message: null
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
         '403':
@@ -507,6 +552,24 @@ components:
           type: [string, "null"]
           description: "이메일 가입 회원만 MEMBER.EMAIL_NORMALIZED(앞뒤 공백 제거·소문자), 소셜 회원은 null"
           example: "jieun@example.com"
+
+    MyRestrictionResponse:
+      type: object
+      description: "ADM-01-04 내 지금 커뮤니티 이용 제한 (MyRestrictionResponse.java). 관리자 메모는 없다"
+      required: [restrictionId, reasonCode, startsAt, endsAt]
+      properties:
+        restrictionId:
+          $ref: './common.yaml#/components/schemas/Id'
+          description: "[1:1 문의하기]로 넘길 제한 ID"
+        reasonCode:
+          type: string
+          enum: [SPAM, IMPERSONATION, ABUSE, PRIVACY, NICKNAME, OBSCENE, DISRUPTION, ETC]
+          description: "사유 (화면: 스팸·광고 / 사칭 / 욕설·괴롭힘 / 개인정보 무단 게시 / 부적절한 닉네임 / 음란·불쾌한 내용 / 서비스 방해 / 기타)"
+        startsAt:
+          $ref: './common.yaml#/components/schemas/LocalDateTime'
+        endsAt:
+          type: [string, 'null']
+          description: "종료 시각 (서버 시각 = KST, 없으면 null)"
 
     ProfileUpdateRequest:
       type: object

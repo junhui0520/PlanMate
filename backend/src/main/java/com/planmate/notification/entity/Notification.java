@@ -53,11 +53,18 @@ public class Notification {
         /** COL-03-02 여행 역할 변경 (받는 사람: 대상 본인) */
         ROLE_CHANGED,
         /** COL-04-02 여행에서 내보내짐 (받는 사람: 대상 본인) */
-        TRIP_KICKED
+        TRIP_KICKED,
+        /** ADM-01-02 커뮤니티 이용 제한 (받는 사람: 대상 본인) */
+        COMMUNITY_RESTRICTED,
+        /** ADM-01-03 이용 제한 관리자 해제 (받는 사람: 대상 본인, 기간 만료는 알림 없음) */
+        RESTRICTION_REVOKED
     }
 
-    /** 대상 종류 (SUP-03-03). 일정 변경 알림은 VISIT / CANDIDATE (COL-06-01), 문의 답변은 INQUIRY (ADM-06-02) */
-    public enum TargetType { VISIT, CANDIDATE, TRIP, COMMENT, INQUIRY }
+    /**
+     * 대상 종류 (SUP-03-03). 일정 변경 알림은 VISIT / CANDIDATE (COL-06-01), 문의 답변은 INQUIRY (ADM-06-02),
+     * 이용 제한·해제는 RESTRICTION (ADM-01-02·03, 대상 ID = 제한 ID)
+     */
+    public enum TargetType { VISIT, CANDIDATE, TRIP, COMMENT, INQUIRY, RESTRICTION }
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "SEQ_NOTIFICATION_GENERATOR")

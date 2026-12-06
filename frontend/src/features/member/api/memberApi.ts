@@ -3,6 +3,7 @@
  * ACC-05-01 닉네임·프로필 사진, ACC-05-02 집 주소. 이메일·사진 주소·집 주소 값은 로그·콘솔에 남기지 않는다.
  */
 import { api } from '../../../shared/api/client';
+import type { RestrictionReason } from '../../admin/api/adminApi';
 import type { MemberProvider } from '../../auth/api/authApi';
 
 /** ACC-05-01 내 정보 (MyInfoResponse). 이메일은 이메일 가입 회원만, 소셜 회원은 null. 사진이 없으면 null */
@@ -113,4 +114,19 @@ export function getWithdrawalImpact(): Promise<WithdrawalImpact> {
  */
 export function withdraw(confirmText: string, deleteTripIds: number[]): Promise<void> {
   return api.post<void>('/api/members/me/withdrawal', { confirmText, deleteTripIds });
+}
+
+// ===== ADM-01-04 커뮤니티 이용 제한 안내 띠
+
+/** 내 지금 커뮤니티 이용 제한 (MyRestrictionResponse). 관리자 메모는 오지 않는다 */
+export interface MyRestriction {
+  restrictionId: number; // [1:1 문의하기]로 넘길 제한 ID
+  reasonCode: RestrictionReason;
+  startsAt: string; // 서버 시각 = KST
+  endsAt: string | null;
+}
+
+/** ADM-01-04 내 지금 이용 제한, 없으면 null: GET /api/members/me/restriction (로그인했을 때만 부른다) */
+export function getMyRestriction(): Promise<MyRestriction | null> {
+  return api.get<MyRestriction | null>('/api/members/me/restriction');
 }
