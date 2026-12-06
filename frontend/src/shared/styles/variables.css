@@ -31,6 +31,7 @@
   --color-input-bg: #f4f4f1; /* 입력칸 바탕 (디자인2) */
   --color-line: #e3e3df; /* 보조 버튼 테두리 (디자인2 G2) */
   --color-icon-bg: #ecece9; /* 공유·설정 아이콘 버튼 바탕 (디자인2) */
+  --color-star: #f5b70a; /* 필수 방문 채운 별 (디자인2) */
   --color-footer-line: #e5e8ec; /* 흰 푸터 구분선 (디자인2) */
   --color-footer-text: #8b95a1; /* 흰 푸터 글자 (디자인2) */
   --color-purple-light: #f2edff; /* 보라 연함: 참여자 카드 2번 (Figma) */

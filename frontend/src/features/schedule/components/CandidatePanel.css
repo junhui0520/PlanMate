@@ -1,8 +1,11 @@
-/* B-06 후보 탭: 왼쪽 검색·후보 목록 40% + 오른쪽 지도 60% (일정 탭과 같은 비율). 값은 shared/styles/variables.css */
+/* B-06 후보 탭: 왼쪽 검색·후보 목록 40% + 오른쪽 지도 60% (일정 탭과 같은 비율). 값은 shared/styles/variables.css
+   디자인2: 테두리 없이 떠 있는 조각들, 사이 24. 지도 판은 위에 붙어 있음 */
 .candidate-tab {
   display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
   min-height: 600px;
-  border: 1px solid var(--color-border);
+  padding: var(--space-2) 0 var(--space-7);
 }
 
 .candidate-tab__list {
@@ -11,17 +14,20 @@
   gap: var(--space-3);
   width: 40%;
   min-width: 0;
-  max-height: 600px;
-  padding: var(--space-4);
-  overflow-y: auto;
-  background: var(--color-bg); /* 흰 바탕 (일정 탭과 같게) */
 }
 
-/* 지도 자리: C의 MapView가 이 크기를 그대로 채운다 */
+/* 지도 판: C의 MapView가 이 크기를 그대로 채운다 (일정 탭 지도 판과 같음) */
 .candidate-tab__map {
-  width: 60%;
-  min-height: inherit;
-  background: var(--color-bg-sub);
+  position: sticky;
+  top: calc(var(--gnb-height) + var(--space-4));
+  flex: 1;
+  min-width: 0;
+  height: min(820px, calc(100vh - var(--gnb-height) - var(--space-8)));
+  min-height: 600px;
+  overflow: hidden;
+  border-radius: 36px;
+  background: var(--color-primary-light);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
 }
 
 /* 필터 [전체] [일정 없음] [필수 방문] ........ [내 보관함에서 불러오기] */
@@ -32,29 +38,43 @@
   margin-bottom: var(--space-3);
 }
 
-/* [전체] [일정 없음] [필수 방문]: 회색 100 칸, 고른 칸은 보조 파랑 채움 (A 디자인 기준) */
+/* [전체] [일정 없음] [필수 방문]: 회색 50 알약 묶음(안쪽 4), 고른 칸만 흰 알약 + 그림자 (디자인2 B-06) */
+.candidate-tab__filter-group {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
+}
+
 .candidate-tab__filter {
-  height: 32px;
-  padding: 0 var(--space-3);
+  height: 30px;
+  padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-lg);
-  background: var(--color-gray-100);
-  color: var(--color-gray-700);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-text-sub);
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
 .candidate-tab__filter.is-active {
-  background: var(--color-primary-sub);
-  color: var(--color-on-primary);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-tab);
+  color: var(--color-text);
   font-weight: var(--font-weight-bold);
 }
 
-/* "후보 중에 일정에 없는 장소가 있습니다." */
+/* "후보 중에 일정에 없는 장소가 있습니다.": 파랑 연함 띠 (디자인2 B-06) */
 .candidate-tab__notice {
-  margin: 0;
-  color: var(--color-text-sub);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: 10px;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
   font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
 }
 
 .candidate-tab__items {
@@ -107,12 +127,13 @@
 .candidate-item {
   position: relative;
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 14px var(--space-3) var(--space-4);
   border: 1.5px solid transparent;
-  border-radius: 16px;
-  background: var(--color-bg-sub); /* 회색 50 카드 (Figma B-06) */
+  border-radius: var(--radius-card);
+  background: var(--color-bg); /* 디자인2: 흰 카드 + 옅은 그림자 */
+  box-shadow: var(--shadow-card);
 }
 
 /* 지도에서 고른 카드: 흰 바탕 + 강조 테두리 */
@@ -166,12 +187,24 @@
   font-size: var(--font-size-sm);
 }
 
-/* 카드 오른쪽 아래 "지은 추가" */
+/* 카드 오른쪽 "지은 추가" ([...] 왼쪽) */
 .candidate-item__added {
-  margin: var(--space-1) 0 0;
+  flex: none;
+  margin: 0;
   color: var(--color-gray-600);
   font-size: var(--font-size-xs);
-  text-align: right;
+  white-space: nowrap;
+}
+
+/* 분류: 이름 옆 회색 50 작은 알약 (디자인2 B-06) */
+.candidate-item__category {
+  flex: none;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
+  color: var(--color-text-sub);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .candidate-item__sub {
@@ -190,8 +223,13 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--color-text);
+  color: var(--color-gray-500);
   cursor: pointer;
+}
+
+/* 필수 방문(채운 별): 노랑 (디자인2 B-06) */
+.candidate-item__star:has(path[fill='currentColor']) {
+  color: var(--color-star);
 }
 
 span.candidate-item__star {
@@ -204,37 +242,42 @@ span.candidate-item__star {
   flex: none;
 }
 
-/* [...]: 회색 100 바탕 작은 칸 28x28 (Figma B-06, 일정 카드와 같음) */
+/* [...]: 회색 50 바탕 32x32, 모서리 10 (디자인2 B-06, 일정 카드와 같음). 메뉴를 연 동안은 진한 바탕 + 흰 점 */
 .candidate-item__menu-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-lg);
-  background: var(--color-gray-100);
+  border-radius: 10px;
+  background: var(--color-gray-50);
   color: var(--color-gray-700);
   cursor: pointer;
 }
 
 .candidate-item__menu-button:hover {
-  background: var(--color-gray-200);
+  background: var(--color-gray-100);
 }
 
+.candidate-item__menu-button[aria-expanded='true'] {
+  background: var(--color-text);
+  color: var(--color-on-primary);
+}
+
+/* 메뉴: 흰 조각(모서리 14) + 그림자, 항목 모서리 10 (디자인2 B-06) */
 .candidate-item__menu-list {
-  box-shadow: var(--shadow-dialog);
   position: absolute;
-  top: 100%;
+  top: calc(100% + 8px);
   right: 0;
   z-index: 10;
   min-width: 120px;
   margin: 0;
-  padding: var(--space-1) 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  padding: 6px;
+  border-radius: var(--radius-button);
   background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
   list-style: none;
 }
 
@@ -242,15 +285,22 @@ span.candidate-item__star {
   width: 100%;
   padding: var(--space-2) var(--space-3);
   border: 0;
+  border-radius: 10px;
   background: none;
   color: var(--color-text);
   font-size: var(--font-size-sm);
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .candidate-item__menu-list button:hover:not(:disabled) {
-  background: var(--color-bg-sub);
+  background: var(--color-primary-light);
+}
+
+/* [후보에서 삭제]: 빨간 글자 */
+.candidate-item__menu-list button.candidate-item__menu-danger {
+  color: var(--color-danger);
 }
 
 .candidate-item__menu-list button:disabled {
@@ -262,28 +312,41 @@ span.candidate-item__star {
 .day-pick {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* 줄: 흰 바탕 + 연회색 테두리, 모서리 14, 높이 약 46 (디자인2 B-07) */
 .day-pick__row {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  gap: var(--space-3);
+  padding: 12px var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-button);
+  font-size: var(--font-size-md);
   cursor: pointer;
 }
 
-.day-pick__row:has(input:checked) {
-  border-color: var(--color-accent);
+.day-pick__row input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
 }
 
-/* 그날 일정이 25개: 고를 수 없음 */
+/* 고른 줄: 파랑 연함 바탕, 테두리 없음, 굵은 글씨 */
+.day-pick__row:has(input:checked) {
+  border-color: var(--color-primary-light);
+  background: var(--color-primary-light);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 그날 일정이 25개: 고를 수 없음 (회색 50 바탕 + 흐린 글씨) */
 .day-pick__row.is-disabled {
+  border-color: var(--color-gray-50);
+  background: var(--color-gray-50);
   color: var(--color-text-disabled);
   cursor: default;
 }

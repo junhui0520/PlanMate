@@ -21,68 +21,78 @@
   color: var(--color-text);
 }
 
-/* 제목·요약 ........ [AI] [공유] [설정] */
+/* 디자인2 B-03 여행 머리: 위 32·아래 20, 두 줄 사이 16 */
 .trip-detail__header {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  flex-direction: column;
   gap: var(--space-4);
+  padding: 0 0 var(--space-5); /* 위 여백은 본문 여백(40)으로 */
 }
 
-.trip-detail__heading {
+/* 제목 · D-8 · 비공개 ........ [AI] [공유] [설정] (사이 12) */
+.trip-detail__title-row {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
   min-width: 0;
 }
 
 .trip-detail__title {
+  min-width: 0;
   margin: 0;
-  font-size: var(--font-size-xxl);
+  font-size: 34px;
   font-weight: var(--font-weight-bold);
+  line-height: normal;
   overflow-wrap: anywhere;
 }
 
-/* "비공개" / "공개": 회색 작은 칩 (Figma B-03) */
-.trip-detail__status {
-  align-self: center;
-  padding: 2px var(--space-2);
-  border-radius: 999px;
-  background: var(--color-gray-100);
-  color: var(--color-gray-700);
-  font-size: var(--font-size-xs);
-}
-
-.trip-detail__summary {
-  margin: 0;
+/* 알약: 회색 50 바탕·회색 600 글자 Medium 13 (비공개·공개) */
+.trip-detail__pill {
+  flex: none;
+  padding: var(--space-2) var(--space-4) var(--space-2) 14px;
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
   color: var(--color-text-sub);
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: normal;
+}
+
+/* 시작 전 "D-8": 파랑 / 여행 중: 보조 파랑 */
+.trip-detail__pill--upcoming {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.trip-detail__pill--traveling {
+  background: var(--color-primary-sub);
+  color: var(--color-on-primary);
 }
 
 .trip-detail__icons {
   display: flex;
   flex: none;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  margin-left: auto;
 }
 
-/* 회색 바탕 정사각형 아이콘 버튼 42x42, 모서리 12 (Figma B-03). AI만 글자라 조금 넓다 */
+/* 공유·설정: 46 연회색 둥근 네모(모서리 14), 그림자 없음 (디자인2) */
 .trip-detail__icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 42px;
-  height: 42px;
-  padding: 0 var(--space-3);
+  width: 46px;
+  height: 46px;
+  padding: 0;
   border: 0;
   border-radius: var(--radius-button);
-  background: var(--color-gray-100);
+  background: var(--color-icon-bg);
   color: var(--color-gray-800);
   cursor: pointer;
 }
 
 .trip-detail__icon:hover:not(:disabled) {
-  background: var(--color-gray-200);
+  background: var(--color-gray-100);
 }
 
 .trip-detail__icon:focus-visible {
@@ -90,10 +100,18 @@
   outline-offset: 2px;
 }
 
-.trip-detail__icon--text {
-  min-width: 52px;
-  font-size: var(--font-size-lg);
+/* AI: 흰 동그라미 + 그림자, 글자 15 Bold (디자인2) */
+.trip-detail__icon--ai {
+  border-radius: 50%;
+  background: var(--color-bg);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
+  color: var(--color-text);
+  font-size: var(--font-size-button);
   font-weight: var(--font-weight-bold);
+}
+
+.trip-detail__icon--ai:hover:not(:disabled) {
+  background: var(--color-bg);
 }
 
 .trip-detail__icon:disabled {
@@ -101,33 +119,55 @@
   cursor: default;
 }
 
-/* 탭: 고른 탭은 검정 굵은 글자 + 아래 밑줄 */
+/* [일정 후보 경비 체크리스트] ........ 기간 · 인원 · 도시 · 나라 */
+.trip-detail__tab-row {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+}
+
+.trip-detail__summary {
+  margin: 0 0 0 auto;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-button);
+  line-height: normal;
+  white-space: nowrap;
+}
+
+/* 탭: 회색 50 알약 묶음(안쪽 4), 고른 탭만 흰 알약 + 그림자 (디자인2) */
 .trip-detail__tabs {
   display: flex;
-  gap: var(--space-6);
-  margin: var(--space-3) 0 var(--space-4);
-  border-bottom: 1px solid var(--color-border);
+  flex: none;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
 }
 
 .trip-detail__tab {
-  padding: 0 0 var(--space-2);
-  border-bottom: 2px solid transparent;
+  padding: var(--space-2) 18px;
+  border-radius: var(--radius-pill);
   color: var(--color-text-sub);
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-button);
+  font-weight: var(--font-weight-medium);
+  line-height: normal;
   text-decoration: none;
 }
 
 .trip-detail__tab.is-active {
-  border-bottom-color: var(--color-primary-sub);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-tab);
   color: var(--color-text);
   font-weight: var(--font-weight-bold);
 }
 
-/* 일정 탭: 시간표 40% + 지도 60% (SCH-01-01) */
+/* 일정 탭: 시간표 40% + 지도 60% (SCH-01-01). 디자인2: 테두리 없이 페이지 바탕 위에 떠 있는 조각들, 사이 24 */
 .trip-schedule {
   display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
   min-height: 600px;
-  border: 1px solid var(--color-border);
+  padding: var(--space-2) 0 var(--space-7);
 }
 
 .trip-schedule__timetable {
@@ -136,8 +176,6 @@
   gap: var(--space-3);
   width: 40%;
   min-width: 0;
-  padding: var(--space-4);
-  background: var(--color-bg); /* 흰 바탕 (페이지 배경이 비치지 않게, 12/04 디자인) */
 }
 
 /* 현지 시간 줄: 왼쪽 글, 오른쪽 [이미지로 저장] */
@@ -155,11 +193,18 @@
   font-size: var(--font-size-xs);
 }
 
-/* 지도 자리: C의 MapView가 이 크기를 그대로 채운다 */
+/* 지도 판: C의 MapView가 이 크기를 그대로 채운다. 디자인2: 모서리 36 + 옅은 그림자, 위에 붙어 있음 */
 .trip-schedule__map {
-  width: 60%;
-  min-height: inherit; /* .trip-schedule 높이(600px)와 같게. 지도는 크기가 있어야 뜬다 */
-  background: var(--color-bg-sub);
+  position: sticky;
+  top: calc(var(--gnb-height) + var(--space-4));
+  flex: 1;
+  min-width: 0;
+  height: min(820px, calc(100vh - var(--gnb-height) - var(--space-8)));
+  min-height: 600px; /* 지도는 크기가 있어야 뜬다 */
+  overflow: hidden;
+  border-radius: 36px;
+  background: var(--color-primary-light);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
 }
 /* RTE-01-01 이동수단 버튼(C 부품): 글자 폭만큼만 (세로로 쌓는 칸이라 늘어나지 않게) */
 .trip-schedule__timetable > .travel-mode {

@@ -4,24 +4,28 @@
   margin: 0 auto;
 }
 
-/* "← 내 여행" 휴지통 ........ [휴지통 비우기] */
+/* 디자인2 B-11: 위 줄 "← 내 여행"(파랑) / 아래 줄 휴지통(큰 제목) ........ [휴지통 비우기] */
 .trash__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-6);
 }
 
 .trash__back {
-  color: var(--color-gray-600);
-  font-size: var(--font-size-sm);
+  flex: 0 0 100%;
+  color: var(--color-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
   text-decoration: none; /* 공통 글자 버튼처럼 밑줄 없이 (12/04 디자인) */
 }
 
 .trash__title {
   margin: 0;
-  font-size: var(--font-size-xxl);
+  font-size: 40px;
   font-weight: var(--font-weight-bold);
+  line-height: normal;
 }
 
 .trash__empty-all {
@@ -40,11 +44,13 @@
 /* 카드: 왼쪽 제목·도시·기간 / 오른쪽 [복원] [삭제] + 삭제·영구 삭제 시각 */
 .trash-card {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-4);
-  border-radius: 16px;
-  background: var(--color-bg-sub); /* 회색 50 카드 (Figma B-11) */
+  padding: 20px var(--space-6);
+  border-radius: var(--radius-piece);
+  background: var(--color-bg); /* 디자인2: 흰 조각 + 그림자 */
+  box-shadow: var(--shadow-piece);
 }
 
 .trash-card__main {
@@ -56,7 +62,7 @@
 
 .trash-card__title {
   overflow: hidden;
-  font-size: var(--font-size-lg);
+  font-size: 18px;
   font-weight: var(--font-weight-bold);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -81,7 +87,11 @@
   gap: var(--space-2);
 }
 
+/* 삭제·영구 삭제 시각: 회색 50 작은 알약 (디자인2 B-11) */
 .trash-card__time {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
   color: var(--color-text-sub);
-  font-size: var(--font-size-xs);
+  font-size: 11px;
 }

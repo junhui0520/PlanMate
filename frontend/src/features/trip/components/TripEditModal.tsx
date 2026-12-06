@@ -78,10 +78,10 @@ export function TripEditModal({ open, trip, onClose, onTripChange }: TripEditMod
   return (
     <Modal open={open} size="lg">
       <div className="trip-settings">
-        <div className="trip-settings__header">
-          <h2 className="trip-settings__title">여행 설정</h2>
-          <button type="button" className="trip-settings__close" aria-label="닫기" onClick={onClose}>
-            ×
+        <div className="pm-modal__head">
+          <h2 className="pm-modal__title">여행 설정</h2>
+          <button type="button" className="pm-modal__close" aria-label="닫기" onClick={onClose}>
+            <span aria-hidden="true">×</span>
           </button>
         </div>
 
@@ -127,7 +127,12 @@ export function TripEditModal({ open, trip, onClose, onTripChange }: TripEditMod
                   <div className="trip-settings__row">
                     <p>여행을 휴지통으로 옮겨요.</p>
                     {/* 편집·조회 참여자는 비활성 (오른쪽 위 "소유자만") */}
-                    <Button variant="secondary" disabled={trip.myRole !== 'OWNER'} onClick={() => setDeleteOpen(true)}>
+                    <Button
+                      variant="secondary"
+                      className="trip-settings__delete"
+                      disabled={trip.myRole !== 'OWNER'}
+                      onClick={() => setDeleteOpen(true)}
+                    >
                       여행 삭제
                     </Button>
                   </div>
