@@ -1140,8 +1140,9 @@ components:
       type: object
       description: |
         TRP-02-01 내 여행 카드 한 장.
-        화면 표시: 첫 줄 제목 + 공개 상태(소유자만, PUB-02-03) + 오른쪽 끝 "4명", 아래 줄 도시 · 기간("2026.10.20(월) ~ 10.22(수) · 3일") · 내 역할 배지 · 여행 중 배지
-      required: [tripId, title, cityName, startDate, endDate, peopleCount, myRole, traveling, shareStatus, publicPostId]
+        화면 표시(디자인2 B-01): 영문 도시명 크게("TOKYO") + "도쿄 · 일본", 오른쪽 D-n 또는 "여행 중" + "현지 시간 UTC+9",
+        제목, 기간("2026.10.20(월) ~ 10.22(수) · 3일"), 아래 줄 "4명" ........ 공개 상태(소유자만, PUB-02-03) · 내 역할
+      required: [tripId, title, cityName, startDate, endDate, peopleCount, myRole, traveling, shareStatus, publicPostId, cityNameEn, countryCode, timezone, utcOffset]
       properties:
         tripId:
           $ref: './common.yaml#/components/schemas/Id'
@@ -1181,6 +1182,21 @@ components:
             - $ref: './common.yaml#/components/schemas/Id'
             - type: 'null'
           description: "공개 중(PUBLIC)이면 게시물 ID. \"공개\"를 누르면 /community/{postId}(PUB-04-01)로 간다. 아니면 null"
+        cityNameEn:
+          type: string
+          maxLength: 100
+          description: "도시명 영문 (CITY.NAME_EN). 화면은 대문자로 크게(예: TOKYO)"
+        countryCode:
+          type: string
+          minLength: 2
+          maxLength: 2
+          description: "나라 코드 (CITY.COUNTRY_CODE, 예: JP). 화면이 나라 이름(일본)으로 바꿈"
+        timezone:
+          type: string
+          description: "여행 도시 IANA 시간대 (CITY.TIMEZONE, 예: Asia/Tokyo). 화면이 현지 오늘 기준으로 D-n 계산"
+        utcOffset:
+          type: string
+          description: "지금 시각 기준 UTC와의 차이 (예: +09:00, CityResponse.utcOffset과 같은 계산). 화면 \"현지 시간 UTC+9\""
 
     TripDetailResponse:
       type: object

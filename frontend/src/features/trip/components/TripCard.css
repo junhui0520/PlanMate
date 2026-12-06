@@ -1,33 +1,97 @@
-/* 내 여행 카드 (Figma B-01). 값은 shared/styles/variables.css */
+/* 내 여행 카드 (디자인2 B-01 카드 I안). 값은 shared/styles/variables.css */
 .trip-card {
   position: relative; /* 제목 링크가 카드 전체를 덮도록 */
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-4);
+  gap: 14px;
+  height: 100%;
+  padding: 28px 28px 24px;
   border: 1.5px solid transparent;
-  border-radius: 16px;
-  background: var(--color-bg-sub); /* 회색 50 카드 (Figma B-01) */
+  border-radius: 28px;
+  background: var(--color-bg);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.08);
   color: var(--color-text);
-  text-decoration: none;
 }
 
 .trip-card:hover {
   border-color: var(--color-accent); /* 고른 카드·hover 테두리 (12/04 디자인) */
 }
 
-.trip-card__row {
+/* 위: 도시 크게 ........ 날짜 알약 + 현지 시간 */
+.trip-card__top {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  align-items: flex-end;
+  gap: var(--space-3);
 }
 
-.trip-card__row--sub {
-  color: var(--color-gray-600);
+.trip-card__city {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: normal;
+}
+
+/* 영문 도시명: 파랑 40 Bold, 길면 말줄임 */
+.trip-card__city-en {
+  overflow: hidden;
+  color: var(--color-primary);
+  font-size: 40px;
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.trip-card__city-ko {
+  color: var(--color-primary-sub);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.trip-card__time {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+/* 날짜 알약: 시작 전 D-n 파랑 / 여행 중 보조 파랑 */
+.trip-card__pill {
+  padding: 6px var(--space-3);
+  border-radius: var(--radius-pill);
+  color: var(--color-on-primary);
   font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  line-height: normal;
 }
 
-/* 제목: 카드 전체를 누를 수 있게 투명한 덮개를 깐다. 길면 한 줄에서 말줄임 */
+.trip-card__pill--upcoming {
+  background: var(--color-primary);
+}
+
+.trip-card__pill--traveling {
+  background: var(--color-primary-sub);
+}
+
+.trip-card__offset {
+  color: var(--color-gray-500);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* 제목: 22 Bold, 카드 전체를 누를 수 있게 투명한 덮개를 깐다. 길면 한 줄에서 말줄임 */
+.trip-card__title {
+  overflow: hidden;
+  color: inherit;
+  font-size: 22px;
+  font-weight: var(--font-weight-bold);
+  line-height: normal;
+  text-decoration: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .trip-card__title::after {
   content: '';
   position: absolute;
@@ -35,50 +99,42 @@
   border-radius: inherit;
 }
 
-.trip-card__title {
-  color: inherit;
-  text-decoration: none;
-  flex: 0 1 auto; /* 공개 상태 글씨가 제목 바로 옆에 오게 (Figma B-01) */
-  min-width: 0;
-  overflow: hidden;
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.trip-card__period {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-md);
 }
 
-/* PUB-02-03 공개 상태: 제목 오른쪽 작은 글씨 */
-.trip-card__share {
-  flex: none;
+/* 아래: "4명" ........ 공개 상태 · 역할 */
+.trip-card__bottom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.trip-card__people {
+  flex: 1;
   color: var(--color-text-sub);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-md);
+}
+
+.trip-card__share,
+.trip-card__role {
+  flex: none;
+  color: var(--color-gray-500);
 }
 
 /* "공개"는 공개 상세로 가는 링크라 덮개 위로 올린다 */
 .trip-card__share--link {
   position: relative;
   z-index: 1;
-  color: var(--color-gray-600);
-  text-decoration: none; /* 공통 글자 버튼처럼 밑줄 없이 (12/04 디자인) */
+  color: var(--color-primary-sub);
+  text-decoration: none;
 }
 
-.trip-card__people {
-  flex: none;
-  margin-left: auto; /* 오른쪽 끝 */
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-bold);
-}
-
-/* 내 역할 배지: 회색 100 칩 / "여행 중": 보조 파랑 채움 (Figma B-01) */
-.trip-card__badge {
-  padding: 2px var(--space-2);
-  border-radius: 999px;
-  background: var(--color-gray-100);
-  color: var(--color-gray-700);
-  font-size: var(--font-size-xs);
-}
-
-.trip-card__badge--strong {
-  background: var(--color-primary-sub);
-  color: var(--color-on-primary);
+.trip-card__share::after {
+  content: ' ·';
+  color: var(--color-gray-500);
 }

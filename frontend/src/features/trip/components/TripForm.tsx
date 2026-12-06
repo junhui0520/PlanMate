@@ -64,6 +64,8 @@ interface TripFormProps {
   peopleNotice?: string; // 인원 칸 아래 영향 안내 (예: "1인 기준 경비 항목 3개의 금액이 다시 계산돼요.")
   // 정보 수정 창: [저장]을 오른쪽 아래에 작게. [취소]는 없앴다(12/03, 창을 닫으면 어차피 저장 안 됨, Figma B-09)
   submitAtRight?: boolean;
+  // 새 여행 만들기(디자인2 B-02): 왼쪽에 제목·도시·인원, 오른쪽에 펼친 달력과 큰 [여행 만들기 →]. 칸마다 흰 조각
+  createLayout?: boolean;
 }
 
 // ===== 칸별 검사 (오류 문구, 맞으면 undefined) =====
@@ -109,6 +111,7 @@ export function TripForm({
   requiredMarks = false,
   peopleNotice,
   submitAtRight = false,
+  createLayout = false,
 }: TripFormProps) {
   const toast = useToast();
   // 한 번이라도 벗어난 칸 (벗어나기 전에는 오류를 보여 주지 않는다)
@@ -140,61 +143,115 @@ export function TripForm({
 
   return (
     <form
-      className="trip-form"
+      className={createLayout ? 'trip-form trip-form--create' : 'trip-form'}
       noValidate
       onSubmit={(event) => {
         event.preventDefault(); // 브라우저 기본 제출(페이지 새로고침) 막기
         handleSubmit();
       }}
     >
-      <Input
-        label="여행 제목"
-        requiredMark={requiredMarks}
-        placeholder="예: 도쿄 3박 4일 가족여행"
-        value={value.title}
-        // 붙여넣기로 들어온 줄바꿈·탭은 공백 1칸으로
-        onValueChange={(title) => onChange({ ...value, title: replaceControlChars(title) })}
-        maxChars={MAX_TITLE}
-        showCount
-        onOverflow={() => toast.show({ type: 'error', message: MSG_TITLE_OVERFLOW })}
-        onBlur={() => setTouched((t) => ({ ...t, title: true }))}
-        error={shownTitleError}
-        disabled={readOnly}
-      />
-
-      {cityField}
-
-      <PeopleField
-        value={value.peopleCount}
-        onChange={(peopleCount) => onChange({ ...value, peopleCount })}
-        onBlur={() => setTouched((t) => ({ ...t, peopleCount: true }))}
-        error={shownPeopleError}
-        requiredMark={requiredMarks}
-        notice={shownPeopleError ? undefined : peopleNotice}
-        readOnly={readOnly}
-      />
-
-      <PeriodPicker
-        period={value.period}
-        onPeriodChange={(period) => onChange({ ...value, period })}
-        localToday={timezone ? todayIn(timezone) : null}
-        error={shownPeriodError}
-        keepStart={keepStart}
-        readOnly={readOnly}
-        requiredMark={requiredMarks}
-      />
-
-      {submitAtRight ? (
-        // 정보 수정: 오른쪽 아래 [취소] [저장] (Figma B-09)
-        <div className="trip-form__actions">
-          <Button type="submit" disabled={!canSubmit} loading={submitting} loadingText={submittingLabel}>
-            {submitLabel}
-          </Button>
-        </div>
+      {createLayout ? (
+        <>
+          <div className="trip-form__col">
+            <div className="trip-form__piece">
+            <Input
+              label="여행 제목"
+              requiredMark={requiredMarks}
+              placeholder="예: 도쿄 3박 4일 가족여행"
+              value={value.title}
+              // 붙여넣기로 들어온 줄바꿈·탭은 공백 1칸으로
+              onValueChange={(title) => onChange({ ...value, title: replaceControlChars(title) })}
+              maxChars={MAX_TITLE}
+              showCount
+              onOverflow={() => toast.show({ type: 'error', message: MSG_TITLE_OVERFLOW })}
+              onBlur={() => setTouched((t) => ({ ...t, title: true }))}
+              error={shownTitleError}
+              disabled={readOnly}
+            />
+            </div>
+            <div className="trip-form__piece">{cityField}</div>
+            <div className="trip-form__piece trip-form__piece--people">
+            <PeopleField
+              value={value.peopleCount}
+              onChange={(peopleCount) => onChange({ ...value, peopleCount })}
+              onBlur={() => setTouched((t) => ({ ...t, peopleCount: true }))}
+              error={shownPeopleError}
+              requiredMark={requiredMarks}
+              notice={shownPeopleError ? undefined : peopleNotice}
+              readOnly={readOnly}
+            />
+            </div>
+          </div>
+          <div className="trip-form__col">
+            <div className="trip-form__piece trip-form__piece--period">
+            <PeriodPicker
+              period={value.period}
+              onPeriodChange={(period) => onChange({ ...value, period })}
+              localToday={timezone ? todayIn(timezone) : null}
+              error={shownPeriodError}
+              keepStart={keepStart}
+              readOnly={readOnly}
+              requiredMark={requiredMarks}
+              inline
+            />
+            </div>
+            <Button type="submit" className="trip-form__submit--big" disabled={!canSubmit} loading={submitting} loadingText={submittingLabel}>
+              {submitLabel} →
+            </Button>
+          </div>
+        </>
       ) : (
-        <Button type="submit" className="trip-form__submit" disabled={!canSubmit} loading={submitting} loadingText={submittingLabel}>
-          {submitLabel}
-        </Button>
+        <>
+          <Input
+            label="여행 제목"
+            requiredMark={requiredMarks}
+            placeholder="예: 도쿄 3박 4일 가족여행"
+            value={value.title}
+            // 붙여넣기로 들어온 줄바꿈·탭은 공백 1칸으로
+            onValueChange={(title) => onChange({ ...value, title: replaceControlChars(title) })}
+            maxChars={MAX_TITLE}
+            showCount
+            onOverflow={() => toast.show({ type: 'error', message: MSG_TITLE_OVERFLOW })}
+            onBlur={() => setTouched((t) => ({ ...t, title: true }))}
+            error={shownTitleError}
+            disabled={readOnly}
+          />
+
+          {cityField}
+
+          <PeopleField
+            value={value.peopleCount}
+            onChange={(peopleCount) => onChange({ ...value, peopleCount })}
+            onBlur={() => setTouched((t) => ({ ...t, peopleCount: true }))}
+            error={shownPeopleError}
+            requiredMark={requiredMarks}
+            notice={shownPeopleError ? undefined : peopleNotice}
+            readOnly={readOnly}
+          />
+
+          <PeriodPicker
+            period={value.period}
+            onPeriodChange={(period) => onChange({ ...value, period })}
+            localToday={timezone ? todayIn(timezone) : null}
+            error={shownPeriodError}
+            keepStart={keepStart}
+            readOnly={readOnly}
+            requiredMark={requiredMarks}
+          />
+
+          {submitAtRight ? (
+            // 정보 수정: 오른쪽 아래 [취소] [저장] (Figma B-09)
+            <div className="trip-form__actions">
+              <Button type="submit" disabled={!canSubmit} loading={submitting} loadingText={submittingLabel}>
+                {submitLabel}
+              </Button>
+            </div>
+          ) : (
+            <Button type="submit" className="trip-form__submit" disabled={!canSubmit} loading={submitting} loadingText={submittingLabel}>
+              {submitLabel}
+            </Button>
+          )}
+        </>
       )}
     </form>
   );

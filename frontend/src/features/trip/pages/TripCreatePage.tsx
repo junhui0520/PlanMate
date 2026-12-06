@@ -109,7 +109,9 @@ export function TripCreatePage() {
 
   return (
     <section className="trip-create">
-      <h1 className="trip-create__title">새 여행 만들기</h1>
+      {/* 디자인2 B-02: 작은 "새 여행" + 큰 "어디로 떠나요?" */}
+      <p className="trip-create__eyebrow">새 여행</p>
+      <h1 className="trip-create__title">어디로 떠나요?</h1>
 
       {formError && (
         <p className="trip-create__error" role="alert">
@@ -123,6 +125,7 @@ export function TripCreatePage() {
         timezone={city?.timezone ?? null}
         cityField={<CitySearch city={city} onCityChange={setCity} />}
         requiredMarks
+        createLayout
         cityReady={city !== null}
         serverErrors={serverErrors}
         submitLabel="여행 만들기"

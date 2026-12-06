@@ -1,13 +1,22 @@
-/* B-02 새 여행 만들기 화면. 값은 shared/styles/variables.css */
+/* B-02 새 여행 만들기 화면 (디자인2). 값은 shared/styles/variables.css */
 .trip-create {
-  max-width: 560px;
+  max-width: var(--layout-max-width);
   margin: 0 auto;
-  padding: var(--space-7) 0;
+  padding: 64px var(--space-8) 96px;
 }
 
+/* 작은 파랑 글씨 "새 여행" */
+.trip-create__eyebrow {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-primary-sub);
+}
+
+/* 큰 제목 "어디로 떠나요?" */
 .trip-create__title {
-  margin: 0 0 var(--space-6);
-  font-size: var(--font-size-xxl);
+  margin: 0 0 48px;
+  font-size: 48px;
   font-weight: var(--font-weight-bold);
 }
 
@@ -16,6 +25,6 @@
   margin: 0 0 var(--space-5);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-danger);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-input);
   color: var(--color-danger);
 }

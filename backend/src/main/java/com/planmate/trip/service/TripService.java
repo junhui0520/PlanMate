@@ -14,6 +14,7 @@ import com.planmate.common.security.TripAccessChecker;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.participant.entity.TripMember;
 import com.planmate.participant.service.ParticipantService;
+import com.planmate.trip.dto.CityResponse;
 import com.planmate.trip.dto.TripBasicInfo;
 import com.planmate.trip.dto.TripCreateRequest;
 import com.planmate.trip.dto.TripCreateResponse;
@@ -388,9 +389,11 @@ public class TripService {
         PostShareStatusResponse share = myRole == TripMember.Role.OWNER ? findShareStatus(trip.getTripId()) : null;
         PostShareStatusResponse.Status shareStatus = share == null ? null : share.status();
         Long publicPostId = shareStatus == PostShareStatusResponse.Status.PUBLIC ? share.postId() : null;
+        CityResponse cityInfo = CityResponse.from(city); // 나라 코드 다듬기·UTC 차이 계산을 같이 쓴다
         return new TripListResponse(trip.getTripId(), trip.getTitle(), city.getNameKo(),
                 trip.getStartDate(), trip.getEndDate(), trip.getPeopleCount(), myRole, traveling,
-                shareStatus, publicPostId);
+                shareStatus, publicPostId,
+                cityInfo.nameEn(), cityInfo.countryCode(), cityInfo.timezone(), cityInfo.utcOffset());
     }
 
     // D의 게시 상태 (게시물이 없으면 NONE). D 서비스가 없으면(테스트 등) null
