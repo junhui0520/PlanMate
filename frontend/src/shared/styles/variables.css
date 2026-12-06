@@ -38,6 +38,8 @@
   --color-success-light: #ebf7eb; /* 초록 연함: 참여자 카드 3번 (Figma) */
   --color-warning-light: #fdf5e9; /* 주황 연함: 참여자 카드 4번 (Figma) */
   --color-danger-light: #fce9ea; /* 분홍 연함: 참여자 카드 5번 (Figma) */
+  --color-caution-bg: #fff1e5; /* 주의 바탕: 이용 제한 띠·사진 안내 (디자인2 A-17·D-07) */
+  --color-caution-text: #b25e00; /* 주의 글자 (디자인2 A-17·D-07) */
 
   /* 의미 변수 (기존 이름 유지, 회색 단계를 가리킨다) */
   --color-text: var(--color-gray-900);
@@ -96,6 +98,7 @@
   --shadow-piece: 0 12px 30px rgba(0, 0, 0, 0.08); /* 떠 있는 흰 조각 (디자인2) */
   --shadow-pill: 0 8px 24px rgba(0, 0, 0, 0.08); /* 흰 알약·일차 칩 (디자인2) */
   --shadow-tab: 0 4px 12px rgba(0, 0, 0, 0.08); /* 고른 탭 (디자인2) */
+  --gradient-photo-shade: linear-gradient(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.6)); /* 사진 위 글자가 읽히게 아래로 어둡게 (디자인2 D-02) */
 
   /* 레이아웃 (Figma 기준) */
   --layout-min-width: 1024px; /* AGENTS §7 1차는 PC 화면만, 기준 폭 1024px 이상 */

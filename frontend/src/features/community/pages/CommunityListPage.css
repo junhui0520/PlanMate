@@ -58,7 +58,7 @@
   height: 44px;
   padding: 0 44px 0 var(--space-4);
   background: var(--color-bg);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--shadow-card);
   font-size: var(--font-size-button);
 }
 
@@ -221,7 +221,7 @@
   padding: 10px 28px 10px 10px;
   border-color: transparent;
   border-radius: var(--radius-pill);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.07);
+  box-shadow: var(--shadow-pill);
 }
 
 .post-card--row .post-card__image {
