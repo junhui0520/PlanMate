@@ -127,6 +127,12 @@ export default function ChecklistPanel() {
   const toggleShared = (item: SharedItem, checked: boolean) => {
     const before = data
     const nextCount = item.checkedCount + (checked ? 1 : -1)
+    // 아직 체크 안 한 사람: 체크하면 나를 빼고, 끄면 나를 넣음 (순서는 서버 응답이 오면 맞춰짐)
+    const nextUnchecked = checked
+      ? item.unchecked.filter((m) => m.memberId !== data.myMemberId)
+      : me
+        ? [...item.unchecked, { memberId: me.memberId, nickname: me.nickname }]
+        : item.unchecked
     setState({
       status: 'done',
       data: {
@@ -135,7 +141,13 @@ export default function ChecklistPanel() {
           ...data.shared,
           items: data.shared.items.map((i) =>
             i.itemId === item.itemId
-              ? { ...i, checkedByMe: checked, checkedCount: nextCount, completed: nextCount >= i.memberCount && i.memberCount > 0 }
+              ? {
+                  ...i,
+                  checkedByMe: checked,
+                  checkedCount: nextCount,
+                  completed: nextCount >= i.memberCount && i.memberCount > 0,
+                  unchecked: nextUnchecked,
+                }
               : i,
           ),
         },
@@ -206,6 +218,7 @@ export default function ChecklistPanel() {
                   completed={item.completed}
                   checked={item.checkedByMe}
                   countText={`${item.checkedCount}/${item.memberCount}`}
+                  unchecked={item.unchecked.map((m) => m.nickname)}
                   editable={data.canEdit}
                   onToggle={(checked) => toggleShared(item, checked)}
                   onSaveContent={(content) => run(() => updateItem(tripId, item.itemId, content))}

@@ -158,6 +158,32 @@ class ChecklistServiceTest {
     }
 
     @Test
+    void 공동_항목마다_아직_체크_안_한_소유자_편집_참여자를_참여자_순서로_주고_완료면_빈_목록() {
+        item(1, ItemType.SHARED, "여권", ME);
+        item(2, ItemType.SHARED, "환전", ME);
+        item(3, ItemType.SHARED, "유심", ME);
+        check(1, ME, true);
+        check(1, EDITOR, true); // 1: 모두 체크 → 완료
+        check(2, EDITOR, true);
+        check(2, VIEWER, true); // 조회 참여자 체크는 세지 않음
+        check(3, ME, false); // 끈 체크(N)는 체크 안 한 것
+
+        ChecklistResponse res = service.getChecklist(TRIP);
+
+        // 정렬: 안 끝난 2·3 다음 완료 1
+        assertEquals(List.of(), uncheckedOf(res, 1L));
+        assertEquals(List.of("지은"), uncheckedOf(res, 2L));
+        assertEquals(List.of("지은", "민수"), uncheckedOf(res, 3L)); // 소유자 -> 편집 순, 조회 참여자(하늘)는 없음
+        assertEquals(ME, res.shared().items().stream().filter(i -> i.itemId() == 2L).findFirst().orElseThrow()
+                .unchecked().get(0).memberId());
+    }
+
+    private static List<String> uncheckedOf(ChecklistResponse res, long itemId) {
+        return res.shared().items().stream().filter(i -> i.itemId() == itemId).findFirst().orElseThrow()
+                .unchecked().stream().map(ChecklistResponse.Member::nickname).toList();
+    }
+
+    @Test
     void 탈퇴_처리_중_회원은_칸도_없고_공동_체크_인원에도_들지_않는다() {
         // ACC-06-03: A 참여자 목록(findParticipants)이 정상 회원만 주므로 탈퇴 처리 중 회원(WITHDRAWN)은 빠진다. 행은 지우지 않음
         Long withdrawn = 99L;
@@ -172,6 +198,7 @@ class ChecklistServiceTest {
         assertEquals(2, res.shared().memberCount());
         assertEquals(2, res.shared().items().get(0).checkedCount());
         assertTrue(res.shared().items().get(0).completed());
+        assertEquals(List.of(), res.shared().items().get(0).unchecked()); // 아직 안 한 사람에도 없음
         assertTrue(res.personal().stream().noneMatch(p -> p.memberId().equals(withdrawn)));
         verify(items, never()).delete(any());
         verify(items, never()).deleteAll(any());

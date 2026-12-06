@@ -314,7 +314,7 @@ components:
 
     SharedItem:
       type: object
-      required: [itemId, content, checkedCount, memberCount, checkedByMe, completed]
+      required: [itemId, content, checkedCount, memberCount, checkedByMe, completed, unchecked]
       properties:
         itemId:
           $ref: './common.yaml#/components/schemas/Id'
@@ -328,6 +328,23 @@ components:
           type: boolean
         completed:
           type: boolean
+        unchecked:
+          type: array
+          description: >-
+            SUP-02-01 아직 체크하지 않은 소유자·편집 참여자 (12/06 결정, 정의서에 다음 판 반영 필요).
+            참여자 목록 순서(소유자 -> 편집, 참여 순). 조회 참여자·탈퇴 처리 중 회원은 없음. 완료면 빈 목록.
+            화면은 체크 인원 숫자 말풍선에 "미체크: 이름들"(모두 표시), 빈 목록이면 "모두 체크했어요".
+          items:
+            $ref: '#/components/schemas/ChecklistMember'
+
+    ChecklistMember:
+      type: object
+      required: [memberId, nickname]
+      properties:
+        memberId:
+          $ref: './common.yaml#/components/schemas/Id'
+        nickname:
+          type: string
 
     PersonalSection:
       type: object
