@@ -158,23 +158,35 @@ export function getPostPreview(tripId: number): Promise<PostPreview> {
 export interface PostInfoRequest {
   title: string // 1~40자
   intro: string | null // 0~100자
-  imageUrl: string | null // 대표 사진 주소 (shared/api/imageApi.ts uploadImage로 받은 값), 없으면 null. 수정은 고친 뒤 전체 값
+  imageAction: 'KEEP' | 'REPLACE' | 'REMOVE' // 사진 그대로·바꾸기·빼기 (12/06)
+  image: File | null // REPLACE일 때 새 사진 파일 (jpg·png·webp, 5MB)
 }
 
 export interface PublishRequest extends PostInfoRequest {
   requestKey: string // 같은 요청 두 번 처리 방지 (게시 동작 1번마다 새로, 다시 시도할 때는 같은 값)
 }
 
-/** PUB-01-03 게시: POST /api/trips/{tripId}/post */
+// 게시·수정은 글과 사진을 한 번에 multipart/form-data로 보낸다 (12/06 조장 결정, 사진은 서버 DB에 저장)
+function toPostForm(req: PostInfoRequest & { requestKey?: string }): FormData {
+  const form = new FormData()
+  if (req.requestKey) form.append('requestKey', req.requestKey)
+  form.append('title', req.title)
+  if (req.intro !== null) form.append('intro', req.intro)
+  form.append('imageAction', req.imageAction)
+  if (req.image) form.append('image', req.image)
+  return form
+}
+
+/** PUB-01-03 게시: POST /api/trips/{tripId}/post (multipart) */
 export function publishPost(tripId: number, req: PublishRequest): Promise<{ postId: number }> {
-  return api.post<{ postId: number }>(`/api/trips/${tripId}/post`, req)
+  return api.post<{ postId: number }>(`/api/trips/${tripId}/post`, toPostForm(req))
 }
 
 // ---- PUB-02 내 게시물 (여행 소유자) ----
 
-/** PUB-02-05 공개용 제목·소개 수정: PUT /api/community/posts/{postId}/info (고친 뒤의 상세) */
+/** PUB-02-05 공개용 제목·소개·사진 수정: PUT /api/community/posts/{postId}/info (multipart, 고친 뒤의 상세) */
 export function updatePostInfo(postId: number, req: PostInfoRequest): Promise<PostDetail> {
-  return api.put<PostDetail>(`/api/community/posts/${postId}/info`, req)
+  return api.put<PostDetail>(`/api/community/posts/${postId}/info`, toPostForm(req))
 }
 
 /** PUB-02-02 비공개 전환: PATCH /api/community/posts/{postId}/private */

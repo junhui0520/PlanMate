@@ -22,7 +22,8 @@ import com.planmate.common.util.DateTimeUtil;
  * PUBLIC_POST (공개 게시물). schema.sql 그대로 전체 칼럼. 여행당 1개(UQ_PUBLIC_POST_01).
  * TRIP·MEMBER와 @ManyToOne으로 묶지 않고 ID 값만 들고 있는다 (AGENTS §6).
  * 공개 일정은 따로 복사하지 않고 원래 여행의 현재 일정에서 읽는다 (PUB-01-03).
- * 사진(POST_IMAGE_URL): common/file 저장소의 주소("/api/images/post/..."), 없으면 비움 → 기본 배경 (12/04).
+ * 사진(POST_IMAGE_URL): 서버가 채우는 사진 주소("/api/community/posts/{게시물 ID}/image?v=..."), 없으면 비움 → 기본 배경.
+ * 사진 내용은 PUBLIC_POST_IMAGE (12/06 조장 결정, PostImageService). 예전 주소("/api/images/post/...")가 남아 있을 수 있다.
  */
 @Entity
 @Table(name = "PUBLIC_POST")
@@ -77,13 +78,12 @@ public class PublicPost {
     private LocalDateTime updatedAt;
 
     /** PUB-01-03 처음 게시: 공개, 관리자 숨김 아님, 좋아요 0, 처음 게시 시각 기록 */
-    public static PublicPost publish(Long tripId, Long authorId, String title, String intro, String imageUrl) {
+    public static PublicPost publish(Long tripId, Long authorId, String title, String intro) {
         PublicPost post = new PublicPost();
         post.tripId = tripId;
         post.authorId = authorId;
         post.postTitle = title;
         post.postIntro = intro;
-        post.postImageUrl = imageUrl;
         post.isPublic = true;
         post.adminHidden = false;
         post.likeCount = 0;
@@ -93,13 +93,12 @@ public class PublicPost {
 
     /**
      * PUB-01-03 비공개로 바꾼 게시물을 다시 공개: 같은 게시물에 새 제목·소개를 저장(좋아요·댓글 유지).
-     * 정한 내용(11/27): 처음 게시 시각은 그대로 두고 수정 시각만 기록한다.
+     * 정한 내용(11/27): 처음 게시 시각은 그대로 두고 수정 시각만 기록한다. 사진은 changeImageUrl로 따로.
      */
-    public void republish(Long authorId, String title, String intro, String imageUrl) {
+    public void republish(Long authorId, String title, String intro) {
         this.authorId = authorId;
         this.postTitle = title;
         this.postIntro = intro;
-        this.postImageUrl = imageUrl;
         this.isPublic = true;
         this.updatedAt = DateTimeUtil.now();
     }
@@ -114,12 +113,16 @@ public class PublicPost {
         this.isPublic = false;
     }
 
-    /** PUB-02-05 공개용 제목·소개·사진 수정 (일정·좋아요·처음 게시 시각은 그대로) */
-    public void updateInfo(String title, String intro, String imageUrl) {
+    /** PUB-02-05 공개용 제목·소개 수정 (일정·좋아요·처음 게시 시각은 그대로). 사진은 changeImageUrl로 따로 */
+    public void updateInfo(String title, String intro) {
         this.postTitle = title;
         this.postIntro = intro;
-        this.postImageUrl = imageUrl;
         this.updatedAt = DateTimeUtil.now();
+    }
+
+    /** PUB-01-03·02-05 대표 사진 주소 (PostImageService가 저장한 뒤 돌려준 주소, 빼면 null) */
+    public void changeImageUrl(String imageUrl) {
+        this.postImageUrl = imageUrl;
     }
 
     /**

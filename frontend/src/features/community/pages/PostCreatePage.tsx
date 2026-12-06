@@ -34,7 +34,7 @@ type Step =
 
 type PreviewState = { status: 'loading' } | { status: 'error' } | { status: 'done'; preview: PostPreview }
 
-const EMPTY_INFO: PostInfo = { title: '', intro: '', imageUrl: null }
+const EMPTY_INFO: PostInfo = { title: '', intro: '', imageUrl: null, imageFile: null }
 
 export default function PostCreatePage() {
   const { tripId: tripIdParam } = useParams()
@@ -47,7 +47,6 @@ export default function PostCreatePage() {
   const [info, setInfo] = useState<PostInfo>(EMPTY_INFO)
   const [titleError, setTitleError] = useState<string>()
   const [confirmDiscard, setConfirmDiscard] = useState(false)
-  const [imageBusy, setImageBusy] = useState(false) // 사진 올리는 중이면 [다음] 막음
   const [preview, setPreview] = useState<PreviewState>({ status: 'loading' })
   const [previewKey, setPreviewKey] = useState(0)
   const [confirmPublish, setConfirmPublish] = useState(false)
@@ -65,7 +64,7 @@ export default function PostCreatePage() {
         } else if (s.status === 'ADMIN_HIDDEN') {
           setStep({ name: 'blocked', message: '관리자가 비공개로 바꾼 게시물이라 다시 공유할 수 없어요.' })
         } else {
-          const start = { title: s.title ?? '', intro: s.intro ?? '', imageUrl: s.imageUrl ?? null }
+          const start = { title: s.title ?? '', intro: s.intro ?? '', imageUrl: s.imageUrl ?? null, imageFile: null }
           setInitial(start)
           setInfo(start)
           setStep({ name: 'info' })
@@ -190,7 +189,7 @@ export default function PostCreatePage() {
         <Modal
           open
           footer={
-            <Button onClick={next} disabled={!hasPostTitle(info) || imageBusy}>
+            <Button onClick={next} disabled={!hasPostTitle(info)}>
               다음
             </Button>
           }
@@ -208,7 +207,6 @@ export default function PostCreatePage() {
               setTitleError(undefined)
             }}
             titleError={titleError}
-            onBusyChange={setImageBusy}
           />
         </Modal>
         {discardDialog}

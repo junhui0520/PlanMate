@@ -44,6 +44,7 @@ public class SecurityConfig {
                         // 로그인했으면 서비스가 accountStatusChecker.findLoginMemberId()로 회원 ID를 얻는다
                         .requestMatchers(HttpMethod.GET, "/api/community/posts", "/api/community/posts/{postId}",
                                 "/api/community/posts/{postId}/comments", "/api/community/cities").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/community/posts/{postId}/image").permitAll()
                         // 사진 보기 (common/file, 12/04 D 요청): 비회원 목록 카드의 게시글 사진·프로필 사진. 올리기(POST)는 로그인 필요
                         .requestMatchers(HttpMethod.GET, "/api/images/*/*").permitAll()
                         // FAQ 보기 (ADM-03-01 "로그인 없이 가능", 12/04 E 요청). 정확한 경로의 GET만. 관리(/api/admin/faqs)는 관리자만
