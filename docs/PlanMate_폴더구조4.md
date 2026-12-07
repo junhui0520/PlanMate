@@ -523,6 +523,7 @@ PlanMate/
 │       │   │   │   └── authBackgroundData.ts         # 배경 그림 자료
 │       │   │   ├── api/
 │       │   │   │   └── authApi.ts                    # 가입·로그인·비밀번호 서버 호출
+│       │   │   ├── assets/                           # 소셜 로그인 버튼 공식 로고·구글 버튼 글꼴(Roboto Medium, OFL 1.1)
 │       │   │   └── hooks/
 │       │   │       ├── useAuth.ts                    # 로그인 상태·내 정보 가져오기
 │       │   │       └── useCountdown.ts               # 인증번호 남은 시간 타이머
