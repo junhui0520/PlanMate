@@ -80,6 +80,8 @@ class MainServiceTest {
         assertThat(upcoming.traveling()).isFalse();
         assertThat(upcoming.myRole()).isEqualTo(Role.EDITOR);
         assertThat(upcoming.cityName()).isEqualTo("서울");
+        assertThat(upcoming.cityNameEn()).isEqualTo("Seoul");
+        assertThat(upcoming.countryCode()).isEqualTo("KR");
     }
 
     @Test

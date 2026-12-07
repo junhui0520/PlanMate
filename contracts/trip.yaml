@@ -990,10 +990,10 @@ components:
     UpcomingTrip:
       type: object
       description: |
-        다가오는 여행 카드 (MAIN-02). 제목 + "D-8"(진행 중이면 "여행 중")
+        다가오는 여행 카드 (MAIN-02). 제목 + "D-8"(진행 중이면 "여행 중") / "TOKYO" + "도쿄 · 일본"
         / "도쿄 · 2026.11.20(금) ~ 11.23(월) · 4일 · 4명 · 소유자" / "일정 4곳 · 후보 12곳 · 체크리스트 2/6 완료"
-      required: [tripId, title, cityName, startDate, endDate, peopleCount, myRole, traveling, daysLeft,
-                 visitCount, candidateCount, checklistDone, checklistTotal]
+      required: [tripId, title, cityName, cityNameEn, countryCode, startDate, endDate, peopleCount, myRole,
+                 traveling, daysLeft, visitCount, candidateCount, checklistDone, checklistTotal]
       properties:
         tripId:
           $ref: './common.yaml#/components/schemas/Id'
@@ -1004,6 +1004,15 @@ components:
           type: string
           maxLength: 100
           description: "도시명 한글"
+        cityNameEn:
+          type: string
+          maxLength: 100
+          description: "도시명 영문 (CITY.NAME_EN). 화면은 대문자로 크게(예: TOKYO, 내 여행 카드와 같음)"
+        countryCode:
+          type: string
+          minLength: 2
+          maxLength: 2
+          description: "국가 코드 2자리 (COUNTRY_CODE, 예: JP). 화면은 나라 이름으로 바꿔 '도쿄 · 일본'"
         startDate:
           $ref: './common.yaml#/components/schemas/LocalDate'
         endDate:

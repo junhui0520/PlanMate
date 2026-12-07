@@ -13,13 +13,15 @@ public record MainResponse(
 
     /**
      * 다가오는 여행 카드 (Figma MAIN-02).
-     * 제목 + "D-8"(진행 중이면 "여행 중") / "도쿄 · 2026.11.20(금) ~ 11.23(월) · 4일 · 4명 · 소유자"
+     * 제목 + "D-8"(진행 중이면 "여행 중") / "TOKYO" + "도쿄 · 일본" / "도쿄 · 2026.11.20(금) ~ 11.23(월) · 4일 · 4명 · 소유자"
      * / "일정 4곳 · 후보 12곳 · 체크리스트 2/6 완료"
      */
     public record UpcomingTrip(
             Long tripId,
             String title,
             String cityName, // 도시명 한글
+            String cityNameEn, // 도시명 영문. 카드에 대문자로 크게 (예: TOKYO, 내 여행 카드와 같음)
+            String countryCode, // 국가 코드 2자리 (예: JP). 화면이 나라 이름으로 바꿔 "도쿄 · 일본"
             LocalDate startDate,
             LocalDate endDate,
             Integer peopleCount,

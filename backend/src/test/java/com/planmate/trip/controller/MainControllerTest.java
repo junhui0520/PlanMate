@@ -42,12 +42,14 @@ class MainControllerTest {
     void 다가오는_여행을_공통_응답으로_돌려준다() throws Exception {
         given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
         given(mainService.getMain(MEMBER_ID)).willReturn(new MainResponse(new MainResponse.UpcomingTrip(12L, "도쿄 여행",
-                "도쿄", LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 23), 4, Role.OWNER, false, 8,
+                "도쿄", "Tokyo", "JP", LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 23), 4, Role.OWNER, false, 8,
                 null, null, null, null)));
 
         mockMvc.perform(get("/api/main"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.upcomingTrip.tripId").value(12))
+                .andExpect(jsonPath("$.data.upcomingTrip.cityNameEn").value("Tokyo"))
+                .andExpect(jsonPath("$.data.upcomingTrip.countryCode").value("JP"))
                 .andExpect(jsonPath("$.data.upcomingTrip.daysLeft").value(8))
                 .andExpect(jsonPath("$.data.upcomingTrip.traveling").value(false));
     }

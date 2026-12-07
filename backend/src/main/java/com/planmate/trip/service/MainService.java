@@ -72,7 +72,8 @@ public class MainService {
         Integer daysLeft = traveling ? null : (int) ChronoUnit.DAYS.between(localToday, trip.getStartDate());
         // 공동 체크리스트 "완료 n / 전체 n" (D countSharedProgress: 편집 참여자 모두 체크한 항목이 완료)
         ChecklistResponse.Progress progress = checklistService.countSharedProgress(trip.getTripId());
-        return new UpcomingTrip(trip.getTripId(), trip.getTitle(), city.getNameKo(), trip.getStartDate(),
+        return new UpcomingTrip(trip.getTripId(), trip.getTitle(), city.getNameKo(), city.getNameEn(),
+                city.getCountryCode(), trip.getStartDate(),
                 trip.getEndDate(), trip.getPeopleCount(), myRole, traveling, daysLeft,
                 // "일정 n곳 · 후보 n곳". 일정은 방문 항목 수(같은 장소를 두 번 방문하면 2) - 기능정의서에 세는 법이 없어 행 수로 둠
                 (int) visitRepository.countByTripId(trip.getTripId()),
