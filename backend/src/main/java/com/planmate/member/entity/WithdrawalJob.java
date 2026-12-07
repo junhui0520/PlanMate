@@ -70,4 +70,15 @@ public class WithdrawalJob {
         job.completedAt = now;
         return job;
     }
+
+    /**
+     * A-U02 탈퇴 후 2주 안 재가입 복원: 아직 끝나지 않은 연결 해제(PENDING·FAILED)는 더 하지 않는다 → NOT_NEEDED (ACC-06-04).
+     * 이미 해제된 DONE은 그대로 둔다(다시 소셜 로그인하면 제공자에 다시 연결됨).
+     */
+    public void cancelUnlinkForRejoin() {
+        if (externalUnlinkStatus == UnlinkStatus.PENDING || externalUnlinkStatus == UnlinkStatus.FAILED) {
+            externalUnlinkStatus = UnlinkStatus.NOT_NEEDED;
+            lastErrorCode = null;
+        }
+    }
 }

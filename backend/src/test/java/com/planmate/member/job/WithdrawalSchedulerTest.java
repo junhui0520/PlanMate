@@ -1,6 +1,7 @@
 package com.planmate.member.job;
 
 import com.planmate.common.util.DateTimeUtil;
+import com.planmate.member.service.SocialUnlinkService;
 import com.planmate.member.service.WithdrawalCleanupService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,6 +29,9 @@ class WithdrawalSchedulerTest {
     @Mock
     private WithdrawalCleanupService withdrawalCleanupService;
 
+    @Mock
+    private SocialUnlinkService socialUnlinkService;
+
     @InjectMocks
     private WithdrawalScheduler scheduler;
 
@@ -42,7 +46,8 @@ class WithdrawalSchedulerTest {
         int purged = scheduler.cleanup(NOW);
 
         assertThat(purged).isEqualTo(2);
-        InOrder order = inOrder(withdrawalCleanupService);
+        InOrder order = inOrder(socialUnlinkService, withdrawalCleanupService);
+        order.verify(socialUnlinkService).retryPending(); // ACC-06-04 회원 정리 전에 카카오 재처리
         order.verify(withdrawalCleanupService).findExpiredMemberIds(NOW);
         order.verify(withdrawalCleanupService).purgeExpired(3L);
         order.verify(withdrawalCleanupService).purgeExpired(5L);
@@ -63,5 +68,14 @@ class WithdrawalSchedulerTest {
         Scheduled scheduled = WithdrawalScheduler.class.getMethod("cleanupDaily").getAnnotation(Scheduled.class);
         assertThat(scheduled.cron()).isEqualTo("0 30 5 * * *");
         assertThat(scheduled.zone()).isEqualTo(DateTimeUtil.SCHEDULER_ZONE);
+    }
+
+    @Test
+    void 연결_해제_재처리가_실패해도_회원_정리는_계속한다() {
+        given(socialUnlinkService.retryPending()).willThrow(new IllegalStateException("boom"));
+        given(withdrawalCleanupService.findExpiredMemberIds(NOW)).willReturn(List.of(3L));
+        given(withdrawalCleanupService.purgeExpired(3L)).willReturn(true);
+
+        assertThat(scheduler.cleanup(NOW)).isEqualTo(1);
     }
 }

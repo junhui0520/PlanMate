@@ -2,6 +2,8 @@ package com.planmate.member.service;
 
 import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.member.entity.Member;
+import com.planmate.member.entity.WithdrawalJob;
+import com.planmate.member.repository.WithdrawalJobRepository;
 import com.planmate.trip.service.TrashService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,9 +16,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.BDDMockito.given;
 
 /** A-U02 탈퇴 후 2주 안 재가입 복원 (DB 없이) */
 @ExtendWith(MockitoExtension.class)
@@ -26,6 +30,9 @@ class RejoinServiceTest {
 
     @Mock
     private TrashService trashService;
+
+    @Mock
+    private WithdrawalJobRepository withdrawalJobRepository;
 
     @InjectMocks
     private RejoinService rejoinService;
@@ -73,5 +80,28 @@ class RejoinServiceTest {
         Transactional tx = RejoinService.class.getMethod("restore", Member.class, String.class, HomeAddressRequest.class,
                 String.class, LocalDateTime.class).getAnnotation(Transactional.class);
         assertThat(tx.propagation()).isEqualTo(Propagation.MANDATORY);
+    }
+
+    @Test
+    void 복원하면_최근_탈퇴_작업의_연결_해제_PENDING과_FAILED는_NOT_NEEDED_DONE은_그대로() {
+        for (WithdrawalJob.UnlinkStatus before : WithdrawalJob.UnlinkStatus.values()) {
+            Member member = Member.createSocialMember(Member.Provider.KAKAO, "kakao-1", "카카오회원");
+            ReflectionTestUtils.setField(member, "memberId", MEMBER_ID);
+            member.withdraw(LocalDateTime.of(2026, 12, 1, 9, 0));
+            WithdrawalJob job = WithdrawalJob.completed(MEMBER_ID, true, LocalDateTime.of(2026, 12, 1, 9, 0));
+            ReflectionTestUtils.setField(job, "externalUnlinkStatus", before);
+            ReflectionTestUtils.setField(job, "lastErrorCode", before == WithdrawalJob.UnlinkStatus.DONE ? null : "UNLINK_NOT_CONFIGURED");
+            given(withdrawalJobRepository.findFirstByMemberIdOrderByRequestedAtDescJobIdDesc(MEMBER_ID)).willReturn(Optional.of(job));
+
+            rejoinService.restore(member, "카카오회원2", new HomeAddressRequest("04524", "서울 중구 세종대로 110", null),
+                    null, LocalDateTime.of(2026, 12, 2, 9, 0));
+
+            WithdrawalJob.UnlinkStatus expected = before == WithdrawalJob.UnlinkStatus.PENDING || before == WithdrawalJob.UnlinkStatus.FAILED
+                    ? WithdrawalJob.UnlinkStatus.NOT_NEEDED : before;
+            assertThat(job.getExternalUnlinkStatus()).as(before.name()).isEqualTo(expected);
+            if (expected == WithdrawalJob.UnlinkStatus.NOT_NEEDED && before != WithdrawalJob.UnlinkStatus.NOT_NEEDED) {
+                assertThat(job.getLastErrorCode()).isNull();
+            }
+        }
     }
 }

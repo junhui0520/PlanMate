@@ -3,7 +3,9 @@ package com.planmate.member.service;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.community.service.PostCommentService;
 import com.planmate.member.entity.Member;
+import com.planmate.member.entity.WithdrawalJob;
 import com.planmate.member.repository.MemberRepository;
+import com.planmate.member.repository.WithdrawalJobRepository;
 import com.planmate.participant.entity.TripMember;
 import com.planmate.participant.service.ParticipantLeaveService;
 import com.planmate.participant.service.ParticipantService;
@@ -25,7 +27,7 @@ import java.util.Map;
  * 2) 다른 사람 여행 참여마다 개인 체크리스트·개인 경비(D)·개인 출발 정보(C) → 참여 행 (A ParticipantLeaveService)
  *    소유자 행은 남긴다: B가 소유 여행을 이 행으로 찾는다
  * 3) 소유 휴지통 여행 영구 삭제(B TrashService.purgeForWithdrawal, 탈퇴로 지운 여행 + 원래 휴지통 여행, 여행 안 개인 경비도 함께)
- * 4) 이 회원 댓글 삭제(D PostCommentService.deleteAllByMember)
+ * 4) 이 회원 댓글 삭제(D PostCommentService.deleteAllByMember), 아직 PENDING인 소셜 연결 해제는 FAILED로(ACC-06-04)
  * 5) 회원 행 삭제 → 바로 flush (같은 트랜잭션에서 같은 이메일·소셜 ID로 새 회원을 넣을 때 UQ_MEMBER_01·02에 걸리지 않게)
  * 나머지는 DB가 정리한다: 알림·이용 제한·프로필 사진·참여 행 등 CASCADE, 문의·신고·게시물 작성자 등 SET NULL(화면은 "탈퇴한 회원").
  * 잠금 순서: 회원 행 → 개인 자료·참여 행 → 여행 행 → 댓글 행. 탈퇴 확정(회원 → 여행 → 요청 → D)과 같은 방향이다.
@@ -39,6 +41,7 @@ public class WithdrawalCleanupService {
     private final ParticipantLeaveService participantLeaveService; // 다른 사람 여행 참여 끊기 (A)
     private final TrashService trashService; // 소유 휴지통 여행 영구 삭제 (B)
     private final PostCommentService postCommentService; // 댓글 삭제 (D)
+    private final WithdrawalJobRepository withdrawalJobRepository; // ACC-06-04 연결 해제 대기 → FAILED (A)
 
     /** 정리할 회원 ID: 탈퇴 처리 중이고 탈퇴 시각 <= now - 14일, 오래된 순 (WithdrawalScheduler) */
     @Transactional(readOnly = true)
@@ -81,6 +84,8 @@ public class WithdrawalCleanupService {
                 .forEach(tripId -> participantLeaveService.endParticipationForWithdrawalCleanup(tripId, memberId));
         trashService.purgeForWithdrawal(memberId); // 3) 소유 휴지통 여행
         postCommentService.deleteAllByMember(memberId); // 4) 댓글
+        // ACC-06-04 아직 PENDING인 소셜 연결 해제는 FAILED로 (회원 행을 지우면 MEMBER_ID는 DB가 비움)
+        withdrawalJobRepository.failPendingUnlinkOf(memberId, WithdrawalJob.UnlinkStatus.PENDING, WithdrawalJob.UnlinkStatus.FAILED);
         memberRepository.delete(member); // 5) 회원 행
         memberRepository.flush();
     }

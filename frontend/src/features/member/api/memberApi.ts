@@ -117,12 +117,66 @@ export function getWithdrawalImpact(): Promise<WithdrawalImpact> {
   return api.get<WithdrawalImpact>('/api/members/me/withdrawal');
 }
 
+/** ACC-06-04 소셜 연결 해제 상태 (WITHDRAWAL_JOB.EXTERNAL_UNLINK_STATUS) */
+export type UnlinkStatus = 'NOT_NEEDED' | 'PENDING' | 'DONE' | 'FAILED';
+
 /**
- * ACC-06-03 탈퇴 확정: POST /api/members/me/withdrawal.
- * 성공하면 서버가 이 기기를 포함한 모든 로그인을 끝낸다(화면은 로그인 상태를 비우고 메인으로).
+ * ACC-06-03·04 탈퇴 확정 결과 (WithdrawalResponse).
+ * - DONE: 탈퇴 완료(로그인은 서버가 모두 끝냄), unlinkStatus = 소셜 연결 해제 결과
+ * - PROVIDER_CHECK_REQUIRED: 네이버·구글 회원, 아직 탈퇴 안 함. authorizationUrl(제공자 로그인)로 가서 본인 계정을 확인하면 콜백이 탈퇴한다
  */
-export function withdraw(confirmText: string, deleteTripIds: number[]): Promise<void> {
-  return api.post<void>('/api/members/me/withdrawal', { confirmText, deleteTripIds });
+export interface WithdrawalResult {
+  result: 'DONE' | 'PROVIDER_CHECK_REQUIRED';
+  provider: MemberProvider;
+  authorizationUrl: string | null; // state가 들어 있어 로그·콘솔에 남기지 않는다
+  unlinkStatus: UnlinkStatus | null;
+}
+
+/** ACC-06-03 탈퇴 확정: POST /api/members/me/withdrawal */
+export function withdraw(confirmText: string, deleteTripIds: number[]): Promise<WithdrawalResult> {
+  return api.post<WithdrawalResult>('/api/members/me/withdrawal', { confirmText, deleteTripIds });
+}
+
+const PROVIDER_NAMES: Readonly<Record<MemberProvider, string>> = { EMAIL: '', KAKAO: '카카오', NAVER: '네이버', GOOGLE: '구글' };
+const MSG_WITHDRAW_DONE = '탈퇴가 완료됐어요.';
+
+/**
+ * ACC-06-03·04 탈퇴 완료 안내(성공 토스트 하나, 12/7 결정).
+ * 소셜 회원이고 연결 해제가 DONE이 아니면 "서비스 이용은 종료됐으며 {제공자} 연결 해제 상태를 확인하고 있어요."를 덧붙인다.
+ */
+export function withdrawalDoneMessage(provider: MemberProvider, unlinkStatus: UnlinkStatus | null): string {
+  if (provider === 'EMAIL' || unlinkStatus === 'DONE') return MSG_WITHDRAW_DONE;
+  return `${MSG_WITHDRAW_DONE} 서비스 이용은 종료됐으며 ${PROVIDER_NAMES[provider]} 연결 해제 상태를 확인하고 있어요.`;
+}
+
+// ACC-06-04 네이버·구글 탈퇴 확인 중 표시 (제공자 로그인에서 돌아온 콜백 화면이 탈퇴 목적인지 알게, 회원 ID·토큰은 넣지 않음)
+const WITHDRAW_CHECK_KEY = 'pm.withdrawCheck';
+
+/** 제공자 로그인으로 가기 직전에 남긴다 (값: 가입 방식) */
+export function markWithdrawCheck(provider: MemberProvider): void {
+  try {
+    sessionStorage.setItem(WITHDRAW_CHECK_KEY, provider);
+  } catch {
+    // 저장소를 못 써도 서버가 state로 탈퇴 목적을 안다(실패 때 돌아갈 화면만 로그인 화면이 됨)
+  }
+}
+
+/** 콜백 화면이 읽는다. 지우지는 않는다(StrictMode 두 번 실행 대비, 이동할 때 clearWithdrawCheck) */
+export function peekWithdrawCheck(): MemberProvider | null {
+  try {
+    const value = sessionStorage.getItem(WITHDRAW_CHECK_KEY);
+    return value === 'NAVER' || value === 'GOOGLE' || value === 'KAKAO' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearWithdrawCheck(): void {
+  try {
+    sessionStorage.removeItem(WITHDRAW_CHECK_KEY);
+  } catch {
+    // 무시
+  }
 }
 
 // ===== ADM-01-04 커뮤니티 이용 제한 안내 띠

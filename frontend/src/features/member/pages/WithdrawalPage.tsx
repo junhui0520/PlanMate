@@ -6,6 +6,9 @@
  *   - 삭제 예정: [선택 취소] (실제 삭제는 [탈퇴] 때, 12/6 결정)
  * - 모든 소유 여행이 처리되면 [다음] → 최종 확인 창. 이전 대기는 처리로 보지 않는다.
  * - 탈퇴가 끝나면 로그인 상태를 비우고 "탈퇴가 완료됐어요." 안내(3초) 후 메인 화면(비회원).
+ *   소셜 회원이고 연결 해제가 끝나지 않았으면 같은 안내에 "서비스 이용은 종료됐으며 {제공자} 연결 해제 상태를 확인하고 있어요."(ACC-06-04)
+ * - 네이버·구글 회원(ACC-06-04): [탈퇴] → 서버가 준 제공자 로그인 주소로 이동 → 같은 계정이면 콜백 화면(OAuthCallbackPage)이 완료 안내 후 메인으로,
+ *   취소·다른 계정·시간 지남이면 이 화면으로 돌아와 서버 문구를 보여 준다.
  */
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -16,7 +19,7 @@ import { Loading } from '../../../shared/components/Loading';
 import { useToast } from '../../../shared/hooks/useToast';
 import { clearAuth } from '../../auth/hooks/useAuth';
 import { cancelOwnershipTransfer } from '../../participant/api/participantApi';
-import { getWithdrawalImpact, withdraw } from '../api/memberApi';
+import { getWithdrawalImpact, markWithdrawCheck, withdraw, withdrawalDoneMessage } from '../api/memberApi';
 import type { WithdrawalImpact, WithdrawalTrip } from '../api/memberApi';
 import { WithdrawalConfirmModal } from '../components/WithdrawalConfirmModal';
 import './WithdrawalPage.css';
@@ -24,7 +27,6 @@ import './WithdrawalPage.css';
 // 안내 문구 (기능정의서 ACC-06-01·03, 삭제 확인 창·삭제 예정은 12/6 사용자 확정)
 const MSG_REQUEST_FAILED = '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
 const MSG_WAITING = '소유권 이전 수락을 기다리고 있어요';
-const MSG_DONE = '탈퇴가 완료됐어요.';
 const msgDeleteConfirm = (trip: WithdrawalTrip) =>
   `'${trip.title}' 여행을 삭제할까요? 탈퇴할 때 함께 삭제되고, 공동 일정도 같이 삭제돼요.` +
   (trip.participantCount > 0 ? ` 여행 참여자 ${trip.participantCount}명도 이 여행을 볼 수 없게 돼요.` : '');
@@ -94,9 +96,15 @@ export function WithdrawalPage() {
     setSubmitting(true);
     setConfirmError(null);
     try {
-      await withdraw(confirmText, tripIds);
+      const result = await withdraw(confirmText, tripIds);
+      if (result.result === 'PROVIDER_CHECK_REQUIRED' && result.authorizationUrl) {
+        // ACC-06-04 네이버·구글 회원: 아직 탈퇴 전. 제공자 로그인으로 본인 계정을 확인하면 콜백 화면이 탈퇴를 마친다
+        markWithdrawCheck(result.provider);
+        window.location.assign(result.authorizationUrl);
+        return; // 페이지를 떠나므로 submitting은 그대로 둔다
+      }
       clearAuth(); // 서버가 모든 로그인을 이미 끝냈다
-      toast.show({ message: MSG_DONE });
+      toast.show({ message: withdrawalDoneMessage(result.provider, result.unlinkStatus) });
       navigate('/', { replace: true });
     } catch (error) {
       setSubmitting(false);

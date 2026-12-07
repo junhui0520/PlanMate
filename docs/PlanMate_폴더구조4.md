@@ -97,7 +97,7 @@ PlanMate/
 │   │   │   │   ├── RejoinService.java                # 탈퇴 후 2주 안 재가입 복원 (회원·탈퇴로 지운 여행, A-U02)
 │   │   │   │   └── WithdrawalCleanupService.java     # 탈퇴 2주 뒤 회원 정리 (다른 사람 여행 개인 자료 → 참여 행 → 소유 여행 → 댓글 → 회원 행, ACC-06-03)
 │   │   │   ├── job/
-│   │   │   │   └── WithdrawalScheduler.java          # 매일 05:30 탈퇴 2주 지난 회원 정리, 소셜 연결 해제 재처리는 ACC-06-04 때
+│   │   │   │   └── WithdrawalScheduler.java          # 매일 05:30 카카오 연결 해제 재처리(PENDING·FAILED) 뒤 탈퇴 2주 지난 회원 정리 (ACC-06-03·04)
 │   │   │   ├── repository/
 │   │   │   │   ├── MemberRepository.java             # MEMBER (회원) 넣기·꺼내기
 │   │   │   │   ├── MemberProfileImageRepository.java # MEMBER_PROFILE_IMAGE (프로필 사진) 넣기·꺼내기

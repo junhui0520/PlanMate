@@ -2,6 +2,8 @@ package com.planmate.member.service;
 
 import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.member.entity.Member;
+import com.planmate.member.entity.WithdrawalJob;
+import com.planmate.member.repository.WithdrawalJobRepository;
 import com.planmate.trip.service.TrashService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,7 @@ import java.time.LocalDateTime;
 public class RejoinService {
 
     private final TrashService trashService; // 탈퇴로 지운 소유 여행 복원·원래 휴지통 여행 보관 기간 이어 가기 (B)
+    private final WithdrawalJobRepository withdrawalJobRepository; // ACC-06-04 연결 해제 대기 멈추기 (A)
 
     /**
      * 잠근 탈퇴 회원을 복원한다(없으면 오류). 2주 안인지는 부르는 쪽이 Member.isRejoinable로 먼저 확인한다.
@@ -34,6 +37,8 @@ public class RejoinService {
         member.restore(nickname, home.zipCode(), home.address(), home.addressDetail(), passwordHash, now);
         trashService.restoreForWithdrawal(member.getMemberId());
         trashService.resumeTrashAfterRejoin(member.getMemberId(), withdrawnAt);
-        // TODO(ACC-06-04): 소셜 연결 해제 재처리에서 복원된 회원(WITHDRAWAL_JOB 연결 해제 대기)은 해제하지 않게
+        // ACC-06-04 아직 끝나지 않은 소셜 연결 해제(PENDING·FAILED)는 더 하지 않는다 → NOT_NEEDED, DONE은 그대로
+        withdrawalJobRepository.findFirstByMemberIdOrderByRequestedAtDescJobIdDesc(member.getMemberId())
+                .ifPresent(WithdrawalJob::cancelUnlinkForRejoin);
     }
 }

@@ -105,6 +105,9 @@ public enum ErrorCode {
     WITHDRAWAL_TRANSFER_PENDING(HttpStatus.CONFLICT, "소유권 이전이 아직 완료되지 않았어요."),
     WITHDRAWAL_IN_PROGRESS(HttpStatus.CONFLICT, "탈퇴 처리를 진행 중이에요."),
     WITHDRAWAL_INCOMPLETE(HttpStatus.INTERNAL_SERVER_ERROR, "탈퇴 처리가 아직 완료되지 않았어요. 처리를 확인하고 있어요."),
+    // ACC-06-04 네이버·구글 회원 탈퇴 제공자 확인 (다른 계정으로 돌아옴 / 탈퇴 대기가 없거나 10분 지남)
+    WITHDRAWAL_ACCOUNT_MISMATCH(HttpStatus.FORBIDDEN, "가입할 때 쓴 계정으로 확인해야 탈퇴할 수 있어요."),
+    WITHDRAWAL_CONFIRM_EXPIRED(HttpStatus.BAD_REQUEST, "탈퇴 확인 시간이 지났어요. 다시 시도해 주세요."),
     // ADM-01-02 이용 제한 설정 (대상이 관리자 — 자기 자신 포함 / 활성 제한이 이미 있음)
     RESTRICTION_ADMIN_TARGET(HttpStatus.FORBIDDEN, "관리자 계정은 이 화면에서 제한할 수 없어요."),
     RESTRICTION_ALREADY_ACTIVE(HttpStatus.CONFLICT, "이미 이용 제한 중인 회원이에요."),

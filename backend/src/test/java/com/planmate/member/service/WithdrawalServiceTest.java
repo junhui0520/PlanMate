@@ -1,5 +1,6 @@
 package com.planmate.member.service;
 
+import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripStatusReader;
 import com.planmate.common.security.TripStatusReader.TripStatus;
@@ -209,6 +210,38 @@ class WithdrawalServiceTest {
 
         assertThatThrownBy(() -> withdrawalService.withdraw(ME, List.of())).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(withdrawalJobRepository);
+    }
+
+    // ===== ACC-06-04 사전 검사
+
+    @Test
+    void 사전_검사는_아무것도_바꾸지_않고_가입_방식을_돌려준다() {
+        Member member = member(Member.Provider.NAVER);
+        given(memberRepository.findById(ME)).willReturn(Optional.of(member));
+        givenMyTrips();
+        given(ownershipService.findUsableSentBy(ME)).willReturn(Map.of());
+
+        assertThat(withdrawalService.precheck(ME, List.of(ACTIVE_TRIP, TRASHED_TRIP))).isEqualTo(Member.Provider.NAVER);
+        assertThat(member.getStatus()).isEqualTo(Member.Status.ACTIVE);
+        verifyNoInteractions(trashService, withdrawalJobRepository, postLikeService, notificationService);
+    }
+
+    @Test
+    void 사전_검사도_탈퇴와_같은_오류() {
+        given(memberRepository.findById(ME)).willReturn(Optional.of(member(Member.Provider.EMAIL)));
+        givenMyTrips();
+        given(ownershipService.findUsableSentBy(ME)).willReturn(Map.of());
+
+        assertThatThrownBy(() -> withdrawalService.precheck(ME, List.of(ACTIVE_TRIP)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.WITHDRAWAL_TRIPS_UNRESOLVED));
+
+        Member withdrawn = member(Member.Provider.EMAIL);
+        withdrawn.withdraw(java.time.LocalDateTime.now());
+        given(memberRepository.findById(ME)).willReturn(Optional.of(withdrawn));
+        assertThatThrownBy(() -> withdrawalService.precheck(ME, List.of()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.WITHDRAWAL_IN_PROGRESS));
     }
 
     @Test

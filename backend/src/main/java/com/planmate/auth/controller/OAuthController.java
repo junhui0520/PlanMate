@@ -14,7 +14,9 @@ import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.response.ApiResponse;
 import com.planmate.member.entity.Member.Provider;
+import com.planmate.member.entity.WithdrawalJob;
 import com.planmate.member.service.HomeAddressLocator;
+import com.planmate.member.service.SocialUnlinkService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 제공자 경로 값은 kakao·naver·google(소문자)만. 그 밖의 값(apple·email 등)은 없는 주소(404 API_NOT_FOUND).
  * 흐름: POST start → 화면이 인증 주소로 이동 → 제공자가 화면 콜백 주소로 보냄 → POST callback
  *       → LOGGED_IN 또는 SIGNUP_REQUIRED → (가입이면) GET signup → POST signup → LOGGED_IN
+ * 네이버·구글 회원 탈퇴 확인(ACC-06-04): POST /api/members/me/withdrawal이 탈퇴 목적 state를 두면 같은 callback이 WITHDRAWN을 준다.
  */
 @RestController
 @RequestMapping("/api/auth/oauth")
@@ -43,6 +46,7 @@ public class OAuthController {
     private final OAuthService oauthService;
     private final LoginService loginService;
     private final HomeAddressLocator homeAddressLocator; // 가입 집 주소 위치 확인 (ACC-05-02)
+    private final SocialUnlinkService socialUnlinkService; // ACC-06-04 탈퇴 뒤 소셜 연결 해제
 
     /** 소셜 인증 시작 (ACC-03-01). 키가 있을 때만 서비스가 세션을 만들어 state를 둔다 */
     @PostMapping("/" + PROVIDER_PATH + "/start")
@@ -65,6 +69,15 @@ public class OAuthController {
                                                        HttpServletResponse httpResponse) {
         SocialLoginResult result = oauthService.callback(toProvider(provider), request.code(), request.state(),
                 httpRequest.getSession(false));
+        if (result.isWithdrawn()) {
+            // ACC-06-04 탈퇴 확인으로 탈퇴가 커밋됨: 세션 종료(WithdrawalController와 같은 순서) → 연결 해제(최대 3초) → 응답
+            OAuthService.Withdrawn withdrawn = result.withdrawn();
+            loginService.logout(httpRequest, httpResponse);
+            loginService.endAllSessions(withdrawn.memberId(), httpRequest, httpResponse);
+            WithdrawalJob.UnlinkStatus unlinkStatus = socialUnlinkService.unlinkAfterWithdrawal(
+                    withdrawn.memberId(), withdrawn.provider(), withdrawn.accessToken());
+            return ApiResponse.ok(OAuthCallbackResponse.withdrawn(unlinkStatus.name()));
+        }
         if (result.isSignupRequired()) {
             return ApiResponse.ok(OAuthCallbackResponse.signupRequired());
         }
