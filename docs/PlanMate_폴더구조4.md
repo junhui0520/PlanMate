@@ -1,7 +1,7 @@
 # PlanMate 폴더 구조
 
-기준: 세부기능정의서 v36 (세부 기능 143개), DB설계서 v10 (테이블 41개)
-화면 기준: Figma 최종 와이어프레임 다섯번째 페이지 (기능정의서 v28 기준으로 그려짐, 다르면 v36 우선)
+기준: 세부기능정의서 v37 (세부 기능 143개), DB설계서 v10 (테이블 41개)
+화면 기준: Figma 최종 와이어프레임 다섯번째 페이지 (기능정의서 v28 기준으로 그려짐, 다르면 v37 우선)
 백엔드 Spring Boot + JPA + Oracle, 프론트 React + TypeScript
 
 ```
@@ -95,6 +95,7 @@ PlanMate/
 │   │   │   │   ├── ProfileImageService.java          # 프로필 사진 검사·저장·보기, 본인만 (MEMBER_PROFILE_IMAGE, ACC-05-01)
 │   │   │   │   ├── WithdrawalService.java            # 탈퇴 영향 조회·탈퇴 확정 (ACC-06-01·03)
 │   │   │   │   ├── RejoinService.java                # 탈퇴 후 2주 안 재가입 복원 (회원·탈퇴로 지운 여행, A-U02)
+│   │   │   │   ├── SocialUnlinkService.java          # 소셜 연결 해제·카카오 재처리 (ACC-06-04)
 │   │   │   │   └── WithdrawalCleanupService.java     # 탈퇴 2주 뒤 회원 정리 (다른 사람 여행 개인 자료 → 참여 행 → 소유 여행 → 댓글 → 회원 행, ACC-06-03)
 │   │   │   ├── job/
 │   │   │   │   └── WithdrawalScheduler.java          # 매일 05:30 카카오 연결 해제 재처리(PENDING·FAILED) 뒤 탈퇴 2주 지난 회원 정리 (ACC-06-03·04)
@@ -109,7 +110,8 @@ PlanMate/
 │   │   │   │   ├── HomeAddressResponse.java          # 집 주소 결과 (ACC-05-02, C 나의 출발 처음 값)
 │   │   │   │   ├── MyRestrictionResponse.java        # 내 지금 커뮤니티 이용 제한 (커뮤니티 안내 띠, ADM-01-04)
 │   │   │   │   ├── WithdrawalImpactResponse.java     # 탈퇴하면 영향받는 여행 목록
-│   │   │   │   └── WithdrawalRequest.java            # 탈퇴 확정 입력값 (확인 문구·삭제할 소유 여행)
+│   │   │   │   ├── WithdrawalRequest.java            # 탈퇴 확정 입력값 (확인 문구·삭제할 소유 여행)
+│   │   │   │   └── WithdrawalResponse.java           # 탈퇴 결과·소셜 연결 해제 상태 (ACC-06-03·04)
 │   │   │   └── entity/
 │   │   │       ├── Member.java                       # MEMBER 테이블과 연결된 클래스
 │   │   │       ├── MemberProfileImage.java           # MEMBER_PROFILE_IMAGE 테이블과 연결된 클래스 (회원 ID가 PK)
@@ -234,6 +236,7 @@ PlanMate/
 │   │   │   ├── service/
 │   │   │   │   ├── ScheduleService.java              # 시간표 조회 + 구간 이동시간(C RouteService 연결) (SCH-01-01)
 │   │   │   │   ├── ScheduleSaveService.java          # 일정 저장 공통 처리: 추가·삭제·순서·수정·고정·메모 (SCH-02~06, AI 적용·복제도 이걸 호출)
+│   │   │   │   ├── ScheduleWarningService.java       # 공유를 막는 경고(겹침 5분 초과·자정 넘김) 확인, D 공유하기에서 부름 (SCH-04-01, PUB-01-01~03)
 │   │   │   │   └── CandidateService.java             # 공동 후보·필수 방문·배치 상태 (PLC-05)
 │   │   │   ├── job/
 │   │   │   │   └── GoogleLocationScheduler.java      # 하루 1번 받은 지 30일 지난 구글 좌표 정리 (V05)
@@ -245,6 +248,7 @@ PlanMate/
 │   │   │   │   ├── TimetableResponse.java            # 날짜별 시간표 (방문·장소·메모·구간)
 │   │   │   │   ├── ChangedMarksResponse.java         # 바뀐 항목 점 (안 읽은 일정 변경 알림의 방문·후보 ID, COL-06-01)
 │   │   │   │   ├── ScheduleSaveRequest.java          # 일정 저장 입력값 (편집 동작 목록: 추가·수정·삭제·메모)
+│   │   │   │   ├── ShareBlockingWarning.java         # 공유를 막는 경고 확인 결과 (막을지·해당 일차)
 │   │   │   │   ├── CandidateAddRequest.java          # 공동 후보 추가 입력값
 │   │   │   │   └── CandidateResponse.java            # 공동 후보 한 개·배치 상태
 │   │   │   └── entity/
@@ -323,6 +327,9 @@ PlanMate/
 │   │   │   │   ├── RouteSegmentResponse.java         # 구간 이동 정보
 │   │   │   │   ├── FareResponse.java                 # 구간 교통비
 │   │   │   │   ├── FareApplyRequest.java             # 교통비 경비 반영 입력값
+│   │   │   │   ├── FarePreviewResponse.java          # 교통비 반영 미리보기 (한 일차, RTE-03-02)
+│   │   │   │   ├── FareReflectRequest.java           # 교통비 [반영] 입력값 (금액은 서버가 다시 계산, RTE-03-02)
+│   │   │   │   ├── FareReflectResponse.java          # 교통비 [반영] 결과 (만든·바꾼·그대로 둔 경비 수, RTE-03-02)
 │   │   │   │   ├── PersonalTransferRequest.java      # 출발 공항 선택값
 │   │   │   │   └── PersonalTransferResponse.java     # 나의 출발 안내
 │   │   │   └── entity/
@@ -500,6 +507,7 @@ PlanMate/
 │       │   ├── router.tsx                            # 화면 주소 목록 (각 파트는 자기 page 줄의 element만 교체)
 │       │   └── layouts/
 │       │       ├── MainLayout.tsx                    # 상단 메뉴·알림 아이콘 등 공통 틀
+│       │       ├── Footer.tsx                        # 모든 화면 맨 아래 공통 푸터 (디자인2)
 │       │       └── AdminLayout.tsx                   # 관리자 화면 공통 틀
 │       ├── features/                                 # 기능별 화면 (백엔드와 같은 이름)
 │       │   ├── auth/                                 # [A]
@@ -577,6 +585,8 @@ PlanMate/
 │       │   ├── trip/                                 # [B]
 │       │   │   ├── pages/
 │       │   │   │   ├── MainPage.tsx                  # 메인 화면 (다가오는 여행·인기 공개 여행)
+│       │   │   │   ├── MainGuest.tsx                 # 비회원 메인 (TRP-02-03, 디자인2 MAIN-01)
+│       │   │   │   ├── usePopularPosts.ts            # 메인 커뮤니티 인기 여행 3개 불러오기 (PUB-03-03 인기순)
 │       │   │   │   ├── TripListPage.tsx              # 내 여행 목록·검색
 │       │   │   │   ├── TripCreatePage.tsx            # 여행 만들기
 │       │   │   │   └── TrashPage.tsx                 # 휴지통
@@ -589,8 +599,11 @@ PlanMate/
 │       │   │   │   └── PeriodChangeModal.tsx         # 기간 변경 확인 창
 │       │   │   ├── api/
 │       │   │   │   └── tripApi.ts                    # 여행 서버 호출
-│       │   │   └── hooks/
-│       │   │       └── useTripList.ts                # 내 여행 목록 가져오기
+│       │   │   ├── hooks/
+│       │   │   │   └── useTripList.ts                # 내 여행 목록 가져오기
+│       │   │   └── utils/
+│       │   │       ├── country.ts                    # 나라 코드 -> 한국어 나라 이름 (예: JP -> 일본)
+│       │   │       └── tripBadge.ts                  # 여행 머리·카드의 날짜 알약 (디자인2)
 │       │   ├── schedule/                             # [B]
 │       │   │   ├── pages/
 │       │   │   │   └── TripDetailPage.tsx            # 여행 상세 (지도 + 시간표 편집 화면)
@@ -646,6 +659,7 @@ PlanMate/
 │       │   │   │   ├── TransportModeSelect.tsx       # 기본 이동수단 선택
 │       │   │   │   ├── SegmentInfo.tsx               # 구간 이동시간·거리 표시
 │       │   │   │   ├── FareInfo.tsx                  # 구간 교통비·경비 반영 버튼
+│       │   │   │   ├── FareReflectModal.tsx          # 교통비 반영 미리보기 창 (RTE-03-02)
 │       │   │   │   ├── PersonalTransferForm.tsx      # 나의 출발 안내 (출발 공항 설정·카카오맵 길찾기)
 │       │   │   │   └── ExternalRouteButton.tsx       # 외부 지도 길찾기 열기 (RTE-05)
 │       │   │   └── api/
