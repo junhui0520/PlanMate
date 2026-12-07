@@ -4,19 +4,22 @@ import { Button } from '../../../shared/components/Button';
 import { useToast } from '../../../shared/hooks/useToast';
 import { socialLoginFailedMessage, startSocialLogin } from '../api/authApi';
 import type { SocialProvider } from '../api/authApi';
+// 각 회사 공식 배포 파일을 내용 수정 없이 그대로 둔다 (features/auth/assets)
+import kakaoSymbol from '../assets/kakao-login-symbol.svg'; // 카카오 로그인 리소스 SVG/kakao_login_light.svg
+import naverIcon from '../assets/naver-login-icon.png'; // NAVER_login_KR.zip NAVER_login_Light_KR_green_icon_H48.png
 
 // 버튼 순서 (Figma A-01). Apple은 제외(11/29 결정, v34)
 const PROVIDERS: readonly SocialProvider[] = ['kakao', 'naver', 'google'];
 
-// 버튼 글자의 제공자 이름 (Figma 4색/소셜 로그인: "Google로 시작하기", 12/4 결정).
+// 버튼 전체 문구 (각 회사 로그인 버튼 가이드의 기본 문구).
 // 실패·취소 문구는 authApi의 SOCIAL_PROVIDER_LABELS("구글 로그인에 실패했어요")를 그대로 쓴다.
 const BUTTON_LABELS: Readonly<Record<SocialProvider, string>> = {
-  kakao: '카카오',
-  naver: '네이버',
-  google: 'Google',
+  kakao: '카카오 로그인',
+  naver: '네이버 로그인',
+  google: 'Google 계정으로 로그인',
 };
 
-// 구글 공식 4색 "G" (Google 로그인 버튼 배포 SVG와 같은 path, 색·모양을 바꾸지 않음). Figma 로고 자리 20
+// 구글 공식 4색 "G" (Google 로그인 버튼 배포 SVG와 같은 path, 색·모양을 바꾸지 않음). 로고 20px
 function GoogleLogo() {
   return (
     <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
@@ -40,10 +43,19 @@ function GoogleLogo() {
   );
 }
 
-// 버튼 왼쪽 로고 자리. 카카오 말풍선·네이버 N은 공식 파일을 받은 뒤 넣는다
-// TODO(공식 로고: 카카오·네이버 개발자 콘솔 리소스) 다시 그리지 말고 공식 SVG path를 그대로 넣을 것
+// 버튼 왼쪽 로고. 카카오·네이버는 공식 파일 그대로(<img>), 구글은 공식 G SVG.
+// 카카오·네이버 파일은 버튼 색과 같은 원 안에 로고가 있어서, 원은 안 보이고 말풍선·N만 보인다.
+// 표시 크기·여백은 global.css pm-auth__social-logo (보이는 로고 기준으로 맞춤)
 function ProviderLogo({ provider }: { provider: SocialProvider }) {
-  return <span className="pm-auth__social-logo">{provider === 'google' ? <GoogleLogo /> : null}</span>;
+  return (
+    <span className="pm-auth__social-logo">
+      {provider === 'google' ? (
+        <GoogleLogo />
+      ) : (
+        <img src={provider === 'kakao' ? kakaoSymbol : naverIcon} alt="" aria-hidden="true" />
+      )}
+    </span>
+  );
 }
 
 export interface SocialLoginButtonsProps {
@@ -52,8 +64,8 @@ export interface SocialLoginButtonsProps {
 }
 
 /**
- * 소셜 로그인 버튼 3개 (Figma A-01, ACC-03-01). 문구는 정의서 그대로("…로 시작하기"),
- * 색·로고는 각 회사 로그인 버튼 가이드(global.css pm-auth__social-btn--*). 공식 가이드 문구와 다른 점은 v35에서 정한다.
+ * 소셜 로그인 버튼 3개 (Figma A-01, ACC-03-01). 문구·색·로고는 각 회사 가이드대로(global.css pm-auth__social-btn--*):
+ * 카카오 로그인 디자인 가이드, 네이버 로그인 버튼 사용 가이드(BI), Google 로그인 브랜드 가이드.
  * 누르면 세 버튼을 모두 잠그고(중복 버튼 비활성) 서버에서 인증 주소를 받아 그 제공자 화면으로 이동한다.
  * 실패하면 잠금을 풀고 로그인 화면에 머문다. 인증 주소는 이동에만 쓰고 출력·저장하지 않는다.
  * 제공자 화면에서 뒤로 가기로 돌아오면(bfcache 복원) 잠금을 푼다 — 카카오는 동의 화면에 취소 버튼이 없다.
@@ -96,7 +108,7 @@ export function SocialLoginButtons({ returnTo, disabled = false }: SocialLoginBu
           onClick={() => void handleStart(provider)}
         >
           <ProviderLogo provider={provider} />
-          {BUTTON_LABELS[provider]}로 시작하기
+          {BUTTON_LABELS[provider]}
         </Button>
       ))}
     </div>
