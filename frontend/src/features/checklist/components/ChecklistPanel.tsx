@@ -33,7 +33,6 @@ import './ChecklistPanel.css'
 const LOAD_FAILED = '체크리스트를 불러오지 못했어요.' // SUP-02-01
 const EMPTY = '준비물이나 할 일을 추가해 보세요.' // SUP-02-01
 const FAILED = '바꾸지 못했어요. 다시 시도해 주세요.' // SUP-02-03·04
-const CARD_COLORS = ['blue', 'purple', 'green', 'orange', 'pink'] // 참여자 카드 배경색 (경비 카드와 같은 순서, 내 카드가 첫 색)
 
 // 서버가 보낸 안내 문구(권한 없음·200개 넘음 등)는 그대로, 그 밖에는 기본 문구
 function errorText(e: unknown): string {
@@ -246,13 +245,13 @@ export default function ChecklistPanel() {
           개인별 체크리스트
         </h2>
         <div className="checklist-personal__grid">
-          {data.personal.map((section, index) => {
+          {data.personal.map((section) => {
             const editable = section.me // 내 칸은 역할과 상관없이 바꿀 수 있음 (조회 참여자 포함, 12/04 결정)
-            const color = CARD_COLORS[index % CARD_COLORS.length]
+            // 내 칸만 연한 파랑, 다른 사람 칸은 흰 바탕 (12/07 D 결정, 사람별 색 없앰)
             return (
               <article
                 key={section.memberId}
-                className={`checklist-person checklist-person--${color}${section.me ? ' checklist-person--mine' : ''}`}
+                className={section.me ? 'checklist-person checklist-person--mine' : 'checklist-person'}
                 aria-label={`${section.nickname} 개인 체크리스트`}
               >
                 <div className="checklist-person__head">
