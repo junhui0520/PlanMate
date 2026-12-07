@@ -1,55 +1,130 @@
-/* A-19 관리자 회원 상세 (Figma 557:9896). 값은 shared/styles/variables.css */
+/* A-19 관리자 회원 상세 (디자인2 724:4536). 신고 상세(A-23·24)도 돌아가기·제목·상자·소제목·배지를 같이 쓴다. 값은 shared/styles/variables.css */
 .admin-detail {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  max-width: 1000px;
+  gap: 16px;
+  padding: var(--space-4) var(--space-8) var(--space-8) 0;
 }
 
+/* "← 회원 목록" 파랑 글자 */
 .admin-detail__back {
-  color: var(--color-text-sub);
-  font-size: var(--font-size-sm);
+  align-self: flex-start;
+  color: var(--color-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
   text-decoration: none;
 }
 
 .admin-detail__name {
   margin: 0;
-  font-size: var(--font-size-title);
+  font-size: 34px;
   font-weight: var(--font-weight-bold);
+  line-height: normal;
 }
 
 .admin-detail__meta {
   margin: 0;
   color: var(--color-text-sub);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-md);
 }
 
-/* 커뮤니티 이용 제한 카드 (회색) */
+/* 회원 정보: 흰 조각(r28) 안에 얼굴·이름·정보, 아래 이용 제한 상자 */
+.admin-detail__profile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 28px;
+  border-radius: 28px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
+}
+
+.admin-detail__who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* 얼굴: 닉네임 첫 글자, 연한 파랑 동그라미 */
+.admin-detail__avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: var(--font-size-xxl);
+  font-weight: var(--font-weight-bold);
+}
+
+.admin-detail__who-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.admin-detail__profile .admin-detail__name {
+  font-size: 26px;
+}
+
+/* 회색 상자 (신고 상세에서도 씀) */
 .admin-detail__card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  align-self: flex-start;
-  min-width: 360px;
-  padding: var(--space-4);
-  border-radius: var(--radius-input);
-  background: var(--color-bg-sub);
+  gap: 10px;
+  padding: 20px 22px;
+  border-radius: var(--radius-piece);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
+}
+
+/* 회원 정보 안 이용 제한 상자: 왼쪽 글, 오른쪽 버튼. 제한 중이면 주황 */
+.admin-detail__profile .admin-detail__card {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px 14px 18px;
+  border-radius: 18px;
+  background: var(--color-gray-50);
+  box-shadow: none;
+}
+
+.admin-detail__profile .admin-detail__card.is-restricted {
+  background: var(--color-caution-bg);
+}
+
+.admin-detail__card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .admin-detail__card-head {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
-/* [이용 제한]·[제한 해제]는 카드 오른쪽 (Figma A-19) */
 .admin-detail .pm-btn.admin-detail__card-action {
+  flex: none;
   margin-left: auto;
 }
 
 .admin-detail__card-title {
-  font-size: var(--font-size-md);
+  margin: 0;
+  font-size: var(--font-size-button);
   font-weight: var(--font-weight-bold);
+}
+
+.admin-detail__card.is-restricted .admin-detail__card-title,
+.admin-detail__card.is-restricted .admin-detail__card-line {
+  color: var(--color-caution-text);
 }
 
 .admin-detail__card-line {
@@ -58,46 +133,62 @@
   font-size: var(--font-size-sm);
 }
 
+/* 상태 알약: 정상·처리 완료는 연한 파랑, 제한 중은 진한 주황 */
 .admin-detail__status {
-  padding: 2px var(--space-2);
-  border-radius: 999px;
-  background: var(--color-gray-100);
-  color: var(--color-gray-700);
-  font-size: var(--font-size-xs);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  line-height: 13px;
 }
 
 .admin-detail__status.is-restricted {
-  background: var(--color-primary-sub);
+  background: var(--color-caution-text);
   color: var(--color-on-primary);
 }
 
 .admin-detail__subtitle {
-  margin: var(--space-3) 0 0;
-  font-size: var(--font-size-lg);
+  margin: 0;
+  font-size: 18px;
   font-weight: var(--font-weight-bold);
 }
 
-/* 표: 머리는 흰 바탕, 줄은 회색 바탕 (Figma) */
+/* 표: 흰 조각(r28) 안, 머리는 작은 회색 글자, 줄은 둥근 칸 */
 .admin-detail__table {
   width: 100%;
-  overflow: hidden;
+  padding: 8px;
   border-collapse: separate;
   border-spacing: 0;
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-sub);
-  font-size: var(--font-size-sm);
+  border-radius: 28px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
+  font-size: var(--font-size-md);
 }
 
 .admin-detail__table th {
-  padding: var(--space-3);
-  background: var(--color-bg);
+  padding: 12px 16px;
+  color: var(--color-gray-500);
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
   text-align: left;
 }
 
 .admin-detail__table td {
-  padding: var(--space-3);
+  padding: 14px 16px;
+  color: var(--color-text-sub);
   vertical-align: top;
+}
+
+.admin-detail__table td:first-child {
+  border-radius: 16px 0 0 16px;
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+.admin-detail__table td:last-child {
+  border-radius: 0 16px 16px 0;
 }
 
 /* 이용 제한 줄의 관리자 메모: 사유 아래 회색 */
@@ -112,17 +203,39 @@
   cursor: pointer;
 }
 
-.admin-detail__trips tbody tr:not(.admin-detail__schedule-row):hover,
-.admin-detail__trips tbody tr.is-open {
-  background: var(--color-gray-100);
+.admin-detail__trips tbody tr:not(.admin-detail__schedule-row):hover td,
+.admin-detail__trips tbody tr.is-open td {
+  background: var(--color-primary-light);
+}
+
+.admin-detail__trips tbody tr:focus-visible {
+  outline: none;
 }
 
 .admin-detail__schedule-row td {
   background: var(--color-bg);
 }
 
-.admin-detail__muted {
-  margin: 0;
+/* 여행 상태 알약: 공개면 연한 파랑, 아니면 회색 */
+.admin-detail__pill {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
   color: var(--color-text-sub);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  line-height: 13px;
+  white-space: nowrap;
+}
+
+.admin-detail__pill.is-public {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.admin-detail__muted {
+  margin: -6px 0 0;
+  color: var(--color-gray-500);
   font-size: var(--font-size-xs);
 }

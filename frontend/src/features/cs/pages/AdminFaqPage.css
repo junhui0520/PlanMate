@@ -1,51 +1,73 @@
-/* ADM-04-01 FAQ 관리 (와이어프레임 E-08 목록, E-09 등록·수정). 값은 shared/styles/variables.css */
+/* ADM-04-01 FAQ 관리 (디자인2 E-08 목록, E-09 등록·수정). 값은 shared/styles/variables.css */
 .admin-faq {
-  max-width: 800px;
-  padding: var(--space-7) var(--space-8);
+  padding: var(--space-4) var(--space-8) var(--space-8) 0;
 }
 
 .admin-faq__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--space-4);
+  margin-bottom: 16px;
 }
 
 .admin-faq__title {
-  margin: 0 0 var(--space-4);
-  font-size: var(--font-size-xxl);
+  margin: 0 0 16px;
+  font-size: 34px;
   font-weight: var(--font-weight-bold);
+  line-height: normal;
 }
 
 .admin-faq__head .admin-faq__title {
   margin: 0;
 }
 
+.admin-faq__head .pm-btn {
+  min-width: 44px;
+}
+
 .admin-faq__skeleton .pm-skeleton--card > span {
   height: 48px;
 }
 
+/* 표: 흰 조각(r28) 안, 머리는 작은 회색 글자 */
 .admin-faq__table {
   width: 100%;
-  border-collapse: collapse;
+  padding: 8px;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 28px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
   font-size: var(--font-size-md);
 }
 
 .admin-faq__table th {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border);
+  padding: 12px 16px;
+  color: var(--color-gray-500);
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
   text-align: left;
 }
 
 .admin-faq__table td {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border);
+  padding: 8px 16px;
   vertical-align: middle;
 }
 
+.admin-faq__table td:first-child {
+  border-radius: 16px 0 0 16px;
+}
+
+.admin-faq__table td:last-child {
+  border-radius: 0 16px 16px 0;
+}
+
+.admin-faq__table tbody tr:hover td {
+  background: var(--color-primary-light);
+}
+
 .admin-faq__public-col {
-  width: 160px;
+  width: 150px;
 }
 
 /* 질문 글자를 누르면 수정 화면 */
@@ -55,6 +77,7 @@
   background: transparent;
   color: var(--color-text);
   font: inherit;
+  font-weight: var(--font-weight-bold);
   text-align: left;
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -64,55 +87,89 @@
   text-decoration: underline;
 }
 
-.admin-faq__select {
-  width: 120px;
+/* 공개 여부: 작은 알약 모양 선택 (글자로만, 배경색 구분 없음) */
+.admin-faq .admin-faq__select {
+  width: 110px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
 }
 
 /* E-09 */
-.admin-faq__back {
-  margin-bottom: var(--space-2);
+.admin-faq .admin-faq__back {
+  height: auto;
+  margin-bottom: 16px;
+  padding: 2px;
+  color: var(--color-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
 }
 
+/* 질문·답변·공개 여부: 흰 조각(r28) 안 */
 .admin-faq__form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 14px;
+  padding: 32px;
+  border-radius: 28px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
 }
 
-/* 답변: 처음 8줄 높이 (기본 입력칸 40px 높이를 풀어 줌) */
-.admin-faq__answer {
+.admin-faq__form .pm-field {
+  margin: 0;
+}
+
+.admin-faq__form .pm-field__label {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.admin-faq__form .pm-field__input {
+  height: 44px;
+  font-size: var(--font-size-button);
+}
+
+/* 답변: 처음 8줄 높이 (기본 입력칸 높이를 풀어 줌) */
+.admin-faq__form .admin-faq__answer {
   height: auto;
-  padding: var(--space-2) var(--space-3);
+  padding: 14px 16px;
   line-height: var(--line-height-base);
   font-family: inherit;
   resize: vertical;
 }
 
-/* [공개] [비공개] 두 칸 (Figma E-09 토글) */
+/* [공개] [비공개]: 회색 알약 묶음, 고른 칸은 흰 알약 */
 .admin-faq__toggle {
   display: inline-flex;
   align-self: flex-start; /* 칸 묶음(pm-field) 너비만큼 늘어나지 않게 */
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-sub);
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
 }
 
 .admin-faq__toggle-btn {
-  padding: var(--space-1) var(--space-3);
+  height: 30px;
+  padding: 0 14px;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-text-sub);
   font: inherit;
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
-/* 고른 칸: 선택 칩 보조 파랑 (공통 디자인 12/4) */
 .admin-faq__toggle-btn.is-on {
-  background: var(--color-primary-sub);
-  color: var(--color-on-primary);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-tab);
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
 }
 
 .admin-faq__actions {

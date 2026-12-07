@@ -11,7 +11,7 @@
   height: 28px;
   padding: 0 var(--space-1);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--color-text-sub);
   font-family: inherit;
@@ -20,6 +20,8 @@
 }
 
 .admin-pagination button.is-current {
+  background: var(--color-bg);
+  box-shadow: var(--shadow-tab);
   color: var(--color-text);
   font-weight: var(--font-weight-bold);
 }

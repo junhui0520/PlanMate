@@ -115,18 +115,35 @@ export function AdminMemberDetailPage() {
   return (
     <div className="admin-detail">
       {back}
-      <h1 className="admin-detail__name">{detail.nickname}</h1>
-      <p className="admin-detail__meta">
-        회원 ID {detail.memberId} · {PROVIDER_LABELS[detail.provider]} 가입 · {detail.maskedEmail ?? '-'} · 가입일{' '}
-        {formatDate(detail.joinedAt.slice(0, 10)).slice(0, 10)}
-      </p>
-
-      <section className="admin-detail__card">
-        <div className="admin-detail__card-head">
-          <span className="admin-detail__card-title">커뮤니티 이용 제한</span>
-          <span className={detail.restriction.restricted ? 'admin-detail__status is-restricted' : 'admin-detail__status'}>
-            {detail.restriction.restricted ? '제한 중' : '정상'}
+      {/* 디자인2 A-19: 얼굴 동그라미 + 이름·정보, 아래 이용 제한 상자 (흰 조각 하나) */}
+      <section className="admin-detail__profile">
+        <div className="admin-detail__who">
+          <span className="admin-detail__avatar" aria-hidden="true">
+            {Array.from(detail.nickname)[0] ?? ''}
           </span>
+          <div className="admin-detail__who-text">
+            <h1 className="admin-detail__name">{detail.nickname}</h1>
+            <p className="admin-detail__meta">
+              회원 ID {detail.memberId} · {PROVIDER_LABELS[detail.provider]} 가입 · {detail.maskedEmail ?? '-'} · 가입일{' '}
+              {formatDate(detail.joinedAt.slice(0, 10)).slice(0, 10)}
+            </p>
+          </div>
+        </div>
+
+        <div className={detail.restriction.restricted ? 'admin-detail__card is-restricted' : 'admin-detail__card'}>
+          <div className="admin-detail__card-text">
+            <div className="admin-detail__card-head">
+              <span className="admin-detail__card-title">커뮤니티 이용 제한</span>
+              <span className={detail.restriction.restricted ? 'admin-detail__status is-restricted' : 'admin-detail__status'}>
+                {detail.restriction.restricted ? '제한 중' : '정상'}
+              </span>
+            </div>
+            {current && (
+              <p className="admin-detail__card-line">
+                {REASON_LABELS[current.reasonCode]} · {periodText(current.startsAt, current.endsAt, true)}
+              </p>
+            )}
+          </div>
           <Button
             variant="secondary"
             className="admin-detail__card-action"
@@ -135,11 +152,6 @@ export function AdminMemberDetailPage() {
             {current ? '제한 해제' : '이용 제한'}
           </Button>
         </div>
-        {current && (
-          <p className="admin-detail__card-line">
-            {REASON_LABELS[current.reasonCode]} · {periodText(current.startsAt, current.endsAt, true)}
-          </p>
-        )}
       </section>
 
       <h2 className="admin-detail__subtitle">조치 이력</h2>
@@ -249,7 +261,9 @@ function TripRows({
         <td>{trip.title ?? '-'}</td>
         <td>{ROLE_LABELS[trip.role]}</td>
         <td>
-          {trip.status === 'ACTIVE' ? '활성' : '휴지통'} · {SHARE_LABELS[trip.shareStatus]}
+          <span className={trip.shareStatus === 'PUBLIC' ? 'admin-detail__pill is-public' : 'admin-detail__pill'}>
+            {trip.status === 'ACTIVE' ? '활성' : '휴지통'} · {SHARE_LABELS[trip.shareStatus]}
+          </span>
         </td>
         <td>{formatPeriod(trip.startDate, trip.endDate)}</td>
       </tr>
