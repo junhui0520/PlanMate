@@ -38,13 +38,12 @@ const RELOAD_CODES = ['PARTICIPANT_STATE_CHANGED', 'PARTICIPANT_ALREADY_LEFT', '
 type ListState = { kind: 'loading' } | { kind: 'ready'; data: ParticipantListData } | { kind: 'failed'; message: string };
 type EditableRole = Exclude<TripRole, 'OWNER'>;
 
-// 동그라미 바탕색 (참여 순서대로 돌려 쓴다, Figma 참여자 카드 색)
+// 동그라미 바탕색 (참여 순서대로 돌려 쓴다, 디자인2 A-13: 파랑 계열 + 흰 글자)
 const AVATAR_COLORS = [
-  'var(--color-primary-light)',
-  'var(--color-purple-light)',
-  'var(--color-success-light)',
-  'var(--color-warning-light)',
-  'var(--color-danger-light)',
+  'var(--color-primary)',
+  'var(--color-primary-sub)',
+  'var(--color-accent)',
+  'color-mix(in srgb, var(--color-primary-sub) 75%, white)',
 ];
 
 export interface ParticipantListProps {

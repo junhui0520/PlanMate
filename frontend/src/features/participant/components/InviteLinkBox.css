@@ -1,4 +1,4 @@
-/* 초대 링크 칸 (Figma A-13). 값은 shared/styles/variables.css */
+/* 초대 링크 칸 (디자인2 A-13: 연파랑 상자 안). 값은 shared/styles/variables.css */
 .invite-link {
   display: flex;
   flex-direction: column;
@@ -23,13 +23,14 @@
   flex: 1;
   min-width: 0;
   height: 44px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border-strong);
+  padding: 0 var(--space-4);
+  border: 1px solid transparent; /* 흰 칸, 포커스 때만 보조 파랑 */
   border-radius: var(--radius-input);
-  background: var(--color-bg-sub);
-  color: var(--color-text-sub);
+  background: var(--color-bg);
+  color: var(--color-text);
   font-family: inherit;
-  font-size: var(--font-size-md);
+  font-size: 15px;
+  font-weight: var(--font-weight-medium);
   box-sizing: border-box;
 }
 
@@ -52,9 +53,9 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--color-danger);
+  color: var(--color-primary); /* 디자인2 A-13: 파랑 13 Bold */
   font-family: inherit;
   font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-bold);
   cursor: pointer;
 }
