@@ -23,7 +23,7 @@ import com.planmate.common.util.DateTimeUtil;
  * TRIP·MEMBER와 @ManyToOne으로 묶지 않고 ID 값만 들고 있는다 (AGENTS §6).
  * 공개 일정은 따로 복사하지 않고 원래 여행의 현재 일정에서 읽는다 (PUB-01-03).
  * 사진(POST_IMAGE_URL): 서버가 채우는 사진 주소("/api/community/posts/{게시물 ID}/image?v=..."), 없으면 비움 → 기본 배경.
- * 사진 내용은 PUBLIC_POST_IMAGE (12/06 조장 결정, PostImageService). 예전 주소("/api/images/post/...")가 남아 있을 수 있다.
+ * 사진 내용은 PUBLIC_POST_IMAGE (12/06 조장 결정, PostImageService). 예전 주소는 공용 DB에서 비움.
  */
 @Entity
 @Table(name = "PUBLIC_POST")

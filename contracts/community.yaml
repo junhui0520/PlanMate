@@ -14,11 +14,11 @@ info:
     - 관리자 신고 목록·처리(ADM-02)는 A의 주소다(같은 REPORT 표를 읽음).
     - PUB-09-02 관리자 비공개·해제·신고 댓글 삭제는 HTTP 주소가 아니라 A의 관리자 서비스가 부르는 D 서비스 함수다.
       관리자 주소는 A가 만든다(아래 "A가 부르는 관리자 함수").
-    - 게시물 대표 사진(12/06 조장 결정): 사진은 DB(PUBLIC_POST_IMAGE, 게시물과 1:1)에 저장한다. `POST /api/images`는 쓰지 않는다.
+    - 게시물 대표 사진(12/06 조장 결정): 사진은 DB(PUBLIC_POST_IMAGE, 게시물과 1:1)에 저장한다(형식·크기 검사는 공통 ImageFileChecker).
       게시·수정은 multipart/form-data로 글 칸과 사진 파일(`image`)을 한 번에 보내고, `imageAction`으로 그대로·바꾸기·빼기를 정한다.
       글과 사진은 한 트랜잭션이라 사진 저장이 실패하면 글도 저장되지 않는다.
       서버가 PUBLIC_POST.POST_IMAGE_URL에 `/api/community/posts/{postId}/image?v=...`를 넣고, 응답의 `imageUrl`은 이 값이다.
-      목록 카드에만 보이고 상세·미리보기에는 없다(정의서). 예전 주소(`/api/images/post/...`)는 공용 DB에서 비운다(PR 설명의 SQL).
+      목록 카드에만 보이고 상세·미리보기에는 없다(정의서). 이 주소 말고 다른 사진 주소는 없다.
 
     ## 로그인 없이 쓰는 API (A 파트 SecurityConfig에서 허용, #100)
     아래 주소는 비회원도 부른다(PUB-03-01·04-01·08-02 "로그인 없이 가능"). 각 주소에 `security: []`로 표시했다.
@@ -404,7 +404,7 @@ paths:
         - 공개·비공개·관리자 비공개(ADMIN_HIDDEN = Y) 모두 작성자는 지울 수 있다.
         - 게시물 행만 지운다. 댓글·좋아요·북마크는 DB가 함께 지우고(ON DELETE CASCADE),
           신고(REPORT)·조치 기록(REPORT_ACTION)의 게시물 칸은 DB가 비운다(ON DELETE SET NULL). 원래 여행은 그대로.
-        - 대표 사진이 있으면 사진 파일도 삭제가 성공한 뒤 서버가 지운다(common/file).
+        - 대표 사진 행(PUBLIC_POST_IMAGE)도 DB가 함께 지운다(ON DELETE CASCADE).
         - 이미 지워진(없는) 게시물이면 RESOURCE_NOT_ACCESSIBLE 404.
         - 같은 여행을 다시 공유하면 새 게시물(새 postId)로 올라간다(좋아요·댓글 0).
         화면: 내 게시글 카드·내 게시물 상세의 [삭제] → 확인 창 "삭제하면 되돌릴 수 없어요. 댓글·좋아요도 함께 사라져요." [취소][삭제]

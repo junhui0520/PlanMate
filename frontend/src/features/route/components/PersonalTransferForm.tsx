@@ -24,6 +24,7 @@ import { Button } from '../../../shared/components/Button';
 import { Input } from '../../../shared/components/Input';
 import { Modal } from '../../../shared/components/Modal';
 import { useToast } from '../../../shared/hooks/useToast';
+import { loadKakaoPostcode } from '../../../shared/utils/kakaoPostcode';
 import { PERSONAL_TRANSFER_TEXT, airportShortName, getPersonalTransfer } from '../api/routeApi';
 import type { AirportCode, PersonalTransferInfo } from '../api/routeApi';
 import { ExternalRouteButton } from './ExternalRouteButton';
@@ -199,55 +200,4 @@ function PersonalTransferDialog({ tripId, info, onClose }: PersonalTransferDialo
       </div>
     </Modal>
   );
-}
-
-// ===== 카카오 우편번호 서비스 (키 필요 없음, 공식 가이드 postcode.map.kakao.com/guide) =====
-
-const POSTCODE_SCRIPT_URL = 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
-const POSTCODE_SCRIPT_ID = 'pm-kakao-postcode';
-
-/** oncomplete로 받는 값 중 쓰는 칸 (값이 없으면 빈 문자열) */
-interface KakaoPostcodeData {
-  zonecode: string; // 우편번호 5자리
-  address: string; // 기본 주소
-  roadAddress: string;
-  jibunAddress: string;
-  userSelectedType: 'R' | 'J';
-}
-
-interface KakaoPostcodeInstance {
-  open(): void;
-}
-
-type KakaoPostcodeConstructor = new (options: { oncomplete: (data: KakaoPostcodeData) => void }) => KakaoPostcodeInstance;
-
-// window.kakao는 지도 SDK 타입으로 이미 선언돼 있어서(place/hooks/useMapScript) 여기서는 따로 읽는다
-function currentPostcode(): KakaoPostcodeConstructor | undefined {
-  return (window as unknown as { kakao?: { Postcode?: KakaoPostcodeConstructor } }).kakao?.Postcode;
-}
-
-let postcodeLoading: Promise<KakaoPostcodeConstructor> | null = null;
-
-function loadKakaoPostcode(): Promise<KakaoPostcodeConstructor> {
-  const loaded = currentPostcode();
-  if (loaded) return Promise.resolve(loaded);
-  if (postcodeLoading) return postcodeLoading;
-  postcodeLoading = new Promise<KakaoPostcodeConstructor>((resolve, reject) => {
-    document.getElementById(POSTCODE_SCRIPT_ID)?.remove(); // 앞에서 실패한 스크립트는 지우고 다시
-    const script = document.createElement('script');
-    script.id = POSTCODE_SCRIPT_ID;
-    script.src = POSTCODE_SCRIPT_URL;
-    script.async = true;
-    script.onload = () => {
-      const Postcode = currentPostcode();
-      if (Postcode) resolve(Postcode);
-      else reject(new Error('KAKAO_POSTCODE_LOAD_FAILED'));
-    };
-    script.onerror = () => reject(new Error('KAKAO_POSTCODE_LOAD_FAILED'));
-    document.head.appendChild(script);
-  }).catch((error: unknown) => {
-    postcodeLoading = null; // 다음에 다시 시도할 수 있게
-    throw error;
-  });
-  return postcodeLoading;
 }

@@ -6,6 +6,7 @@ import com.planmate.common.config.WebConfig;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.exception.GlobalExceptionHandler;
+import com.planmate.common.file.ImageFileChecker;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.SecurityConfig;
 import com.planmate.common.security.SecurityErrorHandler;
@@ -195,7 +196,7 @@ class MemberControllerTest {
     @WithMockUser
     void PUT_사진_올리기는_로그인_확인_뒤_검사하고_저장해_내_정보를_돌려준다() throws Exception {
         given(accountStatusChecker.requireLoginMemberId()).willReturn(MEMBER_ID);
-        ProfileImageService.CheckedImage checked = new ProfileImageService.CheckedImage(JPG, "image/jpeg");
+        ImageFileChecker.CheckedImage checked = new ImageFileChecker.CheckedImage(JPG, "image/jpeg");
         given(profileImageService.check(any())).willReturn(checked);
         given(profileImageService.save(MEMBER_ID, checked))
                 .willReturn(new MyInfoResponse("가입시험_01", IMAGE_URL, "EMAIL", "user+pm2@example.com"));

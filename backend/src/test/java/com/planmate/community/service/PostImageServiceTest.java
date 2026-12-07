@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
@@ -31,6 +32,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.file.ImageFileChecker;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.AdminAccessChecker;
 import com.planmate.community.entity.PublicPost;
@@ -40,13 +42,12 @@ import com.planmate.community.repository.PublicPostRepository;
 
 /**
  * 게시글 대표 사진 DB 저장·보기 (PUB-01-01·02-05·03-01·04-01, 12/06 조장 결정).
- * DB·A 체커·공개 여부 판단은 가짜(Mock)로 둔다.
+ * DB·A 체커·공개 여부 판단·사진 검사는 가짜(Mock)로 둔다. 형식·크기 판정은 ImageFileCheckerTest.
  */
 class PostImageServiceTest {
 
     private static final Long AUTHOR = 1L;
     private static final Long POST = 7L;
-    private static final byte[] JPG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x01};
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0x00};
     private static final byte[] WEBP = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 0x00};
 
@@ -55,6 +56,7 @@ class PostImageServiceTest {
     private PublicPostQueryService query;
     private AccountStatusChecker account;
     private AdminAccessChecker admin;
+    private ImageFileChecker checker;
     private PostImageService service;
 
     @BeforeEach
@@ -64,8 +66,9 @@ class PostImageServiceTest {
         query = mock(PublicPostQueryService.class);
         account = mock(AccountStatusChecker.class);
         admin = mock(AdminAccessChecker.class);
+        checker = mock(ImageFileChecker.class);
         when(account.findLoginMemberId()).thenReturn(Optional.empty()); // 기본: 비회원
-        service = new PostImageService(images, posts, query, account, admin);
+        service = new PostImageService(images, posts, query, account, admin, checker);
     }
 
     @AfterEach
@@ -81,42 +84,29 @@ class PostImageServiceTest {
         return new MockMultipartFile("image", "photo", contentType, data);
     }
 
-    // ---- 형식·크기 검사 ----
+    // ---- 형식·크기 검사 (공통 ImageFileChecker에 맡김) ----
 
     @Test
-    void jpg_png_webp는_파일_내용으로_형식을_정한다() {
-        assertEquals("image/jpeg", service.check(file(JPG, "image/png")).contentType()); // 보낸 Content-Type은 믿지 않음
-        assertEquals("image/png", service.check(file(PNG, null)).contentType());
-        assertEquals("image/webp", service.check(file(WEBP, "image/webp")).contentType());
-        assertArrayEquals(PNG, service.check(file(PNG, "image/png")).data());
+    void 검사는_공통_ImageFileChecker에_맡기고_결과를_그대로_돌려준다() {
+        MockMultipartFile file = file(PNG, "image/png");
+        ImageFileChecker.CheckedImage checked = new ImageFileChecker.CheckedImage(PNG, "image/png");
+        when(checker.check(file)).thenReturn(checked);
+
+        assertSame(checked, service.check(file));
     }
 
     @Test
-    void 다른_형식은_IMAGE_INVALID_TYPE_이름이_png여도() {
-        byte[] gif = {'G', 'I', 'F', '8', '9', 'a'};
-        assertError(ErrorCode.IMAGE_INVALID_TYPE, () -> service.check(new MockMultipartFile("image", "a.png", "image/png", gif)));
-        assertError(ErrorCode.IMAGE_INVALID_TYPE, () -> service.check(file(new byte[] {'h', 'i'}, "text/plain")));
-    }
+    void 검사_오류도_그대로_올라간다() {
+        when(checker.check(any())).thenThrow(new BusinessException(ErrorCode.IMAGE_INVALID_TYPE));
 
-    @Test
-    void 빈_파일은_INVALID_INPUT_5MB_넘으면_IMAGE_TOO_LARGE() {
-        assertError(ErrorCode.INVALID_INPUT, () -> service.check(file(new byte[0], "image/png")));
-        assertError(ErrorCode.INVALID_INPUT, () -> service.check(null));
-
-        byte[] big = new byte[(int) PostImageService.MAX_BYTES + 1];
-        System.arraycopy(PNG, 0, big, 0, PNG.length);
-        assertError(ErrorCode.IMAGE_TOO_LARGE, () -> service.check(file(big, "image/png")));
-
-        byte[] exact = new byte[(int) PostImageService.MAX_BYTES];
-        System.arraycopy(PNG, 0, exact, 0, PNG.length);
-        assertEquals("image/png", service.check(file(exact, "image/png")).contentType()); // 딱 5MB는 통과
+        assertError(ErrorCode.IMAGE_INVALID_TYPE, () -> service.check(file(PNG, "image/png")));
     }
 
     // ---- 저장·빼기 ----
 
     @Test
     void 저장은_옛_사진을_지운_뒤_새로_넣고_주소에_저장_시각을_붙인다() {
-        String url = service.save(POST, new PostImageService.CheckedImage(PNG, "image/png"));
+        String url = service.save(POST, new ImageFileChecker.CheckedImage(PNG, "image/png"));
 
         InOrder order = inOrder(images);
         order.verify(images).deleteByPostId(POST);

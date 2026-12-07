@@ -2,7 +2,7 @@ package com.planmate.member.service;
 
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
-import com.planmate.common.file.ImageStorage;
+import com.planmate.common.file.ImageFileChecker;
 import com.planmate.member.dto.MyInfoResponse;
 import com.planmate.member.entity.Member;
 import com.planmate.member.entity.MemberProfileImage;
@@ -18,9 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
@@ -30,12 +28,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-/** ProfileImageService 프로필 사진 검사·저장·보기 (ACC-05-01, 12/07 DB 저장, DB 없이) */
+/** ProfileImageService 프로필 사진 검사·저장·보기 (ACC-05-01, 12/07 DB 저장, DB 없이). 형식·크기 판정은 ImageFileCheckerTest */
 @ExtendWith(MockitoExtension.class)
 class ProfileImageServiceTest {
 
@@ -43,8 +40,6 @@ class ProfileImageServiceTest {
     private static final byte[] JPG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x01};
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0x00};
     private static final byte[] WEBP = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 0x00};
-    private static final byte[] GIF = {'G', 'I', 'F', '8', '9', 'a', 0x01, 0x00};
-    private static final String OLD_FILE_URL = "/api/images/profile/11111111-1111-1111-1111-111111111111.png";
 
     @Mock
     private MemberProfileImageRepository memberProfileImageRepository;
@@ -53,7 +48,7 @@ class ProfileImageServiceTest {
     private MemberRepository memberRepository;
 
     @Mock
-    private ImageStorage imageStorage;
+    private ImageFileChecker imageFileChecker;
 
     @InjectMocks
     private ProfileImageService service;
@@ -61,45 +56,19 @@ class ProfileImageServiceTest {
     // ===== check
 
     @Test
-    void check_jpg_png_webp는_내용으로_형식을_정한다() {
-        assertThat(service.check(file(JPG, "image/png")).contentType()).isEqualTo("image/jpeg"); // 보낸 Content-Type은 믿지 않음
-        assertThat(service.check(file(PNG, null)).contentType()).isEqualTo("image/png");
-        assertThat(service.check(file(WEBP, "image/webp")).contentType()).isEqualTo("image/webp");
-        assertThat(service.check(file(PNG, "image/png")).data()).isEqualTo(PNG);
+    void check는_공통_ImageFileChecker에_맡기고_결과를_그대로_돌려준다() {
+        MockMultipartFile file = new MockMultipartFile("image", "photo", "image/png", PNG);
+        ImageFileChecker.CheckedImage checked = new ImageFileChecker.CheckedImage(PNG, "image/png");
+        given(imageFileChecker.check(file)).willReturn(checked);
+
+        assertThat(service.check(file)).isSameAs(checked);
     }
 
     @Test
-    void check_gif나_이름만_jpg면_IMAGE_INVALID_TYPE() {
-        assertCode(() -> service.check(file(GIF, "image/gif")), ErrorCode.IMAGE_INVALID_TYPE);
-        assertCode(() -> service.check(new MockMultipartFile("image", "a.jpg", "image/jpeg", new byte[] {1, 2, 3, 4})),
-                ErrorCode.IMAGE_INVALID_TYPE);
-    }
+    void check_검사_오류도_그대로_올라간다() {
+        given(imageFileChecker.check(null)).willThrow(new BusinessException(ErrorCode.INVALID_INPUT));
 
-    @Test
-    void check_빈_파일이나_없으면_INVALID_INPUT() {
-        assertCode(() -> service.check(file(new byte[0], "image/png")), ErrorCode.INVALID_INPUT);
         assertCode(() -> service.check(null), ErrorCode.INVALID_INPUT);
-    }
-
-    @Test
-    void check_5MB까지_되고_넘으면_IMAGE_TOO_LARGE() {
-        byte[] exact = new byte[(int) ProfileImageService.MAX_BYTES];
-        System.arraycopy(PNG, 0, exact, 0, PNG.length);
-        assertThat(service.check(file(exact, "image/png")).contentType()).isEqualTo("image/png");
-
-        byte[] big = new byte[(int) ProfileImageService.MAX_BYTES + 1];
-        System.arraycopy(PNG, 0, big, 0, PNG.length);
-        assertCode(() -> service.check(file(big, "image/png")), ErrorCode.IMAGE_TOO_LARGE);
-    }
-
-    @Test
-    void check_크기를_속인_파일도_내용_길이로_다시_막는다() throws IOException {
-        MultipartFile lying = mock(MultipartFile.class);
-        given(lying.isEmpty()).willReturn(false);
-        given(lying.getSize()).willReturn(10L);
-        given(lying.getBytes()).willReturn(new byte[(int) ProfileImageService.MAX_BYTES + 1]);
-
-        assertCode(() -> service.check(lying), ErrorCode.IMAGE_TOO_LARGE);
     }
 
     // ===== save
@@ -109,7 +78,7 @@ class ProfileImageServiceTest {
         Member member = member(null);
         given(memberRepository.findById(MEMBER_ID)).willReturn(Optional.of(member));
 
-        MyInfoResponse info = service.save(MEMBER_ID, new ProfileImageService.CheckedImage(PNG, "image/png"));
+        MyInfoResponse info = service.save(MEMBER_ID, new ImageFileChecker.CheckedImage(PNG, "image/png"));
 
         ArgumentCaptor<MemberProfileImage> saved = ArgumentCaptor.forClass(MemberProfileImage.class);
         verify(memberProfileImageRepository).save(saved.capture());
@@ -123,7 +92,6 @@ class ProfileImageServiceTest {
         assertThat(info.profileImageUrl()).isEqualTo(expected);
         assertThat(member.getProfileImageUrl()).isEqualTo(expected);
         assertThat(member.getUpdatedAt()).isEqualTo(saved.getValue().getUpdatedAt());
-        verify(imageStorage).deleteAfterCommit(null); // 옛 값 없음 (ImageStorage가 아무것도 하지 않음)
     }
 
     @Test
@@ -132,32 +100,20 @@ class ProfileImageServiceTest {
         Member member = member(oldUrl);
         given(memberRepository.findById(MEMBER_ID)).willReturn(Optional.of(member));
 
-        MyInfoResponse info = service.save(MEMBER_ID, new ProfileImageService.CheckedImage(JPG, "image/jpeg"));
+        MyInfoResponse info = service.save(MEMBER_ID, new ImageFileChecker.CheckedImage(JPG, "image/jpeg"));
 
         InOrder order = inOrder(memberProfileImageRepository);
         order.verify(memberProfileImageRepository).deleteByMemberId(MEMBER_ID);
         order.verify(memberProfileImageRepository).save(any(MemberProfileImage.class));
         assertThat(info.profileImageUrl()).isNotEqualTo(oldUrl).startsWith(ProfileImageService.URL_PREFIX);
-        verify(imageStorage).deleteAfterCommit(oldUrl); // 새 방식 주소는 ImageStorage가 자기 주소가 아니라 그냥 넘어감
-        verify(imageStorage, never()).delete(any());
-    }
-
-    @Test
-    void save_옛_값이_예전_파일_주소면_저장_성공_뒤_파일을_지운다() {
-        given(memberRepository.findById(MEMBER_ID)).willReturn(Optional.of(member(OLD_FILE_URL)));
-
-        service.save(MEMBER_ID, new ProfileImageService.CheckedImage(WEBP, "image/webp"));
-
-        verify(imageStorage).deleteAfterCommit(OLD_FILE_URL);
-        verify(imageStorage, never()).delete(any()); // 바로 지우지 않는다
     }
 
     @Test
     void save_회원이_없으면_LOGIN_REQUIRED이고_아무것도_쓰지_않는다() {
         given(memberRepository.findById(MEMBER_ID)).willReturn(Optional.empty());
 
-        assertCode(() -> service.save(MEMBER_ID, new ProfileImageService.CheckedImage(PNG, "image/png")), ErrorCode.LOGIN_REQUIRED);
-        verifyNoInteractions(memberProfileImageRepository, imageStorage);
+        assertCode(() -> service.save(MEMBER_ID, new ImageFileChecker.CheckedImage(PNG, "image/png")), ErrorCode.LOGIN_REQUIRED);
+        verifyNoInteractions(memberProfileImageRepository);
     }
 
     // ===== load
@@ -187,16 +143,12 @@ class ProfileImageServiceTest {
     @Test
     void save는_쓰기_load는_읽기_트랜잭션() throws NoSuchMethodException {
         Transactional save = ProfileImageService.class
-                .getMethod("save", Long.class, ProfileImageService.CheckedImage.class).getAnnotation(Transactional.class);
+                .getMethod("save", Long.class, ImageFileChecker.CheckedImage.class).getAnnotation(Transactional.class);
         Transactional load = ProfileImageService.class.getMethod("load", Long.class).getAnnotation(Transactional.class);
         assertThat(save).isNotNull();
         assertThat(save.readOnly()).isFalse();
         assertThat(load).isNotNull();
         assertThat(load.readOnly()).isTrue();
-    }
-
-    private static MockMultipartFile file(byte[] data, String contentType) {
-        return new MockMultipartFile("image", "photo", contentType, data);
     }
 
     private static void assertCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, ErrorCode code) {
