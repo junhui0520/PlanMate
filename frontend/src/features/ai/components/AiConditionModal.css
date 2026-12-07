@@ -2,40 +2,68 @@
 .ai-condition {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 18px; /* 디자인2 C-07 */
 }
 
-/* 여행 정보(읽기 전용) + 요약 "후보 12곳 · 필수 3곳 · 고정 2건" */
+/* 여행 정보(읽기 전용) + 요약: 연파랑 상자, 모서리 16, 안쪽 12·16 (디자인2 C-07) */
 .ai-condition__trip {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-border);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-toast);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
 }
 
 .ai-condition__trip-info {
   margin: 0;
-  color: var(--color-text-sub);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
 }
 
 .ai-condition__summary {
   margin: 0;
-  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-sm);
 }
 
-/* 칸 하나: 왼쪽 이름, 오른쪽 입력 */
+/* 칸 하나: 이름 위, 입력 아래 */
 .ai-condition__field {
-  display: grid;
-  grid-template-columns: 140px 1fr;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
-  align-items: start;
 }
 
+/* 이동수단·일정 밀도: 이름 왼쪽, 버튼 묶음 오른쪽, 안내 문구는 그 아래 한 줄 */
+.ai-condition__field--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.ai-condition__field--inline > .ai-condition__control {
+  display: contents;
+}
+
+.ai-condition__field--inline .ai-condition__options {
+  margin-left: auto;
+}
+
+.ai-condition__field--inline .ai-condition__hint,
+.ai-condition__field--inline .ai-condition__error {
+  flex-basis: 100%;
+}
+
+/* 칸 이름: 회색 14 Bold */
 .ai-condition__label {
-  padding-top: var(--space-2);
+  color: var(--color-gray-600);
+  font-size: var(--font-size-md);
   font-weight: var(--font-weight-bold);
+}
+
+.ai-condition__required {
+  margin-left: 6px;
+  color: var(--color-danger);
 }
 
 .ai-condition__control {
@@ -49,33 +77,38 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
+  color: var(--color-gray-600);
+  font-weight: var(--font-weight-bold);
 }
 
-/* 하나만 고르는 버튼 묶음 (이동수단·일정 밀도), 고른 쪽은 채움 */
+/* 하나만 고르는 버튼 묶음 (이동수단·일정 밀도): 회색 알약 안에 고른 쪽만 흰 알약 (디자인2) */
 .ai-condition__options {
   display: inline-flex;
   align-self: flex-start;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  overflow: hidden;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
 }
 
 .ai-condition__option {
-  padding: var(--space-2) var(--space-4);
+  padding: 7px 14px;
   border: 0;
-  background: var(--color-bg);
-  color: var(--color-text);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-gray-600);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
-.ai-condition__option + .ai-condition__option {
-  border-left: 1px solid var(--color-border-strong);
-}
-
 .ai-condition__option--selected {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-tab);
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
 }
 
 .ai-condition__option:disabled {
@@ -87,15 +120,15 @@
 }
 
 .ai-condition__option:focus-visible {
-  outline: 2px solid var(--color-border-strong);
-  outline-offset: -3px;
+  outline: 2px solid var(--color-primary-sub);
+  outline-offset: -2px;
 }
 
-/* 일정 밀도 안내 문구 (버튼 바로 아래) */
+/* 안내 문구 (버튼 아래): 회색 12 */
 .ai-condition__hint {
   margin: 0;
-  color: var(--color-text-sub);
-  font-size: var(--font-size-sm);
+  color: var(--color-gray-500);
+  font-size: var(--font-size-xs);
 }
 
 /* 칸 아래 오류 문구 */
@@ -109,20 +142,25 @@
 .ai-time {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 6px;
 }
 
+/* 회색 입력칸 모양: 높이 44, 모서리 14, 글자 15 Medium (디자인2 C-07) */
 .ai-time__select {
-  height: 36px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
+  height: 44px;
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-input);
+  background: var(--color-input-bg);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: var(--font-weight-medium);
 }
 
 .ai-time__select:focus {
   outline: none;
-  border-color: var(--color-border-strong);
+  border-color: var(--color-primary-sub);
 }
 
 .ai-time__select[aria-invalid='true'] {
@@ -130,7 +168,6 @@
 }
 
 .ai-time__select:disabled {
-  background: var(--color-bg-sub);
   color: var(--color-text-disabled);
 }
 
@@ -153,11 +190,21 @@
   min-width: 0;
 }
 
+/* 고른 장소: 회색 입력칸 모양 안에 이름·주소·[지우기] (디자인2 C-07) */
 .ai-place--chosen {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  border-radius: var(--radius-input);
+  background: var(--color-input-bg);
+  box-sizing: border-box;
+}
+
+.ai-place--chosen .pm-btn {
+  margin-left: auto;
 }
 
 .ai-place--empty {
@@ -166,7 +213,8 @@
 }
 
 .ai-place__name {
-  font-weight: var(--font-weight-bold);
+  font-size: 15px;
+  font-weight: var(--font-weight-medium);
   overflow-wrap: anywhere;
 }
 
@@ -188,8 +236,8 @@
   max-height: 220px;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-input);
   list-style: none;
   overflow-y: auto;
 }

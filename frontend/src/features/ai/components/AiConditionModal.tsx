@@ -176,7 +176,7 @@ export function AiConditionModal({ trip, onClose, onSubmit, initialCondition, wa
           )}
         </section>
 
-        <Field label="기본 이동수단">
+        <Field label="기본 이동수단" inline>
           <div className="ai-condition__options" role="group" aria-label="기본 이동수단">
             {TRAVEL_MODE_TEXT.options.map((option) => (
               <OptionButton
@@ -191,7 +191,7 @@ export function AiConditionModal({ trip, onClose, onSubmit, initialCondition, wa
           </div>
         </Field>
 
-        <Field label="일정 밀도">
+        <Field label="일정 밀도" inline>
           <div className="ai-condition__options" role="group" aria-label="일정 밀도">
             {AI_DENSITY_OPTIONS.map((option) => (
               <OptionButton
@@ -232,7 +232,7 @@ export function AiConditionModal({ trip, onClose, onSubmit, initialCondition, wa
           {fieldError('activity')}
         </Field>
 
-        <Field label="첫날 도착">
+        <Field label="첫날 도착" required>
           <PlacePicker
             tripId={trip.tripId}
             label="첫날 도착 장소"
@@ -285,10 +285,29 @@ export function AiConditionModal({ trip, onClose, onSubmit, initialCondition, wa
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+// 칸 하나 (디자인2 C-07): 이름은 위, 입력은 아래. inline = 이름 왼쪽·버튼 묶음 오른쪽 한 줄 (이동수단·일정 밀도)
+function Field({
+  label,
+  inline = false,
+  required = false,
+  children,
+}: {
+  label: string;
+  inline?: boolean;
+  required?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="ai-condition__field">
-      <span className="ai-condition__label">{label}</span>
+    <div className={`ai-condition__field${inline ? ' ai-condition__field--inline' : ''}`}>
+      <span className="ai-condition__label">
+        {label}
+        {/* 빨간 *는 모양만. 빈칸 확인은 추천받기 때 오류 문구로 알린다 */}
+        {required && (
+          <span className="ai-condition__required" aria-hidden="true">
+            *
+          </span>
+        )}
+      </span>
       <div className="ai-condition__control">{children}</div>
     </div>
   );
