@@ -1,39 +1,54 @@
-/* A-18 관리자 회원 목록 (Figma 557:9787). 값은 shared/styles/variables.css */
+/* A-18 관리자 회원 목록 (디자인2 724:4402). 신고 목록(A-22)도 제목·select·표·배지를 같이 쓴다. 값은 shared/styles/variables.css */
 .admin-members {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  max-width: 1000px;
+  gap: 16px;
+  padding: var(--space-4) var(--space-8) var(--space-8) 0;
 }
 
 .admin-members__title {
   margin: 0;
-  font-size: var(--font-size-title);
+  font-size: 34px;
   font-weight: var(--font-weight-bold);
+  line-height: normal;
 }
 
-/* 검색 한 줄 + 가입 유형 + 제한 상태 + 검색 버튼(오른쪽 하나) */
+/* 검색 한 줄(흰 박스) + 가입 유형 + 제한 상태 + 검색 버튼 */
 .admin-members__search {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .admin-members__search .pm-field {
   flex: 1;
   min-width: 0;
+  margin: 0;
+}
+
+.admin-members__search .pm-field__input {
+  height: 44px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-pill);
+  font-size: var(--font-size-button);
 }
 
 .admin-members__select {
-  height: 40px;
-  min-width: 180px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border-strong);
+  height: 44px;
+  min-width: 170px;
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
   border-radius: var(--radius-input);
-  background: var(--color-bg);
+  background: var(--color-input-bg);
   color: var(--color-text);
   font-family: inherit;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-button);
+  font-weight: var(--font-weight-medium);
+}
+
+.admin-members__select:focus {
+  outline: none;
+  border-color: var(--color-primary-sub);
 }
 
 .admin-members .pm-btn.admin-members__search-button {
@@ -42,63 +57,85 @@
   justify-content: center;
   width: 44px;
   min-width: 44px;
-  height: 40px;
+  height: 44px;
   padding: 0;
 }
 
+/* "가입일 최신순" 오른쪽 */
 .admin-members__sort {
   margin: 0;
   color: var(--color-text-sub);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  text-align: right;
 }
 
-/* 표: 머리는 흰 바탕, 줄은 회색 바탕 (Figma) */
+/* 표: 흰 조각(r28) 안, 머리는 작은 회색 글자, 줄은 둥근 칸(누르면 연한 파랑) */
 .admin-members__table {
   width: 100%;
-  overflow: hidden;
+  padding: 8px;
   border-collapse: separate;
   border-spacing: 0;
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-sub);
-  font-size: var(--font-size-sm);
+  border-radius: 28px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
+  font-size: var(--font-size-md);
 }
 
 .admin-members__table th {
-  padding: var(--space-3);
-  background: var(--color-bg);
+  padding: 12px 16px;
+  color: var(--color-gray-500);
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
   text-align: left;
 }
 
 .admin-members__table td {
-  padding: var(--space-3);
+  padding: 14px 16px;
+  color: var(--color-text-sub);
+}
+
+.admin-members__table td:first-child {
+  border-radius: 16px 0 0 16px;
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+.admin-members__table td:last-child {
+  border-radius: 0 16px 16px 0;
 }
 
 .admin-members__table tbody tr {
   cursor: pointer;
 }
 
-.admin-members__table tbody tr:hover,
+.admin-members__table tbody tr:hover td,
+.admin-members__table tbody tr:focus-visible td {
+  background: var(--color-primary-light);
+}
+
 .admin-members__table tbody tr:focus-visible {
-  background: var(--color-gray-100);
   outline: none;
 }
 
-.admin-members__chip,
-.admin-members__status {
-  display: inline-block;
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--color-gray-100);
-  color: var(--color-gray-700);
-  font-size: var(--font-size-xs);
+/* 가입 유형: 글자만 */
+.admin-members__chip {
+  color: var(--color-text-sub);
 }
 
+/* 상태 알약: 정상은 연한 파랑, 제한 중·접수는 주황 */
 .admin-members__status {
-  border-radius: 999px;
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  line-height: 13px;
 }
 
 .admin-members__status.is-restricted {
-  background: var(--color-primary-sub);
-  color: var(--color-on-primary);
+  background: var(--color-caution-bg);
+  color: var(--color-caution-text);
 }

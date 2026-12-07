@@ -85,12 +85,13 @@ export function RestrictionModal({ memberId, runAction, onClose, onDone }: Restr
   return (
     <Modal
       open
+      size="lg"
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             취소
           </Button>
-          <Button onClick={submit} loading={busy}>
+          <Button variant="danger" onClick={submit} loading={busy}>
             제한
           </Button>
         </>

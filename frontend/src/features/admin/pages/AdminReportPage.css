@@ -1,47 +1,53 @@
-/* A-22 관리자 신고 목록 (Figma 6:1600). 제목·select·표·배지는 AdminMemberPage.css를 같이 쓴다. 값은 shared/styles/variables.css */
+/* A-22 관리자 신고 목록 (디자인2 724:5012). 제목·select·표·배지는 AdminMemberPage.css를 같이 쓴다. 값은 shared/styles/variables.css */
 .admin-reports {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  max-width: 1000px;
+  gap: 16px;
+  padding: var(--space-4) var(--space-8) var(--space-8) 0;
 }
 
-/* 탭 [접수][완료] + 필터 두 개 한 줄 */
+/* 탭 [접수][완료] 왼쪽, 필터 두 개 오른쪽 */
 .admin-reports__filters {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
+.admin-reports__filters .admin-members__select:first-of-type {
+  margin-left: auto;
+}
+
+/* 회색 알약 묶음, 고른 탭은 흰 알약 */
 .admin-reports__tabs {
   display: inline-flex;
-  overflow: hidden;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-input);
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
 }
 
 .admin-reports__tab {
-  height: 40px;
-  min-width: 72px;
-  padding: 0 var(--space-4);
+  height: 30px;
+  min-width: 52px;
+  padding: 0 14px;
   border: none;
-  background: var(--color-bg);
-  color: var(--color-text);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-sub);
   font-family: inherit;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
-.admin-reports__tab + .admin-reports__tab {
-  border-left: 1px solid var(--color-border-strong);
-}
-
 .admin-reports__tab.is-active {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-tab);
+  color: var(--color-text);
   font-weight: var(--font-weight-bold);
 }
 
 .admin-reports__deleted {
   color: var(--color-text-sub);
+  font-weight: var(--font-weight-regular);
 }

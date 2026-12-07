@@ -1,20 +1,20 @@
 /*
- * A-23·24 관리자 신고 상세·처리·결과 (Figma 6:1704·6:1785).
- * 돌아가기·제목·회색 상자·소제목·배지는 AdminMemberDetailPage.css, 선택 버튼·사유 칸은 RestrictionModal.css를 같이 쓴다.
+ * A-23·24 관리자 신고 상세·처리·결과 (디자인2 724:5127·724:5228).
+ * 돌아가기·제목·흰 상자·소제목·배지는 AdminMemberDetailPage.css, 선택 버튼·사유 칸은 RestrictionModal.css를 같이 쓴다.
  * 값은 shared/styles/variables.css
  */
 .admin-report {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  max-width: 1000px;
+  gap: 16px;
+  padding: var(--space-4) var(--space-8) var(--space-8) 0;
 }
 
-/* 왼쪽 신고 내용 · 오른쪽 대상 현재 내용 */
+/* 왼쪽 신고 내용 · 오른쪽 대상 현재 내용 (흰 상자 두 개) */
 .admin-report__columns {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
+  gap: 16px;
   align-items: start;
 }
 
@@ -24,12 +24,12 @@
 }
 
 .admin-report__card .admin-detail__card-title {
-  margin: 0;
+  margin: 0 0 2px;
 }
 
 .admin-report__line {
   margin: 0;
-  color: var(--color-text);
+  color: var(--color-text-sub);
   font-size: var(--font-size-sm);
   word-break: break-word;
 }
@@ -46,27 +46,39 @@
   word-break: break-word;
 }
 
-/* 신고 이후 변경·대상 삭제 안내 */
+/* 신고 이후 변경·대상 삭제 안내: 주황 상자 */
 .admin-report__notice {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: 10px 14px;
   border-radius: var(--radius-input);
-  background: var(--color-warning-light);
-  color: var(--color-text);
+  background: var(--color-caution-bg);
+  color: var(--color-caution-text);
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
 }
 
+/* 대상 미리보기: 회색 둥근 상자, 왼쪽 작은 사진 */
 .admin-report__preview {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 14px;
+  row-gap: 4px;
+  align-items: start;
+  padding: 12px 18px 12px 12px;
+  border-radius: var(--radius-piece);
+  background: var(--color-gray-50);
+}
+
+.admin-report__preview > :not(.admin-report__image) {
+  grid-column: 2;
 }
 
 .admin-report__image {
   display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: var(--radius-input);
+  grid-row: 1 / span 4;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
   object-fit: cover;
 }
 
@@ -74,16 +86,21 @@
   background: var(--color-gray-200);
 }
 
+/* 처리·처리 결과·비공개 해제: 흰 조각(r28) */
 .admin-report__section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 12px;
+  padding: 28px;
+  border-radius: 28px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
 }
 
 .admin-report__result-head {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .admin-report__result-head .admin-detail__subtitle {
@@ -93,10 +110,58 @@
 .admin-report__result {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-4);
-  border-radius: var(--radius-input);
-  background: var(--color-bg-sub);
+  gap: 4px;
+}
+
+.admin-report__result + .admin-report__result {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+/* 처리 선택: 한 줄씩 둥근 칸 + 왼쪽 동그라미, 고른 줄은 연한 파랑 */
+.admin-report__section .admin-modal__chips {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+.admin-report__section .admin-modal__chips .pm-btn {
+  justify-content: flex-start;
+  gap: 12px;
+  height: 46px;
+  padding: 0 16px;
+  border: 1px solid var(--color-gray-200);
+  border-radius: 16px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+}
+
+.admin-report__section .admin-modal__chips .pm-btn::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--color-gray-300);
+  border-radius: 50%;
+  background: var(--color-bg);
+}
+
+.admin-report__section .admin-modal__chips .pm-btn--primary:not(:disabled) {
+  border-color: transparent;
+  background: var(--color-primary-light);
+  color: var(--color-text);
+}
+
+.admin-report__section .admin-modal__chips .pm-btn--primary::before {
+  border: 5px solid var(--color-primary-sub);
+}
+
+.admin-report__section .pm-field__label {
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
 }
 
 .admin-report__actions {

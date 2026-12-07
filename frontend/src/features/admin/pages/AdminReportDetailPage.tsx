@@ -352,7 +352,7 @@ function UnhideForm({ postId, act }: { postId: number; act: Act }) {
       <h2 className="admin-detail__subtitle">{DECISION_LABELS.UNHIDE}</h2>
       <ReasonField id={reasonId} label="해제 사유" value={reason} onChange={setReason} disabled={busy} invalid={invalid} />
       <div className="admin-report__actions">
-        <Button variant="secondary" onClick={() => void submit()} disabled={!reasonValid(reason)} loading={busy}>
+        <Button onClick={() => void submit()} disabled={!reasonValid(reason)} loading={busy}>
           관리자 비공개 해제
         </Button>
       </div>

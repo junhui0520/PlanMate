@@ -1,60 +1,102 @@
 /*
- * 관리자 창 공통 모양: A-20 이용 제한 설정(Figma 6:1455), A-21 해제(6:1510), 본인 재확인(ACC-07-03).
- * 값은 shared/styles/variables.css
+ * 관리자 창 공통 모양: A-20 이용 제한 설정, A-21 해제 (디자인2 724:4668·724:4857), 본인 재확인(ACC-07-03).
+ * 신고 처리(A-23)도 선택 버튼·사유 칸을 같이 쓴다. 값은 shared/styles/variables.css
  */
 .admin-modal__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--space-4);
+  margin-bottom: 18px;
 }
 
 .admin-modal__title {
   margin: 0;
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-xxl);
   font-weight: var(--font-weight-bold);
 }
 
+/* [×]: 회색 동그라미 36 */
 .admin-modal__close {
-  width: 32px;
-  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: none;
-  background: none;
-  color: var(--color-text);
-  font-size: var(--font-size-xxl);
+  border-radius: 50%;
+  background: var(--color-gray-50);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
   line-height: 1;
   cursor: pointer;
 }
 
-/* "커뮤니티 활동만 제한됩니다." 회색 상자 */
-.admin-modal__box {
-  margin: 0 0 var(--space-4);
-  padding: var(--space-3) var(--space-3);
-  border-radius: var(--radius-input);
-  background: var(--color-bg-sub);
-  font-size: var(--font-size-sm);
+.admin-modal__close:hover:not(:disabled) {
+  background: var(--color-gray-100);
 }
 
-/* A-21 현재 상태 줄, 재확인 안내 */
+/* "커뮤니티 활동만 제한됩니다." 연한 파랑 알약 */
+.admin-modal__box {
+  display: inline-block;
+  margin: 0 0 18px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+/* A-21 현재 상태 줄: 주황 상자 */
 .admin-modal__notice {
-  margin: 0 0 var(--space-3);
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border-radius: var(--radius-input);
+  background: var(--color-caution-bg);
+  color: var(--color-caution-text);
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
 }
 
 .admin-modal__section + .admin-modal__section {
-  margin-top: var(--space-4);
+  margin-top: 18px;
 }
 
+.admin-modal__section .pm-field__label,
+.admin-modal__form .pm-field__label,
+.admin-modal__notice ~ .pm-field .pm-field__label {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 선택 알약: 흰 바탕 + 회색 테두리, 고른 것은 보조 파랑 */
 .admin-modal__chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 8px;
+}
+
+.admin-modal__chips .pm-btn {
+  height: 34px;
+  padding: 0 16px;
+  border-color: var(--color-gray-200);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.admin-modal__chips .pm-btn--primary:not(:disabled) {
+  border-color: var(--color-primary-sub);
+  background: var(--color-primary-sub);
 }
 
 .admin-modal__textarea {
   height: auto;
-  padding: var(--space-2) var(--space-3);
+  min-height: 143px;
+  padding: 14px 16px;
   line-height: var(--line-height-base);
   resize: none;
   font-family: inherit;
@@ -63,4 +105,12 @@
 .admin-modal__form {
   display: flex;
   flex-direction: column;
+}
+
+/* 본인 재확인 안내는 상자 없이 글자만 */
+.admin-modal__form .admin-modal__notice {
+  padding: 0;
+  background: none;
+  color: var(--color-text);
+  font-weight: var(--font-weight-regular);
 }
