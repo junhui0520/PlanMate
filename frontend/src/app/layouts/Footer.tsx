@@ -21,7 +21,7 @@ const GROUPS: { title: string; items: FooterItem[] }[] = [
   },
   {
     title: '고객센터',
-    items: [{ label: '공지사항' }, { label: '자주 묻는 질문', to: '/cs/faq' }, { label: '1:1 문의', to: '/cs/inquiries/new' }],
+    items: [{ label: '자주 묻는 질문', to: '/cs/faq' }, { label: '1:1 문의', to: '/cs/inquiries/new' }],
   },
   {
     title: '약관',
