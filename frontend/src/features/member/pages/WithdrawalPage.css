@@ -1,22 +1,21 @@
-/* A-09 회원 탈퇴 - 소유 여행 정리 (Figma 557:8831). 본문 폭 760 (내 정보와 같음). 값은 shared/styles/variables.css */
+/* A-09 회원 탈퇴 - 소유 여행 정리 (디자인2 A-09). 본문 폭은 옆 메뉴 오른쪽 전체(내 정보와 같음). 값은 shared/styles/variables.css */
 .withdraw {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  max-width: 760px;
-  margin: 0 auto;
 }
 
+/* 제목 Bold 34 (디자인2 A-09, 내 정보와 같게) */
 .withdraw__title {
   margin: 0;
-  font-size: var(--font-size-title);
+  font-size: 34px;
   font-weight: var(--font-weight-bold);
-  letter-spacing: -0.42px;
 }
 
+/* "내가 소유한 여행" 18 Bold */
 .withdraw__subtitle {
   margin: 0;
-  font-size: var(--font-size-lg);
+  font-size: 18px;
   font-weight: var(--font-weight-bold);
 }
 
@@ -28,7 +27,7 @@
 .withdraw__list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -39,71 +38,84 @@
   justify-content: flex-end;
 }
 
-/* 카드: 회색 바탕, 위 줄(제목·칩·참여자·배지) + 아래 오른쪽 버튼 */
+/* 디자인2 A-09 카드: 흰 바탕, 모서리 24, 안쪽 18·18·18·22, 옅은 그림자. 왼쪽 글 ........ 오른쪽 버튼 (사이 14) */
 .withdraw-card {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-input);
-  background: var(--color-bg-sub);
+  align-items: center;
+  gap: 14px;
+  padding: 18px 18px 18px 22px;
+  border-radius: var(--radius-piece);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-card);
 }
 
+.withdraw-card__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 제목 18 Bold + 알약들, 사이 6 */
 .withdraw-card__head {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   min-width: 0;
 }
 
 .withdraw-card__title {
   overflow: hidden;
   color: var(--color-text);
-  font-size: var(--font-size-md);
+  font-size: 18px;
   font-weight: var(--font-weight-bold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* 알약 11 Medium: 기본 회색(휴지통·이전 대기 중·삭제 예정), 활성 = 연파랑, 처리 전 = 주황 */
 .withdraw-card__chip {
   flex: none;
-  padding: 2px var(--space-2);
-  border-radius: 999px;
-  background: var(--color-gray-100);
-  color: var(--color-gray-700);
-  font-size: var(--font-size-xs);
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
+  color: var(--color-gray-600);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+}
+
+.withdraw-card__chip--active {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.withdraw-card__chip--todo {
+  background: var(--color-caution-bg);
+  color: var(--color-caution-text);
 }
 
 .withdraw-card__count {
-  flex: none;
   color: var(--color-text-sub);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
 }
 
-/* 오른쪽 배지: 처리 전(회색) / 이전 대기 중·삭제 예정(파랑) */
-.withdraw-card__badge {
-  flex: none;
-  margin-left: auto;
-  padding: 2px var(--space-2);
-  border-radius: 999px;
-  background: var(--color-gray-100);
-  color: var(--color-gray-700);
-  font-size: var(--font-size-xs);
-}
-
-.withdraw-card__badge--on {
-  background: var(--color-primary-sub);
-  color: var(--color-on-primary);
+/* 이전 대기 안내: 보조 파랑 13 Medium */
+.withdraw-card__waiting {
+  color: var(--color-primary-sub);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
 }
 
 .withdraw-card__actions {
   display: flex;
+  flex: none;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
+  gap: 14px;
 }
 
-.withdraw-card__waiting {
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
+/* [삭제]: 흰 바탕 + 연한 빨강 테두리 + 빨강 글자 */
+.withdraw-card .withdraw-card__delete {
+  border-color: color-mix(in srgb, var(--color-danger) 30%, white);
+  color: var(--color-danger);
 }

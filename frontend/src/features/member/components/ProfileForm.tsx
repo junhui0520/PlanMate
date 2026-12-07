@@ -1,6 +1,6 @@
 /*
  * ACC-05-01 닉네임·프로필 사진 수정 (Figma A-06 557:8571). 내 정보(MyPage)의 첫 두 줄.
- * - 프로필 사진: 원형 56, 없으면 기본 사람 아이콘 + [사진 변경]. 고르면 바로 올리고 저장해 화면에 반영(성공 문구 없음, Figma에 없음)
+ * - 머리(디자인2 A-06): 사진 원형 88(없으면 닉네임 첫 글자) + 닉네임·이메일(이메일 회원만) + 오른쪽 [사진 변경]. 고르면 바로 올리고 저장해 화면에 반영(성공 문구 없음, Figma에 없음)
  *   흐름: checkImageFile로 먼저 막기 → uploadProfileImage(file)로 서버 DB에 저장(12/07) → 받은 내 정보로 화면 갱신.
  *   사진 주소의 ?v=가 바뀌어 새 사진이 바로 보인다. 올리는 중에는 [사진 변경]이 눌리지 않는다.
  * - 닉네임: 보기(값 + [수정]) / 수정(현재 값이 채워진 한 줄 입력·0/12 + [취소][저장], 12/4 결정)
@@ -48,28 +48,6 @@ function failMessage(error: unknown): string {
 
 function isUnauthorized(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401;
-}
-
-// Figma 아이콘/사람 (28×28). 선 색은 글자 색을 따른다(CSS에서 variables.css 값)
-function PersonIcon() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true" focusable="false">
-      <path
-        d="M19.8333 9.33333C19.8333 12.555 17.2217 15.1667 14 15.1667C10.7783 15.1667 8.16667 12.555 8.16667 9.33333C8.16667 6.11167 10.7783 3.5 14 3.5C17.2217 3.5 19.8333 6.11167 19.8333 9.33333Z"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M23.3333 24.5C23.3333 22.0246 22.35 19.6507 20.5997 17.9003C18.8493 16.15 16.4754 15.1667 14 15.1667C11.5246 15.1667 9.15068 16.15 7.40034 17.9003C5.65 19.6507 4.66667 22.0246 4.66667 24.5"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
 }
 
 export interface ProfileFormProps {
@@ -182,28 +160,30 @@ export function ProfileForm({ info, onUpdated }: ProfileFormProps) {
 
   return (
     <>
-      <div className="pm-profile__row">
-        <span className="pm-field__label">프로필 사진</span>
-        <div className="pm-profile__photo">
-          <div className="pm-profile__avatar">
-            {showImage ? (
-              <img src={imageSrc} alt="프로필 사진" onError={() => setBrokenSrc(imageSrc)} />
-            ) : (
-              <PersonIcon />
-            )}
-          </div>
-          <Button variant="secondary" onClick={handlePickPhoto} loading={uploading}>
-            사진 변경
-          </Button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept={IMAGE_ACCEPT}
-            hidden
-            onChange={(event) => void handleFileChange(event)}
-            aria-label="프로필 사진 파일"
-          />
+      {/* 디자인2 A-06 머리: 사진 + 닉네임·이메일 ........ [사진 변경] */}
+      <div className="pm-profile__head">
+        <div className="pm-profile__avatar">
+          {showImage ? (
+            <img src={imageSrc} alt="프로필 사진" onError={() => setBrokenSrc(imageSrc)} />
+          ) : (
+            <span aria-hidden="true">{[...info.nickname][0] ?? ''}</span>
+          )}
         </div>
+        <div className="pm-profile__who">
+          <strong className="pm-profile__name">{info.nickname}</strong>
+          {info.provider === 'EMAIL' && info.email && <span className="pm-profile__email">{info.email}</span>}
+        </div>
+        <Button variant="secondary" className="pm-profile__photo-button" onClick={handlePickPhoto} loading={uploading}>
+          사진 변경
+        </Button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept={IMAGE_ACCEPT}
+          hidden
+          onChange={(event) => void handleFileChange(event)}
+          aria-label="프로필 사진 파일"
+        />
       </div>
 
       {editing ? (
@@ -240,7 +220,7 @@ export function ProfileForm({ info, onUpdated }: ProfileFormProps) {
           <span className="pm-field__label">닉네임</span>
           <div className="pm-profile__view">
             <span className="pm-profile__value">{info.nickname}</span>
-            <Button variant="text" onClick={startEdit}>
+            <Button variant="secondary" onClick={startEdit}>
               수정
             </Button>
           </div>

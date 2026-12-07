@@ -1,39 +1,65 @@
-/* A-06·07 내 정보 (ACC-05-01·02). 본문 폭 760, 줄마다 아래 구분선 (Figma A-06 557:8571). 값은 shared/styles/variables.css */
+/* A-06·07 내 정보 (ACC-05-01·02). 디자인2 A-06: 제목 34 + 흰 조각(모서리 28, 안쪽 28) + 아래 오른쪽 [회원 탈퇴]. 값은 shared/styles/variables.css */
 .pm-mypage {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  max-width: 760px;
-  margin: 0 auto;
+  gap: var(--space-4);
 }
 
-/* 제목 Bold 28 (Figma A-06) */
+/* 제목 Bold 34 (디자인2, 보관함·북마크·내 게시글과 같게) */
 .pm-mypage__title {
   margin: 0;
-  font-size: var(--font-size-title);
+  font-size: 34px;
   font-weight: var(--font-weight-bold);
-  letter-spacing: -0.42px;
 }
 
-/* 줄 목록: 줄 위아래 12, 줄마다 아래 구분선 */
-.pm-mypage__list > * {
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--color-border);
+/* 흰 조각 */
+.pm-mypage__list {
+  display: flex;
+  flex-direction: column;
+  padding: 28px;
+  border-radius: 28px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
 }
 
-/* 한 줄: 칸 이름 왼쪽(폭 120) + 내용 (집 주소 줄과 같은 배치) */
+/* 머리 아래 줄들: 위 구분선 + 위 16·아래 4 (디자인2 A-06) */
+.pm-mypage__list > * + * {
+  padding: var(--space-4) 0 var(--space-1);
+  border-top: 1px solid var(--color-line);
+}
+
+.pm-mypage__list > * + * + * {
+  margin-top: var(--space-4);
+}
+
+/* 칸 이름 14 Bold 회색 (디자인2 A-06) */
+.pm-mypage .pm-field__label {
+  color: var(--color-gray-600);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+/* 필수 * 빨강 (디자인2 A-06 집 주소) */
+.pm-mypage .pm-field__required {
+  margin-left: 2px;
+  color: var(--color-danger);
+}
+
+/* 한 줄: 칸 이름 왼쪽(폭 100) + 내용, 사이 16 */
 .pm-mypage__row {
   display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
-  column-gap: var(--space-6);
+  grid-template-columns: 100px minmax(0, 1fr);
+  column-gap: var(--space-4);
   align-items: center;
   min-height: 42px; /* 버튼이 있는 줄과 글자만 있는 줄의 높이를 맞춘다 */
 }
 
+/* 값 15 Medium */
 .pm-mypage__value {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: var(--font-size-md);
+  font-size: 15px;
+  font-weight: var(--font-weight-medium);
 }
 
 /* 이메일 + 가입 방식 칩, 사이 8 */
@@ -44,19 +70,43 @@
   min-width: 0;
 }
 
-/* ACC-05-01 가입 방식 글자 칩 (Figma 56×28, 모서리 6, 글자 12) */
+/* 비밀번호: 가린 점 ........ [비밀번호 변경] */
+.pm-mypage__password {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+/* ACC-05-01 가입 방식 글자 칩 (12/4 결정: 로고 없이 글자만). 디자인2 알약 모양 */
 .pm-mypage__chip {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  min-width: 56px;
-  height: 28px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--color-disabled-bg);
-  color: var(--color-gray-700);
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
+  color: var(--color-gray-600);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+}
+
+/* 집 주소: 우편번호 칸 폭 200 (디자인2 A-06) */
+.pm-mypage .pm-home-address__zip-row > .pm-field {
+  flex-basis: 200px;
+}
+
+/* 집 주소 안내: 연파랑 알약 + 파랑 글자 12 Medium (디자인2 A-06) */
+.pm-mypage .pm-home-address .pm-field__hint {
+  align-self: flex-start;
+  margin: 0;
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
   font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
 }
 
 /* 불러오기 실패 줄: 문구 + [다시 시도] */
@@ -72,11 +122,14 @@
   font-size: var(--font-size-sm);
 }
 
-/* 맨 아래 [회원 탈퇴] (Figma 새 A-06: 빨간 글자) */
+/* 조각 아래 오른쪽 [회원 탈퇴] (디자인2 A-06: 파랑 글자 14 Bold) */
 .pm-mypage__footer {
-  padding: var(--space-4) 0;
+  display: flex;
+  justify-content: flex-end;
 }
 
-.pm-mypage__withdraw {
-  color: var(--color-danger);
+.pm-mypage .pm-mypage__withdraw {
+  padding: 2px;
+  color: var(--color-danger); /* 회원 탈퇴는 빨강 글자 (하영 요청) */
+  font-weight: var(--font-weight-bold);
 }

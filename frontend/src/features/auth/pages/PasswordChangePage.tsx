@@ -9,6 +9,7 @@ import { isValidPassword } from '../../../shared/utils/validation';
 import { changePassword, SOCIAL_ACCOUNT_HELP } from '../api/authApi';
 import { PasswordInput } from '../components/PasswordInput';
 import { clearAuth, useAuth } from '../hooks/useAuth';
+import './PasswordChangePage.css';
 
 // ACC-04-01 문구 (규칙 문구는 A-02 가입·backend와 같음)
 const MSG_PASSWORD = '비밀번호는 영문·숫자·특수문자를 모두 포함해 8~64자로 입력해 주세요.';
@@ -64,8 +65,9 @@ export function PasswordChangePage() {
 
   if (status === 'loading') {
     return (
-      <div className="pm-auth">
-        <div className="pm-auth__card pm-auth__card--social">
+      <div className="pm-password">
+        <h1 className="pm-password__title">비밀번호 변경</h1>
+        <div className="pm-password__card">
           <Loading variant="line" />
         </div>
       </div>
@@ -75,9 +77,9 @@ export function PasswordChangePage() {
   // 소셜 회원: 버튼 대신 각 서비스 계정 관리 안내 (ACC-04-01, ①)
   if (member && member.provider !== 'EMAIL') {
     return (
-      <div className="pm-auth">
-        <div className="pm-auth__card pm-auth__card--social">
-          <h1 className="pm-auth__title">비밀번호 변경</h1>
+      <div className="pm-password">
+        <h1 className="pm-password__title">비밀번호 변경</h1>
+        <div className="pm-password__card">
           <p className="pm-auth__notice">{SOCIAL_ACCOUNT_HELP}</p>
         </div>
       </div>
@@ -178,11 +180,12 @@ export function PasswordChangePage() {
   };
 
   return (
-    <div className="pm-auth">
-      <form className="pm-auth__card pm-auth__card--social" onSubmit={handleSubmit} noValidate>
-        <h1 className="pm-auth__title">비밀번호 변경</h1>
+    <div className="pm-password">
+      <h1 className="pm-password__title">비밀번호 변경</h1>
+      <form className="pm-password__card" onSubmit={handleSubmit} noValidate>
         <PasswordInput
           label="현재 비밀번호"
+          requiredMark
           placeholder="현재 비밀번호"
           autoComplete="current-password"
           value={currentPassword}
@@ -192,6 +195,7 @@ export function PasswordChangePage() {
         />
         <PasswordInput
           label="새 비밀번호"
+          requiredMark
           placeholder="새 비밀번호"
           autoComplete="new-password"
           value={newPassword}
@@ -202,6 +206,7 @@ export function PasswordChangePage() {
         />
         <PasswordInput
           label="새 비밀번호 확인"
+          requiredMark
           placeholder="새 비밀번호 확인"
           autoComplete="new-password"
           value={newPasswordConfirm}
@@ -210,9 +215,9 @@ export function PasswordChangePage() {
           error={errors.newPasswordConfirm}
           disabled={submitting}
         />
-        <p className="pm-auth__notice">{MSG_LOGOUT_NOTICE}</p>
-        {/* Figma A-08: 오른쪽 정렬 [취소] [변경] (⑪ global.css는 고치지 않음) */}
-        <div className="pm-auth__row" style={{ justifyContent: 'flex-end' }}>
+        {/* 디자인2 A-08: 주황 알약 안내 + 오른쪽 정렬 [취소] [변경] */}
+        <p className="pm-password__notice">{MSG_LOGOUT_NOTICE}</p>
+        <div className="pm-password__actions">
           <Button variant="secondary" onClick={() => navigate('/mypage')} disabled={submitting}>
             취소
           </Button>

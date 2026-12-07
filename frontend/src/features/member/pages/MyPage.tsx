@@ -1,6 +1,6 @@
 /*
- * A-06·07 내 정보 (/mypage). Figma A-06 557:8571 줄 순서:
- * 프로필 사진 → 닉네임 (ACC-05-01, ProfileForm) → 이메일·가입 방식 → 비밀번호 변경(이메일 회원만, ACC-04-01)
+ * A-06·07 내 정보 (/mypage). 디자인2 A-06 순서:
+ * 머리(프로필 사진·닉네임·이메일) → 닉네임 (ACC-05-01, ProfileForm) → 이메일·가입 방식 → 비밀번호 변경(이메일 회원만, ACC-04-01)
  * → 집 주소(ACC-05-02) → 맨 아래 [회원 탈퇴](ACC-06-01). 커뮤니티 이용 제한 칸은 두지 않는다(ACC-05-01).
  * 내 정보와 집 주소는 따로 불러온다. 한쪽이 실패해도 다른 쪽은 보여 주고, 실패한 쪽만 문구 + [다시 시도].
  * 내 정보가 실패하면 가입 방식을 몰라 이메일·비밀번호 줄을 정할 수 없어서, 사진~비밀번호 대신 실패 줄 하나만 둔다(12/4 결정).
@@ -160,11 +160,14 @@ export function MyPage() {
             <span className="pm-mypage__chip">{PROVIDER_CHIP[current.provider]}</span>
           </div>
         </div>
-        {/* ACC-04-01 비밀번호 변경: 이메일 가입 회원만 */}
+        {/* ACC-04-01 비밀번호 변경: 이메일 가입 회원만. 디자인2 A-06: 가린 점 + 오른쪽 끝 버튼 */}
         {emailMember && (
           <div className="pm-mypage__row">
             <span className="pm-field__label">비밀번호</span>
-            <div>
+            <div className="pm-mypage__password">
+              <span className="pm-mypage__value" aria-hidden="true">
+                ••••••••
+              </span>
               <Link to="/mypage/password" className="pm-btn pm-btn--secondary">
                 비밀번호 변경
               </Link>
@@ -240,8 +243,8 @@ export function MyPage() {
 
     return (
       <HomeAddressForm
-        layout="row"
         label="집 주소"
+        requiredMark
         value={draft}
         onChange={handleChange}
         editable={!viewing}
@@ -255,12 +258,12 @@ export function MyPage() {
   return (
     <section className="pm-mypage">
       <h1 className="pm-mypage__title">내 정보</h1>
-      {/* 줄마다 아래 구분선 (Figma A-06) */}
+      {/* 디자인2 A-06: 흰 조각 안에 머리(사진·닉네임) + 줄마다 위 구분선 */}
       <div className="pm-mypage__list">
         {renderInfo()}
         {renderHomeAddress()}
       </div>
-      {/* ACC-06-01 맨 아래 [회원 탈퇴] (Figma 새 A-06: 빨간 글자 버튼) */}
+      {/* ACC-06-01 조각 아래 오른쪽 [회원 탈퇴] (디자인2 A-06: 파랑 글자) */}
       <div className="pm-mypage__footer">
         <Link to="/mypage/withdrawal" className="pm-btn pm-btn--text pm-mypage__withdraw">
           회원 탈퇴

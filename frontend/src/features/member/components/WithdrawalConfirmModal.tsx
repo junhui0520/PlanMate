@@ -38,7 +38,6 @@ export function WithdrawalConfirmModal({ open, submitting, serverError, onConfir
   return (
     <Modal open={open} size="sm">
       <div className="withdraw-confirm">
-        <WarningIcon />
         <h2 className="withdraw-confirm__title">{MSG_TITLE}</h2>
         <p className="withdraw-confirm__body">{MSG_BODY}</p>
         <Input
@@ -50,29 +49,16 @@ export function WithdrawalConfirmModal({ open, submitting, serverError, onConfir
           disabled={submitting}
           autoComplete="off"
         />
-        <Button
-          className="withdraw-confirm__submit"
-          disabled={!matches}
-          loading={submitting}
-          onClick={() => onConfirm(text)}
-        >
-          탈퇴
-        </Button>
-        <Button variant="text" className="withdraw-confirm__cancel" disabled={submitting} onClick={cancel}>
-          취소
-        </Button>
+        {/* 디자인2 A-25: 오른쪽 아래 [취소] [탈퇴(빨강)] */}
+        <div className="withdraw-confirm__actions">
+          <Button variant="secondary" disabled={submitting} onClick={cancel}>
+            취소
+          </Button>
+          <Button variant="danger" disabled={!matches} loading={submitting} onClick={() => onConfirm(text)}>
+            탈퇴
+          </Button>
+        </div>
       </div>
     </Modal>
-  );
-}
-
-// 경고 아이콘 (Figma 아이콘/경고: 동그라미 안 느낌표)
-function WarningIcon() {
-  return (
-    <svg className="withdraw-confirm__icon" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <circle cx="14" cy="14" r="11" stroke="currentColor" strokeWidth="2" />
-      <path d="M14 8.5v7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="14" cy="19.5" r="1.3" fill="currentColor" />
-    </svg>
   );
 }

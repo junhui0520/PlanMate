@@ -218,25 +218,28 @@ function TripCard({
   const pending = trip.pendingTransfer;
   const badge = pending ? '이전 대기 중' : chosen ? '삭제 예정' : '처리 전';
   return (
+    // 디자인2 A-09: 흰 카드. 왼쪽 글(제목 + 상태 알약들 / 참여자 수 / 이전 대기 안내) ........ 오른쪽 버튼
     <li className="withdraw-card">
-      <div className="withdraw-card__head">
-        <span className="withdraw-card__title">{trip.title}</span>
-        <span className="withdraw-card__chip">{trip.status === 'ACTIVE' ? '활성' : '휴지통'}</span>
+      <div className="withdraw-card__text">
+        <div className="withdraw-card__head">
+          <span className="withdraw-card__title">{trip.title}</span>
+          <span className={trip.status === 'ACTIVE' ? 'withdraw-card__chip withdraw-card__chip--active' : 'withdraw-card__chip'}>
+            {trip.status === 'ACTIVE' ? '활성' : '휴지통'}
+          </span>
+          <span className={pending || chosen ? 'withdraw-card__chip' : 'withdraw-card__chip withdraw-card__chip--todo'}>
+            {badge}
+          </span>
+        </div>
         <span className="withdraw-card__count">
           {trip.participantCount > 0 ? `여행 참여자 ${trip.participantCount}명` : '여행 참여자 없음'}
         </span>
-        <span className={pending || chosen ? 'withdraw-card__badge withdraw-card__badge--on' : 'withdraw-card__badge'}>
-          {badge}
-        </span>
+        {pending && <span className="withdraw-card__waiting">{MSG_WAITING}</span>}
       </div>
       <div className="withdraw-card__actions">
         {pending ? (
-          <>
-            <span className="withdraw-card__waiting">{MSG_WAITING}</span>
-            <Button variant="secondary" loading={cancelling} onClick={() => onCancelTransfer(pending.requestId)}>
-              요청 취소
-            </Button>
-          </>
+          <Button variant="secondary" loading={cancelling} onClick={() => onCancelTransfer(pending.requestId)}>
+            요청 취소
+          </Button>
         ) : chosen ? (
           <Button variant="secondary" onClick={onUnchoose}>
             선택 취소
@@ -248,7 +251,7 @@ function TripCard({
                 소유권 이전
               </Button>
             )}
-            <Button variant="secondary" onClick={onDelete}>
+            <Button variant="secondary" className="withdraw-card__delete" onClick={onDelete}>
               삭제
             </Button>
           </>
