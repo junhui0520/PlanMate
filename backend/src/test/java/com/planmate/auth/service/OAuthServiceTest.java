@@ -8,6 +8,7 @@ import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.auth.service.OAuthService.OAuthState;
 import com.planmate.auth.service.OAuthService.PendingSignup;
 import com.planmate.auth.service.OAuthService.SocialLoginResult;
+import com.planmate.auth.service.OAuthService.WithdrawPending;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.member.entity.Member;
@@ -15,6 +16,8 @@ import com.planmate.member.entity.Member.Provider;
 import com.planmate.member.repository.MemberRepository;
 import com.planmate.member.service.RejoinService;
 import com.planmate.member.service.WithdrawalCleanupService;
+import com.planmate.member.service.WithdrawalService;
+import com.planmate.common.security.AccountStatusChecker;
 import org.mockito.InOrder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -35,6 +38,7 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,6 +75,12 @@ class OAuthServiceTest {
     @Mock
     private PlatformTransactionManager transactionManager; // 가입 한 트랜잭션 (TransactionTemplate)
 
+    @Mock
+    private AccountStatusChecker accountStatusChecker; // ACC-06-04 탈퇴 확인 콜백의 로그인 회원
+
+    @Mock
+    private WithdrawalService withdrawalService; // ACC-06-04 실제 탈퇴
+
     private final AuthHasher authHasher = new AuthHasher("test-secret");
     private OAuthService service;
     private MockHttpSession session;
@@ -79,7 +89,7 @@ class OAuthServiceTest {
     @BeforeEach
     void setUp() {
         service = new OAuthService(oauthClient, memberRepository, authHasher, rejoinService, withdrawalCleanupService,
-                transactionManager);
+                transactionManager, accountStatusChecker, withdrawalService);
         session = new MockHttpSession();
         request = new MockHttpServletRequest();
         request.setSession(session);
@@ -424,6 +434,122 @@ class OAuthServiceTest {
         assertThat(roundTrip(pending)).isEqualTo(pending);
         assertThat(roundTrip(state)).isEqualTo(state);
     }
+
+    // ===== ACC-06-04 네이버·구글 회원 탈퇴 확인 =====
+
+    private static final Long WITHDRAW_MEMBER = 7L;
+    private static final String NAVER_USER_ID = "naver-user-1";
+
+    // 탈퇴 확인을 시작하고 인증 주소를 만들 때 넘긴 state 원문을 돌려준다
+    private String startWithdrawal(List<Long> deleteTripIds) {
+        given(oauthClient.buildAuthorizationUrl(eq(Provider.NAVER), anyString(), eq(true))).willReturn("https://auth.example/naver");
+        assertThat(service.startWithdrawal(WITHDRAW_MEMBER, Provider.NAVER, deleteTripIds, request)).isEqualTo("https://auth.example/naver");
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(oauthClient).buildAuthorizationUrl(eq(Provider.NAVER), captor.capture(), eq(true));
+        return captor.getValue();
+    }
+
+    private Member naverMember() {
+        Member member = Member.createSocialMember(Provider.NAVER, NAVER_USER_ID, "네이버회원");
+        ReflectionTestUtils.setField(member, "memberId", WITHDRAW_MEMBER);
+        return member;
+    }
+
+    @Test
+    void startWithdrawal은_탈퇴_목적_state와_탈퇴_대기만_세션에_두고_계정_고르기_주소를_준다() {
+        startWithdrawal(List.of(10L, 20L));
+
+        OAuthState saved = savedState();
+        assertThat(saved.purposeOrLogin()).isEqualTo(OAuthService.Purpose.WITHDRAW);
+        assertThat(saved.returnTo()).isNull();
+        WithdrawPending pending = (WithdrawPending) session.getAttribute(OAuthService.WITHDRAW_PENDING_ATTRIBUTE);
+        assertThat(pending.memberId()).isEqualTo(WITHDRAW_MEMBER);
+        assertThat(pending.provider()).isEqualTo(Provider.NAVER);
+        assertThat(pending.deleteTripIds()).containsExactly(10L, 20L);
+        assertThat(pending.expiresAt()).isBetween(LocalDateTime.now().plusMinutes(9), LocalDateTime.now().plusMinutes(10));
+        verifyNoInteractions(withdrawalService);
+    }
+
+    @Test
+    void 탈퇴_확인_콜백이_같은_계정이면_세션의_삭제_여행으로_탈퇴하고_토큰을_결과에만_담는다() {
+        String state = startWithdrawal(List.of(10L, 20L));
+        given(accountStatusChecker.findLoginMemberId()).willReturn(Optional.of(WITHDRAW_MEMBER));
+        given(oauthClient.fetchProfileWithToken(Provider.NAVER, "code", state))
+                .willReturn(new OAuthClient.ProfileWithToken(new OAuthProfile(NAVER_USER_ID, "닉"), "naver-access-token"));
+        given(memberRepository.findById(WITHDRAW_MEMBER)).willReturn(Optional.of(naverMember()));
+
+        SocialLoginResult result = service.callback(Provider.NAVER, "code", state, session);
+
+        assertThat(result.isWithdrawn()).isTrue();
+        assertThat(result.isSignupRequired()).isFalse();
+        assertThat(result.member()).isNull();
+        assertThat(result.withdrawn().memberId()).isEqualTo(WITHDRAW_MEMBER);
+        assertThat(result.withdrawn().provider()).isEqualTo(Provider.NAVER);
+        assertThat(result.withdrawn().accessToken()).isEqualTo("naver-access-token");
+        assertThat(result.withdrawn().toString()).doesNotContain("naver-access-token");
+        verify(withdrawalService).withdraw(WITHDRAW_MEMBER, List.of(10L, 20L));
+        verify(oauthClient, never()).fetchProfile(any(), any(), any()); // 로그인 경로로 새지 않음
+        assertThat(session.getAttribute(OAuthService.WITHDRAW_PENDING_ATTRIBUTE)).isNull();
+        assertThat(session.getAttribute(OAuthService.PENDING_SIGNUP_ATTRIBUTE)).isNull();
+        assertThat(session.getAttribute(OAuthService.STATE_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void 탈퇴_확인_콜백이_다른_계정이면_WITHDRAWAL_ACCOUNT_MISMATCH이고_탈퇴하지_않는다() {
+        String state = startWithdrawal(List.of());
+        given(accountStatusChecker.findLoginMemberId()).willReturn(Optional.of(WITHDRAW_MEMBER));
+        given(oauthClient.fetchProfileWithToken(Provider.NAVER, "code", state))
+                .willReturn(new OAuthClient.ProfileWithToken(new OAuthProfile("other-naver-user", null), "token"));
+        given(memberRepository.findById(WITHDRAW_MEMBER)).willReturn(Optional.of(naverMember()));
+
+        assertDenied(() -> service.callback(Provider.NAVER, "code", state, session), ErrorCode.WITHDRAWAL_ACCOUNT_MISMATCH);
+        verifyNoInteractions(withdrawalService);
+        assertThat(session.getAttribute(OAuthService.WITHDRAW_PENDING_ATTRIBUTE)).isNull(); // 한 번만 쓴다
+    }
+
+    @Test
+    void 탈퇴_대기가_만료됐거나_없거나_로그인_회원이_다르면_WITHDRAWAL_CONFIRM_EXPIRED이고_제공자를_부르지_않는다() {
+        // 만료
+        String state = startWithdrawal(List.of());
+        session.setAttribute(OAuthService.WITHDRAW_PENDING_ATTRIBUTE,
+                new WithdrawPending(WITHDRAW_MEMBER, Provider.NAVER, List.of(), LocalDateTime.now().minusSeconds(1)));
+        assertDenied(() -> service.callback(Provider.NAVER, "code", state, session), ErrorCode.WITHDRAWAL_CONFIRM_EXPIRED);
+
+        // 탈퇴 대기 없음 (state만 남은 경우)
+        session.setAttribute(OAuthService.STATE_ATTRIBUTE, new OAuthState(Provider.NAVER, authHasher.sha256Hex("s2"), null,
+                LocalDateTime.now().plusMinutes(5), OAuthService.Purpose.WITHDRAW));
+        assertDenied(() -> service.callback(Provider.NAVER, "code", "s2", session), ErrorCode.WITHDRAWAL_CONFIRM_EXPIRED);
+
+        // 지금 로그인 회원이 탈퇴 대기 회원이 아님
+        session.setAttribute(OAuthService.STATE_ATTRIBUTE, new OAuthState(Provider.NAVER, authHasher.sha256Hex("s3"), null,
+                LocalDateTime.now().plusMinutes(5), OAuthService.Purpose.WITHDRAW));
+        session.setAttribute(OAuthService.WITHDRAW_PENDING_ATTRIBUTE,
+                new WithdrawPending(WITHDRAW_MEMBER, Provider.NAVER, List.of(), LocalDateTime.now().plusMinutes(5)));
+        given(accountStatusChecker.findLoginMemberId()).willReturn(Optional.of(99L));
+        assertDenied(() -> service.callback(Provider.NAVER, "code", "s3", session), ErrorCode.WITHDRAWAL_CONFIRM_EXPIRED);
+
+        verify(oauthClient, never()).fetchProfileWithToken(any(), any(), any());
+        verifyNoInteractions(withdrawalService);
+    }
+
+    @Test
+    void 탈퇴_중_예상하지_못한_실패는_WITHDRAWAL_INCOMPLETE() {
+        String state = startWithdrawal(List.of(10L));
+        given(accountStatusChecker.findLoginMemberId()).willReturn(Optional.of(WITHDRAW_MEMBER));
+        given(oauthClient.fetchProfileWithToken(Provider.NAVER, "code", state))
+                .willReturn(new OAuthClient.ProfileWithToken(new OAuthProfile(NAVER_USER_ID, null), "token"));
+        given(memberRepository.findById(WITHDRAW_MEMBER)).willReturn(Optional.of(naverMember()));
+        willThrow(new IllegalStateException("boom")).given(withdrawalService).withdraw(WITHDRAW_MEMBER, List.of(10L));
+
+        assertDenied(() -> service.callback(Provider.NAVER, "code", state, session), ErrorCode.WITHDRAWAL_INCOMPLETE);
+    }
+
+    @Test
+    void 로그인_목적_state는_purpose가_LOGIN이고_예전에_저장된_null도_로그인으로_본다() {
+        assertThat(new OAuthState(Provider.KAKAO, "h", null, LocalDateTime.now()).purposeOrLogin()).isEqualTo(OAuthService.Purpose.LOGIN);
+        assertThat(new OAuthState(Provider.KAKAO, "h", null, LocalDateTime.now(), null).purposeOrLogin()).isEqualTo(OAuthService.Purpose.LOGIN);
+    }
+
 
     // ===== 도우미 =====
 

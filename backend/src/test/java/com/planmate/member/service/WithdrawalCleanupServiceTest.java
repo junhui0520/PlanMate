@@ -3,6 +3,8 @@ package com.planmate.member.service;
 import com.planmate.community.service.PostCommentService;
 import com.planmate.member.entity.Member;
 import com.planmate.member.repository.MemberRepository;
+import com.planmate.member.repository.WithdrawalJobRepository;
+import com.planmate.member.entity.WithdrawalJob;
 import com.planmate.participant.entity.TripMember;
 import com.planmate.participant.service.ParticipantLeaveService;
 import com.planmate.participant.service.ParticipantService;
@@ -47,6 +49,7 @@ class WithdrawalCleanupServiceTest {
     @Mock private ParticipantLeaveService participantLeaveService;
     @Mock private TrashService trashService;
     @Mock private PostCommentService postCommentService;
+    @Mock private WithdrawalJobRepository withdrawalJobRepository;
 
     @InjectMocks
     private WithdrawalCleanupService withdrawalCleanupService;
@@ -60,12 +63,15 @@ class WithdrawalCleanupServiceTest {
 
         assertThat(withdrawalCleanupService.purgeExpired(ME)).isTrue();
 
-        InOrder order = inOrder(memberRepository, participantLeaveService, trashService, postCommentService);
+        InOrder order = inOrder(memberRepository, participantLeaveService, trashService, postCommentService,
+                withdrawalJobRepository);
         order.verify(memberRepository).findByIdForUpdate(ME);
         order.verify(participantLeaveService).endParticipationForWithdrawalCleanup(OTHERS_TRIP_A, ME); // 여행 ID 순
         order.verify(participantLeaveService).endParticipationForWithdrawalCleanup(OTHERS_TRIP_B, ME);
         order.verify(trashService).purgeForWithdrawal(ME);
         order.verify(postCommentService).deleteAllByMember(ME);
+        order.verify(withdrawalJobRepository).failPendingUnlinkOf(ME, WithdrawalJob.UnlinkStatus.PENDING,
+                WithdrawalJob.UnlinkStatus.FAILED); // ACC-06-04 아직 PENDING이면 FAILED로 (회원 행 삭제 직전)
         order.verify(memberRepository).delete(member);
         order.verify(memberRepository).flush(); // 같은 이메일·소셜 ID 새 회원보다 먼저 반영
         // 소유 여행의 소유자 행은 끊지 않는다(B가 이 행으로 소유 여행을 찾음)

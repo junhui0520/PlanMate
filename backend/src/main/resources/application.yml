@@ -60,6 +60,7 @@ planmate:
     kakao:
       client-id: ${KAKAO_CLIENT_ID:}
       client-secret: ${KAKAO_CLIENT_SECRET:}
+      admin-key: ${KAKAO_ADMIN_KEY:}   # 카카오 연결 끊기(ACC-06-04, 탈퇴 뒤 서버가 호출). 비어 있으면 해제만 대기(PENDING), 앱은 정상 시작
     naver:
       client-id: ${NAVER_CLIENT_ID:}
       client-secret: ${NAVER_CLIENT_SECRET:}

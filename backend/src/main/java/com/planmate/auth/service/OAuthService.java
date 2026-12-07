@@ -6,6 +6,7 @@ import com.planmate.auth.dto.SocialSignupInfoResponse;
 import com.planmate.auth.dto.SocialSignupRequest;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
+import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.util.DateTimeUtil;
 import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.member.entity.Member;
@@ -13,6 +14,7 @@ import com.planmate.member.entity.Member.Provider;
 import com.planmate.member.repository.MemberRepository;
 import com.planmate.member.service.RejoinService;
 import com.planmate.member.service.WithdrawalCleanupService;
+import com.planmate.member.service.WithdrawalService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +40,7 @@ import java.util.Optional;
  *   (저장소 메서드가 각자 트랜잭션을 연다. 최초 가입의 잠금 조회~복원·정리·저장만 TransactionTemplate으로 한 트랜잭션.
  *   saveAndFlush 실패 뒤 다시 찾기는 그 트랜잭션이 되돌려진 뒤 새 트랜잭션에서 한다).
  * - 탈퇴 처리 중 소셜 회원(A-U02): 복귀하면 로그인 대신 가입 화면(SIGNUP_REQUIRED). 다시 가입하면 2주 안은 복원, 지났으면 정리 후 새 회원.
+ * - 네이버·구글 회원 탈퇴 확인(ACC-06-04): 탈퇴 목적 state로 시작하고, 콜백에서 같은 소셜 계정이면 탈퇴한다(접근 토큰은 그 요청 메모리에서만).
  * - 이메일이 같아도 EMAIL 계정·다른 제공자 계정과 합치지 않는다(제공자 + 제공자 회원 ID로만 찾음).
  * 로그인 상태 만들기(세션 교체·CSRF 교체)는 컨트롤러가 LoginService.establishSession으로 한다.
  * state·인가 코드·제공자 회원 ID는 로그에 남기지 않는다.
@@ -50,6 +53,8 @@ public class OAuthService {
     public static final String STATE_ATTRIBUTE = "PLANMATE_OAUTH_STATE";
     /** 세션 속성: 최초 가입 대기 (PendingSignup) */
     public static final String PENDING_SIGNUP_ATTRIBUTE = "PLANMATE_OAUTH_PENDING_SIGNUP";
+    /** 세션 속성: 네이버·구글 회원 탈퇴 대기 (WithdrawPending, ACC-06-04) */
+    public static final String WITHDRAW_PENDING_ATTRIBUTE = "PLANMATE_WITHDRAW_PENDING";
     /** state 유효 시간 (D8) */
     static final Duration STATE_TTL = Duration.ofMinutes(10);
     /** 가입 대기 유효 시간 (D8) */
@@ -66,17 +71,22 @@ public class OAuthService {
     private final RejoinService rejoinService; // A-U02 탈퇴 후 2주 안 재가입 복원 (A member)
     private final WithdrawalCleanupService withdrawalCleanupService; // 2주 지난 탈퇴 회원 정리 (A member)
     private final TransactionTemplate transactionTemplate; // 최초 가입의 잠금 조회~저장만 한 트랜잭션 (외부 호출 없음)
+    private final AccountStatusChecker accountStatusChecker; // ACC-06-04 탈퇴 확인 콜백의 지금 로그인 회원
+    private final WithdrawalService withdrawalService; // ACC-06-03 실제 탈퇴 (네이버·구글 탈퇴 확인 뒤)
     private final SecureRandom secureRandom = new SecureRandom();
 
     public OAuthService(OAuthClient oauthClient, MemberRepository memberRepository, AuthHasher authHasher,
                         RejoinService rejoinService, WithdrawalCleanupService withdrawalCleanupService,
-                        PlatformTransactionManager transactionManager) {
+                        PlatformTransactionManager transactionManager, AccountStatusChecker accountStatusChecker,
+                        WithdrawalService withdrawalService) {
         this.oauthClient = oauthClient;
         this.memberRepository = memberRepository;
         this.authHasher = authHasher;
         this.rejoinService = rejoinService;
         this.withdrawalCleanupService = withdrawalCleanupService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.accountStatusChecker = accountStatusChecker;
+        this.withdrawalService = withdrawalService;
     }
 
     /**
@@ -96,6 +106,25 @@ public class OAuthService {
         session.setAttribute(STATE_ATTRIBUTE, new OAuthState(provider, authHasher.sha256Hex(state),
                 sanitizeReturnTo(returnTo), DateTimeUtil.now().plus(STATE_TTL)));
         return oauthClient.buildAuthorizationUrl(provider, state);
+    }
+
+    /**
+     * (1-2) ACC-06-04 네이버·구글 회원 탈퇴 확인 시작. 사전 검사(WithdrawalService.precheck)를 통과한 뒤 WithdrawalController가 부른다.
+     * 아직 탈퇴하지 않고, 지금 로그인 세션에 탈퇴 목적 state와 탈퇴 대기(회원 ID·고른 삭제 여행·제공자, 10분)만 둔다. 토큰은 두지 않는다.
+     * 구글은 다른 계정이 로그인돼 있을 수 있어 계정 고르기 화면을 띄운다. 인증 주소를 돌려준다.
+     */
+    public String startWithdrawal(Long memberId, Provider provider, List<Long> deleteTripIds, HttpServletRequest request) {
+        HttpSession session = request.getSession(true); // 로그인 세션 그대로
+        byte[] random = new byte[STATE_BYTES];
+        secureRandom.nextBytes(random);
+        String state = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+        LocalDateTime expiresAt = DateTimeUtil.now().plus(STATE_TTL);
+
+        session.setAttribute(STATE_ATTRIBUTE,
+                new OAuthState(provider, authHasher.sha256Hex(state), null, expiresAt, Purpose.WITHDRAW));
+        session.setAttribute(WITHDRAW_PENDING_ATTRIBUTE,
+                new WithdrawPending(memberId, provider, List.copyOf(deleteTripIds), expiresAt));
+        return oauthClient.buildAuthorizationUrl(provider, state, true);
     }
 
     /**
@@ -123,6 +152,9 @@ public class OAuthService {
         if (!authHasher.matches(saved.stateHash(), authHasher.sha256Hex(state))) {
             throw loginFailed(provider, "STATE_MISMATCH");
         }
+        if (saved.purposeOrLogin() == Purpose.WITHDRAW) {
+            return withdrawCallback(provider, code, state, session, now); // 가입 대기·로그인 처리로 가지 않는다
+        }
 
         OAuthProfile profile = oauthClient.fetchProfile(provider, code, state);
         Optional<Member> existing = memberRepository.findByProviderAndProviderUserId(provider, profile.providerUserId());
@@ -133,6 +165,44 @@ public class OAuthService {
         session.setAttribute(PENDING_SIGNUP_ATTRIBUTE, new PendingSignup(provider, profile.providerUserId(),
                 profile.nickname(), saved.returnTo(), now.plus(PENDING_SIGNUP_TTL)));
         return SocialLoginResult.signupRequired();
+    }
+
+    /*
+     * (2-2) ACC-06-04 탈퇴 확인 콜백. 탈퇴 대기는 읽자마자 지운다(한 번만 쓴다).
+     * - 탈퇴 대기가 없거나 만료·제공자 다름·지금 로그인 회원이 대기 회원이 아님 → WITHDRAWAL_CONFIRM_EXPIRED
+     * - 돌아온 제공자 계정이 회원의 소셜 계정(제공자 + 제공자 회원 ID)과 다름 → WITHDRAWAL_ACCOUNT_MISMATCH (탈퇴하지 않음)
+     * - 맞으면 세션의 고른 삭제 여행으로 실제 탈퇴(WithdrawalService.withdraw가 다시 잠그고 재검사). 화면에서 여행 ID를 다시 받지 않는다
+     * 접근 토큰은 결과에 담아 컨트롤러가 세션 종료 뒤 연결 해제에 한 번 쓰고 버린다(세션·DB·로그에 두지 않음).
+     */
+    private SocialLoginResult withdrawCallback(Provider provider, String code, String state, HttpSession session,
+                                               LocalDateTime now) {
+        WithdrawPending pending = session.getAttribute(WITHDRAW_PENDING_ATTRIBUTE) instanceof WithdrawPending value
+                ? value : null;
+        session.removeAttribute(WITHDRAW_PENDING_ATTRIBUTE);
+        Long loginMemberId = accountStatusChecker.findLoginMemberId().orElse(null);
+        if (pending == null || pending.provider() != provider || !now.isBefore(pending.expiresAt())
+                || !pending.memberId().equals(loginMemberId)) {
+            throw new BusinessException(ErrorCode.WITHDRAWAL_CONFIRM_EXPIRED);
+        }
+
+        OAuthClient.ProfileWithToken checked = oauthClient.fetchProfileWithToken(provider, code, state);
+        Member member = memberRepository.findById(pending.memberId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.LOGIN_REQUIRED));
+        if (member.getProvider() != provider || !checked.profile().providerUserId().equals(member.getProviderUserId())) {
+            log.warn("탈퇴 확인 계정 다름: provider={}", provider);
+            throw new BusinessException(ErrorCode.WITHDRAWAL_ACCOUNT_MISMATCH);
+        }
+
+        try {
+            withdrawalService.withdraw(pending.memberId(), pending.deleteTripIds());
+        } catch (BusinessException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            // WithdrawalController와 같은 처리: 트랜잭션이 모두 되돌린 뒤 다시 누를 수 있게
+            log.error("탈퇴 처리 실패로 되돌림: memberId={}, cause={}", pending.memberId(), e.getClass().getSimpleName(), e);
+            throw new BusinessException(ErrorCode.WITHDRAWAL_INCOMPLETE);
+        }
+        return SocialLoginResult.withdrawn(pending.memberId(), provider, checked.accessToken());
     }
 
     /** (3) 최초 가입 대기 정보 (ACC-03-02 1). 세션·대기 정보가 없거나 만료면 null(만료면 지움) */
@@ -272,7 +342,12 @@ public class OAuthService {
      * 소셜 인증·가입 결과. member가 null이면 최초 가입 필요(SIGNUP_REQUIRED).
      * restored: 최초 가입이 탈퇴 후 2주 안 재가입이라 복원했으면 true (A-U02)
      */
-    public record SocialLoginResult(Member member, String returnTo, boolean restored) {
+    public record SocialLoginResult(Member member, String returnTo, boolean restored, Withdrawn withdrawn) {
+
+        /** 로그인·가입 결과 (탈퇴 아님) */
+        public SocialLoginResult(Member member, String returnTo, boolean restored) {
+            this(member, returnTo, restored, null);
+        }
 
         static SocialLoginResult loggedIn(Member member, String returnTo) {
             return new SocialLoginResult(member, returnTo, false);
@@ -282,19 +357,61 @@ public class OAuthService {
             return new SocialLoginResult(null, null, false);
         }
 
+        static SocialLoginResult withdrawn(Long memberId, Provider provider, String accessToken) {
+            return new SocialLoginResult(null, null, false, new Withdrawn(memberId, provider, accessToken));
+        }
+
         public boolean isSignupRequired() {
-            return member == null;
+            return member == null && withdrawn == null;
+        }
+
+        public boolean isWithdrawn() {
+            return withdrawn != null;
         }
     }
 
-    /** 세션 속성: 진행 중인 소셜 인증 (state는 SHA-256 hex로만 보관). Spring Session JDBC가 Java 직렬화로 저장한다 */
-    record OAuthState(Provider provider, String stateHash, String returnTo, LocalDateTime expiresAt)
-            implements Serializable {
+    /**
+     * ACC-06-04 탈퇴 확인 콜백으로 탈퇴가 끝난 결과. accessToken은 이 요청 메모리에서 연결 해제에만 쓰고 버린다(세션·로그에 두지 않음)
+     */
+    public record Withdrawn(Long memberId, Provider provider, String accessToken) {
 
         @Override
         public String toString() {
-            return "OAuthState[provider=" + provider + ", stateHash=***, expiresAt=" + expiresAt + "]";
+            return "Withdrawn[memberId=" + memberId + ", provider=" + provider + ", accessToken=***]";
         }
+    }
+
+    /** 소셜 인증 목적 (ACC-06-04). 예전에 저장된 state는 purpose가 null → 로그인으로 본다 */
+    public enum Purpose { LOGIN, WITHDRAW }
+
+    /**
+     * 세션 속성: 진행 중인 소셜 인증 (state는 SHA-256 hex로만 보관). Spring Session JDBC가 Java 직렬화로 저장한다.
+     * purpose를 더해도 record 직렬화는 serialVersionUID를 맞추지 않아, 이미 저장된 옛 state는 purpose null로 읽힌다(로그인).
+     */
+    record OAuthState(Provider provider, String stateHash, String returnTo, LocalDateTime expiresAt, Purpose purpose)
+            implements Serializable {
+
+        /** 로그인 목적 state */
+        OAuthState(Provider provider, String stateHash, String returnTo, LocalDateTime expiresAt) {
+            this(provider, stateHash, returnTo, expiresAt, Purpose.LOGIN);
+        }
+
+        Purpose purposeOrLogin() {
+            return purpose == null ? Purpose.LOGIN : purpose;
+        }
+
+        @Override
+        public String toString() {
+            return "OAuthState[provider=" + provider + ", stateHash=***, expiresAt=" + expiresAt + ", purpose=" + purpose + "]";
+        }
+    }
+
+    /**
+     * 세션 속성: ACC-06-04 네이버·구글 회원 탈퇴 대기(10분). 회원 ID·제공자·고른 삭제 여행만 두고 토큰은 두지 않는다.
+     * 콜백에서 같은 회원·같은 제공자 계정이 확인되면 이 값으로 탈퇴한다.
+     */
+    record WithdrawPending(Long memberId, Provider provider, List<Long> deleteTripIds, LocalDateTime expiresAt)
+            implements Serializable {
     }
 
     /** 세션 속성: 최초 가입 대기. 제공자 회원 ID는 세션에만 두고 화면·로그에 내보내지 않는다 */

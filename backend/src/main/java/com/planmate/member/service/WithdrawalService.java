@@ -85,6 +85,23 @@ public class WithdrawalService {
     }
 
     /**
+     * ACC-06-03·04 탈퇴 사전 검사 (확인 문구는 요청 DTO가 검사). 아무것도 바꾸지 않고 회원의 가입 방식을 돌려준다.
+     * 네이버·구글 회원은 이 검사 뒤 제공자 확인(로그인)을 거쳐 탈퇴하는데, 그사이 상태가 바뀌어도 withdraw가 잠근 뒤 같은 검사를 다시 한다.
+     * 회원 없음 LOGIN_REQUIRED, 이미 탈퇴 처리 중 WITHDRAWAL_IN_PROGRESS, 보낸 이전 대기 WITHDRAWAL_TRANSFER_PENDING,
+     * [삭제]를 고르지 않은 소유 여행 WITHDRAWAL_TRIPS_UNRESOLVED (withdraw와 같은 순서·같은 오류)
+     */
+    @Transactional(readOnly = true)
+    public Member.Provider precheck(Long memberId, List<Long> deleteTripIds) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.LOGIN_REQUIRED));
+        if (!member.isActive()) {
+            throw new BusinessException(ErrorCode.WITHDRAWAL_IN_PROGRESS);
+        }
+        requireResolved(memberId, deleteTripIds);
+        return member.getProvider();
+    }
+
+    /**
      * ACC-06-03 탈퇴 확정 (확인 문구는 요청 DTO가 검사). 순서:
      * 1) 회원 행 잠금 — 이미 탈퇴 처리 중이면(겹친 요청) WITHDRAWAL_IN_PROGRESS. 같은 행이라 여행 생성·복원·참여·이전 요청·수락과 줄을 선다
      * 2) 소유 여행 재검사 — 보낸 이전 대기가 있으면 WITHDRAWAL_TRANSFER_PENDING, [삭제]를 고르지 않은 소유 여행이 있으면 WITHDRAWAL_TRIPS_UNRESOLVED
@@ -103,14 +120,7 @@ public class WithdrawalService {
             throw new BusinessException(ErrorCode.WITHDRAWAL_IN_PROGRESS);
         }
 
-        Map<Long, TripStatus> owned = ownedTrips(memberId); // 2) 재검사
-        if (!ownershipService.findUsableSentBy(memberId).isEmpty()) {
-            throw new BusinessException(ErrorCode.WITHDRAWAL_TRANSFER_PENDING);
-        }
-        Set<Long> chosen = new HashSet<>(deleteTripIds);
-        if (!chosen.containsAll(owned.keySet())) {
-            throw new BusinessException(ErrorCode.WITHDRAWAL_TRIPS_UNRESOLVED);
-        }
+        Map<Long, TripStatus> owned = requireResolved(memberId, deleteTripIds); // 2) 재검사
 
         owned.forEach((tripId, status) -> { // 3) 여행 행 (휴지통을 거치지 않는 탈퇴 삭제, 참여자에게 삭제 알림)
             if (status == TripStatus.ACTIVE) {
@@ -132,6 +142,19 @@ public class WithdrawalService {
 
         withdrawalJobRepository.save( // 6)
                 WithdrawalJob.completed(memberId, member.getProvider() != Member.Provider.EMAIL, now));
+    }
+
+    // 소유 여행 재검사: 보낸 이전 대기가 있으면 WITHDRAWAL_TRANSFER_PENDING, [삭제]를 고르지 않은 소유 여행이 있으면 WITHDRAWAL_TRIPS_UNRESOLVED
+    private Map<Long, TripStatus> requireResolved(Long memberId, List<Long> deleteTripIds) {
+        Map<Long, TripStatus> owned = ownedTrips(memberId);
+        if (!ownershipService.findUsableSentBy(memberId).isEmpty()) {
+            throw new BusinessException(ErrorCode.WITHDRAWAL_TRANSFER_PENDING);
+        }
+        Set<Long> chosen = new HashSet<>(deleteTripIds);
+        if (!chosen.containsAll(owned.keySet())) {
+            throw new BusinessException(ErrorCode.WITHDRAWAL_TRIPS_UNRESOLVED);
+        }
+        return owned;
     }
 
     // 내가 소유한 여행 ID → 상태(활성·휴지통). 영구 삭제돼 상태가 없는 여행은 뺀다

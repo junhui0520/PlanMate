@@ -19,8 +19,10 @@ import com.planmate.common.security.SessionPolicyFilter;
 import com.planmate.member.dto.HomeAddressRequest;
 import com.planmate.member.entity.Member;
 import com.planmate.member.entity.Member.Provider;
+import com.planmate.member.entity.WithdrawalJob;
 import com.planmate.member.repository.MemberRepository;
 import com.planmate.member.service.HomeAddressLocator;
+import com.planmate.member.service.SocialUnlinkService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
@@ -46,7 +48,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -101,6 +106,10 @@ class OAuthControllerTest {
     // 소셜 가입 집 주소 위치 확인 (ACC-05-02)
     @MockitoBean
     private HomeAddressLocator homeAddressLocator;
+
+    // ACC-06-04 탈퇴 뒤 소셜 연결 해제
+    @MockitoBean
+    private SocialUnlinkService socialUnlinkService;
 
     // ===== 제공자 경로 =====
 
@@ -203,6 +212,28 @@ class OAuthControllerTest {
     }
 
     @Test
+    void callback_탈퇴_확인이면_세션을_끝내고_연결_해제한_뒤_WITHDRAWN과_해제_결과() throws Exception {
+        given(oauthService.callback(eq(Provider.NAVER), eq("c"), eq("s"), any(HttpSession.class)))
+                .willReturn(new SocialLoginResult(null, null, false,
+                        new OAuthService.Withdrawn(7L, Provider.NAVER, "naver-access-token")));
+        given(socialUnlinkService.unlinkAfterWithdrawal(7L, Provider.NAVER, "naver-access-token"))
+                .willReturn(WithdrawalJob.UnlinkStatus.DONE);
+        MockHttpSession loginSession = new MockHttpSession();
+
+        mockMvc.perform(post("/api/auth/oauth/naver/callback").with(csrf()).session(loginSession)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"c\",\"state\":\"s\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.result").value("WITHDRAWN"))
+                .andExpect(jsonPath("$.data.member").value(nullValue()))
+                .andExpect(jsonPath("$.data.unlinkStatus").value("DONE"))
+                .andExpect(content().string(not(containsString("naver-access-token"))));
+
+        assertThat(loginSession.isInvalid()).isTrue(); // 이 기기 로그인 끝
+        verify(sessionRepository).findByPrincipalName("7"); // 다른 기기 로그인도 끝 (endAllSessions)
+        verify(socialUnlinkService).unlinkAfterWithdrawal(7L, Provider.NAVER, "naver-access-token");
+    }
+
+    @Test
     void callback_처음이면_SIGNUP_REQUIRED_member와_returnTo는_null() throws Exception {
         given(oauthService.callback(eq(Provider.NAVER), anyString(), anyString(), any()))
                 .willReturn(new SocialLoginResult(null, null, false));
@@ -254,10 +285,10 @@ class OAuthControllerTest {
     void 키가_없는_제공자의_start는_세션을_만들지_않는다() {
         // 실제 서비스 + 키 없는 OAuthClient(가짜 기본값 isConfigured=false)
         OAuthService realService = new OAuthService(mock(OAuthClient.class), memberRepository, authHasher, null, null,
-                mock(org.springframework.transaction.PlatformTransactionManager.class));
+                mock(org.springframework.transaction.PlatformTransactionManager.class), null, null);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/oauth/naver/start");
 
-        assertThatThrownBy(() -> new OAuthController(realService, null, null).start("naver", null, request))
+        assertThatThrownBy(() -> new OAuthController(realService, null, null, null).start("naver", null, request))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.NAVER_LOGIN_FAILED));
         assertThat(request.getSession(false)).isNull();
@@ -267,7 +298,7 @@ class OAuthControllerTest {
     void GET_signup_세션이_없으면_서비스에_null을_넘기고_세션을_만들지_않는다() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/auth/oauth/signup");
 
-        new OAuthController(oauthService, null, null).signupInfo(request);
+        new OAuthController(oauthService, null, null, null).signupInfo(request);
 
         verify(oauthService).findPendingSignup(isNull());
         assertThat(request.getSession(false)).isNull();

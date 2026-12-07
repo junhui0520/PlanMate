@@ -134,10 +134,11 @@ export interface OAuthStartResponse {
  * 탈퇴 처리 중 소셜 회원도 callback은 SIGNUP_REQUIRED(가입 화면에서 다시 가입).
  */
 export interface OAuthCallbackResponse {
-  result: 'LOGGED_IN' | 'SIGNUP_REQUIRED';
+  result: 'LOGGED_IN' | 'SIGNUP_REQUIRED' | 'WITHDRAWN'; // WITHDRAWN: 네이버·구글 탈퇴 확인으로 탈퇴 끝 (ACC-06-04)
   member: LoginResponse | null;
   returnTo: string | null;
   restored: boolean; // 최초 가입이 탈퇴 후 2주 안 재가입이라 복원했으면 true (A-U02)
+  unlinkStatus: 'DONE' | 'PENDING' | 'FAILED' | null; // WITHDRAWN일 때 소셜 연결 해제 결과 (ACC-06-04)
 }
 
 /** 소셜 최초 가입 대기 정보 (ACC-03-02). suggestedNickname은 규칙 밖일 수 있다 */
