@@ -20,6 +20,7 @@ import { getMyBookmarks } from '../../community/api/communityApi';
 import type { MyBookmarkItem, PostListItem } from '../../community/api/communityApi';
 import { checkTripCreatable, getMain } from '../api/tripApi';
 import type { TripRole, UpcomingTrip } from '../api/tripApi';
+import { countryName } from '../utils/country';
 import { MainGuest } from './MainGuest';
 import { usePopularPosts } from './usePopularPosts';
 import './MainPage.css';
@@ -210,7 +211,7 @@ function MemberMain({ nickname }: MemberMainProps) {
 // 카드 아무 데나 누르면 여행으로 들어가고, 오른쪽 두꺼운 화살표로 들어갈 수 있다는 걸 알린다 (12/04 팀 결정)
 
 // 다가오는 여행 카드 (디자인2 MAIN-02): 파랑 그라데이션 판 + 오른쪽 일정 동선 무늬(꾸밈)
-// 왼쪽: "D-8"/"여행 중" 흰 알약 / 제목 / 도시 · 기간 · 인원 · 역할
+// 왼쪽: "D-8"/"여행 중" 흰 알약 / "TOKYO" + "도쿄 · 일본"(내 여행 카드와 같은 도시 표시, 12/07 하영) / 제목 / 기간 · 인원 · 역할
 // 12/04 결정대로 일정·후보·체크리스트 개수 알약과 [여행 열기] 버튼은 넣지 않고, 카드 전체를 누르면 여행 화면으로 (오른쪽 화살표)
 function UpcomingCard({ trip }: { trip: UpcomingTrip }) {
   return (
@@ -218,10 +219,16 @@ function UpcomingCard({ trip }: { trip: UpcomingTrip }) {
       <RoutePattern />
       <div className="upcoming-card__main">
         <span className="upcoming-card__badge">{trip.traveling ? '여행 중' : `D-${trip.daysLeft}`}</span>
+        <span className="upcoming-card__city">
+          <span className="upcoming-card__city-en">{trip.cityNameEn.toUpperCase()}</span>
+          <span className="upcoming-card__city-ko">
+            {trip.cityName} · {countryName(trip.countryCode)}
+          </span>
+        </span>
         <span className="upcoming-card__title">{trip.title}</span>
+        {/* 도시는 위에 크게 나오므로 여기서는 기간부터 */}
         <span className="upcoming-card__sub">
-          {trip.cityName} · {formatPeriod(trip.startDate, trip.endDate)} · {trip.peopleCount}명 ·{' '}
-          {ROLE_LABELS[trip.myRole]}
+          {formatPeriod(trip.startDate, trip.endDate)} · {trip.peopleCount}명 · {ROLE_LABELS[trip.myRole]}
         </span>
       </div>
       <span className="upcoming-card__arrow" aria-hidden="true">

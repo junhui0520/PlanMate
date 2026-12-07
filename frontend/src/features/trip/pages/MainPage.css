@@ -153,10 +153,31 @@
   line-height: 1.2;
 }
 
+.upcoming-card__city {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--space-1);
+}
+
+/* "TOKYO": 흰 글자로 크게 (내 여행 카드의 파랑 큰 글자를 파랑 판 위에 맞게) */
+.upcoming-card__city-en {
+  font-size: 56px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -1px;
+  line-height: 1.05;
+}
+
+.upcoming-card__city-ko {
+  color: var(--color-primary-light);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+}
+
 .upcoming-card__title {
   max-width: 100%;
   overflow: hidden;
-  font-size: 40px;
+  font-size: 32px;
   font-weight: var(--font-weight-bold);
   line-height: 1.2;
   white-space: nowrap;

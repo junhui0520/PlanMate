@@ -155,6 +155,8 @@ export interface UpcomingTrip {
   tripId: number;
   title: string;
   cityName: string;
+  cityNameEn: string; // 도시명 영문, 카드에 대문자로 크게 (예: TOKYO)
+  countryCode: string; // 나라 코드 (예: JP) -> "도쿄 · 일본"
   startDate: string;
   endDate: string;
   peopleCount: number;
