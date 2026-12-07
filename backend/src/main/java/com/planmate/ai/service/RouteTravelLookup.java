@@ -36,6 +36,8 @@ import java.util.Set;
  *   -> 시간표에서 '이동시간 미확인'(AIT-02-02).
  * - 같은 요청 안에서 한 번 조회한 방향은 실패했어도 다시 부르지 않는다.
  * - 이 요청의 조회는 모두 합쳐 budget 안에서만 기다린다. 시간이 다 되면 더 조회하지 않고 추정값(미확인)으로 둔다.
+ *   budget은 경로 조회를 실제로 기다린 시간만 센다. AI 응답을 기다리는 시간은 넣지 않는다
+ *   (AI 순서가 정해진 뒤에 조회할 방향이 시간 부족으로 '이동시간 미확인'이 되지 않게, 12/07 테스트에서 발견).
  */
 final class RouteTravelLookup implements TravelLookup {
 
@@ -49,7 +51,8 @@ final class RouteTravelLookup implements TravelLookup {
     private final TravelEstimator estimator;
     private final String timezone;
     private final Set<String> alwaysKeys;
-    private final long deadlineNanos;
+    // 경로 조회에 더 기다릴 수 있는 시간 (조회로 기다린 만큼만 줄어든다)
+    private long remainingNanos;
 
     // 조회한 방향 -> 확인된 이동시간 (확인되지 않은 방향은 넣지 않음)
     private final Map<Leg, Travel> found = new HashMap<>();
@@ -60,7 +63,7 @@ final class RouteTravelLookup implements TravelLookup {
      * @param travelMode 이번 추천의 이동수단 (조건 창에서 고른 값)
      * @param timezone   여행 도시의 IANA 시간대 (해외 대중교통 조회에 넘김, 모르면 null)
      * @param alwaysKeys 항상 실제 조회할 장소(Node.key): 필수 방문 장소, 도착·출발·숙소 장소
-     * @param budget     이 요청의 경로 조회를 기다리는 시간 합계
+     * @param budget     이 요청의 경로 조회를 기다리는 시간 합계 (AI 응답 대기 시간은 넣지 않음)
      */
     RouteTravelLookup(RouteService routeService, Trip.TravelMode travelMode, String timezone, Set<String> alwaysKeys,
                       Duration budget) {
@@ -69,7 +72,7 @@ final class RouteTravelLookup implements TravelLookup {
         this.estimator = new TravelEstimator(Mode.valueOf(travelMode.name()));
         this.timezone = timezone;
         this.alwaysKeys = Set.copyOf(alwaysKeys);
-        this.deadlineNanos = System.nanoTime() + budget.toNanos();
+        this.remainingNanos = budget.toNanos();
     }
 
     @Override
@@ -139,18 +142,20 @@ final class RouteTravelLookup implements TravelLookup {
         return value != null ? value : estimator.known(from, to);
     }
 
-    // 여러 방향을 한 번에 조회한다(동시 5개). 남은 시간이 없으면 부르지 않고 시도한 것으로만 둔다
+    // 여러 방향을 한 번에 조회한다(동시 5개). 남은 기다림 시간이 없으면 부르지 않고 시도한 것으로만 둔다
     private void fetch(List<Leg> legs) {
         if (legs.isEmpty()) {
             return;
         }
         tried.addAll(legs);
-        long remaining = deadlineNanos - System.nanoTime();
-        if (remaining <= 0L) {
+        if (remainingNanos <= 0L) {
             return;
         }
         List<SegmentRequest> requests = legs.stream().map(this::request).toList();
-        List<RouteSegmentResponse> results = routeService.lookupAndWait(travelMode, requests, Duration.ofNanos(remaining));
+        long started = System.nanoTime();
+        List<RouteSegmentResponse> results = routeService.lookupAndWait(travelMode, requests,
+                Duration.ofNanos(remainingNanos));
+        remainingNanos -= System.nanoTime() - started;
         for (int i = 0; i < legs.size() && i < results.size(); i++) {
             RouteSegmentResponse result = results.get(i);
             if (result != null && result.status() == Status.CONFIRMED
