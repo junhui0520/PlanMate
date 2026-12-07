@@ -359,20 +359,18 @@ button.checklist-item__text:hover {
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-4);
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--color-gray-400);
   border-radius: 10px;
-  background: var(--color-bg-sub);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-card); /* 다른 사람 카드: 흰 바탕이 잘 보이게 (12/07) */
 }
 
-/*
- * 참여자별 카드 색 (경비 카드와 같은 순서): 파랑·보라·초록·주황·분홍.
- * 디자인2 E-02: 카드마다 같은 색의 진한 테두리 (파랑 #9EB8F2, 보라 #C7B8F2, 초록 #ABD9AB). 주황·분홍은 경비 카드와 같은 방식.
- */
-.checklist-person--blue { border-color: #9eb8f2; background: var(--color-primary-light); }
-.checklist-person--purple { border-color: #c7b8f2; background: var(--color-purple-light); }
-.checklist-person--green { border-color: #abd9ab; background: var(--color-success-light); }
-.checklist-person--orange { border-color: color-mix(in srgb, var(--color-warning) 40%, white); background: var(--color-warning-light); }
-.checklist-person--pink { border-color: color-mix(in srgb, var(--color-danger) 40%, white); background: var(--color-danger-light); }
+/* 내 칸: 사이트 연한 파랑 + 주 색 파랑 테두리, 다른 사람 칸: 흰 바탕 + 진한 회색 테두리 + 그림자 (경비 카드와 같음, 12/07 D 결정) */
+.checklist-person--mine {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+  box-shadow: none; /* 내 카드는 그림자 없이 그대로 */
+}
 
 .checklist-person__head {
   display: flex;
