@@ -4,9 +4,8 @@
  *   [닫기]를 누르면 요청을 버린다(결과 저장 안 함)
  * - 실패: 창 안에 원인별 안내 + [다시 시도]. 실패해도 기존 일정은 그대로.
  *   1분이 지나지 않았으면 [다시 시도]를 누를 수 없다(서버도 막음, 남은 초는 조건 창 버튼 아래에 보임)
- * 확정 필요: 창 제목('AI 추천'), 현재 단계 강조 모양(굵게·주 색)
+ * 모양은 디자인2 C-09: 단계마다 한 줄, 지난 단계 ✓ · 지금 단계 → 연파랑 줄 · 남은 단계 회색 줄
  */
-import { Fragment } from 'react';
 import { Button } from '../../../shared/components/Button';
 import { Modal } from '../../../shared/components/Modal';
 import { AI_PROGRESS_STEPS } from '../api/aiApi';
@@ -25,6 +24,7 @@ export interface AiStatusProps {
 }
 
 export function AiStatus({ step, failure, waitSeconds, onRetry, onClose }: AiStatusProps) {
+  const currentIndex = AI_PROGRESS_STEPS.findIndex((item) => item.step === step);
   return (
     <Modal
       open
@@ -45,19 +45,24 @@ export function AiStatus({ step, failure, waitSeconds, onRetry, onClose }: AiSta
     >
       {failure === null ? (
         <div className="ai-status" role="status" aria-live="polite">
-          <p className="ai-status__steps">
-            {AI_PROGRESS_STEPS.map((item, index) => (
-              <Fragment key={item.step}>
-                {index > 0 && ' -> '}
-                <span
-                  className={item.step === step ? 'ai-status__step is-current' : 'ai-status__step'}
-                  aria-current={item.step === step ? 'step' : undefined}
+          {/* 디자인2 C-09: 단계마다 한 줄. 지난 단계 ✓, 지금 단계 → (연파랑 줄), 남은 단계 · (회색 줄) */}
+          <ol className="ai-status__steps">
+            {AI_PROGRESS_STEPS.map((item, index) => {
+              const state = index < currentIndex ? 'is-done' : index === currentIndex ? 'is-current' : 'is-todo';
+              return (
+                <li
+                  key={item.step}
+                  className={`ai-status__step ${state}`}
+                  aria-current={state === 'is-current' ? 'step' : undefined}
                 >
+                  <span className="ai-status__mark" aria-hidden="true">
+                    {state === 'is-done' ? '✓' : state === 'is-current' ? '→' : '·'}
+                  </span>
                   {item.label}
-                </span>
-              </Fragment>
-            ))}
-          </p>
+                </li>
+              );
+            })}
+          </ol>
         </div>
       ) : (
         <p className="ai-status__error" role="alert">
