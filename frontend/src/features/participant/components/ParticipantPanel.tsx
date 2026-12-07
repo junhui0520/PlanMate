@@ -28,7 +28,8 @@ export function ParticipantPanel({ tripId, myRole }: ParticipantPanelProps) {
         </section>
       )}
       {myRole === 'OWNER' && (
-        <section className="participant-panel__section">
+        // 디자인2 A-13: 초대 링크는 연파랑 상자 안에 (이름도 상자 안)
+        <section className="participant-panel__section participant-panel__section--invite">
           <h3 className="participant-panel__title">초대 링크</h3>
           <InviteLinkBox tripId={tripId} />
         </section>

@@ -1,28 +1,28 @@
-/* 여행 설정 창 [참여자 관리] (Figma A-13·A-14). 값은 shared/styles/variables.css */
+/* 여행 설정 창 [참여자 관리] (디자인2 A-13·A-14). 값은 shared/styles/variables.css */
 .participant-panel {
   display: flex;
   flex-direction: column;
+  gap: 18px;
 }
 
-/* 초대 링크 / 참여자 N명 사이 구분선 */
 .participant-panel__section {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4) 0;
-  border-bottom: 1px solid var(--color-border);
 }
 
-.participant-panel__section:first-child {
-  padding-top: 0;
+/* 초대 링크: 연파랑 상자, 모서리 20, 안쪽 18·20, 사이 10 */
+.participant-panel__section--invite {
+  gap: 10px;
+  padding: 18px var(--space-5);
+  border-radius: var(--space-5);
+  background: var(--color-primary-light);
 }
 
-.participant-panel__section:last-child {
-  border-bottom: 0;
-}
-
+/* "초대 링크": 파랑 14 Bold */
 .participant-panel__title {
   margin: 0;
-  font-size: var(--font-size-lg);
+  color: var(--color-primary);
+  font-size: var(--font-size-md);
   font-weight: var(--font-weight-bold);
 }

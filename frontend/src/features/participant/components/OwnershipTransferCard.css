@@ -1,11 +1,13 @@
-/* 소유권 이전 요청 카드 (Figma A-13·A-14). 값은 shared/styles/variables.css */
+/* 소유권 이전 요청 카드 (디자인2 A-13·A-14). 값은 shared/styles/variables.css */
+/* 디자인2 A-13·A-14: 연주황 바탕, 모서리 16, 안쪽 14·14·14·16 */
 .transfer-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-sub);
+  padding: 14px 14px 14px var(--space-4);
+  border-radius: var(--radius-toast);
+  background: var(--color-warning-light);
 }
 
 .transfer-card__text {
@@ -30,24 +32,26 @@
   margin: 0;
   overflow: hidden;
   color: var(--color-text-sub);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* [대기]: 파란 알약 */
 .transfer-card__badge {
-  padding: 2px var(--space-2);
-  border-radius: 999px;
-  background: var(--color-primary-sub);
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-warning); /* 디자인2: 주황 알약 */
   color: var(--color-on-primary);
-  font-size: var(--font-size-xs);
+  font-size: 11px;
   font-weight: var(--font-weight-medium);
 }
 
+/* 받은 요청: [거절] [수락]은 글 아래 오른쪽 (디자인2 A-14) */
 .transfer-card__actions {
   display: flex;
-  flex: none;
+  flex: 1 0 100%;
+  justify-content: flex-end;
   gap: var(--space-2);
 }
 
@@ -57,9 +61,10 @@
   padding: var(--space-1) var(--space-2);
   border: 0;
   background: none;
-  color: var(--color-gray-700);
+  color: var(--color-primary); /* 디자인2 A-13: 파랑 13 Bold */
   font-family: inherit;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
   cursor: pointer;
 }
 
