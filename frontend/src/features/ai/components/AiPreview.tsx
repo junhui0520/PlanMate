@@ -6,7 +6,7 @@
  *   확인 필요 경고 + "위 내용을 확인했어요" 체크(체크해야 [일정에 적용하기] 활성)
  * - 왼쪽: 일차 탭 + 추천 시간표(고정 항목만 '고정', 일정에서 빠진 항목·넣지 못한 장소는 보이지 않음)
  * - 오른쪽: 지도(추천 핀, VIEW 모드라 방문 순서대로 직선으로 이음, PLC-03)
- * - 버튼: [취소](기존 일정 유지, Figma 12/04 변경 목록 7번) [비교하기] [일정에 적용하기]
+ * - 버튼: [취소](기존 일정 유지, Figma 12/04 변경 목록 7번) [비교하기] [일정에 적용하기]. 디자인2 C-10처럼 제목 줄 오른쪽에 둔다
  * TODO(AIT-04-01): 항목별 다시 추천 아이콘(고정 항목 제외). AI 연결 단계에서 더한다
  * 확정 필요: 창 제목, 안내 위치·모양, 버튼 순서(정의서 목록과 반대로 주요 버튼을 오른쪽 끝에 둠)
  */
@@ -100,13 +100,30 @@ export function AiPreview({
   return (
     <AiOverlay label={AI_TEXT.previewTitle}>
       <div className="ai-preview">
+        {/* 디자인2 C-10·C-11: 제목·상태 알약·이동시간 변화와 버튼이 한 줄, 그 아래 사용한 조건·안내 */}
         <header className="ai-preview__header">
           <div className="ai-preview__heading">
             <h2 className="ai-preview__title">{AI_TEXT.previewTitle}</h2>
             <span className={`ai-badge ai-badge--${plan.status.toLowerCase()}`}>{AI_STATUS_LABEL[plan.status]}</span>
+            <p className="ai-preview__travel">{travelChangeText(plan.travelTotal)}</p>
+            <div className="ai-preview__actions">
+              <Button variant="secondary" onClick={onClose} disabled={applying}>
+                취소
+              </Button>
+              <Button variant="secondary" onClick={onCompare} disabled={applying}>
+                비교하기
+              </Button>
+              <Button
+                onClick={() => onApply(confirmed)}
+                disabled={!enabled}
+                loading={applying}
+                loadingText={AI_TEXT.applying}
+              >
+                일정에 적용하기
+              </Button>
+            </div>
           </div>
           <p className="ai-preview__condition">{conditionSummary(condition)}</p>
-          <p className="ai-preview__travel">{travelChangeText(plan.travelTotal)}</p>
         </header>
 
         <div className="ai-preview__notices">
@@ -141,12 +158,12 @@ export function AiPreview({
             </div>
           )}
           {plan.repeatVisitsRemoved > 0 && (
-            <div className="ai-notice">
+            <div className="ai-notice ai-notice--caution">
               <p>{repeatRemovedText(plan.repeatVisitsRemoved)}</p>
             </div>
           )}
           {confirmNeeded && (
-            <div className="ai-notice">
+            <div className="ai-notice ai-notice--caution">
               {hoursUnknownCount(plan) > 0 && <p>{hoursUnknownText(hoursUnknownCount(plan))}</p>}
               <label className="ai-notice__check">
                 <input
@@ -182,17 +199,6 @@ export function AiPreview({
           </div>
         </div>
 
-        <footer className="ai-preview__footer">
-          <Button variant="secondary" onClick={onClose} disabled={applying}>
-            취소
-          </Button>
-          <Button variant="secondary" onClick={onCompare} disabled={applying}>
-            비교하기
-          </Button>
-          <Button onClick={() => onApply(confirmed)} disabled={!enabled} loading={applying} loadingText={AI_TEXT.applying}>
-            일정에 적용하기
-          </Button>
-        </footer>
       </div>
     </AiOverlay>
   );
