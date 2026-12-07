@@ -316,6 +316,13 @@ export const AI_TEXT = {
   compareBefore: '원래 일정',
   compareAfter: 'AI 추천 일정',
   emptyDay: '이 날은 일정이 없어요.',
+  // 비교 화면 [목록 | 지도] (AIT-05-01 v37, 12/4 결정 Figma C-12)
+  viewList: '목록',
+  viewMap: '지도',
+  newPlace: '새 장소',
+  timeChanged: '시간 변경',
+  removed: '빠짐',
+  compareLegend: '파란 테두리 = 바뀐 장소 · 흐린 줄 = 추천안에서 빠진 장소 · 테두리 없음 = 그대로', // Figma C-12 범례 문구
 } as const;
 
 /**
@@ -449,6 +456,45 @@ export interface AiVisitRow {
   hoursUnknown: boolean; // '영업시간 미확인' 표시
   travelText: string | null; // 앞 장소에서 오는 이동 (없으면 null)
   travelUnknown: boolean; // 이동시간 미확인(추정)
+  /** 비교 화면에서만: NEW = 그날 원래 일정에 없던 장소, TIME = 시간 변경, REMOVED = 그날 추천에서 빠진 장소 */
+  change?: CompareChange;
+}
+
+export type CompareChange = 'NEW' | 'TIME' | 'REMOVED';
+
+/**
+ * 비교 화면 바뀐 내용 표시 (AIT-05-01 v37). 다른 일차로 옮긴 장소도 일차별로 판단한다.
+ * - 추천 쪽: 그날 원래 일정에 없는 장소 = NEW, 있는데 시작 시각이 다르면 = TIME
+ * - 원래 쪽: 그날 추천에 없는 장소 = REMOVED
+ * 같은 장소는 공동 후보 ID(candidateId)로 맞춘다
+ */
+export function markCompareChanges(
+  originalDay: TimetableDay | null,
+  planDay: AiPlanDay | null,
+  originalRows: AiVisitRow[],
+  recommendedRows: AiVisitRow[],
+): { original: AiVisitRow[]; recommended: AiVisitRow[] } {
+  const originalVisits = originalDay?.visits ?? [];
+  const planVisits = planDay?.visits ?? [];
+  const originalStart = new Map<number, string[]>();
+  originalVisits.forEach((visit) => {
+    originalStart.set(visit.candidateId, [...(originalStart.get(visit.candidateId) ?? []), visit.startTime]);
+  });
+  const planIds = new Set(planVisits.map((visit) => visit.place.candidateId));
+  return {
+    original: originalRows.map((row, index) => {
+      const visit = originalVisits[index];
+      return visit && !planIds.has(visit.candidateId) ? { ...row, change: 'REMOVED' as const } : row;
+    }),
+    recommended: recommendedRows.map((row, index) => {
+      const visit = planVisits[index];
+      if (!visit) return row;
+      const starts = originalStart.get(visit.place.candidateId);
+      if (!starts) return { ...row, change: 'NEW' as const };
+      if (!starts.includes(visit.startTime)) return { ...row, change: 'TIME' as const };
+      return row;
+    }),
+  };
 }
 
 /** 구글 장소처럼 이름이 없는 장소: 받아 온 이름·카테고리 */

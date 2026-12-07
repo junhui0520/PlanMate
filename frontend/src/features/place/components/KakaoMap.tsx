@@ -28,6 +28,7 @@ import {
   pinInfoText,
   segmentLines,
   SEGMENT_PENDING_COLOR,
+  COMPARE_AFTER_COLOR,
   straightLinesByDay,
   visiblePins,
 } from './MapPins';
@@ -44,7 +45,7 @@ const FIT_PADDING_TOP = 64; // 위쪽은 물방울 핀 높이(강조 48)만큼 �
 
 type KakaoMapProps = Omit<MapViewProps, 'provider'>;
 
-export function KakaoMap({ mode, center, zoom, pins, segments, selectedDay, highlightedId, onPinClick, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: KakaoMapProps) {
+export function KakaoMap({ mode, center, zoom, pins, segments, selectedDay, highlightedId, onPinClick, compareLines, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: KakaoMapProps) {
   // 화면이 center를 매번 새 객체로 넘겨도 값이 같으면 다시 그리지 않게 숫자로 꺼내 둔다
   const centerLat = center.lat;
   const centerLng = center.lng;
@@ -213,7 +214,23 @@ export function KakaoMap({ mode, center, zoom, pins, segments, selectedDay, high
     }
 
     // VIEW(D 공개 화면): 경로 조회 없이 방문 순서대로 직선 연결. 좌표 없는 장소는 건너뜀 (AGENTS_C)
-    if (mode === 'VIEW') {
+    // AI 추천안 비교 [지도]: 원래 경로 회색 점선 + 추천 경로 파란 실선 (AIT-05-01 v37)
+    if (mode === 'VIEW' && compareLines && compareLines.length > 0) {
+      for (const line of compareLines) {
+        const after = line.kind === 'AFTER';
+        linesRef.current.push(
+          new maps.Polyline({
+            map,
+            path: line.path.map((point) => new maps.LatLng(point.lat, point.lng)),
+            strokeWeight: after ? 4 : 3,
+            strokeColor: after ? COMPARE_AFTER_COLOR : SEGMENT_PENDING_COLOR,
+            strokeOpacity: 0.9,
+            strokeStyle: after ? 'solid' : 'shortdash',
+            zIndex: after ? 2 : 1,
+          }),
+        );
+      }
+    } else if (mode === 'VIEW') {
       for (const line of straightLinesByDay(visitPins)) {
         linesRef.current.push(
           new maps.Polyline({
@@ -237,7 +254,7 @@ export function KakaoMap({ mode, center, zoom, pins, segments, selectedDay, high
     if (!userMovedRef.current) {
       fitToPins(maps, map, shown, { lat: centerLat, lng: centerLng }, zoom, fittingRef);
     }
-  }, [script, pins, segments, selectedDay, highlightedId, mode, centerLat, centerLng, zoom]);
+  }, [script, pins, segments, compareLines, selectedDay, highlightedId, mode, centerLat, centerLng, zoom]);
 
   const retry = () => {
     setMapFailed(false);

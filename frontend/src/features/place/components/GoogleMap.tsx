@@ -28,6 +28,7 @@ import {
   pinInfoText,
   segmentLines,
   SEGMENT_PENDING_COLOR,
+  COMPARE_AFTER_COLOR,
   placePinLabel,
   straightLinesByDay,
   visiblePins,
@@ -58,7 +59,7 @@ const PLANMATE_MAP_ID = 'c8713a13aad35e2d5e7cecb6';
 
 type GoogleMapProps = Omit<MapViewProps, 'provider'>;
 
-export function GoogleMap({ mode, center, zoom, pins, segments, selectedDay, highlightedId, onPinClick, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: GoogleMapProps) {
+export function GoogleMap({ mode, center, zoom, pins, segments, selectedDay, highlightedId, onPinClick, compareLines, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: GoogleMapProps) {
   const centerLat = center.lat;
   const centerLng = center.lng;
   const [retryKey, setRetryKey] = useState(0);
@@ -227,7 +228,26 @@ export function GoogleMap({ mode, center, zoom, pins, segments, selectedDay, hig
     }
 
     // VIEW(D 공개 화면): 방문 순서대로 직선 연결. 좌표 없는 장소는 건너뜀 (AGENTS_C)
-    if (mode === 'VIEW') {
+    // AI 추천안 비교 [지도]: 원래 경로 회색 점선 + 추천 경로 파란 실선 (AIT-05-01 v37)
+    if (mode === 'VIEW' && compareLines && compareLines.length > 0) {
+      for (const line of compareLines) {
+        const after = line.kind === 'AFTER';
+        const color = after ? COMPARE_AFTER_COLOR : SEGMENT_PENDING_COLOR;
+        linesRef.current.push(
+          new api.Polyline({
+            map,
+            path: line.path,
+            strokeColor: color,
+            // 점선은 선을 투명하게 두고 짧은 막대를 반복해 그린다 (EDIT 미확인 구간과 같은 방법)
+            strokeOpacity: after ? 0.9 : 0,
+            strokeWeight: after ? 4 : 3,
+            zIndex: after ? 2 : 1,
+            clickable: false,
+            icons: after ? [] : [{ icon: { path: DASH_PATH, strokeColor: color, strokeOpacity: 0.9, scale: 3 }, offset: '0', repeat: '12px' }],
+          }),
+        );
+      }
+    } else if (mode === 'VIEW') {
       for (const line of straightLinesByDay(visitPins)) {
         linesRef.current.push(
           new api.Polyline({
@@ -250,7 +270,7 @@ export function GoogleMap({ mode, center, zoom, pins, segments, selectedDay, hig
     if (!userMovedRef.current) {
       fitToPins(api, map, shown, { lat: centerLat, lng: centerLng }, zoom, fittingRef);
     }
-  }, [script, pins, segments, selectedDay, highlightedId, mode, centerLat, centerLng, zoom]);
+  }, [script, pins, segments, compareLines, selectedDay, highlightedId, mode, centerLat, centerLng, zoom]);
 
   const retry = () => {
     setMapFailed(false);
