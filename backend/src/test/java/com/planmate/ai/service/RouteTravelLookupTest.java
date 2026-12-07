@@ -131,6 +131,32 @@ class RouteTravelLookupTest {
     }
 
     @Test
+    void 조회_밖에서_흐른_시간은_예산에서_빠지지_않는다() throws InterruptedException {
+        // 예산 1초. 표를 준비한 뒤 AI 응답을 기다리는 것처럼 예산보다 오래 쉰 다음 반대 방향을 조회한다
+        RouteTravelLookup lookup = lookup(Set.of(), Duration.ofSeconds(1));
+        lookup.prepare(List.of(a, b));
+
+        Thread.sleep(1_200);
+        Travel travel = lookup.actual(b, a);
+
+        assertThat(routes.calls).hasSize(2);
+        assertThat(routes.calls.get(1)).containsExactly("B>A");
+        assertThat(travel).isEqualTo(new Travel(routes.minutes("B>A"), true));
+    }
+
+    @Test
+    void 조회로_기다린_시간이_예산을_다_쓰면_더_조회하지_않는다() {
+        routes.delay = Duration.ofMillis(300);
+        RouteTravelLookup lookup = lookup(Set.of(), Duration.ofMillis(200));
+        lookup.prepare(List.of(a, b));
+
+        Travel travel = lookup.actual(b, a);
+
+        assertThat(routes.calls).hasSize(1);
+        assertThat(travel.confirmed()).isFalse();
+    }
+
+    @Test
     void 열_곳을_넘으면_가까운_5곳까지와_항상_조회할_장소의_쌍만_조회한다() {
         // 숙소 H(서쪽 끝)와 동쪽으로 늘어선 장소 11곳 = 12곳. 간격을 조금씩 늘려 거리가 같은 경우가 없게 둔다
         Node lodging = node("H", 0, 0);
@@ -165,6 +191,8 @@ class RouteTravelLookupTest {
         final List<SegmentRequest> requests = new ArrayList<>();
         final List<Trip.TravelMode> modes = new ArrayList<>();
         final Set<String> failed = new HashSet<>();
+        // 조회 한 번에 걸리는 시간 (예산 시험용)
+        Duration delay = Duration.ZERO;
 
         FakeRouteService() {
             super(null, null, null, null, null, null);
@@ -178,6 +206,13 @@ class RouteTravelLookupTest {
         @Override
         public List<RouteSegmentResponse> lookupAndWait(Trip.TravelMode tripMode, List<SegmentRequest> segments,
                                                         Duration wait) {
+            if (!delay.isZero()) {
+                try {
+                    Thread.sleep(delay.toMillis());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             modes.add(tripMode);
             List<String> legs = new ArrayList<>();
             List<RouteSegmentResponse> result = new ArrayList<>();
