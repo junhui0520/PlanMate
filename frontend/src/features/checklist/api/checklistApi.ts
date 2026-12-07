@@ -51,7 +51,7 @@ export const CONTENT_MAX = 100
 
 const base = (tripId: number) => `/api/trips/${tripId}/checklist`
 
-// SUP-02-01·04 목록 (정렬: 안 끝난 항목 -> 완료 항목, 각각 항목 ID 순)
+// SUP-02-01·04 목록 (정렬: 항목 ID 순 = 넣은 순서, 완료해도 자리 그대로, 12/07 D 결정)
 export function getChecklist(tripId: number): Promise<ChecklistData> {
   return api.get<ChecklistData>(base(tripId))
 }

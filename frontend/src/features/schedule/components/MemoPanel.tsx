@@ -6,13 +6,14 @@
  *   - 1,000자가 되면 더 입력되지 않음. 붙여넣기로 넘치면 앞 1,000자만 + "1,000자까지만 입력돼요."
  *   - [완료]는 내용이 바뀌었을 때만. 내용을 다 지우고 [완료]하면 삭제(서버가 처리)
  *   - [취소]: 입력한 글이 있으면 "작성 중인 메모를 버릴까요?"
+ *   - Enter = [완료], Shift+Enter = 줄바꿈. 한글 조합 중 Enter로는 저장하지 않음 (12/07 D 요청)
  * - [삭제]: "메모를 삭제할까요?" -> 바로 저장
  * - 내용은 글자로만 표시(HTML·스크립트 실행 안 함, 링크 자동 실행 안 함). React가 글자로 넣어 준다
  * - 입력칸을 연 동안 다른 참여자가 이 메모를 저장하면, 입력 중인 글은 그대로 두고 입력칸 위에 최신 메모를 보여 준다
  *   (같은 메모를 동시에 고치면 나중에 저장한 값으로 덮어씀, COL-06-02)
  * - "최종 수정 지은 · 14:05": 이름은 서버가 준 닉네임(A MemberService). 없으면(수정자 탈퇴) "탈퇴한 회원"
  */
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { Button } from '../../../shared/components/Button';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { formatRecordedAt } from '../../../shared/utils/date';
@@ -86,6 +87,13 @@ export function MemoPanel({ memo, canEdit, saving, onSave, onDelete, onClose, on
     }
   };
 
+  // Enter = [완료](바뀐 글이 있고 저장 중이 아닐 때만), Shift+Enter = 줄바꿈(기본 동작). 한글 조합 중 Enter는 무시
+  const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    if (dirty && !saving) void complete();
+  };
+
   const remove = async () => {
     if (await onDelete()) {
       onDirtyChange(false);
@@ -116,6 +124,7 @@ export function MemoPanel({ memo, canEdit, saving, onSave, onDelete, onClose, on
             autoFocus
             disabled={saving}
             onChange={(e) => change(e.target.value)}
+            onKeyDown={keyDown}
           />
           <div className="memo-panel__bar">
             <span className="memo-panel__count">

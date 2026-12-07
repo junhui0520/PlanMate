@@ -3,7 +3,8 @@
 // - 500자가 되면 더 입력되지 않음. 붙여넣기로 넘으면 앞부분만 들어가고 "500자까지만 입력돼요." 안내
 // - 줄바꿈 말고 다른 제어문자는 공백 1칸으로 바꿈
 // - [등록]은 내용이 있을 때만, 수정 [저장]은 내용이 바뀌었을 때만 활성. 처리 중 "등록 중..." / "저장 중..."
-import { useId, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react'
+// - Enter = [등록]·[저장], Shift+Enter = 줄바꿈. 한글 조합 중 Enter로는 저장하지 않음 (12/07 D 결정)
+import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import { Button } from '../../../shared/components/Button'
 import { countChars, isBlank, replaceControlChars, sliceChars } from '../../../shared/utils/validation'
 import { COMMENT_MAX } from '../api/communityApi.ts'
@@ -64,6 +65,13 @@ export default function CommentForm({
     }
   }
 
+  // Enter = 저장, Shift+Enter = 줄바꿈(기본 동작). 한글 조합 중(isComposing·229)의 Enter는 글자 확정이라 무시
+  const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return
+    e.preventDefault()
+    void submit()
+  }
+
   const textarea = (
     <textarea
       id={id}
@@ -74,6 +82,7 @@ export default function CommentForm({
       rows={MIN_ROWS}
       value={value}
       onChange={change}
+      onKeyDown={keyDown}
     />
   )
   const count = (

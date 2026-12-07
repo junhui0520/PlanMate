@@ -189,6 +189,12 @@ function BasisPanel({
             maxChars={MEMO_MAX}
             showCount
             onValueChange={(v) => setMemo(replaceControlChars(v))}
+            // BUD-02-03 Enter = [저장] (한 줄 칸). 한글 조합 중 Enter로는 저장하지 않음 (12/07 D 결정)
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return
+              e.preventDefault()
+              void save()
+            }}
           />
           <Button variant="secondary" disabled={!changed} loading={saving} loadingText="저장 중..." onClick={save}>
             저장

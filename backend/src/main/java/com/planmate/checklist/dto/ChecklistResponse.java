@@ -6,7 +6,7 @@ import com.planmate.participant.entity.TripMember;
 
 /**
  * SUP-02-01·04 체크리스트 탭 전체 (공동 + 참여자별 개인). 추가·수정·삭제·체크 뒤에도 이 모양 그대로 돌려준다.
- * 정렬: 안 끝난 항목(항목 ID 순) -> 완료 항목(항목 ID 순)
+ * 정렬: 항목 ID 순(넣은 순서). 완료해도 자리를 옮기지 않는다(12/07 D 결정)
  */
 public record ChecklistResponse(
         Long tripId,

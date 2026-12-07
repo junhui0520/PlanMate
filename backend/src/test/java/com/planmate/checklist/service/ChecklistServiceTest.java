@@ -145,16 +145,16 @@ class ChecklistServiceTest {
         assertEquals(2, res.shared().memberCount());
         assertEquals(1, res.shared().doneCount());
         assertEquals(2, res.shared().totalCount());
-        // 안 끝난 항목 먼저, 완료 항목은 아래로
+        // 넣은 순서 그대로: 완료 항목(1)도 맨 아래로 가지 않는다 (12/07 D 결정)
         ChecklistResponse.SharedItem first = res.shared().items().get(0);
-        assertEquals(2L, first.itemId());
-        assertEquals(1, first.checkedCount());
-        assertFalse(first.completed());
-        assertTrue(first.checkedByMe());
+        assertEquals(1L, first.itemId());
+        assertEquals(2, first.checkedCount());
+        assertTrue(first.completed());
         ChecklistResponse.SharedItem second = res.shared().items().get(1);
-        assertEquals(1L, second.itemId());
-        assertEquals(2, second.checkedCount());
-        assertTrue(second.completed());
+        assertEquals(2L, second.itemId());
+        assertEquals(1, second.checkedCount());
+        assertFalse(second.completed());
+        assertTrue(second.checkedByMe());
     }
 
     @Test
@@ -170,7 +170,8 @@ class ChecklistServiceTest {
 
         ChecklistResponse res = service.getChecklist(TRIP);
 
-        // 정렬: 안 끝난 2·3 다음 완료 1
+        // 정렬: 넣은 순서 1·2·3 그대로 (완료 1이 맨 앞에 남음)
+        assertEquals(List.of(1L, 2L, 3L), res.shared().items().stream().map(ChecklistResponse.SharedItem::itemId).toList());
         assertEquals(List.of(), uncheckedOf(res, 1L));
         assertEquals(List.of("지은"), uncheckedOf(res, 2L));
         assertEquals(List.of("지은", "민수"), uncheckedOf(res, 3L)); // 소유자 -> 편집 순, 조회 참여자(하늘)는 없음
@@ -205,7 +206,7 @@ class ChecklistServiceTest {
     }
 
     @Test
-    void 개인_체크리스트는_참여자마다_한_칸이고_내_칸이_맨_앞이며_완료는_아래로() {
+    void 개인_체크리스트는_참여자마다_한_칸이고_내_칸이_맨_앞이며_넣은_순서_그대로() {
         loginAs(EDITOR, Role.EDITOR);
         ChecklistItem done = item(1, ItemType.PERSONAL, "보조배터리", EDITOR);
         done.changeCompleted(true);
@@ -221,7 +222,7 @@ class ChecklistServiceTest {
         assertTrue(mine.me());
         assertEquals(1, mine.doneCount());
         assertEquals(2, mine.totalCount());
-        assertEquals(List.of(2L, 1L), mine.items().stream().map(ChecklistResponse.PersonalItem::itemId).toList());
+        assertEquals(List.of(1L, 2L), mine.items().stream().map(ChecklistResponse.PersonalItem::itemId).toList()); // 완료 1도 제자리
         assertEquals(ME, res.personal().get(1).memberId());
         assertEquals(VIEWER, res.personal().get(2).memberId());
         assertEquals(0, res.personal().get(2).totalCount());

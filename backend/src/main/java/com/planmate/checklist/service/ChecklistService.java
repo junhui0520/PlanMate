@@ -1,13 +1,10 @@
 package com.planmate.checklist.service;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -224,7 +221,8 @@ public class ChecklistService {
         Map<Long, Set<Long>> checkedBy = checks.stream() // 항목별 체크(Y)한 회원
                 .collect(Collectors.groupingBy(ChecklistCheck::getItemId,
                         Collectors.mapping(ChecklistCheck::getMemberId, Collectors.toSet())));
-        List<ChecklistResponse.SharedItem> sharedItems = sortDoneLast(shared.stream()
+        // 정렬: 넣은 순서(항목 ID 순) 그대로. 완료해도 자리를 옮기지 않는다 (12/07 D 결정)
+        List<ChecklistResponse.SharedItem> sharedItems = shared.stream()
                 .map(i -> {
                     int checked = checkedCounts.getOrDefault(i.getItemId(), 0L).intValue();
                     Set<Long> by = checkedBy.getOrDefault(i.getItemId(), Set.of());
@@ -235,7 +233,7 @@ public class ChecklistService {
                     return new ChecklistResponse.SharedItem(i.getItemId(), i.getContent(), checked, editors.size(),
                             mine.contains(i.getItemId()), isDone(checked, editors.size()), unchecked);
                 })
-                .toList(), ChecklistResponse.SharedItem::completed, ChecklistResponse.SharedItem::itemId);
+                .toList();
         int sharedDone = (int) sharedItems.stream().filter(ChecklistResponse.SharedItem::completed).count();
 
         // 개인: 지금 참여자마다 한 칸(내 칸 맨 앞). 참여자 목록에 없는 사람(탈퇴 처리 중)의 항목은 보이지 않는다
@@ -244,12 +242,10 @@ public class ChecklistService {
                 .collect(Collectors.groupingBy(ChecklistItem::getCreatedBy));
         List<ChecklistResponse.Personal> personal = new ArrayList<>();
         for (ParticipantResponse p : participants) {
-            List<ChecklistResponse.PersonalItem> items = sortDoneLast(
-                    personalByOwner.getOrDefault(p.memberId(), List.of()).stream()
-                            .map(i -> new ChecklistResponse.PersonalItem(i.getItemId(), i.getContent(),
-                                    Boolean.TRUE.equals(i.getCompleted())))
-                            .toList(),
-                    ChecklistResponse.PersonalItem::completed, ChecklistResponse.PersonalItem::itemId);
+            List<ChecklistResponse.PersonalItem> items = personalByOwner.getOrDefault(p.memberId(), List.of()).stream()
+                    .map(i -> new ChecklistResponse.PersonalItem(i.getItemId(), i.getContent(),
+                            Boolean.TRUE.equals(i.getCompleted())))
+                    .toList(); // 넣은 순서 그대로 (all이 항목 ID 순)
             int done = (int) items.stream().filter(ChecklistResponse.PersonalItem::completed).count();
             boolean me = Objects.equals(p.memberId(), memberId);
             ChecklistResponse.Personal section = new ChecklistResponse.Personal(p.memberId(), p.nickname(), me, done,
@@ -292,12 +288,6 @@ public class ChecklistService {
         return memberCount > 0 && checked >= memberCount;
     }
 
-    // 정렬: 안 끝난 항목(항목 ID 순) -> 완료 항목(항목 ID 순)
-    private static <T> List<T> sortDoneLast(List<T> items, Predicate<T> done, Function<T, Long> id) {
-        return items.stream()
-                .sorted(Comparator.comparing((T t) -> done.test(t)).thenComparing(id))
-                .toList();
-    }
 
     /**
      * SUP-02-02 내용 1~100자 한 줄. 제어문자(줄바꿈·탭 등) 묶음은 공백 1칸으로 바꾸고 앞뒤 공백을 지운다(TRP-01-01 규칙).
