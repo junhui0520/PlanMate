@@ -115,21 +115,24 @@ export function MemoPanel({ memo, canEdit, saving, onSave, onDelete, onClose, on
               </span>
             </div>
           )}
-          <textarea
-            className="memo-panel__input"
-            value={text}
-            rows={rows}
-            placeholder={MSG_PLACEHOLDER}
-            aria-label="메모"
-            autoFocus
-            disabled={saving}
-            onChange={(e) => change(e.target.value)}
-            onKeyDown={keyDown}
-          />
-          <div className="memo-panel__bar">
+          {/* 디자인2 B-04: 흰 입력 상자(강조 테두리) 안 오른쪽 아래에 글자 수 */}
+          <div className="memo-panel__box">
+            <textarea
+              className="memo-panel__input"
+              value={text}
+              rows={rows}
+              placeholder={MSG_PLACEHOLDER}
+              aria-label="메모"
+              autoFocus
+              disabled={saving}
+              onChange={(e) => change(e.target.value)}
+              onKeyDown={keyDown}
+            />
             <span className="memo-panel__count">
               {lengthOf(text).toLocaleString()}/{MAX_LENGTH.toLocaleString()}
             </span>
+          </div>
+          <div className="memo-panel__bar">
             {tooLong && <span className="memo-panel__notice">{MSG_TOO_LONG}</span>}
             <div className="memo-panel__buttons">
               <Button variant="secondary" disabled={saving} onClick={() => (dirty ? setConfirm('discard') : stopEditing())}>
@@ -146,7 +149,12 @@ export function MemoPanel({ memo, canEdit, saving, onSave, onDelete, onClose, on
       ) : (
         memo && (
           <>
-            <p className="memo-panel__content">{memo.content}</p>
+            <div className="memo-panel__read">
+              <span className="memo-note__icon" aria-hidden="true">
+                ✎
+              </span>
+              <p className="memo-panel__content">{memo.content}</p>
+            </div>
             <div className="memo-panel__bar">
               <span className="memo-panel__meta">
                 최종 수정 {memo.updatedByNickname ?? MSG_WITHDRAWN} · {formatRecordedAt(memo.updatedAt)}

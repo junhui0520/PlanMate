@@ -90,6 +90,7 @@ export function VisitItem({
         className={[
           'visit-item',
           highlighted ? 'is-highlighted' : '',
+          memoOpen ? 'is-memo-open' : '', // 디자인2 B-04: 메모를 펼친 카드는 강조 테두리
           warnings.length > 0 ? 'has-warning' : '',
           dragging ? 'is-dragging' : '',
           dropLine ? `drop-${dropLine}` : '',
@@ -157,15 +158,15 @@ export function VisitItem({
         </div>
 
         <div className="visit-item__side">
-          {/* 메모 아이콘: 빈 아이콘 = 메모 없음, 채운 아이콘 = 메모 있음. 누르면 카드 아래로 펼침 */}
+          {/* 메모 버튼 ✎: 회색 = 메모 없음, 보조 파랑 = 메모 있음·펼침 (디자인2 B-03·B-04). 누르면 카드 아래로 펼침 */}
           <button
             type="button"
-            className={visit.memo ? 'visit-item__memo-icon has-memo' : 'visit-item__memo-icon'}
+            className={visit.memo || memoOpen ? 'visit-item__memo-icon has-memo' : 'visit-item__memo-icon'}
             aria-label={visit.memo ? '메모 보기' : '메모 쓰기'}
             aria-expanded={memoOpen}
             onClick={onToggleMemo}
           >
-            <MemoIcon filled={visit.memo !== null} />
+            <span aria-hidden="true">✎</span>
           </button>
 
           {canEdit && (
@@ -215,10 +216,19 @@ export function VisitItem({
           )}
         </div>
       </li>
-      {/* 카드 바깥 아래: 펼친 메모 영역, 접혀 있으면 "메모: 첫 줄" (Figma B-04) */}
+      {/* 카드 바로 아래 연파랑 쪽지: 펼친 메모 영역, 접혀 있으면 "✎ 메모: 첫 줄" (디자인2 B-04) */}
       {(memoOpen || memoFirstLine) && (
         <li className="visit-item__below">
-          {memoOpen ? memoPanel : <p className="visit-item__memo-preview">메모: {memoFirstLine}</p>}
+          {memoOpen ? (
+            memoPanel
+          ) : (
+            <p className="visit-item__memo-preview">
+              <span className="memo-note__icon" aria-hidden="true">
+                ✎
+              </span>
+              <span className="visit-item__memo-text">메모: {memoFirstLine}</span>
+            </p>
+          )}
         </li>
       )}
     </>
@@ -242,18 +252,6 @@ function PinIcon() {
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M10 1.5 14.5 6l-2 .8-2.6 2.6.2 3.3-1.4 1.4-2.6-2.6L2.5 15 1 13.5l3.6-3.6L2 7.3l1.4-1.4 3.3.2 2.6-2.6Z"
         fill="currentColor" />
-    </svg>
-  );
-}
-
-// 메모 아이콘: 빈 아이콘 = 메모 없음, 채운 아이콘 = 메모 있음
-function MemoIcon({ filled }: { filled: boolean }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M3 2.5h10v8l-3 3H3Z" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.3"
-        strokeLinejoin="round" />
-      <path d="M5.5 6h5M5.5 8.5h3" stroke={filled ? 'var(--color-bg)' : 'currentColor'} strokeWidth="1.2"
-        strokeLinecap="round" />
     </svg>
   );
 }
