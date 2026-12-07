@@ -260,7 +260,7 @@ async function request<T>(method: HttpMethod, path: string, options: RequestOpti
 }
 
 /**
- * 서버가 준 사진 주소("/api/images/post/...")를 <img src>에 쓸 수 있게 서버 주소를 붙인다 (common/file, 12/04).
+ * 서버가 준 사진 주소(예: /api/members/me/profile-image?v=…, /api/community/posts/{id}/image?v=…)에 서버 주소를 붙인다.
  * 이미 http(s)로 시작하면 그대로, 비었으면 null.
  */
 export function toImageSrc(imageUrl: string | null | undefined): string | null {

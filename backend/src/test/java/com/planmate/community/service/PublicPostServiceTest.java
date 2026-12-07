@@ -37,7 +37,7 @@ import com.planmate.common.duplicate.DuplicateRequestChecker;
 import com.planmate.common.duplicate.RequestLog;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
-import com.planmate.common.file.ImageStorage;
+import com.planmate.common.file.ImageFileChecker;
 import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.common.security.AdminAccessChecker;
@@ -83,7 +83,6 @@ class PublicPostServiceTest {
     private PostCommentRepository comments;
     private PublicScheduleReader scheduleReader;
     private CommunityNicknames nicknames;
-    private ImageStorage images;
     private PostImageService postImages;
     private ScheduleWarningService scheduleWarnings;
     private PublicPostService service;
@@ -114,14 +113,13 @@ class PublicPostServiceTest {
         nicknames = mock(CommunityNicknames.class);
         when(nicknames.nameOf(ME)).thenReturn("여행자");
         when(nicknames.withdrawnIdsForQuery()).thenReturn(Set.of(CommunityNicknames.NO_MEMBER));
-        images = mock(ImageStorage.class); // 예전 방식 사진 파일 지우기만
         postImages = mock(PostImageService.class); // 기본: 검사 통과, 저장하면 새 주소
-        when(postImages.check(any())).thenReturn(new PostImageService.CheckedImage(new byte[] {1}, "image/png"));
+        when(postImages.check(any())).thenReturn(new ImageFileChecker.CheckedImage(new byte[] {1}, "image/png"));
         when(postImages.save(anyLong(), any())).thenAnswer(inv -> NEW_URL_PREFIX + inv.getArgument(0) + "/image?v=1");
         scheduleWarnings = mock(ScheduleWarningService.class); // 기본: 공유를 막는 경고 없음 (B)
         when(scheduleWarnings.findShareBlockingWarning(TRIP)).thenReturn(ShareBlockingWarning.of(List.of()));
         service = new PublicPostService(posts, account, tripAccess, tripStatus, tripService, duplicate, query, comments, admin,
-                scheduleReader, nicknames, postImages, scheduleWarnings, images);
+                scheduleReader, nicknames, postImages, scheduleWarnings);
     }
 
     // 원래 여행 시간표 (B): 2일. withVisit이면 1일차에 카카오 장소 방문 1개(메모 있음)
@@ -451,8 +449,8 @@ class PublicPostServiceTest {
 
     // ---- 대표 사진 (PUB-01-01·02-05, 12/06 조장 결정: 글과 사진을 한 번에, DB 저장) ----
 
-    // 예전 방식(common/file) 사진 주소 — 공용 DB에 남아 있을 수 있음
-    private static final String IMG_A = "/api/images/post/11111111-1111-1111-1111-111111111111.jpg";
+    // 지금 저장돼 있는 사진 주소 (DB 저장 방식)
+    private static final String IMG_A = "/api/community/posts/7/image?v=20261206090000000";
     private static final String NEW_URL_PREFIX = "/api/community/posts/";
     private static final MockMultipartFile PNG = new MockMultipartFile("image", "a.png", "image/png", new byte[] {1, 2, 3});
 
@@ -469,7 +467,6 @@ class PublicPostServiceTest {
         verify(postImages).check(PNG);
         verify(postImages).save(eq(7L), any());
         assertEquals(NEW_URL_PREFIX + "7/image?v=1", saved.getValue().getPostImageUrl());
-        verify(images, never()).deleteAfterCommit(any());
     }
 
     @Test
@@ -532,7 +529,7 @@ class PublicPostServiceTest {
     }
 
     @Test
-    void 수정에서_사진을_바꾸면_새_주소_예전_방식_파일은_저장_뒤_지운다() {
+    void 수정에서_사진을_바꾸면_새_주소로_바꾼다() {
         PublicPost p = existing(7, true, false);
         ReflectionTestUtils.setField(p, "postImageUrl", IMG_A);
         when(posts.findById(7L)).thenReturn(Optional.of(p));
@@ -540,7 +537,7 @@ class PublicPostServiceTest {
         service.updateInfo(7L, update(PostImageAction.REPLACE), PNG);
 
         assertEquals(NEW_URL_PREFIX + "7/image?v=1", p.getPostImageUrl());
-        verify(images).deleteAfterCommit(IMG_A);
+        verify(postImages).save(eq(7L), any());
     }
 
     @Test
@@ -587,7 +584,6 @@ class PublicPostServiceTest {
 
         assertEquals(NEW_URL_PREFIX + "7/image?v=1", p.getPostImageUrl());
         verify(posts, never()).saveAndFlush(any(PublicPost.class));
-        verify(images).deleteAfterCommit(IMG_A);
     }
 
     @Test
@@ -600,7 +596,6 @@ class PublicPostServiceTest {
                 () -> service.updateInfo(7L, new PostUpdateRequest(" ", null, PostImageAction.REPLACE), PNG));
         assertEquals(IMG_A, p.getPostImageUrl());
         verify(postImages, never()).save(any(), any());
-        verify(images, never()).deleteAfterCommit(any());
     }
 
     // ---- PUB-01-01·02·03 겹침·자정 넘김 경고가 있으면 공유 불가 (12/07 B·D 결정) ----
@@ -753,18 +748,15 @@ class PublicPostServiceTest {
     }
 
     @Test
-    void 게시글을_지우면_예전_방식_사진_파일도_저장_뒤_지운다_사진_없으면_null() {
+    void 게시글을_지우면_게시물_행만_지우고_사진_행은_DB가_함께_지운다() {
         PublicPost withImage = existing(7, true, false);
         ReflectionTestUtils.setField(withImage, "postImageUrl", IMG_A);
-        PublicPost noImage = existing(8, true, false);
         when(posts.findById(7L)).thenReturn(Optional.of(withImage));
-        when(posts.findById(8L)).thenReturn(Optional.of(noImage));
 
         service.delete(7L);
-        service.delete(8L);
 
-        verify(images).deleteAfterCommit(IMG_A);
-        verify(images).deleteAfterCommit(null); // 저장소가 null은 무시
+        verify(posts).delete(withImage);
+        verify(postImages, never()).remove(any()); // PUBLIC_POST_IMAGE는 FK ON DELETE CASCADE
     }
 
     @Test
@@ -775,7 +767,7 @@ class PublicPostServiceTest {
         when(posts.findById(7L)).thenReturn(Optional.of(others));
 
         assertError(ErrorCode.EDIT_PERMISSION_DENIED, () -> service.delete(7L));
-        verify(images, never()).deleteAfterCommit(any());
+        verify(posts, never()).delete(any(PublicPost.class));
     }
 
     @Test

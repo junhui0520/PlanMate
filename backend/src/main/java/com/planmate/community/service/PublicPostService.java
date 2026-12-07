@@ -17,7 +17,7 @@ import com.planmate.common.duplicate.DuplicateRequestChecker;
 import com.planmate.common.duplicate.RequestLog;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
-import com.planmate.common.file.ImageStorage;
+import com.planmate.common.file.ImageFileChecker;
 import com.planmate.common.response.ApiResponse.FieldErrorData;
 import com.planmate.common.response.PageResponse;
 import com.planmate.common.security.AccountStatusChecker;
@@ -51,7 +51,6 @@ import lombok.RequiredArgsConstructor;
  * 공개 일정은 따로 복사하지 않고 원래 여행의 현재 일정을 그대로 보여 준다(PUB-01-03).
  * 대표 사진(12/06 조장 결정): 게시·수정 요청에 사진 파일을 함께 받아 PostImageService로 DB(PUBLIC_POST_IMAGE)에 넣는다.
  * 글과 사진은 한 트랜잭션이라 사진 저장이 실패하면 글도 저장되지 않는다. 게시글을 지우면 사진 행은 DB가 함께 지운다.
- * 예전 방식 사진(common/file "/api/images/post/...")이 남아 있으면 바꾸거나 빼거나 게시글을 지울 때 그 파일을 저장 성공 뒤 지운다.
  */
 @Service
 @RequiredArgsConstructor
@@ -74,7 +73,6 @@ public class PublicPostService {
     private final CommunityNicknames communityNicknames; // A: 작성자 닉네임·탈퇴 처리 중 회원
     private final PostImageService postImageService; // 대표 사진 DB 저장·교체·삭제
     private final ScheduleWarningService scheduleWarningService; // B: 공유를 막는 경고(겹침·자정 넘김) 확인
-    private final ImageStorage imageStorage; // 공통: 예전 방식 사진 파일 지우기 (새 주소는 그냥 넘어감)
 
     /**
      * 여행의 게시 상태 (권한 검사 없음). PUB-02-03 내 여행 카드 표시용으로 B가 부른다.
@@ -143,7 +141,7 @@ public class PublicPostService {
         String title = checkTitle(req.title());
         String intro = checkIntro(req.intro());
         PostImageAction imageAction = imageActionOf(req.imageAction(), image);
-        PostImageService.CheckedImage checked = checkImage(imageAction, image);
+        ImageFileChecker.CheckedImage checked = checkImage(imageAction, image);
         requireVisits(publicScheduleReader.readTimetable(tripId));
         requireNoBlockingWarning(tripId); // 처음 게시·다시 공개 모두 (권한 검사 뒤)
 
@@ -157,10 +155,8 @@ public class PublicPostService {
             if (Boolean.TRUE.equals(post.getIsPublic())) {
                 throw new BusinessException(ErrorCode.POST_ALREADY_PUBLIC);
             }
-            String oldImage = post.getPostImageUrl();
             post.republish(memberId, title, intro);
             applyImage(post, imageAction, checked);
-            dropOldImage(oldImage, post.getPostImageUrl());
         } else {
             try {
                 post = publicPostRepository.saveAndFlush(PublicPost.publish(tripId, memberId, title, intro));
@@ -187,14 +183,12 @@ public class PublicPostService {
                 .filter(PublicPost::isOpen)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PUBLIC_POST_NOT_VISIBLE));
         tripAccessChecker.requireOwner(post.getTripId(), memberId, ErrorCode.EDIT_PERMISSION_DENIED);
-        String oldImage = post.getPostImageUrl();
         String title = checkTitle(req.title());
         String intro = checkIntro(req.intro());
         PostImageAction imageAction = imageActionOf(req.imageAction(), image);
-        PostImageService.CheckedImage checked = checkImage(imageAction, image);
+        ImageFileChecker.CheckedImage checked = checkImage(imageAction, image);
         post.updateInfo(title, intro);
         applyImage(post, imageAction, checked);
-        dropOldImage(oldImage, post.getPostImageUrl());
         return publicPostQueryService.getPublicPostDetail(postId);
     }
 
@@ -218,7 +212,6 @@ public class PublicPostService {
      * - 이용 제한 회원 불가(댓글 삭제와 같음). 공개·비공개·관리자 비공개 모두 작성자는 지울 수 있음.
      * - 게시물 행만 지운다. 댓글·좋아요·북마크는 DB가 함께 지우고(ON DELETE CASCADE),
      *   신고·조치 기록의 게시물 칸은 DB가 비운다(ON DELETE SET NULL). 원래 여행은 그대로.
-     * - 대표 사진 파일도 삭제가 성공한 뒤 지운다(common/file).
  * - 이미 지워진 글이면 RESOURCE_NOT_ACCESSIBLE. 같은 여행을 다시 공유하면 새 게시물로 올라간다.
      */
     @Transactional
@@ -230,8 +223,7 @@ public class PublicPostService {
         if (!memberId.equals(post.getAuthorId())) {
             throw new BusinessException(ErrorCode.EDIT_PERMISSION_DENIED);
         }
-        publicPostRepository.delete(post);
-        imageStorage.deleteAfterCommit(post.getPostImageUrl()); // 예전 방식 사진 파일만 지움 (삭제 성공 뒤). DB 사진 행은 FK로 함께 지워짐
+        publicPostRepository.delete(post); // DB 사진 행(PUBLIC_POST_IMAGE)은 FK로 함께 지워짐
     }
 
     /**
@@ -379,12 +371,12 @@ public class PublicPostService {
     }
 
     // REPLACE면 DB에 쓰기 전에 형식·크기부터 검사 (아니면 null)
-    private PostImageService.CheckedImage checkImage(PostImageAction action, MultipartFile image) {
+    private ImageFileChecker.CheckedImage checkImage(PostImageAction action, MultipartFile image) {
         return action == PostImageAction.REPLACE ? postImageService.check(image) : null;
     }
 
     // 사진 저장·빼기 → 게시물의 사진 주소. 같은 트랜잭션이라 실패하면 글도 되돌려진다
-    private void applyImage(PublicPost post, PostImageAction action, PostImageService.CheckedImage checked) {
+    private void applyImage(PublicPost post, PostImageAction action, ImageFileChecker.CheckedImage checked) {
         switch (action) {
             case KEEP -> {
                 // 그대로 (처음 게시면 사진 없음)
@@ -394,14 +386,6 @@ public class PublicPostService {
                 postImageService.remove(post.getPostId());
                 post.changeImageUrl(null);
             }
-        }
-    }
-
-    // 예전 방식 사진 파일(common/file)을 바꾸거나 뺐으면 저장이 성공한 뒤 지운다(실패해 되돌려지면 옛 사진이 남아야 함).
-    // 새 주소(/api/community/...)는 ImageStorage가 자기 주소가 아니라서 아무것도 하지 않는다
-    private void dropOldImage(String oldImage, String newImage) {
-        if (oldImage != null && !oldImage.equals(newImage)) {
-            imageStorage.deleteAfterCommit(oldImage);
         }
     }
 

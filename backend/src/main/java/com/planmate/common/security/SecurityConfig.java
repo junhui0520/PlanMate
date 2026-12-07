@@ -45,8 +45,6 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/community/posts", "/api/community/posts/{postId}",
                                 "/api/community/posts/{postId}/comments", "/api/community/cities").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/community/posts/{postId}/image").permitAll()
-                        // 사진 보기 (common/file, 12/04 D 요청): 비회원 목록 카드의 게시글 사진·프로필 사진. 올리기(POST)는 로그인 필요
-                        .requestMatchers(HttpMethod.GET, "/api/images/*/*").permitAll()
                         // FAQ 보기 (ADM-03-01 "로그인 없이 가능", 12/04 E 요청). 정확한 경로의 GET만. 관리(/api/admin/faqs)는 관리자만
                         .requestMatchers(HttpMethod.GET, "/api/cs/faqs").permitAll()
                         // 초대 정보 (COL-02-01 "로그인 전 여행 제목만"). 토큰이 주소에 남지 않게 본문으로 받는 POST 하나만 연다.

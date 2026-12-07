@@ -39,12 +39,8 @@ PlanMate/
 │   │   │   │   ├── DuplicateRequestChecker.java      # 같은 요청인지 확인
 │   │   │   │   ├── RequestLogRepository.java         # REQUEST_LOG (요청 기록) 넣기·꺼내기
 │   │   │   │   └── RequestLog.java                   # REQUEST_LOG 테이블과 연결된 클래스
-│   │   │   ├── file/                                 # 사진 올리기·보기 (게시글 대표 사진·프로필 사진, jpg·png·webp 5MB)
-│   │   │   │   ├── ImageStorage.java                 # 사진 저장·확인·삭제 틀 (외부 저장소로 바꿀 때 구현만 교체)
-│   │   │   │   ├── LocalImageStorage.java            # 서버 폴더(UPLOAD_DIR)에 저장, 형식·크기 검사, 새 이름(UUID)
-│   │   │   │   ├── ImageController.java              # POST /api/images 올리기·GET /api/images/{종류}/{이름} 보기
-│   │   │   │   ├── ImageCategory.java                # 사진 종류 post·profile (저장 폴더 이름)
-│   │   │   │   └── ImageUploadResponse.java          # 올리기 결과 {imageUrl}
+│   │   │   ├── file/                                 # 사진 검사 (사진은 각 기능 DB 표에 저장, jpg·png·webp 5MB)
+│   │   │   │   └── ImageFileChecker.java             # 사진 형식·크기 검사, 게시글·프로필 사진이 같이 씀
 │   │   │   └── util/
 │   │   │       └── DateTimeUtil.java                 # 날짜·시간 형식 맞추기
 │   │   ├── auth/                                     # [A] 가입·로그인·비밀번호 (ACC-01~04)
@@ -479,7 +475,6 @@ PlanMate/
 │       └── ...                                       # 다른 기능도 같은 모양
 ├── contracts/                                        # FE·BE API 약속 문서 (기능 폴더 이름 동일)
 │   ├── common.yaml                                   # 공통 응답·에러 형식
-│   ├── image.yaml                                    # 사진 올리기·보기 API (공통 common/file)
 │   ├── auth.yaml                                     # [A] 가입·로그인·비밀번호 API
 │   ├── member.yaml                                   # [A] 내 정보·탈퇴 API
 │   ├── participant.yaml                              # [A] 초대·참여자·소유권 API
@@ -737,7 +732,7 @@ PlanMate/
 │       └── shared/                                   # 여러 기능이 같이 쓰는 것 (관리 담당 1명)
 │           ├── api/
 │           │   ├── client.ts                         # 서버 호출 기본 설정 (서버 주소·로그인 쿠키·에러 처리)
-│           │   ├── imageApi.ts                       # 사진 올리기 (형식·크기 먼저 막기·uploadImage, 게시글·프로필 공통)
+│           │   ├── imageApi.ts                       # 사진 형식·크기 화면에서 먼저 막기 (게시글·프로필 공통)
 │           │   └── websocket.ts                      # WebSocket 연결 기본 설정
 │           ├── components/
 │           │   ├── Button.tsx                        # 버튼
@@ -752,6 +747,7 @@ PlanMate/
 │           │   └── useToast.ts                       # 상태 창 띄우기 (ToastContext·useToast, oxlint 규칙 때문에 Toast.tsx에서 분리)
 │           ├── utils/
 │           │   ├── date.ts                           # 날짜·시간 표시 형식
+│           │   ├── kakaoPostcode.ts                  # 카카오 우편번호 스크립트 불러오기, A 집 주소·C 나의 출발이 같이 씀
 │           │   ├── money.ts                          # 금액·통화 표시 형식
 │           │   └── validation.ts                     # 공통 입력 검사
 │           └── styles/

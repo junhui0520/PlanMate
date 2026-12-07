@@ -1,6 +1,7 @@
 package com.planmate.member.controller;
 
 import com.planmate.admin.service.MemberRestrictionService;
+import com.planmate.common.file.ImageFileChecker;
 import com.planmate.common.response.ApiResponse;
 import com.planmate.common.security.AccountStatusChecker;
 import com.planmate.member.dto.HomeAddressRequest;
@@ -63,7 +64,7 @@ public class MemberController {
     @PutMapping(value = "/profile-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<MyInfoResponse> uploadProfileImage(@RequestPart("image") MultipartFile image) {
         Long memberId = accountStatusChecker.requireLoginMemberId();
-        ProfileImageService.CheckedImage checked = profileImageService.check(image);
+        ImageFileChecker.CheckedImage checked = profileImageService.check(image);
         return ApiResponse.ok(profileImageService.save(memberId, checked));
     }
 
