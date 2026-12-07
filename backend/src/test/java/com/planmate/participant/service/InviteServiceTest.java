@@ -1,5 +1,7 @@
 package com.planmate.participant.service;
 
+import com.planmate.collab.dto.SyncMessage.ChangeType;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
@@ -61,6 +63,7 @@ class InviteServiceTest {
     @Mock private TripService tripService;
     @Mock private MemberService memberService;
     @Mock private NotificationService notificationService;
+    @Mock private SyncService syncService;
 
     private final InviteTokenCodec codec = new InviteTokenCodec("test-only-invite-secret");
     private InviteService inviteService;
@@ -72,7 +75,7 @@ class InviteServiceTest {
 
     private InviteService service(InviteTokenCodec tokenCodec) {
         return new InviteService(tripInviteRepository, tripMemberRepository, tokenCodec, participantService,
-                tripAccessChecker, tripStatusReader, tripService, memberService, notificationService, FRONT + "/");
+                tripAccessChecker, tripStatusReader, tripService, memberService, notificationService, syncService, FRONT + "/");
     }
 
     // ===== COL-01-01 지금 링크
@@ -299,7 +302,10 @@ class InviteServiceTest {
         verify(tripMemberRepository).saveAndFlush(saved.capture());
         assertThat(saved.getValue().getRole()).isEqualTo(TripMember.Role.VIEWER);
         assertThat(saved.getValue().getMemberId()).isEqualTo(MEMBER_ID);
-        verify(notificationService).notifyTripJoined(TRIP_ID, OWNER_ID, MEMBER_ID);
+        // 참여 알림 뒤 남은 참여자 화면에 TRIP_INFO (저장한 사람 = 들어온 회원)
+        InOrder notifyThenSync = inOrder(notificationService, syncService);
+        notifyThenSync.verify(notificationService).notifyTripJoined(TRIP_ID, OWNER_ID, MEMBER_ID);
+        notifyThenSync.verify(syncService).publishTripChange(TRIP_ID, ChangeType.TRIP_INFO, List.of(TRIP_ID), MEMBER_ID);
         // 잠금 순서: 초대 행 → 회원 행
         InOrder order = inOrder(tripInviteRepository, participantService);
         order.verify(tripInviteRepository).findByTokenHashForUpdate(codec.hash(token));
@@ -315,7 +321,7 @@ class InviteServiceTest {
 
         verify(participantService, never()).lockForTripCount(any());
         verify(tripMemberRepository, never()).saveAndFlush(any());
-        verifyNoInteractions(notificationService);
+        verifyNoInteractions(notificationService, syncService);
     }
 
     @Test
@@ -333,6 +339,7 @@ class InviteServiceTest {
         assertThatThrownBy(() -> inviteService.join(token, MEMBER_ID))
                 .extracting("errorCode").isEqualTo(ErrorCode.INVITE_TRIP_LIMIT_EXCEEDED);
         verify(tripMemberRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(syncService);
     }
 
     @Test
@@ -345,7 +352,7 @@ class InviteServiceTest {
         assertThatThrownBy(() -> inviteService.join(token, MEMBER_ID))
                 .extracting("errorCode").isEqualTo(ErrorCode.PARTICIPANT_FULL);
         verify(tripMemberRepository, never()).saveAndFlush(any());
-        verifyNoInteractions(notificationService);
+        verifyNoInteractions(notificationService, syncService);
     }
 
     @Test

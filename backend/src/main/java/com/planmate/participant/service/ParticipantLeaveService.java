@@ -2,6 +2,7 @@ package com.planmate.participant.service;
 
 import com.planmate.budget.service.BudgetService;
 import com.planmate.checklist.service.ChecklistService;
+import com.planmate.collab.dto.SyncMessage.ChangeType;
 import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
@@ -132,6 +133,8 @@ public class ParticipantLeaveService {
         // COL-05-03 참여 상실: 이 회원이 요청자·대상자인 대기 소유권 이전을 무효로 (요청 행은 잠금 순서 맨 마지막)
         ownershipTransferRepository.invalidatePendingOf(tripId, memberId, DateTimeUtil.now());
         syncService.disconnectFromTrip(tripId, memberId);
+        // 남은 참여자 화면(참여자 목록·경비·체크리스트)이 다시 읽게 TRIP_INFO (12/7 D 제보)
+        syncService.publishTripChange(tripId, ChangeType.TRIP_INFO, List.of(tripId), memberId);
     }
 
     private void deletePersonalData(Long tripId, Long memberId) {

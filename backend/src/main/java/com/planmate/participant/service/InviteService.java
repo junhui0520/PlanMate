@@ -1,5 +1,7 @@
 package com.planmate.participant.service;
 
+import com.planmate.collab.dto.SyncMessage.ChangeType;
+import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
 import com.planmate.common.security.TripAccessChecker;
@@ -54,14 +56,16 @@ public class InviteService {
     private final TripService tripService; // 여행 제목·도시 (B)
     private final MemberService memberService; // 소유자 닉네임 (A)
     private final NotificationService notificationService; // 소유자에게 참여 알림 (SUP-03)
+    private final SyncService syncService; // B: 남은 참여자 화면에 참여 변경 알리기 (COL-02-02)
     private final String frontendUrl;
 
     public InviteService(TripInviteRepository tripInviteRepository, TripMemberRepository tripMemberRepository,
                          InviteTokenCodec tokenCodec, ParticipantService participantService,
                          TripAccessChecker tripAccessChecker, TripStatusReader tripStatusReader,
                          TripService tripService, MemberService memberService,
-                         NotificationService notificationService,
+                         NotificationService notificationService, SyncService syncService,
                          @Value("${planmate.frontend-url}") String frontendUrl) {
+        this.syncService = syncService;
         this.tripInviteRepository = tripInviteRepository;
         this.tripMemberRepository = tripMemberRepository;
         this.tokenCodec = tokenCodec;
@@ -191,6 +195,8 @@ public class InviteService {
         tripMemberRepository.saveAndFlush(TripMember.createViewer(tripId, memberId));
         tripMemberRepository.findByTripIdAndRole(tripId, TripMember.Role.OWNER)
                 .ifPresent(owner -> notificationService.notifyTripJoined(tripId, owner.getMemberId(), memberId));
+        // 이미 들어와 있는 참여자 화면(참여자 목록·경비·체크리스트)이 다시 읽게 TRIP_INFO (커밋 뒤, 12/7 D 제보)
+        syncService.publishTripChange(tripId, ChangeType.TRIP_INFO, List.of(tripId), memberId);
         return new InviteJoinResponse(tripId, true);
     }
 
