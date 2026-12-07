@@ -2,7 +2,7 @@
 .trip-create {
   max-width: var(--layout-max-width);
   margin: 0 auto;
-  padding: 64px var(--space-8) 96px;
+  padding: 20px 56px 96px; /* 디자인2 B-02: "새 여행"이 메뉴 아래 60, 양옆 96 (본문 여백 40 포함) */
 }
 
 /* 작은 파랑 글씨 "새 여행" */
@@ -15,8 +15,8 @@
 
 /* 큰 제목 "어디로 떠나요?" */
 .trip-create__title {
-  margin: 0 0 48px;
-  font-size: 48px;
+  margin: 0 0 var(--space-8);
+  font-size: 52px; /* 디자인2 B-02 */
   font-weight: var(--font-weight-bold);
 }
 

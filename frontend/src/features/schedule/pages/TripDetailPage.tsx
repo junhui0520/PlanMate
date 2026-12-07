@@ -580,8 +580,11 @@ function ScheduleTab({
           onSelect={onSelectDay}
           warningDayNos={warningDayNos}
         />
-        {/* 현지 시간 줄 + 오른쪽 [이미지로 저장] (SUP-04-01, D 부품, 소유자·편집 참여자만 보임. Figma B-04) */}
+        {/* 날씨 알약 + 현지 시간 줄 + 오른쪽 [이미지로 저장] (디자인2 B-03 '현지 시간·날씨' 한 줄)
+            - SUP-01-01 고른 날짜의 날씨 (날씨 부품)
+            - SUP-04-01 [이미지로 저장] (D 부품, 소유자·편집 참여자만 보임) */}
         <div className="trip-schedule__day-bar">
+          <WeatherWidget tripId={tripId} dayNo={selectedDayNo} />
           <p className="trip-schedule__local-time">
             현지 시간 기준 · {trip.city.nameKo}({formatUtcOffset(trip.city.utcOffset)})
           </p>
@@ -592,8 +595,6 @@ function ScheduleTab({
             hasVisits={(day?.visits.length ?? 0) > 0}
           />
         </div>
-        {/* SUP-01-01 고른 날짜의 날씨 (D 부품, 날짜 탭 아래·이동수단 위. Figma B-04) */}
-        <WeatherWidget tripId={tripId} dayNo={selectedDayNo} />
         {/* RTE-01-01 기본 이동수단 (C 부품, 일정 화면 위쪽). 바꾸면 여행 정보·시간표를 다시 받는다(내게는 전파가 안 옴) */}
         <TravelModeSelector
           tripId={tripId}

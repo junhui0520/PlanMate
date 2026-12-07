@@ -79,6 +79,17 @@
   cursor: pointer;
 }
 
+/* 여행 만들기 화면 달력: "2026년 11월"은 왼쪽, 달 넘기기 < >는 오른쪽 (디자인2 B-02) */
+.trip-period__calendar--inline .trip-period__nav {
+  justify-content: flex-start;
+  gap: var(--space-2);
+}
+
+.trip-period__calendar--inline .trip-period__nav strong {
+  order: -1;
+  margin-right: auto;
+}
+
 .trip-period__nav button:disabled {
   color: var(--color-text-disabled);
   cursor: default;

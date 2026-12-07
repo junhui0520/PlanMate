@@ -60,7 +60,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  margin: var(--space-6) 0 var(--space-4);
+  margin: var(--space-6) 0 var(--space-8); /* 디자인2 B-01: 필터와 카드 사이 40 */
 }
 
 .trip-list__tabs {
