@@ -1,0 +1,995 @@
+/* 비회원 메인 (디자인2 MAIN-01). 값은 shared/styles/variables.css. 위치 숫자는 디자인2 1280 화면 기준 */
+
+/* 공통 본문 여백(40)을 지우고 화면 가로 전체를 쓴다 */
+.guest {
+  --guest-ease: cubic-bezier(0.22, 1, 0.36, 1); /* 부드럽게 멈춤 (ease-out) */
+  position: relative;
+  margin: calc(-1 * var(--space-8));
+}
+
+/* 도착 판이 화면 양옆 끝까지 채우므로, 넘치는 가로는 화면 단위에서 잘라 가로 스크롤이 생기지 않게 한다 */
+.pm-layout:has(.guest) {
+  overflow-x: clip;
+}
+
+/* ===== 공통 조각 ===== */
+
+/* 흰 알약 (후보·함께 짜는 중) */
+.guest-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5) var(--space-3) 18px;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-pill);
+  color: var(--color-text);
+  font-size: var(--font-size-button);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* 버튼 (디자인2 MAIN-01: 높이 47, 모서리 12, 글자 16 Bold) */
+.pm-btn.guest-btn {
+  min-height: 47px;
+  padding: 0 22px;
+  border: none;
+  border-radius: 12px;
+  font-size: var(--font-size-lg);
+}
+
+.pm-btn.guest-btn--white {
+  background: var(--color-bg);
+  color: var(--color-primary);
+}
+
+.pm-btn.guest-btn--glass {
+  background: color-mix(in srgb, var(--color-on-primary) 18%, transparent);
+  color: var(--color-on-primary);
+}
+
+.pm-btn.guest-btn--tonal {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+/* 일정 카드 조각: 흰 카드 + 번호 동그라미 */
+.guest-visit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 300px;
+  padding: 14px var(--space-5) 14px var(--space-4);
+  border: 2px solid transparent;
+  border-radius: var(--radius-card);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
+}
+
+.guest-visit__no {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--color-primary-sub);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.guest-visit__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.guest-visit__text strong {
+  color: var(--color-text);
+  font-size: var(--font-size-lg);
+}
+
+.guest-visit__text span {
+  color: var(--color-gray-600);
+  font-size: var(--font-size-sm);
+}
+
+/* 커서: 화살표 + 이름표 */
+.guest-cursor {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  --cursor-color: var(--color-accent);
+}
+
+.guest-cursor--sub {
+  --cursor-color: var(--color-primary-sub);
+}
+
+.guest-cursor--warning {
+  --cursor-color: var(--color-warning);
+}
+
+.guest-cursor svg path {
+  fill: var(--cursor-color);
+  stroke: var(--color-on-primary);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.guest-cursor__name {
+  padding: 5px 10px;
+  border-radius: var(--radius-lg);
+  background: var(--cursor-color);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+}
+
+/* ===== 첫 화면 (사진): 둥근 사진 판 + 왼쪽 어둡게 + 글 / 오른쪽 일정 조각 ===== */
+.guest-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 708px;
+  margin: var(--space-6) var(--space-6) 0;
+  padding: 64px 72px 0;
+  overflow: hidden;
+  border-radius: 36px;
+  /* 사진(public/images/main-hero.jpg)이 없으면 파랑 그라데이션만 보인다 */
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--color-primary-deep) 82%, transparent) 0%,
+      color-mix(in srgb, var(--color-primary-deep) 25%, transparent) 55%,
+      transparent 100%
+    ),
+    url('/images/main-hero.jpg') center / cover no-repeat,
+    linear-gradient(135deg, var(--color-primary), var(--color-primary-sub));
+}
+
+.guest-hero__text {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 22px;
+  color: var(--color-on-primary);
+}
+
+.guest-hero__eyebrow {
+  margin: 0;
+  color: color-mix(in srgb, var(--color-on-primary) 85%, transparent);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+.guest-hero__title {
+  margin: 0;
+  font-size: 64px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.22;
+}
+
+.guest-hero__body {
+  margin: 0;
+  color: color-mix(in srgb, var(--color-on-primary) 88%, transparent);
+  font-size: 19px;
+  line-height: 1.58;
+}
+
+.guest-hero__buttons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* 오른쪽 조각 자리 (사진 판 오른쪽 아래) */
+.guest-hero__pieces {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.guest-hero__piece {
+  position: absolute;
+  opacity: 0;
+  transform: translateY(40px);
+  transition:
+    opacity 0.5s var(--guest-ease),
+    transform 0.5s var(--guest-ease);
+}
+
+.guest-hero__piece--1 {
+  top: 342px;
+  right: 96px;
+}
+
+.guest-hero__piece--2 {
+  top: 432px;
+  right: 56px;
+  transition-delay: 0.12s;
+}
+
+.guest-hero__piece--3 {
+  top: 552px;
+  right: 202px;
+  transition-delay: 0.24s;
+}
+
+/* 민수 커서: 왼쪽 위에서 천천히 미끄러져 들어옴 */
+.guest-hero__cursor {
+  top: 492px;
+  right: 62px;
+  opacity: 0;
+  transform: translate(-120px, -90px);
+  transition:
+    opacity 0.8s var(--guest-ease) 0.3s,
+    transform 0.8s var(--guest-ease) 0.3s;
+}
+
+.guest-hero.is-shown .guest-hero__piece,
+.guest-hero.is-shown .guest-hero__cursor {
+  opacity: 1;
+  transform: none;
+}
+
+/* ===== 이야기 01~05 ===== */
+.guest-stories {
+  position: relative;
+}
+
+/* 가운데 점선 여행 경로 (점 간격 12). 칸마다 자기 몫을 그린다 */
+.guest-path {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 48px);
+  pointer-events: none;
+}
+
+.guest-path path,
+.guest-arrival__path path {
+  fill: none;
+  stroke: var(--color-primary-sub);
+  stroke-dasharray: 0.1 12;
+  stroke-linecap: round;
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+
+/*
+ * 이야기 01~04: 긴 길(guest-track) 안에서 칸이 화면 가운데에 붙어 있다 (토스 홈처럼)
+ * 길 = 칸 높이 660 + 붙어 있는 동안 스크롤할 거리(화면 높이 100%). 붙는 위치는 상단 메뉴 아래 남은 화면의 가운데
+ * (MainGuest.tsx useStickyProgress의 stickyTop과 같은 계산)
+ */
+.guest-track {
+  position: relative;
+  height: calc(660px + 100vh);
+}
+
+.guest-story {
+  position: relative;
+  height: 660px;
+}
+
+.guest-track > .guest-story {
+  position: sticky;
+  top: max(var(--gnb-height), calc((100vh + var(--gnb-height) - 660px) / 2));
+}
+
+/* 경로 위 번호 핀 */
+.guest-pin {
+  position: absolute;
+  top: 40px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 4px solid var(--color-bg);
+  border-radius: 50%;
+  background: var(--color-primary);
+  box-shadow: var(--shadow-pill);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.guest-story--text-left .guest-pin {
+  left: calc(50% - 70px);
+}
+
+.guest-story--text-right .guest-pin {
+  left: calc(50% + 26px);
+}
+
+.guest-story__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.guest-story--text-left .guest-story__text,
+.guest-story--text-right .guest-story__text {
+  position: absolute;
+  top: 220px;
+}
+
+.guest-story--text-left .guest-story__text {
+  left: calc(50% - 544px);
+}
+
+.guest-story--text-right .guest-story__text {
+  left: calc(50% + 140px);
+}
+
+.guest-story__label {
+  margin: 0;
+  color: var(--color-primary-sub);
+  font-size: var(--font-size-button);
+  font-weight: var(--font-weight-bold);
+  white-space: pre;
+}
+
+.guest-story__title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 40px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.35;
+}
+
+.guest-story__body {
+  margin: 0;
+  color: var(--color-gray-600);
+  font-size: 17px;
+  line-height: 1.65;
+}
+
+/* 장면 자리: 글 반대쪽 */
+.guest-story__scene {
+  position: absolute;
+}
+
+.guest-story--text-left .guest-story__scene {
+  top: 90px;
+  left: calc(50% + 20px);
+  width: 560px;
+  height: 500px;
+}
+
+.guest-story--text-right .guest-story__scene {
+  top: 80px;
+  left: calc(50% - 560px);
+  width: 600px;
+  height: 500px;
+}
+
+.guest-story__scene > * {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* ----- 01 함께 일정 짜기 (2안): 민수가 카페 A를 집어 센소지와 순서를 바꿈. 자리는 TSX가 단계별로 정함 ----- */
+.scene-together__circle {
+  position: absolute;
+  top: 30px;
+  left: 60px;
+  width: 440px;
+  height: 440px;
+  border-radius: 50%;
+  background: var(--color-primary-light);
+}
+
+.scene-together__card {
+  position: absolute;
+  width: 340px;
+  transition:
+    top 0.5s var(--guest-ease),
+    left 0.5s var(--guest-ease),
+    transform 0.3s var(--guest-ease);
+}
+
+.scene-together__card .guest-visit {
+  width: 100%;
+  transition: box-shadow 0.3s ease-out;
+}
+
+/* 민수가 고치는 카드: 강조 테두리 */
+.scene-together__card.is-cafe {
+  z-index: 1;
+}
+
+.scene-together__card.is-cafe .guest-visit {
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-dialog);
+}
+
+/* 단계 3: 집어 올린 카드는 살짝 기울고 그림자가 진해짐 */
+.is-step-3 .scene-together__card.is-cafe {
+  transform: rotate(-2deg);
+}
+
+/* 단계 4: 바뀐 곳 파란 점이 톡 */
+.scene-together__dot {
+  position: absolute;
+  top: 114px;
+  left: 442px;
+  z-index: 2;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--color-bg);
+  border-radius: 50%;
+  background: var(--color-primary-sub);
+  transform: scale(0);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.is-step-4 .scene-together__dot {
+  transform: scale(1);
+  transition-delay: 0.35s;
+}
+
+.scene-together__cursor.is-minsu {
+  z-index: 3;
+  transition:
+    top 0.6s var(--guest-ease),
+    left 0.6s var(--guest-ease);
+}
+
+/* 다른 커서는 제자리에서 2~3px만 흔들림 */
+.scene-together__cursor.is-seojun {
+  top: 350px;
+  left: 60px;
+  animation: guest-wobble 2.4s ease-in-out infinite;
+}
+
+.scene-together__cursor.is-yuna {
+  top: 90px;
+  left: 380px;
+  animation: guest-wobble 2.8s ease-in-out 0.6s infinite;
+}
+
+@keyframes guest-wobble {
+  50% {
+    transform: translate(2px, -3px);
+  }
+}
+
+/* ----- 02 AI 일정 추천 (1안 + 2안): 후보가 시간순으로 줄 섬 -> 지도 나타남 -> 선이 1->2->3->4 순서로 -> 완료 알약 ----- */
+.scene-ai__map {
+  position: absolute;
+  top: 110px;
+  left: 170px;
+  width: 420px;
+  height: 360px;
+  border-radius: 32px;
+  background: var(--color-primary-light);
+  opacity: 0;
+  transform: translateX(24px) scale(0.96);
+  transition:
+    opacity 0.5s var(--guest-ease),
+    transform 0.5s var(--guest-ease);
+}
+
+.is-phase-2 .scene-ai__map,
+.is-phase-3 .scene-ai__map {
+  opacity: 1;
+  transform: none;
+}
+
+.scene-ai__map svg {
+  width: 100%;
+  height: 100%;
+}
+
+.scene-ai__grid {
+  fill: none;
+  stroke: var(--color-bg);
+  stroke-width: 2;
+}
+
+/* 선 한 토막씩 0.45초, 앞 토막이 끝나면 다음 토막 */
+.scene-ai__route {
+  fill: none;
+  stroke: var(--color-danger);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  stroke-linecap: round;
+  stroke-width: 4;
+  transition: stroke-dashoffset 0.4s ease-out;
+}
+
+.scene-ai__route.is-drawn {
+  stroke-dashoffset: 0;
+}
+
+/* 핀: 선이 닿을 때 톡 (1번은 바로) */
+.scene-ai__pin {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--color-bg);
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  transform: scale(0);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.scene-ai__pin.is-on {
+  transform: scale(1);
+}
+
+.scene-ai__candidate {
+  position: absolute;
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 0.4s var(--guest-ease),
+    transform 0.6s var(--guest-ease);
+  transition-delay: calc(var(--i) * 0.12s);
+}
+
+.is-in .scene-ai__candidate {
+  opacity: 1;
+  transform: none;
+}
+
+/* 줄 서기: 시간순 자리로 이동, 추천에서 빠진 후보는 흐려짐 */
+.is-in .scene-ai:not(.is-phase-0) .scene-ai__candidate {
+  transform: translate(var(--dx), var(--dy));
+}
+
+.is-in .scene-ai:not(.is-phase-0) .scene-ai__candidate.is-left-out {
+  opacity: 0.35;
+}
+
+.scene-ai__order {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.scene-ai:not(.is-phase-0) .scene-ai__order {
+  display: inline-flex;
+}
+
+/* 선을 다 그린 뒤 완료 알약 */
+.scene-ai__done {
+  position: absolute;
+  top: 60px;
+  left: 300px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  transform: scale(0);
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.scene-ai__done.is-on {
+  transform: scale(1);
+}
+
+/* ----- 03 경비·환율: 영수증 3장이 통통통 -> 원화 합계 판 ----- */
+.scene-budget__receipt {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: var(--space-4) var(--space-5);
+  border-radius: 18px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
+  opacity: 0;
+  transform: translateY(60px);
+  transition:
+    opacity 0.3s ease-out,
+    transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.2s ease-out;
+}
+
+/* 아래 60px에서 통 튀어 올라옴(위로 살짝 지나쳤다가 제자리) */
+.scene-budget__receipt.is-up {
+  opacity: 1;
+  transform: none;
+}
+
+.scene-budget__receipt.is-up:hover {
+  box-shadow: var(--shadow-dialog);
+  transform: scale(1.04);
+  transition:
+    transform 0.2s ease-out,
+    box-shadow 0.2s ease-out;
+}
+
+.scene-budget__tag {
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-lg);
+  background: var(--color-gray-100);
+  color: var(--color-gray-700);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.scene-budget__name {
+  color: var(--color-gray-600);
+  font-size: var(--font-size-md);
+}
+
+.scene-budget__amount {
+  color: var(--color-text);
+  font-size: 26px;
+}
+
+.scene-budget__total {
+  position: absolute;
+  top: 290px;
+  left: 80px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-6) 28px;
+  border-radius: var(--radius-piece);
+  background: var(--color-primary);
+  box-shadow: var(--shadow-dialog);
+  color: var(--color-on-primary);
+  opacity: 0;
+  transform: translateY(60px);
+  transition:
+    opacity 0.3s ease-out,
+    transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.scene-budget__total.is-up {
+  opacity: 1;
+  transform: none;
+}
+
+.scene-budget__by-currency {
+  color: color-mix(in srgb, var(--color-on-primary) 80%, transparent);
+  font-size: var(--font-size-sm);
+  white-space: pre;
+}
+
+.scene-budget__krw {
+  font-size: 34px;
+}
+
+/* ----- 04 체크리스트: 할 일 알약이 하나씩 올라오고 0.2초 뒤 체크 ----- */
+.scene-check__todo {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 22px var(--space-3) 14px;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-pill);
+  opacity: 0;
+  transform: translateY(40px);
+  transition:
+    opacity 0.45s var(--guest-ease),
+    transform 0.45s var(--guest-ease);
+}
+
+.scene-check__todo.is-up {
+  opacity: 1;
+  transform: none;
+}
+
+.scene-check__box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--color-gray-200);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  color: transparent;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  transition:
+    background-color 0.2s ease-out 0.45s,
+    border-color 0.2s ease-out 0.45s,
+    color 0.2s ease-out 0.45s;
+}
+
+.scene-check__todo.is-done.is-up .scene-check__box {
+  border-color: var(--color-primary-sub);
+  background: var(--color-primary-sub);
+  color: var(--color-on-primary);
+}
+
+.scene-check__name {
+  color: var(--color-text);
+  font-size: 17px;
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.scene-check__todo.is-done .scene-check__name {
+  color: var(--color-gray-500);
+}
+
+.scene-check__who {
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-lg);
+  background: var(--color-gray-100);
+  color: var(--color-gray-600);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.scene-check__who.is-together {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+.scene-check__progress {
+  position: absolute;
+  top: 40px;
+  left: 420px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* ----- 05 커뮤니티: 가운데 글 + 흩어 놓은 카드 3장 + [커뮤니티 둘러보기] ----- */
+.guest-story--center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-5);
+  height: auto;
+  padding: var(--space-8) var(--space-8) 60px;
+  text-align: center;
+}
+
+/* 커뮤니티 칸: 상단 메뉴 바로 아래에 붙고, 붙어 있는 동안 화면 높이만큼 스크롤 */
+.guest-track--community {
+  height: auto;
+}
+
+.guest-track__spacer {
+  height: 100vh;
+}
+
+.guest-track--community > .guest-story {
+  top: var(--gnb-height);
+}
+
+.guest-path--stretch {
+  height: 100%;
+}
+
+.guest-story--center .guest-pin {
+  position: static;
+}
+
+/* 가운데 글 뒤로 지나가는 점선이 글자와 겹치지 않게 바탕색을 깐다 */
+.guest-story--center .guest-story__text {
+  position: relative;
+  z-index: 1;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-page-bg);
+}
+
+.scene-community {
+  position: relative;
+  width: 100%;
+  min-height: 360px;
+}
+
+.scene-community__cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scene-community__slot {
+  position: absolute;
+  width: 389px;
+  opacity: 0;
+  transform: translateY(40px);
+  transition:
+    opacity 0.5s var(--guest-ease),
+    transform 0.5s var(--guest-ease);
+}
+
+.is-slot-1 {
+  top: 70px;
+  left: calc(50% - 490px);
+}
+
+.is-slot-2 {
+  top: 30px;
+  left: calc(50% - 170px);
+  transition-delay: 0.12s;
+}
+
+.is-slot-3 {
+  top: 80px;
+  left: calc(50% + 150px);
+  transition-delay: 0.24s;
+}
+
+.scene-community__slot.is-up {
+  opacity: 1;
+  transform: none;
+}
+
+.guest-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-4);
+  border: 1px solid transparent;
+  border-radius: 28px;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
+  color: var(--color-text);
+  text-align: left;
+  text-decoration: none;
+}
+
+.guest-card:hover,
+.guest-card:focus-visible {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+.guest-card__photo {
+  display: block;
+  width: 100%;
+  height: 150px;
+  border-radius: var(--radius-input);
+  background: var(--color-gray-100);
+  object-fit: cover;
+}
+
+.guest-card__title {
+  overflow: hidden;
+  font-size: var(--font-size-button);
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guest-card__sub {
+  color: var(--color-gray-700);
+  font-size: var(--font-size-sm);
+}
+
+.guest-card__meta {
+  color: var(--color-gray-600);
+  font-size: var(--font-size-xs);
+}
+
+/* ===== 도착: 경로 끝 + 비행기 핀 + 마지막 안내 (아래 푸터와 색이 이어지는 판의 윗부분) ===== */
+.guest-arrival {
+  --arrival-end: color-mix(in srgb, var(--color-primary) 78%, var(--color-primary-deep));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 580px;
+  margin: 0 calc(50% - 50vw); /* 넓은 화면에서도 양옆 끝까지 채움 */
+  background: linear-gradient(
+    180deg,
+    var(--color-page-bg) 0%,
+    var(--color-primary-light) 12%,
+    var(--color-primary-sub) 34%,
+    var(--color-primary) 72%,
+    var(--arrival-end) 100%
+  );
+  color: var(--color-on-primary);
+  text-align: center;
+}
+
+.guest-arrival__path {
+  flex: none;
+  width: 4px;
+  height: 120px;
+  overflow: visible;
+}
+
+.guest-arrival__pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--color-bg);
+  color: var(--color-primary);
+  font-size: 26px;
+  font-weight: var(--font-weight-bold);
+}
+
+.guest-arrival__title {
+  margin: var(--space-5) 0 0;
+  font-size: 56px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+}
+
+.guest-arrival__body {
+  margin: var(--space-5) 0;
+  color: color-mix(in srgb, var(--color-on-primary) 85%, transparent);
+  font-size: 18px;
+}
+
+/* 비회원 메인에서는 푸터가 도착 판 색에서 그대로 이어진다 (디자인2 "색이 이어지는 하나의 판") */
+.pm-layout:has(.guest-arrival) .pm-footer--sky {
+  padding-top: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-primary) 78%, var(--color-primary-deep)) 0%,
+    var(--color-primary-deep) 100%
+  );
+}
+
+/* ===== 움직임 줄이기: 전부 움직임 없이 바로 보임 ===== */
+@media (prefers-reduced-motion: reduce) {
+  .guest-track {
+    height: auto;
+  }
+
+  .guest-track__spacer {
+    display: none;
+  }
+
+  .guest-track > .guest-story {
+    position: relative;
+    top: auto;
+  }
+
+  .guest *,
+  .guest *::before,
+  .guest *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .guest-hero__piece,
+  .guest-hero__cursor,
+  .scene-ai__candidate,
+  .scene-ai__map,
+  .scene-budget__receipt,
+  .scene-budget__total,
+  .scene-check__todo,
+  .scene-community__slot {
+    opacity: 1;
+    transform: none;
+  }
+
+  .scene-together__dot,
+  .scene-ai__pin,
+  .scene-ai__done {
+    transform: scale(1);
+  }
+
+  .scene-ai__route {
+    stroke-dashoffset: 0;
+  }
+}
