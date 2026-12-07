@@ -179,7 +179,8 @@ export function MainLayout() {
           </div>
         </div>
       </header>
-      {hasAuthBackground && <AuthBackground />}
+      {/* key: 로그인 ↔ 가입처럼 배경이 있는 화면끼리 옮겨도 새로 그려서 비행기가 처음부터 다시 난다 */}
+      {hasAuthBackground && <AuthBackground key={pathname} />}
       <div className="pm-layout__body">
         {sideMenu === 'mypage' && <SideMenu title="마이페이지" items={MYPAGE_MENU} />}
         {sideMenu === 'cs' && <SideMenu title="고객센터" items={CS_MENU} />}
