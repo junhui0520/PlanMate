@@ -5,6 +5,7 @@ import { useAuth, useLogoutButton, useUnauthorizedRedirect } from '../../feature
 import { AuthBackground } from '../../features/auth/components/AuthBackground';
 import { NotificationBell } from '../../features/notification/components/NotificationBell';
 import { Footer } from './Footer';
+import { ScrollToTop } from './ScrollToTop';
 import type { FooterVariant } from './Footer';
 
 /** 경로 묶음의 handle에 달아서 좌측 메뉴를 붙인다. 예: { path: 'mypage', handle: { sideMenu: 'mypage' } } */
@@ -126,6 +127,7 @@ export function MainLayout() {
 
   return (
     <div className={hasAuthBackground ? 'pm-layout pm-layout--auth-bg' : 'pm-layout'}>
+      <ScrollToTop />
       <header className="pm-gnb">
         <div className="pm-gnb__inner">
           <nav className="pm-gnb__nav">
