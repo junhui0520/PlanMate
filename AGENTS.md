@@ -6,8 +6,8 @@ AI 코딩 도구가 이 레포에서 코드를 쓰기 전에 읽는 팀 공통 �
 
 ## 1. 기준 문서
 
-- 세부기능정의서 v35 (세부 기능 143개): 기능 동작, 검증 규칙, 안내 문구의 기준. `docs/세부기능정의서_v35.xlsx`
-- DB설계서 v9 (테이블 39개): `docs/DB설계서_v9.xlsx`. `backend/src/main/resources/db/schema.sql`이 같은 내용
+- 세부기능정의서 v36 (세부 기능 143개): 기능 동작, 검증 규칙, 안내 문구의 기준. `docs/세부기능정의서_v36.xlsx`
+- DB설계서 v10 (테이블 41개): `docs/DB설계서_v10.xlsx`. `backend/src/main/resources/db/schema.sql`이 같은 내용
 - 폴더 구조: `docs/PlanMate_폴더구조4.md` (클래스·파일 이름도 여기 적힌 그대로 쓴다)
 - API 약속: `contracts/<기능 폴더 이름>.yaml`
 - 문서가 레포에 없으면 사람에게 해당 기능 ID 내용을 달라고 한다.
@@ -106,8 +106,9 @@ E 파트 기능은 D 파트 팀원이 구현한다(2026-12-04 변경, 그전에�
 - 테이블은 schema.sql로만 만든다. `spring.jpa.hibernate.ddl-auto: none`. 엔티티에 맞춰 테이블을 바꾸지 않는다.
 - 엔티티에 DB 이름을 그대로 적는다: `@Table(name = "TRIP")`, `@Column(name = "TRIP_ID")`
 - PK는 시퀀스 `SEQ_테이블명`: `@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = ...)` + `@SequenceGenerator(sequenceName = "SEQ_TRIP", allocationSize = 1)`
-  - 예외: EXCHANGE_RATE(통화+발표 날짜 복합 키), RECOMMENDED_STAY(카테고리 문자 키), REQUEST_LOG(요청 식별값 문자 키), SPRING_SESSION 두 테이블(Spring Session이 관리, 엔티티 만들지 않음)
-- 자료형: NUMBER(19) -> Long, 작은 NUMBER -> Integer, 소수 있는 NUMBER -> BigDecimal, DATE -> LocalDate, TIMESTAMP -> LocalDateTime, CLOB -> String + `@Lob`, 시각 VARCHAR2(5) `"HH:mm"`(24시간) -> String
+  - 예외: EXCHANGE_RATE(통화+발표 날짜 복합 키), RECOMMENDED_STAY(카테고리 문자 키), REQUEST_LOG(요청 식별값 문자 키), SPRING_SESSION 두 테이블(Spring Session이 관리, 엔티티 만들지 않음), MEMBER_PROFILE_IMAGE·PUBLIC_POST_IMAGE(부모와 1:1로 붙는 사진 표는 부모 ID를 그대로 PK로 쓰고 시퀀스 없음, 부모 삭제는 FK CASCADE)
+- 자료형: NUMBER(19) -> Long, 작은 NUMBER -> Integer, 소수 있는 NUMBER -> BigDecimal, DATE -> LocalDate, TIMESTAMP -> LocalDateTime, CLOB -> String + `@Lob`, 시각 VARCHAR2(5) `"HH:mm"`(24시간) -> String, BLOB -> `byte[]` + `@Lob`
+- 사진처럼 큰 BLOB은 부모 표가 아닌 1:1 표에 두고 보기 API에서만 읽는다(목록·상세에서 읽지 않음). 크기 상한(5MB)·형식 검사는 저장 전에 서비스에서 한다.
 - Y/N 칸(CHAR(1)) -> Boolean + `@Convert(converter = org.hibernate.type.YesNoConverter.class)`
 - 상태값(ACTIVE·TRASHED 등) -> enum + `@Enumerated(EnumType.STRING)`. 값 목록은 DB설계서 "허용값" 그대로.
 - VERSION 칸(VISIT, VISIT_MEMO)에 JPA `@Version`을 쓰지 않는다. 동시 수정은 나중에 저장한 값으로 덮어쓰는 규칙이라 서비스에서 저장할 때 직접 +1 한다.

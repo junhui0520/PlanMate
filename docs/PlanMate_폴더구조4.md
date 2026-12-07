@@ -1,7 +1,7 @@
 # PlanMate 폴더 구조
 
-기준: 세부기능정의서 v35 (세부 기능 143개), DB설계서 v9 (테이블 39개)
-화면 기준: Figma 최종 와이어프레임 다섯번째 페이지 (기능정의서 v28 기준으로 그려짐, 다르면 v35 우선)
+기준: 세부기능정의서 v36 (세부 기능 143개), DB설계서 v10 (테이블 41개)
+화면 기준: Figma 최종 와이어프레임 다섯번째 페이지 (기능정의서 v28 기준으로 그려짐, 다르면 v36 우선)
 백엔드 Spring Boot + JPA + Oracle, 프론트 React + TypeScript
 
 ```
@@ -66,6 +66,7 @@ PlanMate/
 │   │   │   │   └── LoginAttemptRepository.java       # LOGIN_ATTEMPT (로그인 시도 기록) 넣기·꺼내기
 │   │   │   ├── dto/
 │   │   │   │   ├── SignupRequest.java                # 가입 입력값
+│   │   │   │   ├── SignupResponse.java               # 이메일 가입 결과 (탈퇴 후 2주 안 재가입 복원 여부 restored, A-U02)
 │   │   │   │   ├── VerificationSendRequest.java      # 인증번호 받기 입력값
 │   │   │   │   ├── VerificationSendResponse.java     # 인증번호 받기 결과 (요청 ID·유효 시간·재발송 대기)
 │   │   │   │   ├── VerificationConfirmRequest.java   # 인증번호 확인 입력값
@@ -91,20 +92,27 @@ PlanMate/
 │   │   │   │   ├── MemberService.java                # 닉네임 조회(다른 파트)·프로필 사진 (ACC-05-01)
 │   │   │   │   ├── HomeAddressService.java           # 집 주소 등록·수정(삭제 없음, 팀 회의에서 필수로 결정), MEMBER의 집 주소 칸 (ACC-05-02)
 │   │   │   │   ├── HomeAddressLocator.java           # 집 주소 위치 확인(C 주소 변환 호출, 가입·내 정보 공용) (ACC-05-02)
-│   │   │   │   └── WithdrawalService.java            # 탈퇴 영향 조회·탈퇴 확정 (ACC-06-01·03)
+│   │   │   │   ├── ProfileImageService.java          # 프로필 사진 검사·저장·보기, 본인만 (MEMBER_PROFILE_IMAGE, ACC-05-01)
+│   │   │   │   ├── WithdrawalService.java            # 탈퇴 영향 조회·탈퇴 확정 (ACC-06-01·03)
+│   │   │   │   ├── RejoinService.java                # 탈퇴 후 2주 안 재가입 복원 (회원·탈퇴로 지운 여행, A-U02)
+│   │   │   │   └── WithdrawalCleanupService.java     # 탈퇴 2주 뒤 회원 정리 (다른 사람 여행 개인 자료 → 참여 행 → 소유 여행 → 댓글 → 회원 행, ACC-06-03)
 │   │   │   ├── job/
-│   │   │   │   └── WithdrawalScheduler.java          # 2주 뒤 회원 삭제(개인 경비·체크리스트 먼저 삭제)·소셜 연결 해제 재처리 (ACC-06-03·04)
+│   │   │   │   └── WithdrawalScheduler.java          # 매일 05:30 탈퇴 2주 지난 회원 정리, 소셜 연결 해제 재처리는 ACC-06-04 때
 │   │   │   ├── repository/
 │   │   │   │   ├── MemberRepository.java             # MEMBER (회원) 넣기·꺼내기
+│   │   │   │   ├── MemberProfileImageRepository.java # MEMBER_PROFILE_IMAGE (프로필 사진) 넣기·꺼내기
 │   │   │   │   └── WithdrawalJobRepository.java      # WITHDRAWAL_JOB (탈퇴 처리 작업) 넣기·꺼내기
 │   │   │   ├── dto/
 │   │   │   │   ├── MyInfoResponse.java               # 내 정보 결과
-│   │   │   │   ├── ProfileUpdateRequest.java         # 닉네임·프로필 사진 수정값
+│   │   │   │   ├── ProfileUpdateRequest.java         # 닉네임 수정값 (사진은 multipart로 따로)
 │   │   │   │   ├── HomeAddressRequest.java           # 집 주소 입력값
 │   │   │   │   ├── HomeAddressResponse.java          # 집 주소 결과 (ACC-05-02, C 나의 출발 처음 값)
-│   │   │   │   └── WithdrawalImpactResponse.java     # 탈퇴하면 영향받는 여행 목록
+│   │   │   │   ├── MyRestrictionResponse.java        # 내 지금 커뮤니티 이용 제한 (커뮤니티 안내 띠, ADM-01-04)
+│   │   │   │   ├── WithdrawalImpactResponse.java     # 탈퇴하면 영향받는 여행 목록
+│   │   │   │   └── WithdrawalRequest.java            # 탈퇴 확정 입력값 (확인 문구·삭제할 소유 여행)
 │   │   │   └── entity/
 │   │   │       ├── Member.java                       # MEMBER 테이블과 연결된 클래스
+│   │   │       ├── MemberProfileImage.java           # MEMBER_PROFILE_IMAGE 테이블과 연결된 클래스 (회원 ID가 PK)
 │   │   │       └── WithdrawalJob.java                # WITHDRAWAL_JOB 테이블과 연결된 클래스
 │   │   ├── participant/                              # [A] 초대·참여자·소유권 (COL-01~05)
 │   │   │   ├── controller/
@@ -154,25 +162,29 @@ PlanMate/
 │   │   ├── admin/                                    # [A] 회원·신고 운영 (ADM-01·02)
 │   │   │   ├── controller/
 │   │   │   │   ├── AdminMemberController.java        # 회원 조회·이용 제한·해제 요청 받기 (ADM-01)
-│   │   │   │   └── AdminReportController.java        # 신고 목록·상세·처리 요청 받기 (ADM-02)
+│   │   │   │   ├── AdminReportController.java        # 신고 목록·상세·처리 요청 받기 (ADM-02)
+│   │   │   │   └── AdminReauthController.java        # 관리자 조치 전 본인 재확인 요청 받기 (ACC-07-03)
 │   │   │   ├── service/
 │   │   │   │   ├── AdminMemberService.java           # 회원 목록·상세 조회·열람 기록 남기기 (ADM-01-01·04)
 │   │   │   │   ├── MemberRestrictionService.java     # 이용 제한 설정·해제 (ADM-01-02·03)
 │   │   │   │   ├── ReportReviewService.java          # 신고 검토·비공개·기각·결과 알림 (ADM-02)
 │   │   │   │   └── ReauthService.java                # 관리자 조치 전 본인 재확인, 서버 세션에 저장 (ACC-07-03)
-│   │   │   ├── job/
-│   │   │   │   └── RestrictionExpireScheduler.java   # 이용 제한 기간 끝나면 자동 해제 (ADM-01-03)
 │   │   │   ├── repository/
 │   │   │   │   ├── MemberRestrictionRepository.java  # MEMBER_RESTRICTION (커뮤니티 이용 제한) 넣기·꺼내기
 │   │   │   │   ├── MemberViewLogRepository.java      # MEMBER_VIEW_LOG (회원 정보 열람) 넣기·꺼내기
 │   │   │   │   └── ReportActionRepository.java       # REPORT_ACTION (신고·콘텐츠 조치) 넣기·꺼내기
 │   │   │   ├── dto/
 │   │   │   │   ├── AdminMemberResponse.java          # 회원 목록 한 줄
+│   │   │   │   ├── AdminMemberDetailResponse.java    # 회원 상세 (지금 제한·조치 이력·여행 목록)
+│   │   │   │   ├── AdminTripScheduleResponse.java    # 회원 여행의 일정 내용 (조회만)
 │   │   │   │   ├── RestrictionRequest.java           # 이용 제한 입력값
+│   │   │   │   ├── RestrictionRevokeRequest.java     # 이용 제한 해제 입력값 (해제 사유 5~500자)
+│   │   │   │   ├── ReauthRequest.java                # 본인 재확인 입력값 (ACC-07-03)
 │   │   │   │   ├── ActionLogResponse.java            # 조치 이력 한 줄 (이용 제한·신고 조치)
 │   │   │   │   ├── ReportListResponse.java           # 신고 목록 한 줄
 │   │   │   │   ├── ReportDetailResponse.java         # 신고 상세·현재 콘텐츠
-│   │   │   │   └── ReportProcessRequest.java         # 신고 처리 입력값
+│   │   │   │   ├── ReportProcessRequest.java         # 신고 처리 입력값
+│   │   │   │   └── ReportUnhideRequest.java          # 관리자 비공개 해제 입력값 (ADM-02-04)
 │   │   │   └── entity/
 │   │   │       ├── MemberRestriction.java            # MEMBER_RESTRICTION 테이블과 연결된 클래스
 │   │   │       ├── MemberViewLog.java                # MEMBER_VIEW_LOG 테이블과 연결된 클래스
@@ -331,15 +343,18 @@ PlanMate/
 │   │   │   │   ├── PostBookmarkService.java          # 북마크 저장·해제·목록 (PUB-06)
 │   │   │   │   ├── TripCloneService.java             # 공개 일정 복제 (PUB-07)
 │   │   │   │   ├── PostCommentService.java           # 댓글 작성·목록·수정·삭제·알림 (PUB-08)
+│   │   │   │   ├── PostImageService.java             # 게시글 대표 사진 검사·저장·보기 (PUBLIC_POST_IMAGE, PUB-01-01·02-05)
 │   │   │   │   └── ReportService.java                # 신고 접수·관리자 검토로 전달 (PUB-09)
 │   │   │   ├── repository/
 │   │   │   │   ├── PublicPostRepository.java         # PUBLIC_POST (공개 게시물) 넣기·꺼내기
+│   │   │   │   ├── PublicPostImageRepository.java    # PUBLIC_POST_IMAGE (게시물 사진) 넣기·꺼내기
 │   │   │   │   ├── PostLikeRepository.java           # POST_LIKE (좋아요) 넣기·꺼내기
 │   │   │   │   ├── PostBookmarkRepository.java       # POST_BOOKMARK (북마크) 넣기·꺼내기
 │   │   │   │   ├── PostCommentRepository.java        # POST_COMMENT (댓글) 넣기·꺼내기
 │   │   │   │   └── ReportRepository.java             # REPORT (신고) 넣기·꺼내기
 │   │   │   ├── dto/
 │   │   │   │   ├── PostCreateRequest.java            # 공개 정보 입력값 (사진 최대 1장)
+│   │   │   │   ├── PostImageAction.java              # 게시·수정 때 사진 처리 (그대로·바꾸기·빼기)
 │   │   │   │   ├── PostPreviewResponse.java          # 공개 미리보기
 │   │   │   │   ├── PostUpdateRequest.java            # 공개용 제목·소개 수정값
 │   │   │   │   ├── PostSearchRequest.java            # 도시·일수·제목 검색·정렬 조건
@@ -352,6 +367,7 @@ PlanMate/
 │   │   │   │   └── ReportRequest.java                # 신고 입력값
 │   │   │   └── entity/
 │   │   │       ├── PublicPost.java                   # PUBLIC_POST 테이블과 연결된 클래스
+│   │   │       ├── PublicPostImage.java              # PUBLIC_POST_IMAGE 테이블과 연결된 클래스 (게시물 ID가 PK)
 │   │   │       ├── PostLike.java                     # POST_LIKE 테이블과 연결된 클래스
 │   │   │       ├── PostBookmark.java                 # POST_BOOKMARK 테이블과 연결된 클래스
 │   │   │       ├── PostComment.java                  # POST_COMMENT 테이블과 연결된 클래스
@@ -499,7 +515,9 @@ PlanMate/
 │       │   │   │   ├── EmailInput.tsx                # 아이디 @ 도메인 두 칸 + 도메인 선택
 │       │   │   │   ├── PasswordInput.tsx             # 가림 입력 + 눈 아이콘
 │       │   │   │   ├── VerificationCodeInput.tsx     # 인증번호 6자리 + 05:00 타이머
-│       │   │   │   └── SocialLoginButtons.tsx        # 카카오·네이버·구글 버튼
+│       │   │   │   ├── SocialLoginButtons.tsx        # 카카오·네이버·구글 버튼
+│       │   │   │   ├── AuthBackground.tsx            # 로그인·가입 화면 배경 (디자인2)
+│       │   │   │   └── authBackgroundData.ts         # 배경 그림 자료
 │       │   │   ├── api/
 │       │   │   │   └── authApi.ts                    # 가입·로그인·비밀번호 서버 호출
 │       │   │   └── hooks/
@@ -511,7 +529,9 @@ PlanMate/
 │       │   │   │   └── WithdrawalPage.tsx            # 탈퇴 영향 확인·탈퇴
 │       │   │   ├── components/
 │       │   │   │   ├── ProfileForm.tsx               # 닉네임·프로필 사진 수정
-│       │   │   │   └── HomeAddressForm.tsx           # 집 주소 입력
+│       │   │   │   ├── HomeAddressForm.tsx           # 집 주소 입력
+│       │   │   │   ├── RestrictionBanner.tsx         # 커뮤니티 이용 제한 안내 띠 (ADM-01-04)
+│       │   │   │   └── WithdrawalConfirmModal.tsx    # 탈퇴 최종 확인 창 (확인 문구 입력, ACC-06-03)
 │       │   │   └── api/
 │       │   │       └── memberApi.ts                  # 내 정보·탈퇴 서버 호출
 │       │   ├── participant/                          # [A]
@@ -522,9 +542,11 @@ PlanMate/
 │       │   │   │   ├── ParticipantList.tsx           # 참여자 목록·역할 변경·내보내기
 │       │   │   │   ├── ParticipantPanel.tsx          # 여행 설정 창 [참여자 관리] 내용 (초대 링크 + 참여자 목록)
 │       │   │   │   ├── LeaveTripButton.tsx           # 여행 설정 창 [여행 나가기] 버튼·확인 창
-│       │   │   │   └── OwnershipTransferModal.tsx    # 소유권 이전 요청 창
+│       │   │   │   └── OwnershipTransferCard.tsx     # 소유권 이전 요청 카드 (보낸 사람 A-13·받은 사람 A-14, 대기 중일 때만)
 │       │   │   ├── api/
 │       │   │   │   └── participantApi.ts             # 초대·참여자·소유권 서버 호출
+│       │   │   ├── hooks/
+│       │   │   │   └── useOwnershipTransfer.ts       # 대기 중인 소유권 이전 요청 가져오기
 │       │   │   └── pendingInvite.ts                  # 로그인 뒤 초대 화면으로 돌아오기 (sessionStorage)
 │       │   ├── notification/                         # [A]
 │       │   │   ├── components/
@@ -544,9 +566,14 @@ PlanMate/
 │       │   │   │   └── AdminReportDetailPage.tsx     # 신고 상세·처리
 │       │   │   ├── components/
 │       │   │   │   ├── RestrictionModal.tsx          # 이용 제한 설정 창
-│       │   │   │   └── ReauthModal.tsx               # 조치 전 본인 재확인 창
-│       │   │   └── api/
-│       │   │       └── adminApi.ts                   # 회원·신고 운영 서버 호출
+│       │   │   │   ├── RestrictionRevokeModal.tsx    # 이용 제한 해제 창 (해제 사유)
+│       │   │   │   ├── ReauthModal.tsx               # 조치 전 본인 재확인 창
+│       │   │   │   ├── AdminPagination.tsx           # 관리자 목록 쪽 번호
+│       │   │   │   └── AdminTripSchedule.tsx         # 회원 상세에서 펼치는 여행 일정 (조회만)
+│       │   │   ├── api/
+│       │   │   │   └── adminApi.ts                   # 회원·신고 운영 서버 호출
+│       │   │   └── hooks/
+│       │   │       └── useReauthAction.ts            # 조치 실행 + 재확인이 필요하면 창 → 1번만 다시 보내기
 │       │   ├── trip/                                 # [B]
 │       │   │   ├── pages/
 │       │   │   │   ├── MainPage.tsx                  # 메인 화면 (다가오는 여행·인기 공개 여행)
