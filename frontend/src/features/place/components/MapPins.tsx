@@ -225,6 +225,8 @@ export function createInfoElement(text: string): HTMLElement {
 
 /** 미확인·경로 확인 중 구간의 점선 색 (회색). 실제 경로처럼 보이지 않게 일차 색을 쓰지 않는다 */
 export const SEGMENT_PENDING_COLOR = '#9e9e9e';
+/** AI 추천안 비교 [지도]의 추천 경로 파란 실선 (variables.css --color-accent와 같은 값. 지도 그림이라 글자 색 값으로 넘긴다) */
+export const COMPARE_AFTER_COLOR = '#45aeff';
 /** 기능정의서 PLC-03-03 라벨 문구 */
 export const SEGMENT_LABEL_UNCONFIRMED = '경로 미확인';
 export const SEGMENT_LABEL_LOADING = '경로 확인 중...';

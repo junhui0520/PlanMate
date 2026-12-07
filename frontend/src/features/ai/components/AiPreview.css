@@ -174,6 +174,12 @@
   padding: 0 var(--space-2) var(--space-4) 0; /* 카드 그림자가 잘리지 않게 */
 }
 
+/* 목록이 길어 스크롤이 생겨도 일차 알약·카드가 눌려 잘리지 않게 (줄어들지 않음) */
+.ai-preview__list > *,
+.ai-compare__column > * {
+  flex-shrink: 0;
+}
+
 /* 지도 판: 모서리 36 */
 .ai-preview__map {
   flex: 1;
@@ -331,32 +337,158 @@
   color: var(--color-primary);
 }
 
-/* ===== 비교 화면: 같은 일차를 나란히 ===== */
+/* ===== 비교 화면 (디자인2 C-12) ===== */
 
-.ai-compare__tabs {
-  padding: var(--space-3) var(--space-6) 0;
+/* 일차 탭 ........ [목록 | 지도] */
+.ai-compare__bar {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
 }
 
+.ai-compare__bar > .day-tabs {
+  flex: 1;
+  min-width: 0;
+}
+
+/* [목록 | 지도]: 회색 알약 안에 고른 쪽만 흰 알약 (AI 조건 창 버튼 묶음과 같은 모양) */
+.ai-compare__toggle {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+  margin-top: 6px;
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-gray-50);
+}
+
+.ai-compare__toggle-button {
+  padding: 7px var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-gray-600);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.ai-compare__toggle-button.is-selected {
+  background: var(--color-bg);
+  box-shadow: var(--shadow-tab);
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+.ai-compare__toggle-button:focus-visible {
+  outline: 2px solid var(--color-primary-sub);
+  outline-offset: -2px;
+}
+
+/* 아래 내용은 창 안에서 스크롤 */
+.ai-compare__scroll {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-2) 48px var(--space-7);
+  overflow-y: auto;
+}
+
+/* 두 칸 나란히 (사이 24) */
 .ai-compare__body {
   display: grid;
-  flex: 1;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
-  min-height: 0;
-  padding: var(--space-3) var(--space-6);
+  gap: var(--space-6);
+  align-items: start;
 }
 
+/* 칸: 모서리 28, 안쪽 24. 원래 = 회색 판, AI 추천 = 흰 판 + 그림자 */
 .ai-compare__column {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
-  overflow-y: auto;
+  padding: var(--space-6);
+  border-radius: 28px;
+}
+
+.ai-compare__column--before {
+  background: var(--color-gray-50);
+}
+
+.ai-compare__column--after {
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
+}
+
+.ai-compare__heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .ai-compare__heading {
   margin: 0;
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.ai-compare__column--after .ai-compare__heading {
+  color: var(--color-primary);
+}
+
+/* 이동시간 변화: AI 추천 칸 오른쪽 위 연파랑 알약 */
+.ai-compare__travel {
+  flex: none;
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+/* [지도]: 칸 안의 지도 판 (모서리 20) */
+.ai-compare__map {
+  height: 460px;
+  border-radius: var(--space-5);
+  background: var(--color-primary-light);
+  overflow: hidden;
+}
+
+/* 범례 줄: 회색 13 */
+.ai-compare__legend {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-sm);
+}
+
+/* 바뀐 장소: 파란 테두리 / 빠진 장소: 흐리게(바탕·그림자 없음) */
+.ai-visits__card.is-changed {
+  border: 2px solid var(--color-accent);
+  box-shadow: none;
+}
+
+.ai-visits__card.is-removed {
+  background: transparent;
+  box-shadow: none;
+  opacity: 0.55;
+}
+
+.ai-visits__tag--new {
+  background: var(--color-accent);
+  color: var(--color-on-primary);
+}
+
+.ai-visits__tag--time {
+  background: var(--color-caution-bg);
+  color: var(--color-caution-text);
+}
+
+.ai-visits__tag--removed {
+  background: var(--color-gray-100);
+  color: var(--color-gray-600);
 }
 
 /* ===== 생성 중·실패 (공통 Modal 안) ===== */

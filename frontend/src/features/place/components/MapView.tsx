@@ -69,6 +69,15 @@ export interface MapSegment {
   path: [number, number][] | null; // [위도, 경도] 경로 좌표. 미확인·확인 중이면 null
 }
 
+/**
+ * AI 추천안 비교 [지도]의 선 (AIT-05-01 v37, VIEW 모드만). 넘기면 일차 색 직선 대신 이 선을 그린다.
+ * BEFORE = 원래 경로(회색 점선), AFTER = 추천 경로(파란 실선). 핀끼리 직선, 경로 조회 없음
+ */
+export interface MapCompareLine {
+  kind: 'BEFORE' | 'AFTER';
+  path: { lat: number; lng: number }[];
+}
+
 export interface MapViewProps {
   provider: 'KAKAO' | 'GOOGLE'; // 여행 도시로 결정. 한 여행 안에서 섞지 않음
   mode: MapMode;
@@ -79,6 +88,7 @@ export interface MapViewProps {
   selectedDay: number | 'ALL'; // 'ALL' = 전체 일차 보기(일차별로 구분해 모두 표시)
   highlightedId?: number | string | null; // 강조할 핀 id
   onPinClick?: (id: number | string) => void;
+  compareLines?: MapCompareLine[]; // AI 추천안 비교 [지도]에서만 (위 설명)
   /**
    * 지도 불러오기 실패 문구. 기본 "지도를 불러오지 못했어요. 시간표는 계속 볼 수 있어요."(PLC-03-01)
    * D 공개 상세는 "지도를 불러오지 못했어요. 일정은 계속 볼 수 있어요."(PUB-04-02)를 넘긴다
@@ -89,19 +99,21 @@ export interface MapViewProps {
 // ===== 부품 =====
 
 /** 여행 도시의 지도 제공자에 맞는 지도를 그린다. 부르는 화면의 지도 자리 크기를 채운다 */
-export function MapView({ provider, segments, pins, ...rest }: MapViewProps) {
+export function MapView({ provider, segments, pins, compareLines, ...rest }: MapViewProps) {
   // 부르는 화면이 그릴 때마다 새 배열(pins={[]}, visits.map(...))을 넘겨도, 내용이 같으면 같은 배열을 넘겨
   // 지도가 핀·선을 지웠다 다시 그리거나 범위를 다시 맞추지 않게 한다
   const pinsKey = JSON.stringify(pins);
   const stablePins = useMemo(() => JSON.parse(pinsKey) as MapPin[], [pinsKey]);
   const segmentsKey = JSON.stringify(segments ?? []);
   const stableSegments = useMemo(() => JSON.parse(segmentsKey) as MapSegment[], [segmentsKey]);
+  const compareKey = JSON.stringify(compareLines ?? []);
+  const stableCompare = useMemo(() => JSON.parse(compareKey) as MapCompareLine[], [compareKey]);
   return (
     <div className="map-view" aria-label="지도">
       {provider === 'KAKAO' ? (
-        <KakaoMap {...rest} pins={stablePins} segments={stableSegments} />
+        <KakaoMap {...rest} pins={stablePins} segments={stableSegments} compareLines={stableCompare} />
       ) : (
-        <GoogleMap {...rest} pins={stablePins} segments={stableSegments} />
+        <GoogleMap {...rest} pins={stablePins} segments={stableSegments} compareLines={stableCompare} />
       )}
     </div>
   );
