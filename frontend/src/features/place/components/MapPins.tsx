@@ -237,6 +237,7 @@ export const MAX_SEGMENT_POINTS = 300;
 export interface SegmentLine {
   day: number;
   solid: boolean; // true = 실제로 조회한 경로(일차 색 실선 + 끝 화살표), false = 회색 점선
+  connector?: boolean; // true = 핀과 경로 시작·끝(길 위)을 잇는 짧은 선. 실제 경로가 아니라 일차 색 가는 점선, 화살표 없음
   path: { lat: number; lng: number }[];
   label: string | null; // 점선 가운데 라벨 ("경로 미확인" / "경로 확인 중...")
   labelAt: { lat: number; lng: number } | null;
@@ -245,7 +246,8 @@ export interface SegmentLine {
 /**
  * 구간 목록 -> 그릴 선 (PLC-03-03).
  * - 고른 일차의 구간만, 출발·도착 핀이 지도에 있을 때만 그린다(좌표 없는 장소의 구간은 뺀다)
- * - 확인 + 경로 좌표 2개 이상: 실제 경로 실선
+ * - 확인 + 경로 좌표 2개 이상: 실제 경로 실선. 경로 좌표는 길 위에서 시작·끝나므로
+ *   출발 핀 -> 경로 시작, 경로 끝 -> 도착 핀은 가는 점선(connector)으로 따로 잇는다(실제 경로처럼 보이지 않게)
  * - 미확인·경로 확인 중: 두 핀을 잇는 점선 + 가운데 라벨 (조회하지 않은 구간을 실제 경로처럼 그리지 않음)
  * - 확인인데 경로 좌표가 없으면: 라벨 없는 점선 (실선은 실제 경로 좌표가 있을 때만)
  * - 출발·도착이 같은 자리면 그리지 않는다
@@ -272,13 +274,15 @@ export function segmentLines(
       (point) => Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]),
     );
     if (segment.status === 'CONFIRMED' && routePath.length >= 2) {
-      lines.push({
-        day: segment.day,
-        solid: true,
-        path: thinPath(routePath).map(([lat, lng]) => ({ lat, lng })),
-        label: null,
-        labelAt: null,
-      });
+      const route = thinPath(routePath).map(([lat, lng]) => ({ lat, lng }));
+      lines.push({ day: segment.day, solid: true, path: route, label: null, labelAt: null });
+      const start = route[0];
+      const end = route[route.length - 1];
+      for (const [a, b] of [[from, start], [end, to]] as const) {
+        if (a.lat !== b.lat || a.lng !== b.lng) {
+          lines.push({ day: segment.day, solid: false, connector: true, path: [a, b], label: null, labelAt: null });
+        }
+      }
       continue;
     }
     const label =

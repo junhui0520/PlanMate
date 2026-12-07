@@ -190,10 +190,11 @@ export function KakaoMap({ mode, center, zoom, pins, segments, selectedDay, high
           new maps.Polyline({
             map,
             path: line.path.map((point) => new maps.LatLng(point.lat, point.lng)),
-            strokeWeight: line.solid ? 4 : 3,
-            strokeColor: line.solid ? dayColor(line.day) : SEGMENT_PENDING_COLOR,
+            // 핀 <-> 길 연결(connector): 일차 색 가는 점선
+            strokeWeight: line.solid ? 4 : line.connector ? 2 : 3,
+            strokeColor: line.solid || line.connector ? dayColor(line.day) : SEGMENT_PENDING_COLOR,
             strokeOpacity: 0.9,
-            strokeStyle: line.solid ? 'solid' : 'shortdash',
+            strokeStyle: line.solid ? 'solid' : line.connector ? 'shortdot' : 'shortdash',
             endArrow: line.solid, // 진행 방향 화살표
             zIndex: 1,
           }),

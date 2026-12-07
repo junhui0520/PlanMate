@@ -197,7 +197,8 @@ export function GoogleMap({ mode, center, zoom, pins, segments, selectedDay, hig
     // EDIT(B 일정): 경로선 (PLC-03-03). 확인 = 일차 색 실선 + 끝 화살표, 미확인·확인 중 = 회색 점선 + 가운데 라벨
     if (mode === 'EDIT') {
       for (const line of segmentLines(segments, visitPins, selectedDay)) {
-        const color = line.solid ? dayColor(line.day) : SEGMENT_PENDING_COLOR;
+        // 핀 <-> 길 연결(connector): 일차 색 가는 점선
+        const color = line.solid || line.connector ? dayColor(line.day) : SEGMENT_PENDING_COLOR;
         linesRef.current.push(
           new api.Polyline({
             map,
@@ -210,7 +211,9 @@ export function GoogleMap({ mode, center, zoom, pins, segments, selectedDay, hig
             clickable: false,
             icons: line.solid
               ? [{ icon: { path: ARROW_PATH, strokeColor: color, strokeOpacity: 1, strokeWeight: 2.5, scale: 1.5 }, offset: '100%' }]
-              : [{ icon: { path: DASH_PATH, strokeColor: color, strokeOpacity: 0.9, scale: 3 }, offset: '0', repeat: '12px' }],
+              : line.connector
+                ? [{ icon: { path: DASH_PATH, strokeColor: color, strokeOpacity: 0.9, scale: 2 }, offset: '0', repeat: '8px' }]
+                : [{ icon: { path: DASH_PATH, strokeColor: color, strokeOpacity: 0.9, scale: 3 }, offset: '0', repeat: '12px' }],
           }),
         );
         if (line.label && line.labelAt) {
