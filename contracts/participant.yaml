@@ -295,6 +295,7 @@ paths:
       description: |
         로그인 회원이 [여행 참여하기]를 누르면 부른다. 토큰은 본문으로 보낸다.
         순서: 링크·만료·여행 활성 확인 → 이미 참여 중이면 그대로(`joined`=false) → 3개 상한 → 정원 20명 → VIEWER 등록 → 소유자 알림.
+        새로 등록한 경우에만 남은 참여자의 열린 여행 화면에 실시간 TRIP_CHANGED(changeType TRIP_INFO)를 보낸다(contracts/collab.yaml).
         화면은 성공하면 `tripId` 여행 화면으로 간다.
       requestBody:
         required: true
@@ -445,6 +446,7 @@ paths:
       description: |
         편집·조회 참여자 본인만. 소유자는 409 OWNER_CANNOT_LEAVE(화면도 서버를 부르지 않고 같은 문구를 보여 줌).
         같은 처리 안에서 참여 행 + 이 여행의 내 개인 경비·개인 체크리스트·개인 출발 정보를 지운다(A-U03).
+        남은 참여자의 열린 여행 화면에 실시간 TRIP_CHANGED(changeType TRIP_INFO)를 보낸다(contracts/collab.yaml).
         일정·후보·메모·공통 경비·공동 체크리스트 등 공동 내용은 남는다. 다시 참여하면 조회로 새로 시작하고 지운 자료는 돌아오지 않는다.
         열어 둔 다른 화면(탭)에는 실시간 TRIP_ACCESS_ENDED를 보낸다. 알림은 없다. 화면은 성공하면 내 여행 목록(/trips)으로 간다.
         이미 나갔거나 휴지통·없는 여행이면 404 RESOURCE_NOT_ACCESSIBLE.
@@ -481,6 +483,7 @@ paths:
       description: |
         현재 소유자만(시스템 관리자라도 소유자가 아니면 403 KICK_OWNER_ONLY). 소유자 자신은 409 OWNER_CANNOT_LEAVE.
         대상이 이미 없거나(나감·내보내짐) 탈퇴 처리 중이면 409 PARTICIPANT_ALREADY_LEFT.
+        남은 참여자의 열린 여행 화면에 실시간 TRIP_CHANGED(changeType TRIP_INFO)를 보낸다(contracts/collab.yaml).
         같은 처리 안에서 대상의 참여 행 + 개인 경비·개인 체크리스트·개인 출발 정보를 지우고 나머지 기록은 남긴다(A-U03).
         재참여는 막지 않는다(유효한 링크로 조회부터, A-P16). 내보낸 사람·시각·내보낸 회원 목록은 기록하지 않는다.
         대상의 열린 화면에는 실시간 TRIP_ACCESS_ENDED, 대상에게 알림 1번(`contracts/notification.yaml` TRIP_KICKED, 제목 없음).

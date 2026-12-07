@@ -2,6 +2,7 @@ package com.planmate.participant.service;
 
 import com.planmate.budget.service.BudgetService;
 import com.planmate.checklist.service.ChecklistService;
+import com.planmate.collab.dto.SyncMessage.ChangeType;
 import com.planmate.collab.service.SyncService;
 import com.planmate.common.exception.BusinessException;
 import com.planmate.common.exception.ErrorCode;
@@ -77,6 +78,7 @@ class ParticipantLeaveServiceTest {
         // COL-05-03 참여 상실: 이 회원이 요청자·대상자인 대기 소유권 이전 무효 (요청 행은 마지막)
         order.verify(ownershipTransferRepository).invalidatePendingOf(eq(TRIP_ID), eq(MEMBER_ID), any());
         order.verify(syncService).disconnectFromTrip(TRIP_ID, MEMBER_ID);
+        order.verify(syncService).publishTripChange(TRIP_ID, ChangeType.TRIP_INFO, List.of(TRIP_ID), MEMBER_ID); // 남은 참여자 화면 다시 읽기
         verifyNoInteractions(notificationService); // 나가기는 알림 없음
         // 내 행만 잠근다 (소유자 행은 잠그지 않음)
         verify(tripMemberRepository, never()).findByTripIdAndRoleForUpdate(any(), any());
@@ -133,6 +135,7 @@ class ParticipantLeaveServiceTest {
         order.verify(personalTransferService).deleteForMember(TRIP_ID, MEMBER_ID);
         order.verify(tripMemberRepository).delete(target);
         order.verify(syncService).disconnectFromTrip(TRIP_ID, MEMBER_ID);
+        order.verify(syncService).publishTripChange(TRIP_ID, ChangeType.TRIP_INFO, List.of(TRIP_ID), MEMBER_ID); // savedBy = 나간 회원
         order.verify(notificationService).notifyKicked(TRIP_ID, MEMBER_ID);
         verify(ownershipTransferRepository).invalidatePendingOf(eq(TRIP_ID), eq(MEMBER_ID), any());
     }
