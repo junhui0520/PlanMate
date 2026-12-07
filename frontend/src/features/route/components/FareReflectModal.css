@@ -1,8 +1,8 @@
-/* RTE-03-02 교통비 반영 미리보기 창. 값은 shared/styles/variables.css */
+/* RTE-03-02 교통비 반영 미리보기 창 (디자인2 C-05). 값은 shared/styles/variables.css */
 .fare-reflect {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 18px;
 }
 
 .fare-reflect__day {
@@ -11,25 +11,47 @@
   font-size: var(--font-size-sm);
 }
 
-/* 반영 단위 [일차별 합계] [구간별] */
-.fare-reflect__units {
+/* 줄 이름: "반영 단위" "반영할 구간" (14 Bold 회색) */
+.fare-reflect__label {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+/* "반영 단위" 이름(왼쪽) + 고르기(오른쪽) */
+.fare-reflect__field {
   display: flex;
-  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* 반영 단위 [일차별 합계] [구간별]: 회색 알약 안, 고른 쪽은 흰 알약 */
+.fare-reflect__units {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-sub);
 }
 
 .fare-reflect__unit {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-button);
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  color: var(--color-text-sub);
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
 .fare-reflect__unit--on {
-  border-color: var(--color-border-strong);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-tab);
+  color: var(--color-text);
   font-weight: var(--font-weight-bold);
 }
 
@@ -38,33 +60,99 @@
   cursor: not-allowed;
 }
 
+/* 라디오 동그라미는 숨기고 알약으로 보인다 (키보드·화면 읽기는 그대로) */
+.fare-reflect__radio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.fare-reflect__unit:has(.fare-reflect__radio:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
 .fare-reflect__list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* 한 줄: 이름(왼쪽) · 금액 · 반영됨 */
+/* 한 줄: 연파랑 조각 안에 [체크] 이름 · 금액 · 반영됨 */
 .fare-reflect__row {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-sm);
+  gap: var(--space-3);
+  padding: var(--space-3) 14px;
+  border-radius: var(--radius-input);
+  background: var(--color-primary-light);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
 }
 
+/* 고를 수 없는 구간(미확인·도보): 회색 조각, 회색 글자 */
 .fare-reflect__row--off {
-  color: var(--color-text-sub);
+  background: var(--color-input-bg);
+  color: var(--color-gray-500);
 }
 
 .fare-reflect__check {
   display: inline-flex;
   flex: 1;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-3);
   min-width: 0;
+}
+
+/* 체크박스 22, 모서리 7: 빈칸은 회색 300 테두리, 체크는 보조 파랑 + 흰 체크 (디자인2 4색/체크박스) */
+.fare-reflect__checkbox {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-content: center;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 7px;
+  background: var(--color-bg);
+  appearance: none;
+  cursor: pointer;
+}
+
+.fare-reflect__checkbox::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  background: var(--color-on-primary);
+  clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
+  transform: scale(0);
+}
+
+.fare-reflect__checkbox:checked {
+  border-color: var(--color-primary-sub);
+  background: var(--color-primary-sub);
+}
+
+.fare-reflect__checkbox:checked::before {
+  transform: scale(0.85);
+}
+
+.fare-reflect__checkbox:disabled {
+  background: var(--color-bg-sub);
+  cursor: default;
+}
+
+.fare-reflect__checkbox:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 .fare-reflect__name {
@@ -83,26 +171,60 @@
   color: var(--color-text-sub);
 }
 
+.fare-reflect__row--off .fare-reflect__basis {
+  color: inherit;
+}
+
+/* "반영됨": 흰 작은 알약 */
 .fare-reflect__badge {
-  padding: 0 var(--space-1);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
   color: var(--color-text-sub);
-  font-size: var(--font-size-xs);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
-.fare-reflect__empty,
-.fare-reflect__note {
+.fare-reflect__empty {
   margin: 0;
   color: var(--color-text-sub);
   font-size: var(--font-size-sm);
+}
+
+/* 미확인·연결 구간 안내: 주황 안내 상자 (디자인2 C-05 "미확인 제외") */
+.fare-reflect__note--caution,
+.fare-reflect__changed {
+  margin: 0;
+  padding: var(--space-3) 14px;
+  border-radius: var(--radius-input);
+  background: var(--color-caution-bg);
+  color: var(--color-caution-text);
+  font-size: var(--font-size-sm);
+}
+
+.fare-reflect__note--caution,
+.fare-reflect__changed-title {
+  font-weight: var(--font-weight-bold);
 }
 
 .fare-reflect__changed {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+.fare-reflect__changed-title {
+  margin: 0;
+}
+
+.fare-reflect__changed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .fare-reflect__error {

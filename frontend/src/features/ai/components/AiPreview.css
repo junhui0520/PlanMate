@@ -30,7 +30,7 @@
   padding: var(--space-7) 48px var(--space-5);
 }
 
-/* 제목 + 상태 알약 + 이동시간 변화 ........ [취소] [비교하기] [일정에 적용하기] */
+/* 제목 + 상태 알약 + 이동시간 변화 */
 .ai-preview__heading {
   display: flex;
   align-items: center;
@@ -49,6 +49,15 @@
   flex: none;
   gap: var(--space-3);
   margin-left: auto;
+}
+
+/* 사용한 조건 ........ [취소] [비교하기] [일정에 적용하기] (12/07 하영 결정, 디자인2는 버튼이 제목 줄) */
+.ai-preview__sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  /* 줄 높이는 조건 글자 높이 그대로(버튼을 옮기기 전 간격 유지). 더 높은 버튼은 위아래로 같게 넘쳐 가운데 맞춤 */
+  height: calc(var(--font-size-sm) * var(--line-height-base));
 }
 
 /* 사용한 조건: 회색 13 */

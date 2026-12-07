@@ -13,6 +13,8 @@
  * - 금액은 서버가 다시 계산한다(화면은 무엇을 반영할지만 보냄). 열기만 해서는 경비가 바뀌지 않는다
  *
  * - 구간별 경비 이름은 서버가 "1일차 교통비 하카타역→텐진역"으로 만든다(12/07 D와 정함). 장소 이름을 같이 보낸다
+ * 디자인2 C-05 모양(12/07): 600×680 큰 창 + [×], 회색 알약 안 [일차별 합계] [구간별], 연파랑 줄 + 보조 파랑 체크박스,
+ *   미확인·연결 구간 안내는 주황 안내 상자. 디자인의 [계산 방식] 고르기·[전체 선택]은 넣지 않음(정의서는 금액 옆 표시, 기능 없음)
  * 확정 필요(정의서에 없음): 창 제목, "반영됨" 표시, 미리보기를 못 불러왔을 때 문구, 창 안 구간 이름 "1. 카페 A → 식당 B"
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -174,6 +176,8 @@ export function FareReflectModal({ open, tripId, dayNo, visitNames, onClose }: F
       <Modal
         open={open}
         title={FARE_REFLECT_TEXT.title}
+        size="lg"
+        onClose={close}
         footer={
           <>
             <Button variant="secondary" onClick={close} disabled={submitting}>
@@ -203,27 +207,31 @@ export function FareReflectModal({ open, tripId, dayNo, visitNames, onClose }: F
         {preview && (
           <div className="fare-reflect">
             <p className="fare-reflect__day">{dayNo}일차</p>
-            <div className="fare-reflect__units" role="radiogroup" aria-label="반영 단위">
-              {(['DAY', 'SEGMENT'] as const).map((value) => {
-                const available = value === 'DAY' ? preview.dayUnitAvailable : preview.segmentUnitAvailable;
-                return (
-                  <label
-                    key={value}
-                    className={`fare-reflect__unit${unit === value ? ' fare-reflect__unit--on' : ''}`}
-                    aria-disabled={!available || undefined}
-                  >
-                    <input
-                      type="radio"
-                      name="fare-reflect-unit"
-                      value={value}
-                      checked={unit === value}
-                      disabled={!available || submitting}
-                      onChange={() => setUnit(value)}
-                    />
-                    {value === 'DAY' ? FARE_REFLECT_TEXT.unitDay : FARE_REFLECT_TEXT.unitSegment}
-                  </label>
-                );
-              })}
+            <div className="fare-reflect__field">
+              <span className="fare-reflect__label">반영 단위</span>
+              <div className="fare-reflect__units" role="radiogroup" aria-label="반영 단위">
+                {(['DAY', 'SEGMENT'] as const).map((value) => {
+                  const available = value === 'DAY' ? preview.dayUnitAvailable : preview.segmentUnitAvailable;
+                  return (
+                    <label
+                      key={value}
+                      className={`fare-reflect__unit${unit === value ? ' fare-reflect__unit--on' : ''}`}
+                      aria-disabled={!available || undefined}
+                    >
+                      <input
+                        type="radio"
+                        className="fare-reflect__radio"
+                        name="fare-reflect-unit"
+                        value={value}
+                        checked={unit === value}
+                        disabled={!available || submitting}
+                        onChange={() => setUnit(value)}
+                      />
+                      {value === 'DAY' ? FARE_REFLECT_TEXT.unitDay : FARE_REFLECT_TEXT.unitSegment}
+                    </label>
+                  );
+                })}
+              </div>
             </div>
 
             {unit === 'DAY' && (
@@ -244,6 +252,7 @@ export function FareReflectModal({ open, tripId, dayNo, visitNames, onClose }: F
               </ul>
             )}
 
+            {unit === 'SEGMENT' && <p className="fare-reflect__label">반영할 구간</p>}
             {unit === 'SEGMENT' && (
               <ul className="fare-reflect__list">
                 {preview.segments.map((segment, index) => {
@@ -254,6 +263,7 @@ export function FareReflectModal({ open, tripId, dayNo, visitNames, onClose }: F
                       <label className="fare-reflect__check">
                         <input
                           type="checkbox"
+                          className="fare-reflect__checkbox"
                           checked={selectable && picked.has(key)}
                           disabled={!selectable || submitting}
                           onChange={() => togglePick(key)}
@@ -278,16 +288,16 @@ export function FareReflectModal({ open, tripId, dayNo, visitNames, onClose }: F
             )}
 
             {preview.unknownCount > 0 && (
-              <p className="fare-reflect__note">{FARE_REFLECT_TEXT.unknown(preview.unknownCount)}</p>
+              <p className="fare-reflect__note fare-reflect__note--caution">
+                {FARE_REFLECT_TEXT.unknown(preview.unknownCount)}
+              </p>
             )}
             {preview.changedLinks.length > 0 && (
               <div className="fare-reflect__changed">
-                <p className="fare-reflect__note">{FARE_REFLECT_TEXT.changed}</p>
-                <ul className="fare-reflect__list">
+                <p className="fare-reflect__changed-title">{FARE_REFLECT_TEXT.changed}</p>
+                <ul className="fare-reflect__changed-list">
                   {preview.changedLinks.map((link) => (
-                    <li key={link.itemId} className="fare-reflect__row fare-reflect__row--off">
-                      <span className="fare-reflect__amount">{formatFare(Number(link.amount), link.currency)}</span>
-                    </li>
+                    <li key={link.itemId}>{formatFare(Number(link.amount), link.currency)}</li>
                   ))}
                 </ul>
               </div>
