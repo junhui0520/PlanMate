@@ -72,13 +72,22 @@
 /* RTE-03-01 일차 교통비 요약 (FareInfo, 시간표 목록 맨 아래). 디자인2: 흰 조각 + 굵은 글씨 */
 .fare-info {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   margin-top: var(--space-3);
-  padding: 16px 20px;
-  border-radius: var(--radius-card);
+  padding: var(--space-3) 14px var(--space-3) var(--space-4);
+  border-radius: var(--radius-toast);
   background: var(--color-bg);
   box-shadow: var(--shadow-card);
+}
+
+/* 교통비 글자 줄(통화가 섞이면 통화별로 한 줄씩) */
+.fare-info__lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .fare-info__line {
@@ -88,8 +97,10 @@
   font-weight: var(--font-weight-bold);
 }
 
-/* RTE-03-02 [경비에 반영] (교통비 요약 아래, 소유자·편집 참여자만) */
+/* RTE-03-02 [경비에 반영]: 카드 오른쪽 끝 보조 버튼 13 Bold (디자인2 C-05, 소유자·편집 참여자만) */
 .fare-info__reflect {
-  align-self: flex-start;
+  flex: none;
+  min-height: auto;
+  padding: var(--space-3) 18px;
   font-size: var(--font-size-sm);
 }

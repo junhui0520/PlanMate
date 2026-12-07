@@ -8,6 +8,7 @@
  * - 공개 화면(D)에는 넣지 않는다(요금 제외, R11)
  * - [경비에 반영]: reflect를 넘긴 화면(소유자·편집 참여자)에만 보인다 -> 반영 미리보기 창(FareReflectModal)
  *   여행 ID는 주소(/trips/:tripId)에서 읽는다(B 시간표가 여행 ID를 갖고 있지 않아서)
+ * - 디자인2 C-05: 흰 카드 안 왼쪽 교통비 글자, 오른쪽 끝 [경비에 반영] 보조 버튼(흰 바탕 + 연회색 테두리)
  */
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
@@ -47,14 +48,16 @@ export function FareInfo({ segments, reflect }: FareInfoProps) {
   if (lines.length === 0) return null;
   return (
     <div className="fare-info">
-      {lines.map((line) => (
-        <p key={line} className="fare-info__line">
-          {line}
-        </p>
-      ))}
+      <div className="fare-info__lines">
+        {lines.map((line) => (
+          <p key={line} className="fare-info__line">
+            {line}
+          </p>
+        ))}
+      </div>
       {reflect && Number.isFinite(tripId) && (
         <>
-          <Button variant="text" className="fare-info__reflect" onClick={() => setOpen(true)}>
+          <Button variant="secondary" className="fare-info__reflect" onClick={() => setOpen(true)}>
             {FARE_REFLECT_TEXT.button}
           </Button>
           <FareReflectModal
