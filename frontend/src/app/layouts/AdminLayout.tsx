@@ -2,6 +2,7 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { Button } from '../../shared/components/Button';
 import { useAuth, useLogoutButton, useUnauthorizedRedirect } from '../../features/auth/hooks/useAuth';
 import { Footer } from './Footer';
+import { ScrollToTop } from './ScrollToTop';
 import { SideMenu } from './MainLayout';
 import type { SideMenuItem } from './MainLayout';
 
@@ -29,6 +30,7 @@ export function AdminLayout() {
 
   return (
     <div className="pm-layout">
+      <ScrollToTop />
       <header className="pm-gnb">
         <div className="pm-gnb__inner">
           <nav className="pm-gnb__nav">
