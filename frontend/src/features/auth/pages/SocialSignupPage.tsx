@@ -248,7 +248,7 @@ export function SocialSignupPage() {
           error={homeAddressMessage}
           hint={HINT_HOME_ADDRESS}
           zipPlaceholder="우편번호"
-          addressPlaceholder="기본 주소 ([주소 검색]으로 채움)"
+          addressPlaceholder="기본 주소"
           disabled={submitting}
         />
         {/* 필수 동의 (ACC-03-02, 이메일 가입과 같은 글자). TODO(A-U01): 약관 [보기] 내용 확정 뒤 추가 */}

@@ -452,7 +452,7 @@ export function SignupPage() {
           error={errors.homeAddress}
           hint={HINT_HOME_ADDRESS}
           zipPlaceholder="우편번호"
-          addressPlaceholder="기본 주소 ([주소 검색]으로 채움)"
+          addressPlaceholder="기본 주소"
           disabled={submitting}
         />
         {/* 필수 동의 (ACC-01-01). TODO(A-U01): 약관 [보기] 내용 확정 뒤 추가 */}

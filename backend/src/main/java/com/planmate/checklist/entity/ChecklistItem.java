@@ -16,7 +16,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 체크리스트 항목 (SUP-02-01~04). 공동(SHARED)과 개인(PERSONAL)이 같은 표를 쓴다.
- * - 정렬은 항목 ID 순(순서 칸 없음). 안 끝난 항목 -> 완료 항목
+ * - 정렬은 항목 ID 순(넣은 순서, 순서 칸 없음). 완료해도 자리를 옮기지 않는다(12/07 D 결정)
  * - 완료 여부(IS_COMPLETED)는 개인 항목만 쓴다. 공동 항목은 사람별 체크(CHECKLIST_CHECK) 수로 계산(DB설계서 v8)
  * - 개인 항목 주인은 만든 사람(CREATED_BY). 회원이 지워지면 DB가 비움(ON DELETE SET NULL)
  * - 동시 수정은 나중에 저장한 값으로 덮어씀(버전 칸 없음)
