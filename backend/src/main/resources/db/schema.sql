@@ -1,7 +1,8 @@
 -- 협업형 AI 여행 계획 웹서비스 DB 설계 v7 (Oracle 12c 이상)
 -- 기준: DB설계서_v7.xlsx / 세부기능정의서 v33 / 2026-11-23
--- 테이블 41개 / 컬럼 297개 (12/06 게시물 사진 PUBLIC_POST_IMAGE 추가, DB설계서는 조장이 v10으로 고침
---   12/07 TRIP.WITHDRAWAL_DELETED 칸 수 반영, 프로필 사진 MEMBER_PROFILE_IMAGE 추가)
+-- 테이블 41개 / 컬럼 298개 (12/06 게시물 사진 PUBLIC_POST_IMAGE 추가, DB설계서는 조장이 v10으로 고침
+--   12/07 TRIP.WITHDRAWAL_DELETED 칸 수 반영, 프로필 사진 MEMBER_PROFILE_IMAGE 추가
+--   12/7 C FARE_EXPENSE_LINK 방문 ID 두 칸 반영, TRIP.WITHDRAWAL_DELETED 주석)
 
 -- ===== 시퀀스 (PK 번호 발급)
 CREATE SEQUENCE SEQ_MEMBER START WITH 1 INCREMENT BY 1 NOCACHE;
@@ -892,6 +893,7 @@ COMMENT ON COLUMN TRIP.CREATED_BY IS '만든 사람';
 COMMENT ON COLUMN TRIP.CREATED_AT IS '만든 시각';
 COMMENT ON COLUMN TRIP.UPDATED_BY IS '마지막 수정자';
 COMMENT ON COLUMN TRIP.DELETED_AT IS '삭제 시각 : 휴지통으로 옮긴 시각. 영구 삭제 시각은 이 시각 + 7일로 계산';
+COMMENT ON COLUMN TRIP.WITHDRAWAL_DELETED IS '탈퇴 삭제 여부 : 소유자 탈퇴로 지운 여행이면 Y(상태는 TRASHED). 휴지통 목록·비우기·복원·7일 자동 삭제에서 빼고, 2주 안 재가입하면 복원, 2주 뒤 회원 정리 때 영구 삭제';
 
 COMMENT ON TABLE TRIP_DAY IS '일차 : 여행 일수만큼 만드는 일차';
 COMMENT ON COLUMN TRIP_DAY.DAY_ID IS '일차 ID';
