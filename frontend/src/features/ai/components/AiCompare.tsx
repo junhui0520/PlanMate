@@ -220,7 +220,8 @@ export function AiCompare({ trip, plan, condition, dayNo, onSelectDay, names, on
               </section>
             </div>
           )}
-          <p className="ai-compare__legend">{AI_TEXT.compareLegend}</p>
+          {/* 범례: [목록]은 카드 테두리, [지도]는 선 모양 */}
+          <p className="ai-compare__legend">{view === 'MAP' ? AI_TEXT.compareMapLegend : AI_TEXT.compareLegend}</p>
         </div>
       </div>
     </AiOverlay>

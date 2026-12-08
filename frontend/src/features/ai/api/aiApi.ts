@@ -322,7 +322,8 @@ export const AI_TEXT = {
   newPlace: '새 장소',
   timeChanged: '시간 변경',
   removed: '빠짐',
-  compareLegend: '파란 테두리 = 바뀐 장소 · 흐린 줄 = 추천안에서 빠진 장소 · 테두리 없음 = 그대로', // Figma C-12 범례 문구
+  compareLegend: '파란 테두리 = 바뀐 장소 · 흐린 줄 = 추천안에서 빠진 장소 · 테두리 없음 = 그대로', // [목록] 범례 (Figma C-12 문구)
+  compareMapLegend: '회색 점선 = 원래 경로 · 파란 실선 = AI 추천 경로', // [지도] 선 범례 (정의서 v37 '원래 경로 회색 점선·추천 경로 파란 실선 + 범례')
 } as const;
 
 /**
