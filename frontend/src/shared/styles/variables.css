@@ -61,7 +61,7 @@
   --font-size-md: 14px;
   --font-size-button: 15px; /* 버튼·상단 메뉴·좌측 메뉴 (Figma) */
   --font-size-lg: 16px;
-  --font-size-logo: 19px; /* 로고 "PlanMate" (Figma) */
+  --font-size-logo: 22px; /* 로고 "PlanMate" (Figma 19, 12/08 하영 결정으로 22) */
   --font-size-xl: 20px;
   --font-size-xxl: 24px;
   --font-size-title: 28px; /* 화면 제목 (Figma 로그인·내 정보 등) */
