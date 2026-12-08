@@ -179,6 +179,34 @@ button.visit-item__pin {
   font-size: var(--font-size-sm);
 }
 
+/* 시간 줄 + 바로 옆 [상세정보] (시간이 길면 시간만 말줄임) */
+.visit-item__time-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.visit-item__time-row .visit-item__time {
+  min-width: 0;
+}
+
+/* [상세정보] 파랑 글씨 버튼 */
+.visit-item__detail {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+}
+
+.visit-item__detail:hover {
+  text-decoration: underline;
+}
+
 /* 장소 이름 16 Bold (디자인2) */
 .visit-item__name {
   font-size: var(--font-size-lg);

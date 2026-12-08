@@ -433,7 +433,8 @@ function ScheduleTab({
   if (modeChange && trip.travelMode !== modeChange.from) setModeChange(null);
   const shownTravelMode = modeChange ? modeChange.to : trip.travelMode;
   const [highlightedId, setHighlightedId] = useState<number | null>(null);
-  // PLC-02-01 장소 상세: 일정 카드·지도 핀을 누르면 시간표 자리에 C의 PlaceDetail, [이전]으로 시간표 복귀(12/02)
+  // PLC-02-01 장소 상세: 일정 카드 [상세정보]·지도 핀을 누르면 시간표 자리에 C의 PlaceDetail, [이전]으로 시간표 복귀(12/02)
+  // 일정 카드 이름·시간을 누르면 상세는 안 열고 지도 핀만 강조 (12/08 C 요청)
   const [detailOpen, setDetailOpen] = useState<{ visitId: number; openedAt: string } | null>(null);
   const openDetail = (visitId: number) => {
     setHighlightedId(visitId); // 핀·카드 강조는 그대로 (PLC-03-02)
@@ -643,7 +644,8 @@ function ScheduleTab({
               canEdit={canEdit}
               highlightedId={highlightedId}
               changedVisitIds={changedMarks.visitIds}
-              onSelect={openDetail}
+              onSelect={setHighlightedId}
+              onOpenDetail={openDetail}
               onDelete={deleteVisit}
               onEdit={setEditing}
               onUnpin={unpinVisit}

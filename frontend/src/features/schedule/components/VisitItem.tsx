@@ -32,7 +32,8 @@ export interface VisitItemProps {
   changed: boolean; // 바뀐 항목 점 (COL-06-01)
   deleting: boolean;
   warnings: VisitWarning[]; // SCH-04-01 경고 (없으면 빈 목록)
-  onSelect: () => void;
+  onSelect: () => void; // 카드 이름·시간을 누름 -> 지도 핀만 강조
+  onOpenDetail: () => void; // [상세정보] -> 장소 상세 (PLC-02-01)
   onEdit: () => void;
   onUnpin: () => void;
   onDelete: () => void;
@@ -60,6 +61,7 @@ export function VisitItem({
   deleting,
   warnings,
   onSelect,
+  onOpenDetail,
   onEdit,
   onUnpin,
   onDelete,
@@ -166,10 +168,23 @@ export function VisitItem({
         </div>
 
         <div className="visit-item__main" onClick={onSelect}>
-          <p className="visit-item__time">
-            {formatTime(visit.startTime)}~{formatTime(endTimeOf(visit.startTime, visit.stayMinutes))} ·{' '}
-            {visit.stayMinutes}분
-          </p>
+          {/* 시간 줄 바로 옆 [상세정보] 글씨 버튼: 이것만 장소 상세를 연다 (12/08 C 요청) */}
+          <div className="visit-item__time-row">
+            <p className="visit-item__time">
+              {formatTime(visit.startTime)}~{formatTime(endTimeOf(visit.startTime, visit.stayMinutes))} ·{' '}
+              {visit.stayMinutes}분
+            </p>
+            <button
+              type="button"
+              className="visit-item__detail"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenDetail();
+              }}
+            >
+              상세정보
+            </button>
+          </div>
           <p className="visit-item__name">
             {placeName ?? (placeFailed ? '장소 정보를 불러오지 못했어요.' : <span className="visit-item__name--loading" aria-label="장소 정보를 불러오는 중" />)}
           </p>

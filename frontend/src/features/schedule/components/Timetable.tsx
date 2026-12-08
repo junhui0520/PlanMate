@@ -45,7 +45,8 @@ export interface TimetableProps {
   canEdit: boolean;
   highlightedId: number | null; // 강조할 방문 항목 ID (지도 핀과 같은 값)
   changedVisitIds: Set<number>; // 바뀐 항목 점을 찍을 방문 ID (COL-06-01)
-  onSelect: (visitId: number) => void;
+  onSelect: (visitId: number) => void; // 카드 이름·시간 -> 지도 핀 강조
+  onOpenDetail: (visitId: number) => void; // [상세정보] -> 장소 상세 (PLC-02-01)
   onDelete: (visit: Visit) => Promise<boolean>;
   onEdit: (visit: Visit) => void; // [...] > [수정] (SCH-04-01)
   onUnpin: (visit: Visit) => Promise<boolean>; // 압정 > "고정을 해제할까요?" (SCH-04-02)
@@ -66,6 +67,7 @@ export function Timetable({
   highlightedId,
   changedVisitIds,
   onSelect,
+  onOpenDetail,
   onDelete,
   onEdit,
   onUnpin,
@@ -199,6 +201,7 @@ export function Timetable({
                 deleting={deletingId === visit.visitId}
                 warnings={warnings.get(visit.visitId) ?? []}
                 onSelect={() => onSelect(visit.visitId)}
+                onOpenDetail={() => onOpenDetail(visit.visitId)}
                 onEdit={() => onEdit(visit)}
                 onUnpin={() => setUnpinTarget(visit)}
                 onDelete={() => setConfirmTarget(visit)}
