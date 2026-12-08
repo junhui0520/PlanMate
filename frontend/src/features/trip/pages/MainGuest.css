@@ -795,6 +795,12 @@
   background: var(--color-page-bg);
 }
 
+/* 가운데 점선이 [커뮤니티 둘러보기] 버튼 위로 지나가지 않게 버튼을 점선보다 앞에 둔다(점선은 버튼 뒤로 숨음) */
+.guest-story--center .guest-btn {
+  position: relative;
+  z-index: 1;
+}
+
 .scene-community {
   position: relative;
   width: 100%;
