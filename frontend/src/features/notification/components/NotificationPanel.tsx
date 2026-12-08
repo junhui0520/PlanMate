@@ -8,6 +8,7 @@ import { Loading } from '../../../shared/components/Loading';
 import { useToast } from '../../../shared/hooks/useToast';
 import { getNotifications, readAllNotifications, readNotification } from '../api/notificationApi';
 import type { NotificationResponse } from '../api/notificationApi';
+import { notificationPath } from '../hooks/useNewNotificationPopup';
 import { NotificationItem } from './NotificationItem';
 import './NotificationPanel.css';
 
@@ -191,24 +192,11 @@ export function NotificationPanel({ top, onClose, onUnreadCount, onRefreshCount 
             prev.map((row) => (row.notificationId === item.notificationId ? { ...row, read: true } : row)),
           );
         }
-        if (res.moveTo === 'TRIP' && res.moveId !== null) {
+        // 갈 곳은 새 알림 말풍선과 같은 규칙 (notificationPath)
+        const path = notificationPath(res, item.type);
+        if (path) {
           onClose();
-          navigate(`/trips/${res.moveId}`);
-        } else if (res.moveTo === 'POST' && res.moveId !== null) {
-          onClose();
-          navigate(`/community/${res.moveId}`);
-        } else if (res.moveTo === 'INQUIRY' && res.moveId !== null) {
-          // ADM-06-02 문의 답변 → 내 문의 상세
-          onClose();
-          navigate(`/cs/inquiries/${res.moveId}`);
-        } else if (res.moveTo === 'COMMUNITY') {
-          // ADM-01-02·03 이용 제한·해제 → 커뮤니티 목록 (제한 중이면 맨 위 안내 띠에 사유·기간)
-          onClose();
-          navigate('/community');
-        } else if (item.type === 'POST_ADMIN_HIDDEN') {
-          // ADM-02-03 관리자 비공개 → 마이페이지 내 게시글(PUB-02-04, '관리자 비공개' 상태를 봄). 서버는 이동할 곳을 주지 않아 화면에서 정함 (12/07 D 요청)
-          onClose();
-          navigate('/mypage/posts');
+          navigate(path);
         } else if (res.notice) {
           toast.show({ message: res.notice, type: 'error' });
         }

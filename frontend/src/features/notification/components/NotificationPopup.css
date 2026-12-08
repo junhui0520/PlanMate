@@ -1,0 +1,60 @@
+/* SUP-03-01 새 알림 말풍선 (12/08). 종 아이콘 바로 아래, 위쪽 고정 메뉴(--z-gnb)보다 위.
+   채팅 말풍선 모양: 크게 둥근 모서리 + 꼬리가 달린 왼쪽 위만 덜 둥글게. 화면 오른쪽 끝에서 잘리지 않게 폭을 줄임 */
+.pm-notification-popup {
+  position: fixed;
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: min(320px, calc(100vw - 2 * var(--space-2)));
+  margin-top: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 1.5px solid var(--color-gray-400);
+  border-radius: var(--radius-sm) var(--radius-card) var(--radius-card) var(--radius-card);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-piece);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+}
+
+/* 꼬리: 몸통과 같은 테두리의 작은 네모를 45도 돌려 왼쪽 위에 얹음. 뾰족한 끝이 종 가운데를 가리킴.
+   네모 가운데를 몸통 위 테두리선 한가운데에 두고 위·왼쪽 선만 그려서, 아래 절반의 흰 바탕이 몸통과 만나는 곳의 선을 덮는다.
+   왼쪽 위에 두고, 화면 끝에 막혀 말풍선을 왼쪽으로 당겼을 때는 NotificationPopup.tsx가 --pm-popup-tail-left로 옮긴다 */
+.pm-notification-popup::before {
+  content: '';
+  position: absolute;
+  top: calc(-1 * var(--space-3) / 2 - 0.75px);
+  left: var(--pm-popup-tail-left, var(--space-3));
+  width: var(--space-3);
+  height: var(--space-3);
+  border-top: 1.5px solid var(--color-gray-400);
+  border-left: 1.5px solid var(--color-gray-400);
+  background: var(--color-bg);
+  transform: rotate(45deg);
+}
+
+/* 문구는 두 줄까지, 넘으면 … */
+.pm-notification-popup__message {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.4;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.pm-notification-popup__view {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pm-notification-popup__view:hover {
+  text-decoration: underline;
+}
