@@ -53,7 +53,7 @@ export interface PlaceSearchProps {
   onResultsChange?: (items: PlaceSearchItem[] | null) => void;
   /**
    * 카드 버튼 ([후보에 추가]·[일정에 추가], PLC-01-03). 카드에서는 장소명·주소 아래 줄 오른쪽에 둔다.
-   * 장소 상세에서는 장소명 오른쪽에 하트(renderFavorite)와 함께 보여 준다
+   * 장소 상세에서는 "카테고리 · 주소" 아래 줄 오른쪽에 보여 준다(하트 renderFavorite는 장소명 오른쪽 끝, 디자인2 C-03)
    */
   renderActions?: (item: PlaceSearchItem) => ReactNode;
   /** 하트(즐겨찾기, PLC-04-01). 카드 오른쪽 위에 둔다. 넘기지 않으면 자리도 없음 */
@@ -417,14 +417,8 @@ export function PlaceSearch({
           tripId={tripId}
           place={detail.item.place}
           sessionToken={detail.sessionToken}
-          actions={
-            renderFavorite || renderActions ? (
-              <>
-                {renderFavorite?.(detail.item)}
-                {renderActions?.(detail.item)}
-              </>
-            ) : undefined
-          }
+          favorite={renderFavorite?.(detail.item)}
+          actions={renderActions?.(detail.item)}
           onBack={() => setDetail(null)}
         />
       )}

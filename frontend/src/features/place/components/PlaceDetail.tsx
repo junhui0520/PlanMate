@@ -20,6 +20,12 @@
  * 그 아래 "카테고리 · 주소" 한 줄, 항목 표. 대표 사진은 넣지 않는다(정의서: 사진 요청 안 함, 11/05 결정).
  * 와이어프레임에 없는 전화번호·휴무일은 정의서대로 두고, 항목 순서는 영업시간 · 휴무일 · 전화번호 · 권장 체류 · 웹사이트(확정 필요)
  * 웹사이트 칸에는 받은 주소를 그대로 글자로 보여 준다. [자세히 보기] 버튼 모양·자리(항목 아래, 출처 위)는 확정 필요
+ * 디자인2 C-03 모양(12/08 하영 결정: 대표 사진만 빼고 디자인대로, 정의서는 v38에서 고침):
+ * - 흰 조각(모서리 28·그림자), 장소명 26 Bold + 오른쪽 끝 하트(favorite), 그 아래 "카테고리 · 주소",
+ *   그 아래 줄 오른쪽에 버튼([후보에 추가]/[후보에 있음]·[일정에 추가], actions)
+ * - 항목은 영업시간 · 휴무일 · 전화번호 · 권장 체류 · 링크(휴무일·전화번호는 디자인에 없지만 하영 결정으로 그대로 둠).
+ *   위 구분선 + 이름(13 회색)/값(14) 두 줄
+ * - 링크: [웹사이트](받은 주소) [자세히 보기](제공자 장소 페이지), 둘 다 새 탭. 둘 다 없으면 "정보 없음"
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -37,7 +43,9 @@ export interface PlaceDetailProps {
   place: PlaceResponse;
   /** 검색 화면에서 열 때 그 검색 세션의 토큰(구글 자동완성 세션 마무리). 그 밖에는 넘기지 않음 */
   sessionToken?: string | null;
-  /** 장소명 오른쪽 버튼 (하트·[후보에 추가], PLC-01-03). 사라진 장소면 보여 주지 않는다 */
+  /** 장소명 오른쪽 끝 하트 (PLC-01-03). 사라진 장소면 보여 주지 않는다 */
+  favorite?: ReactNode;
+  /** "카테고리 · 주소" 아래 줄 오른쪽 버튼 ([후보에 추가]·[일정에 추가], PLC-01-03). 사라진 장소면 보여 주지 않는다 */
   actions?: ReactNode;
   /** [이전]: 목록으로 돌아가기 */
   onBack: () => void;
@@ -46,9 +54,10 @@ export interface PlaceDetailProps {
 // 기능정의서 '예외·오류 안내 문구' 그대로
 const MSG_FAILED = '장소 정보를 불러오지 못했어요.';
 const MSG_GONE = '더 이상 확인되지 않는 장소예요.';
-const NO_INFO = '정보 없음';
 const NO_CLOSED_DAY = '없음'; // 쉬는 요일이 없을 때 (정의서에 없는 문구, 확정 필요)
-const MORE_LABEL = '자세히 보기'; // 제공자 상세 링크 버튼 (12/03 B 요청, 정의서 반영 전)
+const NO_INFO = '정보 없음';
+const MORE_LABEL = '자세히 보기'; // 제공자 상세 링크 (12/03 B 요청, 정의서 반영 전)
+const WEBSITE_LABEL = '웹사이트'; // 웹사이트 링크 (디자인2 C-03 [웹사이트])
 
 // 받아 온 결과. forKey(장소 키 + 다시 시도 횟수)가 지금 요청과 다르면 아직 불러오는 중으로 본다
 // (부르는 화면이 다른 장소로 바꿔 끼워도 앞 장소의 값이 보이지 않게)
@@ -73,7 +82,7 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
   );
 }
 
-export function PlaceDetail({ tripId, place, sessionToken = null, actions, onBack }: PlaceDetailProps) {
+export function PlaceDetail({ tripId, place, sessionToken = null, favorite, actions, onBack }: PlaceDetailProps) {
   const backRef = useRef<HTMLButtonElement>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -125,7 +134,7 @@ export function PlaceDetail({ tripId, place, sessionToken = null, actions, onBac
   return (
     <section className="place-detail" aria-label="장소 상세" aria-busy={state.status === 'loading'}>
       <div className="place-detail__top">
-        <Button ref={backRef} type="button" variant="text" onClick={onBack}>
+        <Button ref={backRef} type="button" variant="text" className="place-detail__back" onClick={onBack}>
           ← 이전
         </Button>
       </div>
@@ -133,9 +142,10 @@ export function PlaceDetail({ tripId, place, sessionToken = null, actions, onBac
       <div className="place-detail__card">
         <div className="place-detail__head">
           <h3 className="place-detail__name">{name ?? NO_INFO}</h3>
-          {actions && !gone && <div className="place-detail__actions">{actions}</div>}
+          {favorite && !gone && <div className="place-detail__favorite">{favorite}</div>}
         </div>
         <p className="place-detail__summary">{summary}</p>
+        {actions && !gone && <div className="place-detail__actions">{actions}</div>}
 
         {detail && !gone && (
           <dl className="place-detail__rows">
@@ -163,23 +173,16 @@ export function PlaceDetail({ tripId, place, sessionToken = null, actions, onBac
                 <dd>권장 체류 {detail.recommendedStayMinutes}분</dd>
               </div>
             )}
+            {/* 링크: [웹사이트] [자세히 보기](국내 카카오맵, 해외 구글 지도 장소 페이지), 둘 다 새 탭 */}
             <div className="place-detail__row">
-              <dt>웹사이트</dt>
-              <dd>{detail.websiteUrl ? <ExternalLink href={detail.websiteUrl}>{detail.websiteUrl}</ExternalLink> : NO_INFO}</dd>
+              <dt>링크</dt>
+              <dd className="place-detail__links">
+                {detail.websiteUrl && <ExternalLink href={detail.websiteUrl}>{WEBSITE_LABEL}</ExternalLink>}
+                {detail.providerUrl && <ExternalLink href={detail.providerUrl}>{MORE_LABEL}</ExternalLink>}
+                {!detail.websiteUrl && !detail.providerUrl && NO_INFO}
+              </dd>
             </div>
           </dl>
-        )}
-
-        {/* 정보 맨 아래 [자세히 보기]: 제공자 장소 페이지(국내 카카오맵, 해외 구글 지도)를 새 탭으로 */}
-        {detail && !gone && detail.providerUrl && (
-          <a
-            className="pm-btn pm-btn--secondary place-detail__more"
-            href={detail.providerUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {MORE_LABEL}
-          </a>
         )}
 
         {state.status === 'loading' && <Loading variant="line" count={3} />}
