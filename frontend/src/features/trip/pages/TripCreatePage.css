@@ -5,10 +5,10 @@
   padding: 20px 56px 96px; /* 디자인2 B-02: "새 여행"이 메뉴 아래 60, 양옆 96 (본문 여백 40 포함) */
 }
 
-/* 작은 파랑 글씨 "새 여행" */
+/* 작은 파랑 글씨 "새 여행": 14 -> 15 (12/08 하영) */
 .trip-create__eyebrow {
   margin: 0 0 var(--space-2);
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-button);
   font-weight: var(--font-weight-bold);
   color: var(--color-primary-sub);
 }

@@ -389,12 +389,18 @@ a {
   line-height: 1;
 }
 
+/* 로고 그림: 파랑 비행기 24 (일정표 그림 PLANMATE 로고와 같은 비행기, 12/08 하영 결정. 전에는 파랑 사각형) */
 .pm-gnb__logo-mark {
+  display: inline-flex;
   flex: none;
   width: 24px;
   height: 24px;
-  border-radius: var(--radius-lg);
-  background: var(--color-primary);
+  color: var(--color-primary);
+}
+
+/* 비행기를 왼쪽으로 45도 돌려 코가 오른쪽 위를 향하게 (12/08 하영) */
+.pm-gnb__logo-mark svg {
+  transform: rotate(-45deg);
 }
 
 /* 메뉴: Medium 15 회색 700, 현재 메뉴는 회색 900 Bold (좌측 메뉴와 같게, 12/4 결정) */

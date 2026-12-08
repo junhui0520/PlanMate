@@ -95,9 +95,15 @@
   border-color: var(--color-primary-sub);
 }
 
+/* 칸 이름(여행 제목·도시·여행 인원·여행 기간): 13 -> 24로 키움 (12/08 하영) */
 .trip-form--create .pm-field__label {
-  font-size: var(--font-size-sm);
+  font-size: 24px;
   color: var(--color-text-sub);
+}
+
+/* 칸 아래 빨간 경고 문구(예: "여행 제목을 입력해 주세요."): 12 -> 15로 키움 (12/08 하영) */
+.trip-form--create .pm-field__error {
+  font-size: var(--font-size-button);
 }
 
 .trip-form--create .trip-form__piece .pm-field__input {
@@ -134,11 +140,12 @@
   border-radius: var(--radius-dialog);
 }
 
+/* [여행 만들기 →]: 디자인2는 높이 111·글씨 40, 줄여서 높이 72·글씨 24 (12/08 하영) */
 .trip-form__submit--big {
   width: 100%;
-  height: 111px;
+  height: 72px;
   border-radius: var(--radius-button);
-  font-size: 40px;
+  font-size: 24px;
 }
 
 /* 좁은 화면: 한 줄로 */
