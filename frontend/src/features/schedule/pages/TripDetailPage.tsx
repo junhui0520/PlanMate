@@ -688,6 +688,7 @@ function ScheduleTab({
           segments={shownSegments}
           selectedDay={selectedDayNo}
           highlightedId={highlightedId}
+          focusHighlighted
           onPinClick={(id) => openDetail(typeof id === 'number' ? id : Number(id))}
         />
       </div>
