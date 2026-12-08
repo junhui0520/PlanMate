@@ -112,8 +112,9 @@
 
 .visit-item__pin {
   position: absolute;
-  top: -6px;
-  left: -10px;
+  top: -9px;
+  left: -9px;
+  z-index: 1; /* 번호 동그라미 왼쪽 위에 걸쳐서 위로 */
   display: inline-flex;
   padding: 0;
   border: 0;
@@ -140,6 +141,11 @@
 .visit-item__pin:hover::after,
 .visit-item__pin:focus-visible::after {
   display: block;
+}
+
+/* 압정 머리는 왼쪽 위, 바늘은 번호 쪽 (12/08 하영 요청) */
+.visit-item__pin svg {
+  transform: scaleX(-1);
 }
 
 button.visit-item__pin {
@@ -257,6 +263,12 @@ button.visit-item__pin {
 .visit-item__memo-icon:hover:not(:disabled),
 .visit-item__menu-button:hover {
   background: var(--color-gray-100);
+}
+
+/* 연필 ✎ 좌우 뒤집기 (12/08 하영 요청) */
+.visit-item__memo-icon > span {
+  display: inline-block;
+  transform: scaleX(-1);
 }
 
 .visit-item__memo-icon.has-memo {
