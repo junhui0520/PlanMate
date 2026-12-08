@@ -1,6 +1,7 @@
 import { Link, Outlet, useLocation } from 'react-router';
 import { Button } from '../../shared/components/Button';
 import { useAuth, useLogoutButton, useUnauthorizedRedirect } from '../../features/auth/hooks/useAuth';
+import { PlaneIcon } from '../../features/export/components/TicketIcons';
 import { Footer } from './Footer';
 import { ScrollToTop } from './ScrollToTop';
 import { SideMenu } from './MainLayout';
@@ -34,9 +35,11 @@ export function AdminLayout() {
       <header className="pm-gnb">
         <div className="pm-gnb__inner">
           <nav className="pm-gnb__nav">
-            {/* Figma: 로고 누름 → 메인 · 모든 화면 공통. 파랑 사각형 + PlanMate (Figma 4색/GNB) */}
+            {/* Figma: 로고 누름 → 메인 · 모든 화면 공통. 파랑 비행기 + PlanMate (12/08 하영: 사각형 대신 일정표 그림 로고의 비행기) */}
             <Link to="/" className="pm-gnb__logo">
-              <span className="pm-gnb__logo-mark" aria-hidden="true" />
+              <span className="pm-gnb__logo-mark" aria-hidden="true">
+                <PlaneIcon color="currentColor" size={24} />
+              </span>
               PlanMate
             </Link>
             <Link
