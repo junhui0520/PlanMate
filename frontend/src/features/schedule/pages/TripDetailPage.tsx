@@ -644,7 +644,7 @@ function ScheduleTab({
               canEdit={canEdit}
               highlightedId={highlightedId}
               changedVisitIds={changedMarks.visitIds}
-              onSelect={setHighlightedId}
+              onSelect={(visitId) => setHighlightedId((current) => (current === visitId ? null : visitId))}
               onOpenDetail={openDetail}
               onDelete={deleteVisit}
               onEdit={setEditing}
