@@ -1,7 +1,9 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
+import { useNewNotificationPopup } from '../hooks/useNewNotificationPopup';
 import { useUnreadCount } from '../hooks/useUnreadCount';
 import { NotificationPanel } from './NotificationPanel';
+import { NotificationPopup } from './NotificationPopup';
 import './NotificationPanel.css';
 
 // SUP-03-01 배지: 100 이상은 "99+"
@@ -36,10 +38,18 @@ function BellIcon() {
 /**
  * GNB 종·안 읽은 수 배지 (SUP-03-01, Figma GNB/회원). 회원 GNB에만 둔다(MainLayout).
  * 배지는 0이면 숨기고, 1~99는 숫자, 100 이상은 "99+". 누르면 알림함을 열고 다시 누르면 닫는다.
+ * 화면을 연 동안 새 알림이 오면 종 바로 아래 말풍선에 문구와 [보기]를 3초 띄운다(NotificationPopup, 12/08). 알림함이 열려 있으면 띄우지 않는다.
  */
 export function NotificationBell() {
-  const { count, apply, refresh } = useUnreadCount(true);
   const [open, setOpen] = useState(false);
+  // 새 알림이 오면 종 아래 말풍선(문구 + [보기]). [보기]로 읽으면 배지를 다시 조회 (refreshRef: 아래 useUnreadCount의 refresh)
+  const refreshRef = useRef<() => void>(() => {});
+  const onRead = useCallback(() => refreshRef.current(), []);
+  const popup = useNewNotificationPopup(onRead, open);
+  const { count, apply, refresh } = useUnreadCount(true, popup.check);
+  useEffect(() => {
+    refreshRef.current = refresh;
+  }, [refresh]);
   const [panelTop, setPanelTop] = useState(0);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -56,6 +66,7 @@ export function NotificationBell() {
       // 알림함은 GNB 바로 아래부터. GNB가 고정이 아니라서 열 때 GNB 아래 끝 위치를 잰다
       const header = buttonRef.current?.closest('header');
       setPanelTop(Math.max(0, header?.getBoundingClientRect().bottom ?? 0));
+      popup.close(); // 알림함을 열면 새 알림 말풍선은 닫는다
     }
     setOpen((prev) => !prev);
   };
@@ -76,6 +87,9 @@ export function NotificationBell() {
         <BellIcon />
         {count > 0 && <span className="pm-notification-bell__badge">{badgeText(count)}</span>}
       </button>
+      {!open && popup.item && (
+        <NotificationPopup anchorRef={buttonRef} message={popup.item.message} onView={popup.view} />
+      )}
       {open && <NotificationPanel top={panelTop} onClose={close} onUnreadCount={apply} onRefreshCount={refresh} />}
     </>
   );
