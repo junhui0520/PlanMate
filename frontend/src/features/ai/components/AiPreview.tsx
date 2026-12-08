@@ -72,6 +72,8 @@ export function AiPreview({
 }: AiPreviewProps) {
   const [confirmed, setConfirmed] = useState(false);
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
+  // 일정 카드·핀을 누르면 그 장소를 강조하고 지도를 그 핀으로 이동·확대, 같은 것을 다시 누르면 강조를 풀고 전체 보기(12/08, 일정 화면과 같음)
+  const toggleHighlight = (key: string) => setHighlightedKey((current) => (current === key ? null : key));
 
   const reasons = reviewReasons(plan);
   const confirmNeeded = reasons.length === 0 && needsConfirm(plan);
@@ -186,7 +188,7 @@ export function AiPreview({
               selectedDayNo={day?.dayNo ?? dayNo}
               onSelect={onSelectDay}
             />
-            <AiVisitList rows={rows} highlightedKey={highlightedKey} onSelect={setHighlightedKey} />
+            <AiVisitList rows={rows} highlightedKey={highlightedKey} onSelect={toggleHighlight} />
           </div>
           <div className="ai-preview__map">
             <MapView
@@ -196,7 +198,8 @@ export function AiPreview({
               pins={pins}
               selectedDay={day?.dayNo ?? dayNo}
               highlightedId={highlightedKey}
-              onPinClick={(id) => setHighlightedKey(String(id))}
+              focusHighlighted
+              onPinClick={(id) => toggleHighlight(String(id))}
             />
           </div>
         </div>
