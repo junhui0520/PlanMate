@@ -87,6 +87,11 @@ export interface MapViewProps {
   segments?: MapSegment[];
   selectedDay: number | 'ALL'; // 'ALL' = 전체 일차 보기(일차별로 구분해 모두 표시)
   highlightedId?: number | string | null; // 강조할 핀 id
+  /**
+   * true면 강조 핀이 바뀔 때 지도를 그 장소로 이동·확대한다(핀이 1개일 때와 같은 확대). 다른 핀·경로선은 그대로.
+   * B 일정 화면만 넘긴다(일정 카드를 누르면 핀 포커스, 12/08). 안 넘기면 지금처럼 강조만 한다
+   */
+  focusHighlighted?: boolean;
   onPinClick?: (id: number | string) => void;
   compareLines?: MapCompareLine[]; // AI 추천안 비교 [지도]에서만 (위 설명)
   /**

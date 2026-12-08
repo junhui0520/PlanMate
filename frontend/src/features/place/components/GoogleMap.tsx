@@ -42,6 +42,7 @@ import type { MapPin, MapViewProps, PlacePin, VisitPin } from './MapView';
  */
 const GOOGLE_CITY_ZOOM = 12; // 핀이 없을 때 도시 중심 (zoom 속성이 없을 때)
 const GOOGLE_SINGLE_PIN_ZOOM = 15; // 핀이 1개일 때
+const GOOGLE_FOCUS_ZOOM = 18; // 강조 핀으로 이동할 때(focusHighlighted). 건물이 보이는 정도
 const FIT_PADDING = 40; // 핀 2개 이상일 때 여백(px)
 const FIT_PADDING_TOP = 64; // 위쪽은 물방울 핀 높이(강조 48)만큼 더 둬서 맨 위 핀 머리가 잘리지 않게
 const FIT_RELEASE_MS = 1000; // 범위 맞춤 뒤 'idle'이 오지 않을 때를 대비해 사용자 조작 감지를 다시 켜는 시간
@@ -59,7 +60,7 @@ const PLANMATE_MAP_ID = 'c8713a13aad35e2d5e7cecb6';
 
 type GoogleMapProps = Omit<MapViewProps, 'provider'>;
 
-export function GoogleMap({ mode, center, zoom, pins, segments, selectedDay, highlightedId, onPinClick, compareLines, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: GoogleMapProps) {
+export function GoogleMap({ mode, center, zoom, pins, segments, selectedDay, highlightedId, focusHighlighted = false, onPinClick, compareLines, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: GoogleMapProps) {
   const centerLat = center.lat;
   const centerLng = center.lng;
   const [retryKey, setRetryKey] = useState(0);
@@ -74,6 +75,7 @@ export function GoogleMap({ mode, center, zoom, pins, segments, selectedDay, hig
   const userMovedRef = useRef(false);
   const fittingRef = useRef(false);
   const lastDayRef = useRef<number | 'ALL' | null>(null);
+  const lastHighlightRef = useRef<number | string | null>(null); // 마지막으로 맞춘 강조 핀
   const onPinClickRef = useRef(onPinClick);
   const lastPickRef = useRef(new Map<string, number>()); // 묶인 핀마다 마지막으로 고른 방문 순서
   const firstViewRef = useRef({ center, zoom });
@@ -270,10 +272,22 @@ export function GoogleMap({ mode, center, zoom, pins, segments, selectedDay, hig
       lastDayRef.current = selectedDay;
       userMovedRef.current = false;
     }
-    if (!userMovedRef.current) {
-      fitToPins(api, map, shown, { lat: centerLat, lng: centerLng }, zoom, fittingRef);
+    // focusHighlighted일 때 강조 핀이 바뀌면(일정 카드·핀을 누름) 사용자 조작 기록을 지우고 그 핀으로 다시 맞춘다
+    if (focusHighlighted && lastHighlightRef.current !== (highlightedId ?? null)) {
+      lastHighlightRef.current = highlightedId ?? null;
+      userMovedRef.current = false;
     }
-  }, [script, pins, segments, compareLines, selectedDay, highlightedId, mode, centerLat, centerLng, zoom]);
+    if (!userMovedRef.current) {
+      // focusHighlighted이고 강조 핀이 보이는 핀 중에 있으면 그 장소로 이동·확대(건물이 보이게 가깝게 확대), 아니면 보이는 핀 전체에 맞춘다.
+      // 범위만 그 핀에 맞추고, 다른 핀·경로선은 그대로 그린다
+      const focused = !focusHighlighted || highlightedId == null ? undefined : shown.find((pin) => pin.id === highlightedId && pin.lat !== null && pin.lng !== null);
+      if (focused) {
+        fitToPins(api, map, [focused], { lat: centerLat, lng: centerLng }, zoom, fittingRef, GOOGLE_FOCUS_ZOOM);
+      } else {
+        fitToPins(api, map, shown, { lat: centerLat, lng: centerLng }, zoom, fittingRef);
+      }
+    }
+  }, [script, pins, segments, compareLines, selectedDay, highlightedId, focusHighlighted, mode, centerLat, centerLng, zoom]);
 
   const retry = () => {
     setMapFailed(false);
@@ -326,6 +340,7 @@ function fitToPins(
   center: { lat: number; lng: number },
   zoom: number | undefined,
   fittingRef: { current: boolean },
+  singleZoom: number = GOOGLE_SINGLE_PIN_ZOOM, // 핀이 1개일 때 확대
 ) {
   const unique = new Map<string, { lat: number; lng: number }>();
   for (const pin of shown) {
@@ -348,7 +363,7 @@ function fitToPins(
     for (const point of points) bounds.extend(point);
     map.fitBounds(bounds, { top: FIT_PADDING_TOP, right: FIT_PADDING, bottom: FIT_PADDING, left: FIT_PADDING });
   } else if (points.length === 1) {
-    map.setZoom(GOOGLE_SINGLE_PIN_ZOOM);
+    map.setZoom(singleZoom);
     map.setCenter(points[0]);
   } else {
     map.setZoom(zoom ?? GOOGLE_CITY_ZOOM);

@@ -40,12 +40,13 @@ import type { MapPin, MapViewProps, PlacePin, VisitPin } from './MapView';
  */
 const KAKAO_CITY_LEVEL = 7; // 핀이 없을 때 도시 중심 (zoom 속성이 없을 때)
 const KAKAO_SINGLE_PIN_LEVEL = 3; // 핀이 1개일 때 (카카오 기본값과 같음)
+const KAKAO_FOCUS_LEVEL = 2; // 강조 핀으로 이동할 때(focusHighlighted). 건물이 보이는 정도
 const FIT_PADDING = 40; // 핀 2개 이상일 때 여백(px)
 const FIT_PADDING_TOP = 64; // 위쪽은 물방울 핀 높이(강조 48)만큼 더 둬서 맨 위 핀 머리가 잘리지 않게
 
 type KakaoMapProps = Omit<MapViewProps, 'provider'>;
 
-export function KakaoMap({ mode, center, zoom, pins, segments, selectedDay, highlightedId, onPinClick, compareLines, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: KakaoMapProps) {
+export function KakaoMap({ mode, center, zoom, pins, segments, selectedDay, highlightedId, focusHighlighted = false, onPinClick, compareLines, loadFailMessage = MAP_LOAD_FAIL_MESSAGE }: KakaoMapProps) {
   // 화면이 center를 매번 새 객체로 넘겨도 값이 같으면 다시 그리지 않게 숫자로 꺼내 둔다
   const centerLat = center.lat;
   const centerLng = center.lng;
@@ -61,6 +62,7 @@ export function KakaoMap({ mode, center, zoom, pins, segments, selectedDay, high
   const userMovedRef = useRef(false); // 같은 날짜 안에서 사용자가 지도를 움직였는지
   const fittingRef = useRef(false); // 코드가 범위를 맞추는 중(사용자 조작으로 세지 않음)
   const lastDayRef = useRef<number | 'ALL' | null>(null);
+  const lastHighlightRef = useRef<number | string | null>(null); // 마지막으로 맞춘 강조 핀
   const onPinClickRef = useRef(onPinClick);
   const firstViewRef = useRef({ center, zoom }); // 지도를 처음 만들 때만 쓰는 값
 
@@ -252,10 +254,22 @@ export function KakaoMap({ mode, center, zoom, pins, segments, selectedDay, high
       lastDayRef.current = selectedDay;
       userMovedRef.current = false;
     }
-    if (!userMovedRef.current) {
-      fitToPins(maps, map, shown, { lat: centerLat, lng: centerLng }, zoom, fittingRef);
+    // focusHighlighted일 때 강조 핀이 바뀌면(일정 카드·핀을 누름) 사용자 조작 기록을 지우고 그 핀으로 다시 맞춘다
+    if (focusHighlighted && lastHighlightRef.current !== (highlightedId ?? null)) {
+      lastHighlightRef.current = highlightedId ?? null;
+      userMovedRef.current = false;
     }
-  }, [script, pins, segments, compareLines, selectedDay, highlightedId, mode, centerLat, centerLng, zoom]);
+    if (!userMovedRef.current) {
+      // focusHighlighted이고 강조 핀이 보이는 핀 중에 있으면 그 장소로 이동·확대(건물이 보이게 가깝게 확대), 아니면 보이는 핀 전체에 맞춘다.
+      // 범위만 그 핀에 맞추고, 다른 핀·경로선은 그대로 그린다
+      const focused = !focusHighlighted || highlightedId == null ? undefined : shown.find((pin) => pin.id === highlightedId && pin.lat !== null && pin.lng !== null);
+      if (focused) {
+        fitToPins(maps, map, [focused], { lat: centerLat, lng: centerLng }, zoom, fittingRef, KAKAO_FOCUS_LEVEL);
+      } else {
+        fitToPins(maps, map, shown, { lat: centerLat, lng: centerLng }, zoom, fittingRef);
+      }
+    }
+  }, [script, pins, segments, compareLines, selectedDay, highlightedId, focusHighlighted, mode, centerLat, centerLng, zoom]);
 
   const retry = () => {
     setMapFailed(false);
@@ -308,6 +322,7 @@ function fitToPins(
   center: { lat: number; lng: number },
   zoom: number | undefined,
   fittingRef: { current: boolean },
+  singleLevel: number = KAKAO_SINGLE_PIN_LEVEL, // 핀이 1개일 때 확대 단계
 ) {
   const unique = new Map<string, { lat: number; lng: number }>();
   for (const pin of shown) {
@@ -324,7 +339,7 @@ function fitToPins(
       for (const point of points) bounds.extend(new maps.LatLng(point.lat, point.lng));
       map.setBounds(bounds, FIT_PADDING_TOP, FIT_PADDING, FIT_PADDING, FIT_PADDING); // 위·오른쪽·아래·왼쪽
     } else if (points.length === 1) {
-      map.setLevel(KAKAO_SINGLE_PIN_LEVEL);
+      map.setLevel(singleLevel);
       map.setCenter(new maps.LatLng(points[0].lat, points[0].lng));
     } else {
       map.setLevel(zoom ?? KAKAO_CITY_LEVEL);
