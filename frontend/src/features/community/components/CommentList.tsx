@@ -46,11 +46,30 @@ function avatarColor(c: CommentItem): string {
   return AVATAR_COLORS[sum % AVATAR_COLORS.length]
 }
 
-// 댓글 [···] 메뉴: 내 댓글은 [수정] [삭제], 남의 댓글은 [신고]
+// 댓글 [···] 메뉴: 내 댓글은 [수정] [삭제], 남의 댓글은 [신고]. 바깥 클릭·Esc로 닫힘, 한 번에 하나만 열림
 function CommentMenu({ items }: { items: Array<{ label: string; onClick: () => void }> }) {
   const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  // 바깥을 누르거나 Esc면 닫는다. 다른 댓글의 [···]를 눌러도 바깥이라 먼저 열린 메뉴가 닫혀, 메뉴는 한 번에 하나만 열린다
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
   return (
-    <div className="comment-menu">
+    <div ref={ref} className="comment-menu">
       <button
         type="button"
         className="comment-menu__toggle"
