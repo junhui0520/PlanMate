@@ -75,6 +75,7 @@ export function VisitItem({
 }: VisitItemProps) {
   const itemRef = useRef<HTMLLIElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const pinned = visit.pinType !== 'NONE';
   const memoFirstLine = visit.memo?.content.split('\n').find((line) => line.trim() !== '') ?? null;
 
@@ -82,6 +83,23 @@ export function VisitItem({
   useEffect(() => {
     if (highlighted) itemRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [highlighted]);
+
+  // [...] 메뉴: 바깥을 누르거나 Esc면 닫는다. 다른 카드의 [...]를 눌러도 바깥이라 먼저 열린 메뉴가 닫혀, 메뉴는 한 번에 하나만 열린다
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
 
   return (
     <>
@@ -170,7 +188,7 @@ export function VisitItem({
           </button>
 
           {canEdit && (
-            <div className="visit-item__menu">
+            <div ref={menuRef} className="visit-item__menu">
               <button
                 type="button"
                 className="visit-item__menu-button"
