@@ -264,10 +264,10 @@ function HandleIcon() {
   );
 }
 
-// 고정 압정 아이콘 (번호 왼쪽 위, 글자 없음)
+// 고정 압정 아이콘 (번호 동그라미 왼쪽 위에 걸침, 머리는 왼쪽 위·바늘은 동그라미 쪽, 글자 없음)
 function PinIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M10 1.5 14.5 6l-2 .8-2.6 2.6.2 3.3-1.4 1.4-2.6-2.6L2.5 15 1 13.5l3.6-3.6L2 7.3l1.4-1.4 3.3.2 2.6-2.6Z"
         fill="currentColor" />
     </svg>

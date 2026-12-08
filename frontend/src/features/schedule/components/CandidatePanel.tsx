@@ -516,12 +516,11 @@ export function CandidatePanel() {
             key={detailCandidate.candidateId}
             tripId={tripId}
             place={detailPlace(detailCandidate)}
+            favorite={<SavedPlaceHeart place={detailPlace(detailCandidate)} />}
             actions={
-              <>
-                <SavedPlaceHeart place={detailPlace(detailCandidate)} />
-                {canEdit &&
-                  renderActions({ place: detailPlace(detailCandidate), distanceMeters: 0, farFromCenter: false })}
-              </>
+              canEdit
+                ? renderActions({ place: detailPlace(detailCandidate), distanceMeters: 0, farFromCenter: false })
+                : undefined
             }
             onBack={() => setDetailOpen(null)}
           />
